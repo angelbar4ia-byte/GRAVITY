@@ -142,9 +142,18 @@ void main() {
     }
 
     test('la salida no se enlaza con ninguna ruta (PB-04)', () {
-      expect(columnasQueSeMandanBici['hab_bici_salidas'], isNot(contains('ruta_id')));
-      for (final t in tablas.values) {
-        expect(t, isNot(contains('ruta')));
+      expect(
+        columnasQueSeMandanBici['hab_bici_salidas'],
+        isNot(contains('ruta_id')),
+      );
+      // Ni «ruta» como columna (el tipo de bicicleta `ruta` es otra cosa: un
+      // valor de lista, no una columna).
+      for (final e in tablas.entries) {
+        expect(
+          _columnasDeTabla(e.value).where((c) => c.contains('ruta')),
+          isEmpty,
+          reason: e.key,
+        );
       }
     });
   });

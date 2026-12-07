@@ -316,7 +316,7 @@ void main() {
       );
       for (final k in ['latitud', 'lon', 'traza', 'contacto', 'telefono']) {
         expect(
-          () => validarFilaBici('hab_bici_salidas', {'$k': 'x'}),
+          () => validarFilaBici('hab_bici_salidas', {k: 'x'}),
           throwsA(isA<FilaBiciInvalida>()),
           reason: k,
         );

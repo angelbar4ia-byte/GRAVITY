@@ -97,8 +97,8 @@
              con un toque de la persona. Desde Android 11, para poder
              comprobar si hay una app que los abra hay que declarar estos
              cuatro esquemas (README de url_launcher, "Android"). Son
-             consultas, NO permisos: la app no pide ubicación, ni CALL_PHONE,
-             ni SEND_SMS, ni READ_CONTACTS; no llama ni envía nada sola. -->
+             consultas, NO permisos: la app no pide ubicación, ni permiso de
+             llamadas, de mensajes ni de contactos; no llama ni envía nada sola. -->
         <intent>
             <action android:name="android.intent.action.VIEW"/>
             <data android:scheme="https"/>

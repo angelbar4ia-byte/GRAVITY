@@ -13,6 +13,8 @@
 //
 // Caso malo: nada se escribe directo con `upsert`; sin la cola, el servidor no
 // recibe nada.
+import 'dart:convert';
+
 import 'package:drift/drift.dart' show driftRuntimeOptions;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:gravity/nucleo/base_local/base_local.dart';
@@ -360,20 +362,34 @@ void main() {
     });
 
     test(
-      'ninguna carga ni petición habla de ubicación, rutas o contacto',
+      'ninguna carga ni petición lleva claves de ubicación, rutas o contacto',
       () async {
         await todo();
         await cola.procesar();
+        // Las CLAVES (columnas y campos), no los valores: el catálogo de la
+        // preparación tiene un punto «telefono_cargando» que es un valor.
+        Iterable<String> claves(Object? v) sync* {
+          if (v is Map) {
+            for (final e in v.entries) {
+              yield '${e.key}';
+              yield* claves(e.value);
+            }
+          } else if (v is List) {
+            for (final x in v) {
+              yield* claves(x);
+            }
+          }
+        }
+
         for (final r in await cola.registros()) {
-          expect(r.carga.toLowerCase(), isNot(contains('ruta')), reason: r.tipo);
-          expect(r.carga.toLowerCase(), isNot(contains('latitud')));
-          expect(r.carga.toLowerCase(), isNot(contains('telefono')));
-          expect(r.carga.toLowerCase(), isNot(contains('contacto')));
+          for (final k in claves(jsonDecode(r.carga))) {
+            expect(claveHablaDeUbicacion(k), isFalse, reason: '${r.tipo}.$k');
+          }
         }
         for (final p in servidor.peticiones) {
-          final texto = '${p.uri} ${p.cuerpo}'.toLowerCase();
-          for (final raiz in raicesDeUbicacionProhibidas) {
-            expect(texto, isNot(contains(raiz)), reason: raiz);
+          if (p.cuerpo == null) continue;
+          for (final k in claves(p.cuerpo)) {
+            expect(claveHablaDeUbicacion(k), isFalse, reason: '${p.tabla}.$k');
           }
         }
       },

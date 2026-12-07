@@ -17,6 +17,12 @@ import '../avisos/con_avisos.dart';
 import '../sensibles/sensibles.dart';
 import '../sesion_efectiva.dart';
 
+// La pantalla encendida es **la del gimnasio** (canal nativo ya aprobado y
+// construido; decisión del dueño del 25/nov/2026, también en tablets Android):
+// el cronómetro de la V1 no la necesita (cuenta por instantes), pero B5 la tiene
+// a la mano con `ref.read(pantallaEncendidaProvider).pedir()`.
+export '../../nucleo/gimnasio/pantalla_encendida.dart'
+    show PantallaEncendida, pantallaEncendidaProvider;
 export '../../nucleo/bici/enlaces_externos.dart'
     show
         AbridorDeEnlaces,

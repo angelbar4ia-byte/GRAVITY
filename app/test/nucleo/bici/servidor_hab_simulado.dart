@@ -1,8 +1,9 @@
 /// PostgREST simulado de las tablas `hab_*` que sube la cola desde la
 /// migración de llaves por persona (`20261154…` y `20261155…`): el gimnasio
 /// (`hab_ent_*`), la bicicleta (`hab_bici_*`), los enlaces de música
-/// (`hab_musica_listas`) y lo que «Mi gimnasio» escribe en Hábitos
-/// (`hab_objetivos` y `hab_registros`).
+/// (`hab_musica_listas`) y lo de Hábitos que la app escribe por upsert
+/// (`hab_objetivos`, `hab_bloques`, `hab_registros`, `hab_marcas_biblia` y
+/// `hab_revisiones`).
 ///
 /// Aplica lo que importa a la cola:
 ///
@@ -207,7 +208,12 @@ class ServidorHabSimulado {
     'hab_bici_salidas': ['persona_id', 'id'],
     'hab_musica_listas': ['persona_id', 'id'],
     'hab_objetivos': ['persona_id', 'id'],
+    'hab_bloques': ['persona_id', 'id'],
     'hab_registros': ['persona_id', 'id'],
+    'hab_marcas_biblia': ['persona_id', 'id'],
+    // Una revisión por semana y persona: la app resuelve por el único natural
+    // (la llave primaria también es (persona_id, id), pero no se usa).
+    'hab_revisiones': ['persona_id', 'semana'],
   };
 
   static const _delServidor = {'persona_id', 'hogar_id', 'actualizado_en'};
