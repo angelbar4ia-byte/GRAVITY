@@ -20,6 +20,8 @@ import 'package:habitos_dominio/habitos_dominio.dart'
     show EstadoRevision, revisionDisponible;
 
 import '../datos/modelos_agenda.dart';
+import '../bicicleta/estado/proveedores_bici.dart'
+    show revisionPospuestaHastaProvider;
 import '../gimnasio/casos_uso/modo_foco.dart' show claveAnonimaDeFoco;
 import '../gimnasio/estado/proveedores_gimnasio.dart' show copiaFocoProvider;
 import '../datos/biblia.dart';
@@ -208,6 +210,10 @@ final revisionPendienteProvider = FutureProvider<bool>((ref) async {
   )) {
     return false;
   }
+  // Si salió en bici y pasó su revisión a más tarde (la persona lo tocó), el
+  // aviso espera hasta esa hora. La hora de Ajustes no cambia.
+  final pasada = await ref.watch(revisionPospuestaHastaProvider.future);
+  if (pasada != null && ahora.hour * 60 + ahora.minute < pasada) return false;
   final r = await ref.watch(servicioRevisionProvider).estado();
   return r == null ||
       (r.estado != EstadoRevision.completada &&

@@ -332,7 +332,7 @@ void main() {
   group('rutas montadas en la app', () {
     for (final rol in [Rol.dueno, Rol.coadministrador, Rol.familiar]) {
       testWidgets(
-        '${rol.name} en el teléfono: las nueve pantallas, marcadas como '
+        '${rol.name} en el teléfono: las nueve pantallas reales (B5), ya no '
         'provisionales',
         (tester) async {
           await montarApp(
@@ -343,11 +343,11 @@ void main() {
           for (final d in DestinoBici.values) {
             await irA(tester, d.ruta);
             expect(ubicacion(tester), d.ruta, reason: d.name);
-            expect(provisional, findsOneWidget, reason: d.name);
+            expect(provisional, findsNothing, reason: d.name);
             expect(find.text(d.titulo), findsWidgets, reason: d.name);
             expect(
               find.textContaining(textoPantallaBiciProvisional),
-              findsOneWidget,
+              findsNothing,
               reason: d.name,
             );
           }
@@ -459,7 +459,9 @@ void main() {
       await tester.pumpAndSettle();
       await irA(tester, RutasBicicleta.rutas);
       expect(ubicacion(tester), RutasBicicleta.rutas);
-      expect(provisional, findsOneWidget);
+      // B5: la pantalla real de rutas (no la maqueta provisional).
+      expect(provisional, findsNothing);
+      expect(find.text(DestinoBici.rutas.titulo), findsWidgets);
       expect(
         find.byKey(const ValueKey('bici-ubicacion-otro-equipo')),
         findsNothing,

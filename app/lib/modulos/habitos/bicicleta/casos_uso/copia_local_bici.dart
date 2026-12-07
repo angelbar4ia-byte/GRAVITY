@@ -179,6 +179,23 @@ class CopiaLocalBici {
     await _escribir(m);
   }
 
+  // ------------------------------------------------- duración de esta salida
+
+  /// La duración que la persona fijó para la salida del [sabado] (p. ej. tras
+  /// *Acortar la salida*); `null` si no fijó ninguna.
+  Future<int?> duracionSemana(DateTime sabado) async {
+    final c = (await _leer())['bici_duracion'];
+    if (c is! Map || c['sabado'] != _f(sabado)) return null;
+    final d = c['min'];
+    return d is int ? d : null;
+  }
+
+  Future<void> guardarDuracionSemana(DateTime sabado, int min) async {
+    final m = await _leer();
+    m['bici_duracion'] = {'sabado': _f(sabado), 'min': min};
+    await _escribir(m);
+  }
+
   // ------------------------------------------------------------- emergencias
 
   Future<String?> numeroEmergencias() async {

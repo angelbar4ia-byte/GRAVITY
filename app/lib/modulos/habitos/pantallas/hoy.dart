@@ -12,6 +12,8 @@ import '../../../nucleo/contratos/roles.dart';
 import '../../../nucleo/contratos/rutas.dart';
 import '../casos_uso/servicio_habitos.dart';
 import '../datos/modelos.dart';
+import '../bicicleta/estado/proveedores_bici.dart' show idObjetivoBiciProvider;
+import '../bicicleta/pantallas_bicicleta.dart' show TarjetaBiciHoyConectada;
 import '../estado/proveedores.dart';
 import '../gimnasio/estado/proveedores_gimnasio.dart'
     show idObjetivoEntrenamientoProvider;
@@ -80,10 +82,12 @@ class _CuerpoHoy extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     // El objetivo «Entrenamiento» se ve en su tarjeta, no como un hábito más.
     final idEntrenamiento = ref.watch(idObjetivoEntrenamientoProvider);
+    // Lo mismo con el objetivo «Bicicleta»: va en su tarjeta.
+    final idBici = ref.watch(idObjetivoBiciProvider);
     final hoy = ref.watch(hoyHabitosProvider).whenData(
       (todos) => [
         for (final i in todos)
-          if (i.objetivo.id != idEntrenamiento) i,
+          if (i.objetivo.id != idEntrenamiento && i.objetivo.id != idBici) i,
       ],
     );
     return hoy.when(
@@ -98,6 +102,7 @@ class _CuerpoHoy extends ConsumerWidget {
           if (items.isEmpty) ...[
             const _AvisoRevision(),
             const TarjetaEntrenamientoHoyConectada(enHoy: true),
+            const TarjetaBiciHoyConectada(enHoy: true),
             EstadoVacioHabitos(
               tipo: VacioHabitos.sinObjetivos,
               textoAccion: 'Crear un objetivo',
@@ -107,6 +112,7 @@ class _CuerpoHoy extends ConsumerWidget {
             const _AvisoRevision(),
             const _CargaHoy(),
             const TarjetaEntrenamientoHoyConectada(enHoy: true),
+            const TarjetaBiciHoyConectada(enHoy: true),
             _Sigue(items: items),
             for (final i in items)
               FilaHabito(
@@ -144,6 +150,11 @@ class _CuerpoHoy extends ConsumerWidget {
             leading: const Icon(Icons.fitness_center),
             title: const Text('Entrenamiento'),
             onTap: () => context.go('${Rutas.habitos}/entrenamiento'),
+          ),
+          ListTile(
+            leading: const Icon(Icons.directions_bike),
+            title: const Text('Bicicleta'),
+            onTap: () => context.go('${Rutas.habitos}/bicicleta'),
           ),
           ListTile(
             leading: const Icon(Icons.auto_stories_outlined),

@@ -18,10 +18,18 @@ import 'package:flutter_riverpod/misc.dart' show Override;
 import 'package:go_router/go_router.dart';
 
 import 'estado/proveedores.dart';
+import 'bicicleta/casos_uso/servicio_bicicleta.dart' show idBloqueBici;
+import 'bicicleta/estado/proveedores_bici.dart'
+    show conteoBiciHoyProvider, idObjetivoBiciProvider;
+import 'bicicleta/pantallas_bicicleta.dart' show pantallaDeBicicleta;
 import 'gimnasio/estado/proveedores_gimnasio.dart'
     show conteoGimnasioHoyProvider, idObjetivoEntrenamientoProvider;
 import 'gimnasio/pantallas_gimnasio.dart' show pantallaDeGimnasio;
+import '../../app/bicicleta/proveedores_bicicleta.dart'
+    show hayBloquesDeBiciProvider;
+import '../../app/bicicleta/rutas_bicicleta.dart' show pantallaBicicletaProvider;
 import '../../app/gimnasio/rutas_gimnasio.dart' show pantallaGimnasioProvider;
+import '../../app/sesion_efectiva.dart' show sesionEfectivaProvider;
 import '../../app/sensibles/sensibles.dart' show fuenteDeDatosHabitosProvider;
 import '../../nucleo/avisos/proveedores_avisos.dart'
     show fuenteDeRecordatoriosHabitosProvider;
@@ -139,17 +147,20 @@ Widget hojaHabito() => const HojaHabito();
 /// oculto en modo privado, nunca en la tablet pública; D13 y D21).
 Widget hojaConsumo() => const HojaConsumo();
 
-/// Respuesta de `habitos.resumen_hoy` (solo lo no sensible). El entrenamiento
-/// cuenta como **un elemento más** (solo el conteo: nunca cargas, series ni
-/// molestias, D3 y D6) y el objetivo «Entrenamiento» no se cuenta dos veces.
+/// Respuesta de `habitos.resumen_hoy` (solo lo no sensible). El entrenamiento y
+/// la bici cuentan cada uno como **un elemento más** (solo el conteo: nunca
+/// cargas, series, molestias ni cifras de salidas, D3 y D6) y sus objetivos no se
+/// cuentan dos veces.
 final consultaLocalHabitos = FutureProvider<String>((ref) async {
   final gim = await ref.watch(conteoGimnasioHoyProvider.future);
+  final bici = await ref.watch(conteoBiciHoyProvider.future);
   return ref
       .watch(servicioHabitosProvider)
       .resumenHoy(
         excluirObjetivoId: ref.watch(idObjetivoEntrenamientoProvider),
-        extraTotal: gim.total,
-        extraHechos: gim.hechos,
+        excluirObjetivoIds: {?ref.watch(idObjetivoBiciProvider)},
+        extraTotal: gim.total + bici.total,
+        extraHechos: gim.hechos + bici.hechos,
       );
 });
 
@@ -158,6 +169,27 @@ final consultaLocalHabitos = FutureProvider<String>((ref) async {
 List<Override> get sobrescriturasHabitos => [
   // Las pantallas reales de «Mi gimnasio» (E1 a E10) en lugar de las maquetas.
   pantallaGimnasioProvider.overrideWithValue(pantallaDeGimnasio),
+  // Las pantallas reales de «Bicicleta» (B1 a B9) en lugar de las maquetas.
+  pantallaBicicletaProvider.overrideWithValue(pantallaDeBicicleta),
+  // Con los bloques de la bicicleta en la agenda, esos bloques ya recuerdan y
+  // los avisos propios de la bicicleta no se duplican.
+  hayBloquesDeBiciProvider.overrideWith(
+    (ref) =>
+        () async {
+          final persona = ref.read(sesionEfectivaProvider)?.persona.id;
+          if (persona == null) return false;
+          try {
+            final ids = {
+              idBloqueBici(persona, 'salida'),
+              idBloqueBici(persona, 'preparar'),
+            };
+            final bloques = await ref.read(repositorioAgendaProvider).bloques();
+            return bloques.any((b) => b.activo && ids.contains(b.id));
+          } catch (_) {
+            return false;
+          }
+        },
+  ),
   fuenteDeDatosHabitosProvider.overrideWith(
     (ref) => FuenteDeDatosDeHabitos(
       ref.watch(repositorioHabitosProvider),

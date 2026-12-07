@@ -241,17 +241,20 @@ class ServicioHabitos {
   /// Texto discreto para `habitos.resumen_hoy` (regla 120): solo lo no
   /// sensible, que es todo lo que vive aquí.
   ///
-  /// [excluirObjetivoId] quita un objetivo que ya se cuenta aparte (el de
-  /// «Entrenamiento»); [extraTotal] y [extraHechos] suman esos elementos: solo
+  /// [excluirObjetivoId] y [excluirObjetivoIds] quitan objetivos que ya se
+  /// cuentan aparte (los de «Entrenamiento» y «Bicicleta»); [extraTotal] y [extraHechos] suman esos elementos: solo
   /// el conteo, sin detalles (Fase 8, gimnasio).
   Future<String> resumenHoy({
     String? excluirObjetivoId,
+    Set<String> excluirObjetivoIds = const {},
     int extraTotal = 0,
     int extraHechos = 0,
   }) async {
     final l = [
       for (final i in await hoyDe())
-        if (i.objetivo.id != excluirObjetivoId) i,
+        if (i.objetivo.id != excluirObjetivoId &&
+            !excluirObjetivoIds.contains(i.objetivo.id))
+          i,
     ];
     final total = l.length + extraTotal;
     if (total == 0) return MensajesHabitos.diaLibre;
