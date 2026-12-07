@@ -120,15 +120,15 @@ select pruebas.igual(pruebas.afecta($$insert into public.hab_bici_bicicletas (id
   '… la más nueva gana');
 select pruebas.igual((select nombre || '/' || count(*) over () from public.hab_bici_bicicletas), 'Nueva/1', 'queda «Nueva», una sola bicicleta');
 select pruebas.igual(pruebas.afecta($$insert into public.hab_musica_listas (id, nombre, actividad, app, enlace, orden, modificado_en)
-  values ('f8800000-0000-4000-8000-000000000001', 'Lista', 'bicicleta', 'otra', 'https://musica.ejemplo.test/lista/1', 1, now() - interval '60 minutes')
+  values ('f8800000-0000-4000-8000-000000000001', 'Lista', 'bicicleta', 'otra', 'https://open.spotify.com/lista/1', 1, now() - interval '60 minutes')
   on conflict (persona_id, id) do update set nombre = excluded.nombre, actividad = excluded.actividad, app = excluded.app, enlace = excluded.enlace,
     orden = excluded.orden, modificado_en = excluded.modificado_en$$), 1, 'Música: se crea');
 select pruebas.igual(pruebas.afecta($$insert into public.hab_musica_listas (id, nombre, actividad, app, enlace, orden, modificado_en)
-  values ('f8800000-0000-4000-8000-000000000001', 'Vieja', 'fuerza', 'otra', 'https://musica.ejemplo.test/vieja', 1, now() - interval '120 minutes')
+  values ('f8800000-0000-4000-8000-000000000001', 'Vieja', 'fuerza', 'otra', 'https://open.spotify.com/vieja', 1, now() - interval '120 minutes')
   on conflict (persona_id, id) do update set nombre = excluded.nombre, actividad = excluded.actividad, app = excluded.app, enlace = excluded.enlace,
     orden = excluded.orden, modificado_en = excluded.modificado_en$$), 0, '… la más vieja se ignora');
 select pruebas.igual(pruebas.afecta($$insert into public.hab_musica_listas (id, nombre, actividad, app, enlace, orden, modificado_en)
-  values ('f8800000-0000-4000-8000-000000000001', 'Nueva', 'fuerza', 'spotify', 'https://musica.ejemplo.test/nueva', 2, now() - interval '10 minutes')
+  values ('f8800000-0000-4000-8000-000000000001', 'Nueva', 'fuerza', 'spotify', 'https://open.spotify.com/nueva', 2, now() - interval '10 minutes')
   on conflict (persona_id, id) do update set nombre = excluded.nombre, actividad = excluded.actividad, app = excluded.app, enlace = excluded.enlace,
     orden = excluded.orden, modificado_en = excluded.modificado_en$$), 1, '… la más nueva gana');
 select pruebas.igual((select nombre || '/' || actividad || '/' || count(*) over () from public.hab_musica_listas), 'Nueva/fuerza/1', 'queda «Nueva», una sola lista');
@@ -153,7 +153,7 @@ select pruebas.igual(pruebas.afecta($$insert into public.hab_bici_bicicletas (id
 select pruebas.igual(pruebas.up_mant('f8600000-0000-5000-8000-000000000001', 7, now() - interval '5 minutes'), 1,
   'Con su bicicleta, Alex sube su propia lectura (mismo id que la de Ana)');
 select pruebas.igual(pruebas.afecta($$insert into public.hab_musica_listas (id, nombre, actividad, app, enlace, orden, modificado_en)
-  values ('f8800000-0000-4000-8000-000000000001', 'De Alex', 'bicicleta', 'otra', 'https://musica.ejemplo.test/alex', 1, now())
+  values ('f8800000-0000-4000-8000-000000000001', 'De Alex', 'bicicleta', 'otra', 'https://open.spotify.com/alex', 1, now())
   on conflict (persona_id, id) do update set nombre = excluded.nombre, modificado_en = excluded.modificado_en$$), 1,
   'Una lista de música con el mismo id que la de Ana: Alex crea la suya, sin 42501');
 select pruebas.como_postgres();

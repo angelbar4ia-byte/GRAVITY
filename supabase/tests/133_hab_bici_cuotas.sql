@@ -18,16 +18,16 @@ select pruebas.igual(pruebas.afecta($$insert into public.hab_bici_bicicletas (id
 -- ---------------------------------------------------------------- listas de música: 100
 select pruebas.como('ana@ejemplo.test');
 select pruebas.falla($$insert into public.hab_musica_listas (id, nombre, actividad, app, enlace, orden, modificado_en)
-  select gen_random_uuid(), 'l' || g, 'bicicleta', 'otra', 'https://musica.ejemplo.test/' || g, 1 + g % 20, now() from generate_series(1, 101) g$$,
+  select gen_random_uuid(), 'l' || g, 'bicicleta', 'otra', 'https://open.spotify.com/' || g, 1 + g % 20, now() from generate_series(1, 101) g$$,
   '101 listas superan el tope de 100 (54000)', '54000');
 select pruebas.igual(pruebas.afecta($$insert into public.hab_musica_listas (id, nombre, actividad, app, enlace, orden, modificado_en)
-  select gen_random_uuid(), 'l' || g, 'bicicleta', 'otra', 'https://musica.ejemplo.test/' || g, 1 + g % 20, now() from generate_series(1, 100) g$$), 100,
+  select gen_random_uuid(), 'l' || g, 'bicicleta', 'otra', 'https://open.spotify.com/' || g, 1 + g % 20, now() from generate_series(1, 100) g$$), 100,
   'Hasta 100 sí entran');
 select pruebas.falla($$insert into public.hab_musica_listas (id, nombre, actividad, app, enlace, orden, modificado_en)
-  values (gen_random_uuid(), 'una más', 'fuerza', 'otra', 'https://musica.ejemplo.test/mas', 1, now())$$, 'La siguiente se rechaza', '54000');
+  values (gen_random_uuid(), 'una más', 'fuerza', 'otra', 'https://open.spotify.com/mas', 1, now())$$, 'La siguiente se rechaza', '54000');
 select pruebas.como('alex@ejemplo.test');
 select pruebas.igual(pruebas.afecta($$insert into public.hab_musica_listas (id, nombre, actividad, app, enlace, orden, modificado_en)
-  values (gen_random_uuid(), 'mía', 'fuerza', 'otra', 'https://musica.ejemplo.test/mia', 1, now())$$), 1, 'Alex sigue guardando las suyas');
+  values (gen_random_uuid(), 'mía', 'fuerza', 'otra', 'https://open.spotify.com/mia', 1, now())$$), 1, 'Alex sigue guardando las suyas');
 
 -- ---------------------------------------------------------------- salidas: 1 500 (se siembran como postgres: es solo volumen)
 select pruebas.como_postgres();

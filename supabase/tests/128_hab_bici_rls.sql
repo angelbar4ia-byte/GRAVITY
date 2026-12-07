@@ -24,7 +24,7 @@ begin
                                        superficie, esfuerzo, clima, acompanado, estado, modificado_en)
     values (v_s, '2026-11-21', 1, p_bloque, v_b, '08:00', 240, 62000, 500, 'mixta', 3, 'despejado', false, 'hecha', now());
   insert into public.hab_musica_listas (id, nombre, actividad, app, enlace, orden, modificado_en)
-    values (v_l, 'Lista de ejemplo', 'bicicleta', 'otra', 'https://musica.ejemplo.test/lista/1', 1, now());
+    values (v_l, 'Lista de ejemplo', 'bicicleta', 'otra', 'https://open.spotify.com/lista/1', 1, now());
 end
 $$;
 create function pruebas.bici_visibles() returns integer
@@ -110,7 +110,7 @@ select pruebas.falla($$insert into public.hab_bici_perfil (modificado_en) values
 select pruebas.falla($$insert into public.hab_bici_salidas (id, fecha, n, estado, modificado_en)
   values (gen_random_uuid(), '2026-12-01', 1, 'hecha', now())$$, 'ni una salida', '42501');
 select pruebas.falla($$insert into public.hab_musica_listas (id, nombre, actividad, app, enlace, orden, modificado_en)
-  values (gen_random_uuid(), 'X', 'bicicleta', 'otra', 'https://musica.ejemplo.test/x', 1, now())$$, 'ni una lista de música', '42501');
+  values (gen_random_uuid(), 'X', 'bicicleta', 'otra', 'https://open.spotify.com/x', 1, now())$$, 'ni una lista de música', '42501');
 select pruebas.igual(pruebas.afecta($$update public.hab_bici_salidas set esfuerzo = 1$$), 0, 'ni cambia nada ajeno');
 select pruebas.igual(pruebas.afecta($$delete from public.hab_bici_salidas$$), 0, 'ni borra nada ajeno');
 select pruebas.como('diana@ejemplo.test');

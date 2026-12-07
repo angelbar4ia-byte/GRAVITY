@@ -101,7 +101,7 @@ select pruebas.igual(pruebas.afecta($$insert into public.hab_bici_salidas (id, f
 select pruebas.igual(pruebas.afecta($$insert into public.hab_bici_mantenimientos (id, bicicleta_id, tarea, fecha, modificado_en)
   values ('f8600000-0000-5000-8000-0000000000e1', 'f8500000-0000-4000-8000-0000000000e1', 'lubricar_cadena', '2026-11-14', now())$$), 1, '… su mantenimiento');
 select pruebas.igual(pruebas.afecta($$insert into public.hab_musica_listas (id, nombre, actividad, app, enlace, orden, modificado_en)
-  values ('f8800000-0000-4000-8000-0000000000e1', 'Lista de Ana', 'bicicleta', 'otra', 'https://musica.ejemplo.test/ana', 1, now())$$), 1, '… su lista de música');
+  values ('f8800000-0000-4000-8000-0000000000e1', 'Lista de Ana', 'bicicleta', 'otra', 'https://open.spotify.com/ana', 1, now())$$), 1, '… su lista de música');
 select pruebas.igual(pruebas.afecta($$insert into public.hab_bici_perfil (bicicleta_activa_id, modificado_en)
   values ('f8500000-0000-4000-8000-0000000000e1', now())$$), 1, '… y su perfil con esa bicicleta activa');
 
@@ -115,7 +115,7 @@ select pruebas.igual(pruebas.afecta($$insert into public.hab_bici_salidas (id, f
 select pruebas.igual(pruebas.afecta($$insert into public.hab_bici_mantenimientos (id, bicicleta_id, tarea, fecha, modificado_en)
   values ('f8600000-0000-5000-8000-0000000000e1', 'f8500000-0000-4000-8000-0000000000e1', 'lubricar_cadena', '2026-11-14', now())$$), 1, '… ni con el del mantenimiento');
 select pruebas.igual(pruebas.afecta($$insert into public.hab_musica_listas (id, nombre, actividad, app, enlace, orden, modificado_en)
-  values ('f8800000-0000-4000-8000-0000000000e1', 'Lista de Alex', 'bicicleta', 'otra', 'https://musica.ejemplo.test/alex', 1, now())$$), 1, '… ni con el de la lista');
+  values ('f8800000-0000-4000-8000-0000000000e1', 'Lista de Alex', 'bicicleta', 'otra', 'https://open.spotify.com/alex', 1, now())$$), 1, '… ni con el de la lista');
 select pruebas.igual(pruebas.cuenta($$select * from public.hab_bici_bicicletas$$) + pruebas.cuenta($$select * from public.hab_bici_salidas$$)
                      + pruebas.cuenta($$select * from public.hab_bici_mantenimientos$$) + pruebas.cuenta($$select * from public.hab_musica_listas$$), 4,
   'Alex solo ve lo suyo (cuatro filas)');

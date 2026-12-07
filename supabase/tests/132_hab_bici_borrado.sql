@@ -24,7 +24,7 @@ begin
     values (v_s, '2026-11-21', 1, p_bloque, v_b, '08:00', 240, 62000, 500, 'mixta', 3, 'despejado', false, 'hecha', now());
   -- (la lista sobrevive al alcance «bicicleta»: al volver a sembrar no se duplica)
   insert into public.hab_musica_listas (id, nombre, actividad, app, enlace, orden, modificado_en)
-    values (v_l, 'Lista de ejemplo', 'bicicleta', 'otra', 'https://musica.ejemplo.test/lista/1', 1, now())
+    values (v_l, 'Lista de ejemplo', 'bicicleta', 'otra', 'https://open.spotify.com/lista/1', 1, now())
     on conflict (persona_id, id) do nothing;
 end
 $$;

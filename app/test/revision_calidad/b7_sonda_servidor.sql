@@ -65,13 +65,13 @@ select pruebas.falla($$update public.hab_bici_bicicletas set intervalos = '{"lub
 select pruebas.falla($$update public.hab_bici_bicicletas set intervalos = '[1,2]' where id = pruebas.id_b(30)$$,
   'B7-5 un arreglo como intervalos se rechaza', '23514');
 
--- 6. Lo que el servidor NO puede impedir (la app lo filtra; ver informe B7-M5): texto libre y enlaces de mapa.
-insert into public.hab_musica_listas (id, nombre, actividad, app, enlace, orden, modificado_en)
-  values (pruebas.id_b(40), 'Lista', 'bicicleta', 'otra', 'https://www.google.com/maps/place/Casa/@19.4326,-99.1332,17z', 1, now());
-select pruebas.ok(true, 'B7-6 el servidor ACEPTA un enlace de Google Maps con coordenadas como «lista de música»');
-insert into public.hab_musica_listas (id, nombre, actividad, app, enlace, orden, modificado_en)
-  values (pruebas.id_b(41), 'Lista 2', 'bicicleta', 'otra', 'https://www.strava.com/routes/3456789012', 2, now());
-select pruebas.ok(true, 'B7-6 y un enlace de ruta de Strava');
+-- 6. Enlaces de mapa como «música»: desde 20261156 el servidor los rechaza (B7-M5); texto libre sigue sin poder vigilarse.
+select pruebas.falla($$insert into public.hab_musica_listas (id, nombre, actividad, app, enlace, orden, modificado_en)
+  values (pruebas.id_b(40), 'Lista', 'bicicleta', 'otra', 'https://www.google.com/maps/place/Casa/@19.4326,-99.1332,17z', 1, now())$$,
+  'B7-6 el servidor RECHAZA un enlace de Google Maps como «lista de música» (migración 20261156)', '23514');
+select pruebas.falla($$insert into public.hab_musica_listas (id, nombre, actividad, app, enlace, orden, modificado_en)
+  values (pruebas.id_b(41), 'Lista 2', 'bicicleta', 'otra', 'https://www.strava.com/routes/3456789012', 2, now())$$,
+  'B7-6 y un enlace de ruta de Strava', '23514');
 insert into public.hab_bici_mantenimientos (id, bicicleta_id, tarea, fecha, nota, modificado_en)
   values (pruebas.id_b(42), pruebas.id_b(30), 'otra', '2026-12-01', 'Taller de Don Beto en Calle Reforma 123, Col. Centro', now());
 select pruebas.ok(true, 'B7-6 y una nota de mantenimiento con un domicilio de taller');
@@ -101,7 +101,7 @@ select pruebas.ok(not has_function_privilege('authenticated', 'public.hab_bici_v
 -- 9. Alcance «bicicleta» y «todo»: lo que queda y lo que no.
 select pruebas.como('ana@ejemplo.test');
 insert into public.hab_musica_listas (id, nombre, actividad, app, enlace, orden, modificado_en)
-  values (pruebas.id_b(50), 'Lista de Ana', 'bicicleta', 'otra', 'https://musica.ejemplo.test/x', 1, now());
+  values (pruebas.id_b(50), 'Lista de Ana', 'bicicleta', 'otra', 'https://open.spotify.com/playlist/x', 1, now());
 -- El objetivo «Bicicleta» y su registro del día (lo que escribe la app al registrar una salida).
 insert into public.hab_objetivos (id, titulo, area, tipo, fecha_inicio, unidad, meta_valor, frecuencia, modificado_en)
   values (pruebas.id_b(60), 'Bicicleta', 'salud', 'meta', '2026-11-01', 'salidas del mes', 3, 'total', now());

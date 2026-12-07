@@ -12,7 +12,7 @@ begin
     values ('f8600000-0000-5000-8000-000000000001', 'f8500000-0000-4000-8000-000000000001', 'lubricar_cadena', '2026-11-14', now());
   insert into public.hab_bici_salidas (id, fecha, estado, modificado_en) values ('f8700000-0000-5000-8000-000000000001', '2026-11-21', 'hecha', now());
   insert into public.hab_musica_listas (id, nombre, actividad, app, enlace, orden, modificado_en)
-    values ('f8800000-0000-4000-8000-000000000001', 'Lista de ejemplo', 'bicicleta', 'otra', 'https://musica.ejemplo.test/lista/1', 1, now());
+    values ('f8800000-0000-4000-8000-000000000001', 'Lista de ejemplo', 'bicicleta', 'otra', 'https://open.spotify.com/lista/1', 1, now());
 end
 $$;
 grant execute on function pruebas.sembrar_bici() to authenticated;
@@ -239,7 +239,7 @@ select pruebas.falla($$insert into public.hab_bici_salidas (id, fecha, bicicleta
   values (gen_random_uuid(), '2026-12-05', gen_random_uuid(), 'hecha', now())$$, 'Una bicicleta que no existe, no', '23503');
 
 -- ---------------------------------------------------------------- listas de música (el detalle está en 135)
-select pruebas.falla($$update public.hab_musica_listas set enlace = 'http://musica.ejemplo.test/lista/1'$$, 'El enlace de música es https (http sin cifrar, no)', '23514');
+select pruebas.falla($$update public.hab_musica_listas set enlace = 'http://open.spotify.com/lista/1'$$, 'El enlace de música es https (http sin cifrar, no)', '23514');
 select pruebas.falla($$update public.hab_musica_listas set actividad = 'yoga'$$, 'actividad fuera de la lista', '23514');
 select pruebas.falla($$update public.hab_musica_listas set app = 'radio'$$, 'app fuera de la lista', '23514');
 
@@ -260,7 +260,7 @@ select pruebas.ok((select modificado_en <= now() + interval '5 minutes' from pub
 select pruebas.igual(pruebas.afecta($$update public.hab_bici_bicicletas set nombre = 'Futura', modificado_en = now() + interval '30 days'$$), 1, 'Lo mismo en una bicicleta…');
 select pruebas.ok((select modificado_en <= now() + interval '5 minutes' from public.hab_bici_bicicletas), '… ajustada');
 select pruebas.igual(pruebas.afecta($$insert into public.hab_musica_listas (id, nombre, actividad, app, enlace, orden, modificado_en)
-  values ('f8800000-0000-4000-8000-0000000000f1', 'Futura', 'fuerza', 'otra', 'https://musica.ejemplo.test/lista/f', 2, now() + interval '10 days')$$), 1,
+  values ('f8800000-0000-4000-8000-0000000000f1', 'Futura', 'fuerza', 'otra', 'https://open.spotify.com/lista/f', 2, now() + interval '10 days')$$), 1,
   'Una fila nueva con fecha del futuro lejano entra…');
 select pruebas.ok((select modificado_en <= now() + interval '5 minutes' from public.hab_musica_listas where id = 'f8800000-0000-4000-8000-0000000000f1'), '… también ajustada');
 select pruebas.falla($$update public.hab_bici_salidas set persona_id = pruebas.id_persona('alex@ejemplo.test')$$, 'La persona de una salida no cambia', '42501');

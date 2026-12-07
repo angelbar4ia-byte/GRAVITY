@@ -1,5 +1,5 @@
--- Bicicleta (Fase 8, B2, CA-B-23, PB-14): enlaces de música. Solo https, de 10 a 300 caracteres; el dominio no se
--- restringe, el esquema sí. La tabla es compartida: el gimnasio y la bicicleta leen la misma lista (no tiene
+-- Bicicleta (Fase 8, B2, CA-B-23, PB-14): enlaces de música. Solo https, de 10 a 300 caracteres y, desde 20261156 (B7-M5), solo
+-- de un servicio de música permitido (el detalle está en 138_hab_musica_servicios.sql). La tabla es compartida: el gimnasio y la bicicleta leen la misma lista (no tiene
 -- columna de módulo, solo de actividad). Cada persona ve solo las suyas. Borrado (decisión del dueño del 25/nov/2026, la
 -- música será un módulo propio): el alcance «bicicleta» NO borra las listas; «entrenamiento» tampoco; solo «todo».
 begin;
@@ -8,18 +8,18 @@ select pruebas.como('ana@ejemplo.test');
 
 -- ---------------------------------------------------------------- enlace: solo https
 select pruebas.igual(pruebas.afecta($$insert into public.hab_musica_listas (id, nombre, actividad, app, enlace, orden, modificado_en)
-  values (gen_random_uuid(), 'Spotify (ejemplo)', 'bicicleta', 'spotify', 'https://open.spotify.example/playlist/abc123', 1, now()),
-         (gen_random_uuid(), 'Amazon Music (ejemplo)', 'fuerza', 'amazon_music', 'https://music.amazon.example/playlists/xyz', 2, now()),
-         (gen_random_uuid(), 'Otra app (ejemplo)', 'traslado', 'otra', 'https://otra.example/lista?id=7&x=y#parte', 3, now())$$), 3,
-  'Enlaces https de varias apps y dominios entran (el dominio no se restringe)');
+  values (gen_random_uuid(), 'Spotify (ejemplo)', 'bicicleta', 'spotify', 'https://open.spotify.com/playlist/abc123', 1, now()),
+         (gen_random_uuid(), 'Amazon Music (ejemplo)', 'fuerza', 'amazon_music', 'https://music.amazon.com/playlists/xyz', 2, now()),
+         (gen_random_uuid(), 'Otra app (ejemplo)', 'traslado', 'otra', 'https://music.youtube.com/playlist?list=7&x=y#parte', 3, now())$$), 3,
+  'Enlaces https de varios servicios de música entran (el anfitrión debe ser de la lista de 138)');
 select pruebas.falla($$insert into public.hab_musica_listas (id, nombre, actividad, app, enlace, orden, modificado_en)
-  values (gen_random_uuid(), 'X', 'bicicleta', 'otra', 'http://musica.ejemplo.test/lista/1', 4, now())$$, 'http sin cifrar se rechaza', '23514');
+  values (gen_random_uuid(), 'X', 'bicicleta', 'otra', 'http://open.spotify.com/lista/1', 4, now())$$, 'http sin cifrar se rechaza', '23514');
 select pruebas.falla($$insert into public.hab_musica_listas (id, nombre, actividad, app, enlace, orden, modificado_en)
-  values (gen_random_uuid(), 'X', 'bicicleta', 'otra', 'HTTPS://musica.ejemplo.test/lista/1', 4, now())$$, 'El esquema va en minúsculas: HTTPS:// se rechaza', '23514');
+  values (gen_random_uuid(), 'X', 'bicicleta', 'otra', 'HTTPS://open.spotify.com/lista/1', 4, now())$$, 'El esquema va en minúsculas: HTTPS:// se rechaza', '23514');
 select pruebas.falla($$insert into public.hab_musica_listas (id, nombre, actividad, app, enlace, orden, modificado_en)
   values (gen_random_uuid(), 'X', 'bicicleta', 'otra', 'javascript:alert(1)//https://x.example', 4, now())$$, 'javascript: se rechaza', '23514');
 select pruebas.falla($$insert into public.hab_musica_listas (id, nombre, actividad, app, enlace, orden, modificado_en)
-  values (gen_random_uuid(), 'X', 'bicicleta', 'otra', 'intent://musica.ejemplo.test/lista#Intent;scheme=https;end', 4, now())$$, 'intent: se rechaza', '23514');
+  values (gen_random_uuid(), 'X', 'bicicleta', 'otra', 'intent://open.spotify.com/lista#Intent;scheme=https;end', 4, now())$$, 'intent: se rechaza', '23514');
 select pruebas.falla($$insert into public.hab_musica_listas (id, nombre, actividad, app, enlace, orden, modificado_en)
   values (gen_random_uuid(), 'X', 'bicicleta', 'otra', 'file:///sdcard/Download/lista.m3u', 4, now())$$, 'file: se rechaza', '23514');
 select pruebas.falla($$insert into public.hab_musica_listas (id, nombre, actividad, app, enlace, orden, modificado_en)
@@ -31,11 +31,11 @@ select pruebas.falla($$insert into public.hab_musica_listas (id, nombre, activid
 select pruebas.falla($$insert into public.hab_musica_listas (id, nombre, actividad, app, enlace, orden, modificado_en)
   values (gen_random_uuid(), 'X', 'bicicleta', 'otra', 'geo:19.4326,-99.1332', 4, now())$$, 'geo: se rechaza (eso es una ruta, va en el dispositivo)', '23514');
 select pruebas.falla($$insert into public.hab_musica_listas (id, nombre, actividad, app, enlace, orden, modificado_en)
-  values (gen_random_uuid(), 'X', 'bicicleta', 'otra', 'musica.ejemplo.test/lista/1', 4, now())$$, 'Sin esquema se rechaza', '23514');
+  values (gen_random_uuid(), 'X', 'bicicleta', 'otra', 'open.spotify.com/lista/1', 4, now())$$, 'Sin esquema se rechaza', '23514');
 select pruebas.falla($$insert into public.hab_musica_listas (id, nombre, actividad, app, enlace, orden, modificado_en)
-  values (gen_random_uuid(), 'X', 'bicicleta', 'otra', 'https://musica.ejemplo.test/mi lista', 4, now())$$, 'Un enlace con espacios se rechaza', '23514');
+  values (gen_random_uuid(), 'X', 'bicicleta', 'otra', 'https://open.spotify.com/mi lista', 4, now())$$, 'Un enlace con espacios se rechaza', '23514');
 select pruebas.falla($$insert into public.hab_musica_listas (id, nombre, actividad, app, enlace, orden, modificado_en)
-  values (gen_random_uuid(), 'X', 'bicicleta', 'otra', E'https://musica.ejemplo.test/lista\n', 4, now())$$, '… ni con salto de línea', '23514');
+  values (gen_random_uuid(), 'X', 'bicicleta', 'otra', E'https://open.spotify.com/lista\n', 4, now())$$, '… ni con salto de línea', '23514');
 select pruebas.falla($$insert into public.hab_musica_listas (id, nombre, actividad, app, enlace, orden, modificado_en)
   values (gen_random_uuid(), 'X', 'bicicleta', 'otra', null, 4, now())$$, 'El enlace es obligatorio', '23502');
 
@@ -44,35 +44,37 @@ select pruebas.falla($$insert into public.hab_musica_listas (id, nombre, activid
   values (gen_random_uuid(), 'X', 'bicicleta', 'otra', 'https://', 4, now())$$, 'Solo el esquema (8 caracteres) se rechaza', '23514');
 select pruebas.falla($$insert into public.hab_musica_listas (id, nombre, actividad, app, enlace, orden, modificado_en)
   values (gen_random_uuid(), 'X', 'bicicleta', 'otra', 'https://a', 4, now())$$, '9 caracteres se rechaza', '23514');
-select pruebas.igual(pruebas.afecta($$insert into public.hab_musica_listas (id, nombre, actividad, app, enlace, orden, modificado_en)
-  values (gen_random_uuid(), 'Corto', 'bicicleta', 'otra', 'https://ab', 4, now())$$), 1, '10 caracteres entra');
-select pruebas.igual(pruebas.afecta($$insert into public.hab_musica_listas (id, nombre, actividad, app, enlace, orden, modificado_en)
-  values (gen_random_uuid(), 'Largo', 'bicicleta', 'otra', 'https://' || repeat('a', 292), 5, now())$$), 1, '300 caracteres entra');
 select pruebas.falla($$insert into public.hab_musica_listas (id, nombre, actividad, app, enlace, orden, modificado_en)
-  values (gen_random_uuid(), 'X', 'bicicleta', 'otra', 'https://' || repeat('a', 293), 6, now())$$, '301 caracteres se rechaza', '23514');
+  values (gen_random_uuid(), 'X', 'bicicleta', 'otra', 'https://ab', 4, now())$$, '10 caracteres con un anfitrión que no es de música se rechaza (desde B7-M5 el mínimo útil es el de https://youtu.be)', '23514');
+select pruebas.igual(pruebas.afecta($$insert into public.hab_musica_listas (id, nombre, actividad, app, enlace, orden, modificado_en)
+  values (gen_random_uuid(), 'Corto', 'bicicleta', 'otra', 'https://youtu.be', 4, now())$$), 1, 'El enlace permitido más corto (16 caracteres) entra');
+select pruebas.igual(pruebas.afecta($$insert into public.hab_musica_listas (id, nombre, actividad, app, enlace, orden, modificado_en)
+  values (gen_random_uuid(), 'Largo', 'bicicleta', 'otra', 'https://open.spotify.com/' || repeat('a', 275), 5, now())$$), 1, '300 caracteres entra');
+select pruebas.falla($$insert into public.hab_musica_listas (id, nombre, actividad, app, enlace, orden, modificado_en)
+  values (gen_random_uuid(), 'X', 'bicicleta', 'otra', 'https://open.spotify.com/' || repeat('a', 276), 6, now())$$, '301 caracteres se rechaza', '23514');
 
 -- ---------------------------------------------------------------- las demás columnas
 select pruebas.falla($$insert into public.hab_musica_listas (id, nombre, actividad, app, enlace, orden, modificado_en)
-  values (gen_random_uuid(), '   ', 'bicicleta', 'otra', 'https://musica.ejemplo.test/x', 6, now())$$, 'nombre vacío', '23514');
+  values (gen_random_uuid(), '   ', 'bicicleta', 'otra', 'https://open.spotify.com/x', 6, now())$$, 'nombre vacío', '23514');
 select pruebas.falla($$insert into public.hab_musica_listas (id, nombre, actividad, app, enlace, orden, modificado_en)
-  values (gen_random_uuid(), repeat('n', 61), 'bicicleta', 'otra', 'https://musica.ejemplo.test/x', 6, now())$$, 'nombre de 61 caracteres', '23514');
+  values (gen_random_uuid(), repeat('n', 61), 'bicicleta', 'otra', 'https://open.spotify.com/x', 6, now())$$, 'nombre de 61 caracteres', '23514');
 select pruebas.igual(pruebas.afecta($$insert into public.hab_musica_listas (id, nombre, actividad, app, enlace, orden, modificado_en)
-  values (gen_random_uuid(), repeat('n', 60), 'bicicleta', 'otra', 'https://musica.ejemplo.test/x', 6, now())$$), 1, 'nombre de 60 caracteres entra');
+  values (gen_random_uuid(), repeat('n', 60), 'bicicleta', 'otra', 'https://open.spotify.com/x', 6, now())$$), 1, 'nombre de 60 caracteres entra');
 select pruebas.falla($$insert into public.hab_musica_listas (id, nombre, actividad, app, enlace, orden, modificado_en)
-  values (gen_random_uuid(), 'X', 'yoga', 'otra', 'https://musica.ejemplo.test/x', 7, now())$$, 'actividad fuera de la lista', '23514');
+  values (gen_random_uuid(), 'X', 'yoga', 'otra', 'https://open.spotify.com/x', 7, now())$$, 'actividad fuera de la lista', '23514');
 select pruebas.igual(pruebas.afecta($$insert into public.hab_musica_listas (id, nombre, actividad, app, enlace, orden, modificado_en)
-  select gen_random_uuid(), 'A ' || a, a, 'otra', 'https://musica.ejemplo.test/' || a, 7, now()
+  select gen_random_uuid(), 'A ' || a, a, 'otra', 'https://open.spotify.com/' || a, 7, now()
   from unnest(array['bicicleta', 'fuerza', 'regenerativo', 'traslado', 'devocional']) a$$), 5, 'Las cinco actividades entran');
 select pruebas.falla($$insert into public.hab_musica_listas (id, nombre, actividad, app, enlace, orden, modificado_en)
-  values (gen_random_uuid(), 'X', 'bicicleta', 'youtube', 'https://musica.ejemplo.test/x', 8, now())$$, 'app fuera de spotify, amazon_music y otra', '23514');
+  values (gen_random_uuid(), 'X', 'bicicleta', 'youtube', 'https://open.spotify.com/x', 8, now())$$, 'app fuera de spotify, amazon_music y otra', '23514');
 select pruebas.falla($$insert into public.hab_musica_listas (id, nombre, actividad, app, enlace, orden, modificado_en)
-  values (gen_random_uuid(), 'X', 'bicicleta', 'otra', 'https://musica.ejemplo.test/x', 0, now())$$, 'orden 0', '23514');
+  values (gen_random_uuid(), 'X', 'bicicleta', 'otra', 'https://open.spotify.com/x', 0, now())$$, 'orden 0', '23514');
 select pruebas.falla($$insert into public.hab_musica_listas (id, nombre, actividad, app, enlace, orden, modificado_en)
-  values (gen_random_uuid(), 'X', 'bicicleta', 'otra', 'https://musica.ejemplo.test/x', 21, now())$$, 'orden 21', '23514');
+  values (gen_random_uuid(), 'X', 'bicicleta', 'otra', 'https://open.spotify.com/x', 21, now())$$, 'orden 21', '23514');
 select pruebas.igual(pruebas.afecta($$insert into public.hab_musica_listas (id, nombre, actividad, app, enlace, orden, modificado_en)
-  values (gen_random_uuid(), 'Orden 20', 'bicicleta', 'otra', 'https://musica.ejemplo.test/x', 20, now())$$), 1, 'orden 20 entra');
-select pruebas.falla($$update public.hab_musica_listas set enlace = 'http://musica.ejemplo.test/x' where nombre = 'Corto'$$, 'Cambiar el enlace a http también se rechaza', '23514');
-select pruebas.igual(pruebas.afecta($$update public.hab_musica_listas set enlace = 'https://otra.example/nueva' where nombre = 'Corto'$$), 1, '… y a otro https entra');
+  values (gen_random_uuid(), 'Orden 20', 'bicicleta', 'otra', 'https://open.spotify.com/x', 20, now())$$), 1, 'orden 20 entra');
+select pruebas.falla($$update public.hab_musica_listas set enlace = 'http://open.spotify.com/x' where nombre = 'Corto'$$, 'Cambiar el enlace a http también se rechaza', '23514');
+select pruebas.igual(pruebas.afecta($$update public.hab_musica_listas set enlace = 'https://soundcloud.com/nueva' where nombre = 'Corto'$$), 1, '… y a otro https entra');
 
 -- ---------------------------------------------------------------- compartida entre el gimnasio y la bicicleta
 select pruebas.ok((select count(*) = 0 from information_schema.columns
@@ -88,7 +90,7 @@ select pruebas.igual(pruebas.cuenta($$select * from public.hab_musica_listas$$),
 select pruebas.como('alex@ejemplo.test');
 select pruebas.igual(pruebas.cuenta($$select * from public.hab_musica_listas$$), 0, 'La pareja no ve las listas de Ana');
 select pruebas.igual(pruebas.afecta($$insert into public.hab_musica_listas (id, nombre, actividad, app, enlace, orden, modificado_en)
-  values (gen_random_uuid(), 'La de Alex', 'fuerza', 'amazon_music', 'https://music.amazon.example/alex', 1, now())$$), 1, 'Alex guarda la suya');
+  values (gen_random_uuid(), 'La de Alex', 'fuerza', 'amazon_music', 'https://music.amazon.com/alex', 1, now())$$), 1, 'Alex guarda la suya');
 select pruebas.igual(pruebas.cuenta($$select * from public.hab_musica_listas$$), 1, '… y solo ve esa');
 select pruebas.como('ana@ejemplo.test');
 select pruebas.igual(pruebas.cuenta($$select * from public.hab_musica_listas where nombre = 'La de Alex'$$), 0, 'Ana tampoco ve la de Alex');
