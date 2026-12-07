@@ -1,5 +1,7 @@
 # Fase 8 · Cuidados · Rutina física en cama de Papá (especificación)
 
+> **EN PAUSA (7/dic/2026).** El dueño decidió dejar **todo lo de Papá pendiente y fuera del trabajo actual**: no se construye nada de esta especificación y no se continúa. **No se borra:** el documento y lo ya construido (Cuidados, «Menú de Papá», tablas `cui_*`) se conservan tal como están, por si el dueño decide retomarlos o reutilizarlos para otra persona bajo cuidado.
+>
 > v0.2, 23/nov/2026. **Borrador para el dueño.** Solo especificación: no hay código, migraciones ni pruebas todavía. Base: D2, D3, D5, D6, D13, D14, D18, D20, D23 y D28 (`docs/DECISIONES.md`), `docs/specs/fase-5-cuidados.md` y el código de Cuidados ya construido. Se especifica a la par con el gimnasio propio del dueño (`fase-8-habitos-gimnasio.md`, otro agente); **este documento no depende de aquel ni lo usa**.
 >
 > **Hechos de partida (23/nov/2026).**
