@@ -1,0 +1,84 @@
+# Aplicar la versión nueva a tu nube (migraciones 20261146 a 20261155 y la app)
+
+> Guía para el dueño, 7/dic/2026. **Hazla en una sola sesión, sin dejar la app vieja y la base nueva (o al revés) por horas.** Nada de esto se probó contra tu Supabase real: es lo que hay que comprobar al aplicar.
+
+## Por qué el orden importa
+
+Desde la migración `20261154` y `20261155`, las tablas de gimnasio, bicicleta, música, objetivos, bloques, registros, marcas de la Biblia y revisiones tienen llave primaria `(persona_id, id)`. La app nueva sube con `on_conflict=persona_id,id`; la app vieja sube con `on_conflict=id`, que ya no tiene llave y Postgres rechaza (error 42P10). Por eso la app y la base tienen que cambiar juntas. **Lo que registres mientras tanto no se pierde:** se guarda primero en el equipo y la cola lo reenvía cuando la nube ya es compatible.
+
+## 0. Antes de empezar (10 minutos)
+
+1. En tu laptop, dentro del repositorio: `git pull` (rama `claude/zen-pasteur-b0jblz`).
+2. **Respaldo** de tu base (por si hay que volver atrás; la CLI guarda el esquema y los datos):
+   ```
+   supabase db dump --linked -f respaldo-antes-1146.sql
+   supabase db dump --linked --data-only -f respaldo-datos-antes-1146.sql
+   ```
+   (Si tu versión de la CLI no entiende `--linked`, prueba `--remote` o `--db-url "<cadena de conexión>"`.) **No subas esos archivos a git:** llevan tus datos.
+3. Revisa qué migraciones ya tiene tu nube y cuáles faltan:
+   ```
+   supabase migration list --linked
+   ```
+   Las pendientes esperadas son de `20261146000000` a `20261155000000` (Finanzas: fugas, dispersión, Realtime, cambiar reparto, pagos al corte, ingreso anulado; Hábitos: gimnasio, bicicleta, llaves por persona 1 y 2).
+
+## 1. Construir e instalar la app nueva (ANTES de aplicar las migraciones)
+
+Compila e instala en el teléfono y en la laptop, pero **todavía no apliques las migraciones**:
+
+- **Teléfono (Galaxy A52):**
+  ```
+  cd app
+  flutter build apk --release --target-platform android-arm64 ^
+    --dart-define=SUPABASE_URL=https://mbrscjdozqeucwzcncux.supabase.co ^
+    --dart-define=SUPABASE_ANON_KEY=<tu clave publicable> ^
+    --dart-define=GRAVITY_DISPOSITIVO=telefono
+  flutter install -d R58RA28F1SV
+  ```
+  (En PowerShell usa el acento grave `` ` `` en lugar de `^`.) La clave publicable (anon) va en tu terminal; **no la pegues en el chat ni en el repositorio**. Es la primera vez que Gradle compila `flutter_tts`, `sherpa_onnx` y `audioplayers` y el Kotlin de las pantallas encendida y segura: **si falla, copia el mensaje del error** (no la clave) para corregirlo.
+- **Laptop (Windows):** necesita `nuget.exe` en el PATH y conexión en la primera compilación (por `flutter_tts`):
+  ```
+  flutter build windows --release --dart-define=SUPABASE_URL=https://mbrscjdozqeucwzcncux.supabase.co --dart-define=SUPABASE_ANON_KEY=<tu clave publicable> --dart-define=GRAVITY_DISPOSITIVO=laptop
+  ```
+- **Antes de seguir:** abre la app nueva en el teléfono y comprueba que entra, que ves Finanzas y Hábitos y que no se cierra. Si falla aquí, no apliques nada.
+
+## 2. Aplicar las migraciones (en los siguientes minutos)
+
+```
+supabase db push --dry-run     # debe listar solo 20261146 … 20261155; si lista más o menos, detente
+supabase db push               # sin --include-seed
+```
+
+(Si dice que apunta a la base local, agrega `--linked` —o `--remote` según tu versión— y repite el `--dry-run`.) Cada migración corre en su transacción: si una falla, esa se revierte y las anteriores quedan aplicadas; **copia el mensaje** y no sigas.
+
+Después, en el editor SQL del panel, como dueño:
+
+```sql
+select public.fin_realtime_instalar_politica();   -- debe devolver «instalada»
+```
+
+(Si dice que Realtime no está activado, actívalo en *Database › Replication* y vuelve a ejecutar.)
+
+## 3. Funciones Edge (solo si cambiaron)
+
+Cuando el agente del filtro D3 de la bici termine, la función del asistente cambia:
+
+```
+supabase functions deploy gravity-asistente
+```
+
+`enviar-avisos` no cambió en esta tanda.
+
+## 4. Prueba de humo (10 minutos, con las dos apps abiertas)
+
+1. **Finanzas:** registra un gasto pequeño en el teléfono; debe verse en la laptop sin refrescar (Realtime) o al arrastrar para refrescar.
+2. **Hábitos:** marca un hábito en el teléfono; abre la laptop y comprueba que está. Anota la revisión semanal de esta semana: no debe dar error de duplicado.
+3. **Gimnasio:** abre *Entrenamiento*, captura un dato del inventario (por ejemplo una banda), inicia y termina una sesión corta con una serie. Mira en el panel de Supabase (*Table editor*) que existe la fila en `hab_ent_sesiones` y que **no hay ninguna columna ni fila de molestias**.
+4. **Sin señal:** activa el modo avión, termina otra sesión de gimnasio, apaga el modo avión y comprueba que sube sola, una vez.
+5. **Bicicleta:** abre *Bicicleta* y crea tu bicicleta; revisa que en el servidor no hay rutas, coordenadas ni contacto.
+6. Si algo da error 400/42P10, anota qué pantalla era.
+
+## Si algo sale mal
+
+- **Falla una migración:** no sigas; guarda el mensaje. Las ya aplicadas quedan. El respaldo del paso 0 permite reconstruir.
+- **La app nueva da errores al subir después de aplicar:** casi seguro es la app vieja en otro dispositivo (tablet, laptop) que aún sube con `on_conflict=id`. Actualízala.
+- **No hay «deshacer» automático** de una migración. Para volver atrás habría que restaurar el respaldo en un proyecto aparte y revisar qué cambió; avísame antes de intentarlo.
