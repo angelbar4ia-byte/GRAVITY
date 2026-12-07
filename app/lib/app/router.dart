@@ -12,6 +12,7 @@ import '../nucleo/contratos/roles.dart';
 import '../nucleo/contratos/rutas.dart';
 import '../nucleo/permisos/permisos.dart';
 import 'avisos/con_avisos.dart' show tipoEquipoAvisosProvider;
+import 'bicicleta/rutas_bicicleta.dart';
 import 'cascarones/cascaron.dart';
 import 'dispositivo.dart';
 import 'gimnasio/rutas_gimnasio.dart';
@@ -43,6 +44,12 @@ final rutasGimnasioProvider = Provider<List<RouteBase>>(
   (ref) => rutasGimnasio(),
 );
 
+/// Rutas de «Bicicleta» (Fase 8, B3): cuelgan de Hábitos
+/// (`/habitos/bicicleta/…`). Las pantallas las pone `pantallaBicicletaProvider`.
+final rutasBicicletaProvider = Provider<List<RouteBase>>(
+  (ref) => rutasBicicleta(),
+);
+
 final routerProvider = Provider<GoRouter>((ref) {
   // Cada cambio de rol (entrar, salir, PIN en la tablet) vuelve a evaluar
   // las redirecciones.
@@ -63,9 +70,12 @@ final routerProvider = Provider<GoRouter>((ref) {
     ),
     routes: rutasDeGravity(
       finanzas: ref.read(rutasFinanzasProvider),
-      habitos: _conGimnasio(
+      habitos: _conSubmodulos(
         ref.read(rutasHabitosProvider),
-        ref.read(rutasGimnasioProvider),
+        [
+          ...ref.read(rutasGimnasioProvider),
+          ...ref.read(rutasBicicletaProvider),
+        ],
       ),
     ),
     errorBuilder: (context, estado) => const _PantallaNoEncontrada(),
@@ -77,10 +87,13 @@ final routerProvider = Provider<GoRouter>((ref) {
   return router;
 });
 
-/// Las rutas de Hábitos con las de «Mi gimnasio». Si Hábitos no tiene rutas (el
-/// módulo aún no está montado), el módulo sigue en «Próximamente».
-List<RouteBase> _conGimnasio(List<RouteBase> habitos, List<RouteBase> gimnasio) =>
-    habitos.isEmpty ? habitos : [...habitos, ...gimnasio];
+/// Las rutas de Hábitos con las de «Mi gimnasio» y «Bicicleta». Si Hábitos no
+/// tiene rutas (el módulo aún no está montado), el módulo sigue en
+/// «Próximamente».
+List<RouteBase> _conSubmodulos(
+  List<RouteBase> habitos,
+  List<RouteBase> submodulos,
+) => habitos.isEmpty ? habitos : [...habitos, ...submodulos];
 
 /// Página sin animación para cambiar de pestaña.
 Page<void> _sinAnimacion(GoRouterState estado, Widget pantalla) =>

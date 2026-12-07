@@ -92,5 +92,36 @@
         <intent>
             <action android:name="android.intent.action.TTS_SERVICE"/>
         </intent>
+        <!-- Bicicleta (Fase 8, B3): url_launcher abre enlaces de OTRAS apps
+             (música, mapa, clima) y el marcador y los mensajes del teléfono
+             con un toque de la persona. Desde Android 11, para poder
+             comprobar si hay una app que los abra hay que declarar estos
+             cuatro esquemas (README de url_launcher, "Android"). Son
+             consultas, NO permisos: la app no pide ubicación, ni CALL_PHONE,
+             ni SEND_SMS, ni READ_CONTACTS; no llama ni envía nada sola. -->
+        <intent>
+            <action android:name="android.intent.action.VIEW"/>
+            <data android:scheme="https"/>
+        </intent>
+        <intent>
+            <action android:name="android.intent.action.VIEW"/>
+            <data android:scheme="tel"/>
+        </intent>
+        <intent>
+            <action android:name="android.intent.action.DIAL"/>
+            <data android:scheme="tel"/>
+        </intent>
+        <intent>
+            <action android:name="android.intent.action.VIEW"/>
+            <data android:scheme="sms"/>
+        </intent>
+        <intent>
+            <action android:name="android.intent.action.SENDTO"/>
+            <data android:scheme="sms"/>
+        </intent>
+        <intent>
+            <action android:name="android.intent.action.VIEW"/>
+            <data android:scheme="geo"/>
+        </intent>
     </queries>
 </manifest>

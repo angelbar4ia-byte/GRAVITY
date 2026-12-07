@@ -19,6 +19,10 @@ import '../../nucleo/avisos/aviso.dart';
 import '../../nucleo/avisos/aviso_descanso.dart'
     show ServicioAvisoDescanso, esCargaDeAvisoDescanso;
 import '../../nucleo/avisos/recordatorios.dart';
+import '../../nucleo/avisos/recordatorios_habitos.dart'
+    show FuenteDeRecordatoriosHabitos;
+import '../../nucleo/bici/recordatorios_bici.dart'
+    show FuenteCombinadaDeRecordatorios, esCargaDeAvisoBici;
 import '../../nucleo/avisos/servicio_recordatorios_habitos.dart';
 import '../../nucleo/avisos/repositorio_avisos.dart';
 import '../../nucleo/avisos/servicio_avisos.dart';
@@ -32,6 +36,7 @@ import '../../nucleo/sesion/proveedores_sesion.dart';
 import '../../nucleo/tablet/controlador_tablet.dart';
 import '../../diseno/proveedores.dart' show relojProvider;
 import '../dispositivo.dart';
+import '../bicicleta/acceso_bicicleta.dart' show RutasBicicleta;
 import '../gimnasio/acceso_gimnasio.dart' show RutasGimnasio;
 import '../navegacion.dart';
 import '../router.dart';
@@ -68,13 +73,24 @@ final contextoAvisosProvider = Provider<ContextoAvisos>((ref) {
   );
 });
 
+/// Fuentes de recordatorios que se suman a la de Hábitos (la bicicleta, Fase 8).
+/// El arranque las pone; sin ellas, solo cuenta la de Hábitos.
+final fuentesExtraDeRecordatoriosProvider =
+    Provider<List<FuenteDeRecordatoriosHabitos>>((ref) => const []);
+
 /// Recordatorios locales de Hábitos (Fase 3): teléfono y tablet personal.
 final recordatoriosHabitosProvider = Provider<ServicioRecordatoriosHabitos>((
   ref,
 ) {
+  final extra = ref.watch(fuentesExtraDeRecordatoriosProvider);
   return ServicioRecordatoriosHabitos(
     notificador: ref.watch(notificadorProvider),
-    fuente: ref.watch(fuenteDeRecordatoriosHabitosProvider),
+    fuente: extra.isEmpty
+        ? ref.watch(fuenteDeRecordatoriosHabitosProvider)
+        : FuenteCombinadaDeRecordatorios([
+            ref.watch(fuenteDeRecordatoriosHabitosProvider),
+            ...extra,
+          ]),
     almacen: ref.watch(almacenSeguroProvider),
     contexto: () => ref.read(contextoAvisosProvider),
     preferencias: () async {
@@ -177,6 +193,11 @@ final servicioAvisosProvider = Provider<ServicioAvisos>((ref) {
       // «Termina tu descanso» lleva a la sesión en curso.
       if (esCargaDeAvisoDescanso(carga)) {
         ref.read(routerProvider).go(RutasGimnasio.sesionEnCurso);
+        return;
+      }
+      // Los avisos de la bicicleta abren Bicicleta (sin datos en el aviso).
+      if (esCargaDeAvisoBici(carga)) {
+        ref.read(routerProvider).go(RutasBicicleta.hoy);
         return;
       }
       if (carga != null && carga.startsWith('hab:')) {

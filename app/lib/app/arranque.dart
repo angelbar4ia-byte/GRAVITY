@@ -74,9 +74,17 @@ import '../nucleo/sesion/proveedores_sesion.dart';
 import '../nucleo/sesion/servicio_sesion_demostracion.dart';
 import '../nucleo/sesion/servicio_sesion_supabase.dart';
 import '../nucleo/sesion/sesion.dart';
-import 'avisos/con_avisos.dart' show tipoEquipoAvisosProvider;
+import 'avisos/con_avisos.dart'
+    show fuentesExtraDeRecordatoriosProvider, tipoEquipoAvisosProvider;
 import 'dispositivo.dart';
 import '../nucleo/sensibles/nube_habitos.dart';
+import '../nucleo/bici/repositorio_bici.dart';
+import 'bicicleta/proveedores_bicicleta.dart'
+    show
+        AbridorUrlLauncher,
+        abridorDeEnlacesProvider,
+        fuenteDeRecordatoriosBiciProvider,
+        repositorioBiciProvider;
 import 'gimnasio/proveedores_gimnasio.dart' show repositorioGimnasioProvider;
 import 'sensibles/sensibles.dart';
 import '../nucleo/tablet/controlador_tablet.dart'
@@ -129,6 +137,23 @@ List<Override> conexionesDeLaApp() => [
     (ref) =>
         (persona) => ref.read(repositorioGimnasioProvider).borrarTodoDe(persona),
   ),
+  // «Borrar mis datos» (bicicleta o todo): también la copia local de la
+  // bicicleta y lo suyo que esperaba en la cola. Los enlaces de música solo con
+  // `todo` (decisión del dueño, 25/nov/2026). Las rutas y el contacto
+  // (ubicacion_local) son sobres: los borra el propio borrado de sensibles.
+  alBorrarBicicletaProvider.overrideWith(
+    (ref) =>
+        (persona, {required incluirMusica}) => ref
+            .read(repositorioBiciProvider)
+            .borrarSegunAlcance(persona, incluirMusica: incluirMusica),
+  ),
+  // Avisos locales de la bicicleta (viernes y sábado, títulos genéricos),
+  // sumados a los recordatorios de Hábitos.
+  fuentesExtraDeRecordatoriosProvider.overrideWith(
+    (ref) => [ref.watch(fuenteDeRecordatoriosBiciProvider)],
+  ),
+  // Enlaces de otras apps y llamadas (un toque; nunca solos): url_launcher.
+  abridorDeEnlacesProvider.overrideWithValue(const AbridorUrlLauncher()),
   bandejaDeLaTabletProvider.overrideWith(
     (ref) => BandejaDeLaTabletConCola(
       ref.watch(bandejaDeSalidaProvider),
@@ -303,6 +328,14 @@ Future<List<Override>> prepararArranque({
   final baseLocal = sesion.esDemostracion ? BaseLocal.enMemoria() : abrirBase();
   limpieza.registrar(
     (persona) => RepositorioGimnasio(baseLocal).borrarTodoDe(
+      persona,
+      incluirCola: false,
+    ),
+  );
+  // Igual con la bicicleta y la música (copia del servidor). Las rutas y el
+  // contacto no se tocan: viven solo en el equipo, como las molestias.
+  limpieza.registrar(
+    (persona) => RepositorioBici(baseLocal).borrarTodoDe(
       persona,
       incluirCola: false,
     ),

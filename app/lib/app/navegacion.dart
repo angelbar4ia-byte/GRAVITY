@@ -11,6 +11,7 @@ import '../nucleo/contratos/dispositivo.dart';
 import '../nucleo/contratos/roles.dart';
 import '../nucleo/contratos/rutas.dart';
 import '../nucleo/permisos/permisos.dart';
+import 'bicicleta/acceso_bicicleta.dart';
 import 'gimnasio/acceso_gimnasio.dart';
 
 /// Rutas propias de la plataforma (además de las del contrato `Rutas`).
@@ -462,6 +463,20 @@ String? calcularRedireccion({
     // entrado solo para una acción.
     if (gimnasio != null && enAccionDeTabletCasa && esRutaDeMolestias(ubicacion)) {
       return RutasGimnasio.hoy;
+    }
+    // Bicicleta (Fase 8): planear, registrar y ajustar no están en la tablet
+    // pública; las rutas, tampoco en la laptop; el contacto, solo donde se
+    // escribió. Lo que ese equipo no tiene vuelve a la entrada de la bicicleta.
+    final bici = destinoBiciDeRuta(ubicacion);
+    if (bici != null &&
+        equipo != null &&
+        !biciDisponibleEn(bici, equipo)) {
+      return RutasBicicleta.hoy;
+    }
+    // Nunca rutas ni contacto con una acción de la tablet de la casa, aunque
+    // alguien haya entrado solo para ella.
+    if (bici != null && enAccionDeTabletCasa && bici.llevaUbicacion) {
+      return RutasBicicleta.hoy;
     }
   }
   if (modulo != null &&
