@@ -86,7 +86,8 @@ void main() {
       );
       expect(lista('https://open.spotify.com/playlist/abc').validar(), isEmpty);
       expect(lista('http://open.spotify.com/x').validar(), isNotEmpty);
-      expect(lista('https://ab').validar(), isEmpty); // 10 justo
+      // 10 justo, pero «ab» no es un servicio de música (B7-M5).
+      expect(lista('https://ab').validar(), isNotEmpty);
       expect(lista('https://a').validar(), isNotEmpty); // 9 < 10
       expect(lista('https://a.mx/${'x' * 300}').validar(), isNotEmpty);
       expect(lista('tel:+520000000000').validar(), isNotEmpty);
@@ -104,6 +105,93 @@ void main() {
         'enlace',
         'orden',
       ]);
+    });
+  });
+
+  group('B7-M5 · solo servicios de música permitidos', () {
+    ListaMusica lista(String enlace) => ListaMusica(
+      id: 'l',
+      nombre: 'Mi lista',
+      actividad: ActividadMusica.bicicleta,
+      app: AppMusica.otra,
+      enlace: enlace,
+    );
+
+    test('la lista de anfitriones es la decidida por el dueño', () {
+      expect(anfitrionesDeMusicaPermitidos, [
+        'open.spotify.com',
+        'spotify.link',
+        'music.amazon.*',
+        'music.youtube.com',
+        'youtube.com',
+        'youtu.be',
+        'music.apple.com',
+        'deezer.com',
+        'dzr.page.link',
+        'soundcloud.com',
+        'on.soundcloud.com',
+        'tidal.com',
+      ]);
+    });
+
+    test('los enlaces de cada servicio se aceptan', () {
+      for (final e in [
+        'https://open.spotify.com/playlist/37i9dQZF1DX0XUsuxWHRQd',
+        'https://spotify.link/AbCdEfGh123',
+        'https://music.amazon.com/playlists/B012345678',
+        'https://music.amazon.com.mx/playlists/B012345678',
+        'https://music.amazon.es/user-playlists/abc',
+        'https://music.amazon.co.uk/playlists/abc',
+        'https://music.youtube.com/playlist?list=PLabc123',
+        'https://www.youtube.com/playlist?list=PLabc123',
+        'https://m.youtube.com/playlist?list=PLabc123',
+        'https://youtu.be/abc123XYZ',
+        'https://music.apple.com/mx/playlist/mi-lista/pl.abc',
+        'https://www.deezer.com/mx/playlist/123456',
+        'https://dzr.page.link/AbCd',
+        'https://soundcloud.com/usuario/sets/lista',
+        'https://on.soundcloud.com/AbCd',
+        'https://tidal.com/browse/playlist/abc-123',
+        'https://listen.tidal.com/playlist/abc-123',
+      ]) {
+        expect(lista(e).validar(), isEmpty, reason: e);
+      }
+    });
+
+    test('cualquier otro sitio se rechaza, aunque parezca de música', () {
+      for (final e in [
+        'https://www.google.com/maps/place/Parque',
+        'https://maps.app.goo.gl/AbCdEf12345',
+        'https://www.strava.com/routes/3456789012',
+        'https://ejemplo.mx/lista-de-musica',
+        // Anfitriones que solo se parecen.
+        'https://open.spotify.com.malo.mx/playlist/abc',
+        'https://notspotify.com/playlist/abc',
+        'https://youtube.com.malo.mx/watch?v=abc',
+        'https://music.amazon.malo.com/playlists/abc',
+        'https://music.amazon.com.mx.malo.mx/playlists/abc',
+        'https://amazon.com/music/lista',
+        'https://spotify.com.evil.test/x',
+      ]) {
+        expect(
+          lista(e).validar(),
+          contains(errorServicioDeMusicaNoPermitido),
+          reason: e,
+        );
+      }
+    });
+
+    test('el anfitrión se compara sin mayúsculas ni punto final', () {
+      expect(esAnfitrionDeMusica('Open.Spotify.com'), isTrue);
+      expect(esAnfitrionDeMusica('open.spotify.com.'), isTrue);
+      expect(esAnfitrionDeMusica(''), isFalse);
+      expect(esAnfitrionDeMusica('music.amazon.'), isFalse);
+      expect(esAnfitrionDeMusica('music.amazon.com.mx'), isTrue);
+    });
+
+    test('el mensaje para la persona es llano y sin culpa', () {
+      expect(mensajeEnlaceDeMusicaNoPermitido, startsWith('Pega aquí solo'));
+      expect(mensajeEnlaceDeMusicaNoPermitido, isNot(contains('!')));
     });
   });
 }

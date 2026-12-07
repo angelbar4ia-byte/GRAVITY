@@ -223,6 +223,9 @@ List<ui.TareaMantenimientoVista> tareasVista(
       if (ultimo == null || !m.fecha.isBefore(ultimo.fecha)) ultimo = m;
     }
     final falta = <String>[
+      // Frenos y llantas es de seguridad: sin «Al día» a secas (B7-B5).
+      if (e.estado == dom.EstadoTarea.alDia && e.tarea.esDeSeguridad)
+        dom.MensajesBici.revisalo,
       if (e.estado == dom.EstadoTarea.alDia && e.kmFaltanM != null)
         'faltan ${(e.kmFaltanM! / 1000).ceil()} km',
       if (e.estado == dom.EstadoTarea.alDia && e.semanasFaltan != null)

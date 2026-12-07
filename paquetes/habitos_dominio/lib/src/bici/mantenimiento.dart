@@ -26,6 +26,12 @@ enum TareaMantenimiento {
   const TareaMantenimiento(this.id);
   final String id;
 
+  /// Tareas de **seguridad**: frenos y llantas. Su intervalo no tiene fuente y
+  /// «al día» daría una tranquilidad que el estado real de los frenos no
+  /// respalda (revisión B7-B5): la pantalla nunca dice «Al día» sin más, dice
+  /// «Revísalo antes de salir».
+  bool get esDeSeguridad => this == revisarFrenosLlantas;
+
   /// Las cuatro tareas con intervalo (la lectura y «otra» no tocan).
   static const catalogo = [
     lubricarCadena,

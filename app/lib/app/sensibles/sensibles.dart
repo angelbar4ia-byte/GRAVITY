@@ -99,6 +99,14 @@ final alBorrarBicicletaProvider =
       Future<void> Function(String personaId, {required bool incluirMusica})?
     >((ref) => null);
 
+/// Borra el rastro de la bicicleta en la agenda de Hábitos (objetivo
+/// «Bicicleta», sus registros por fecha y los dos bloques) en el equipo y en el
+/// servidor; sin señal queda en la cola. Solo con el alcance `bicicleta`
+/// (decisión del dueño, 7/dic/2026). La app lo conecta en el arranque; sin
+/// conectar, no borra nada de la agenda.
+final alBorrarRastroBicicletaEnAgendaProvider =
+    Provider<Future<void> Function(String personaId)?>((ref) => null);
+
 final borradoDeMisDatosProvider = Provider<BorradoDeMisDatos>(
   (ref) => BorradoDeMisDatos(
     sobres: ref.watch(almacenDeSobresProvider),
@@ -109,5 +117,8 @@ final borradoDeMisDatosProvider = Provider<BorradoDeMisDatos>(
     cola: ref.watch(colaSinConexionProvider),
     alBorrarEntrenamiento: ref.watch(alBorrarEntrenamientoProvider),
     alBorrarBicicleta: ref.watch(alBorrarBicicletaProvider),
+    alBorrarRastroBicicletaEnAgenda: ref.watch(
+      alBorrarRastroBicicletaEnAgendaProvider,
+    ),
   ),
 );

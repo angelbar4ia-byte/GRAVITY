@@ -34,6 +34,7 @@ import 'package:drift/drift.dart';
 import 'package:habitos_dominio/habitos_dominio.dart';
 
 import '../base_local/base_local.dart';
+import '../cola/borrados_pendientes.dart';
 import '../cola/cola_sin_conexion.dart';
 import '../cola/contrato_bici.dart';
 import '../gimnasio/uuid_v5.dart';
@@ -80,7 +81,7 @@ extension BiciPerfilComoMapa on BiciPerfilFila {
 
   Map<String, Object?> aMapaServidor() => {
     'bicicleta_activa_id': bicicletaActivaId,
-    'duracion_prevista_min': duracionPrevistaMin,
+    'duracion_prevista_min': this.duracionPrevistaMin,
     'margen_revision_min': margenRevisionMin,
     'carga_piernas': cargaPiernas,
     'tope_aumento_pct': topeAumentoPct,
@@ -144,7 +145,7 @@ extension BiciMantenimientoComoMapa on BiciMantenimientoFila {
     'bicicleta_id': bicicletaId,
     'tarea': tarea,
     'fecha': fecha,
-    'odometro_m': odometroM,
+    'odometro_m': this.odometroM,
     'nota': nota,
     'modificado_en': modificadoEn.toUtc().toIso8601String(),
   };
@@ -601,6 +602,12 @@ class RepositorioBici {
   /// PostgREST), con el **último cambio gana** por `modificado_en`: lo local
   /// más nuevo o igual se queda. No encola nada (ya está en el servidor).
   /// Devuelve cuántas filas cambiaron en este equipo.
+  ///
+  /// **Respeta los borrados que esperan en la cola** (B7-M8): una salida, un
+  /// mantenimiento, una bicicleta o un enlace que la persona quitó sin señal no
+  /// vuelve aunque el servidor aún lo tenga. Al quitar una bicicleta, sus
+  /// mantenimientos tampoco vuelven y lo que la nombraba (salidas, perfil)
+  /// queda sin bicicleta, igual que al quitarla aquí.
   Future<int> fusionarDelServidor(
     String persona, {
     List<Map<String, Object?>> perfil = const [],
@@ -610,6 +617,12 @@ class RepositorioBici {
     List<Map<String, Object?>> listasMusica = const [],
   }) async {
     var cambiadas = 0;
+    final pendientes = await borradosPendientesPorTabla(
+      _base,
+      persona,
+      borradosBici,
+    );
+    final bicisQuitadas = pendientes['hab_bici_bicicletas'] ?? const {};
     await _base.transaction(() async {
       final orden = <(String, List<Map<String, Object?>>)>[
         ('hab_bici_bicicletas', bicicletas),
@@ -619,11 +632,29 @@ class RepositorioBici {
         ('hab_musica_listas', listasMusica),
       ];
       for (final (tabla, filas) in orden) {
+        final quitados = pendientes[tabla] ?? const {};
         for (final remota in filas) {
           final fila = _normalizarRemota(tabla, remota);
           if (fila == null) continue;
-          final remotoEn = DateTime.parse(fila['modificado_en']! as String);
           final local = await _modificadoLocal(tabla, persona, fila);
+          // Un borrado pendiente de esta fila: no se trae de vuelta (si la
+          // persona la volvió a crear, ya está en el equipo y se compara).
+          if (local == null && quitados.contains(fila['id'])) continue;
+          // Sus mantenimientos se van con la bicicleta quitada.
+          if (tabla == 'hab_bici_mantenimientos' &&
+              bicisQuitadas.contains(fila['bicicleta_id'])) {
+            continue;
+          }
+          // Lo que apuntaba a la bicicleta quitada queda sin bicicleta.
+          if (tabla == 'hab_bici_salidas' &&
+              bicisQuitadas.contains(fila['bicicleta_id'])) {
+            fila['bicicleta_id'] = null;
+          }
+          if (tabla == 'hab_bici_perfil' &&
+              bicisQuitadas.contains(fila['bicicleta_activa_id'])) {
+            fila['bicicleta_activa_id'] = null;
+          }
+          final remotoEn = DateTime.parse(fila['modificado_en']! as String);
           if (local != null && !_aSegundos(remotoEn).isAfter(local)) continue;
           await _escribirLocal(tabla, persona, fila, _aSegundos(remotoEn));
           cambiadas++;

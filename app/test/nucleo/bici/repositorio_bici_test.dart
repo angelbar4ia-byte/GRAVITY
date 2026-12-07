@@ -1,7 +1,9 @@
 // El repositorio local de la bicicleta (B3): local primero, validación previa
 // como la del servidor, último gana, ids v5 deterministas, borrado por alcance
 // (la música fuera del borrado de la bicicleta) y bajada del servidor.
-import 'package:drift/drift.dart' show driftRuntimeOptions;
+import 'dart:convert';
+
+import 'package:drift/drift.dart' show Value, driftRuntimeOptions;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:gravity/nucleo/base_local/base_local.dart';
 import 'package:gravity/nucleo/bici/ids_bici.dart';
@@ -628,6 +630,151 @@ void main() {
       final n = await repo.fusionarDelServidor(ej.persona, salidas: [mala]);
       expect(n, 0);
       expect(await repo.salidas(ej.persona), isEmpty);
+    });
+ 
+    group('respeta los borrados que esperan en la cola (B7-M8)', () {
+      Map<String, Object?> remotaMant(String bici) => {
+        ...ej.mantenimiento(bicicletaId: bici).aJson(),
+        'modificado_en': '2026-11-28T15:00:00Z',
+      };
+
+      test('una salida deshecha sin señal no resucita al bajar', () async {
+        await repo.guardarSalida(ej.persona, ej.salida());
+        final remota = (await repo.salidaDelDia(ej.persona, ej.sabado))!
+            .aMapaServidor();
+        await repo.borrarSalida(ej.persona, remota['id']! as String);
+        expect(await repo.salidas(ej.persona), isEmpty);
+        final n = await repo.fusionarDelServidor(ej.persona, salidas: [remota]);
+        expect(n, 0);
+        expect(await repo.salidas(ej.persona), isEmpty);
+      });
+
+      test('un mantenimiento deshecho tampoco', () async {
+        final b = ej.bicicleta();
+        await repo.guardarBicicleta(ej.persona, b);
+        final r = ej.mantenimiento(bicicletaId: b.id);
+        await repo.guardarMantenimiento(ej.persona, r);
+        await repo.borrarMantenimiento(ej.persona, r.id);
+        await repo.fusionarDelServidor(
+          ej.persona,
+          mantenimientos: [remotaMant(b.id)],
+        );
+        expect(await repo.mantenimientos(ej.persona), isEmpty);
+      });
+
+      test(
+        'una bicicleta quitada: ni ella ni sus mantenimientos vuelven y las '
+        'salidas y el perfil quedan sin bicicleta',
+        () async {
+          final b = ej.bicicleta();
+          await repo.guardarBicicleta(ej.persona, b);
+          await repo.guardarPerfil(
+            ej.persona,
+            PerfilBici(bicicletaActivaId: b.id),
+          );
+          await repo.borrarBicicleta(ej.persona, b.id);
+          await repo.fusionarDelServidor(
+            ej.persona,
+            bicicletas: [
+              {...b.aJson(), 'modificado_en': '2026-11-28T15:00:00Z'},
+            ],
+            mantenimientos: [remotaMant(b.id)],
+            salidas: [remotaSalida()..['bicicleta_id'] = b.id],
+            perfil: [
+              {
+                'bicicleta_activa_id': b.id,
+                'duracion_prevista_min': 240,
+                'margen_revision_min': 30,
+                'carga_piernas': 'normal',
+                'tope_aumento_pct': 20,
+                'preparacion': <Object?>[],
+                'modificado_en': '2026-11-28T15:00:00Z',
+              },
+            ],
+          );
+          expect(await repo.bicicletas(ej.persona), isEmpty);
+          expect(await repo.mantenimientos(ej.persona), isEmpty);
+          expect(
+            (await repo.salidaDelDia(ej.persona, ej.sabado))!.bicicletaId,
+            isNull,
+          );
+          expect((await repo.perfil(ej.persona))!.bicicletaActivaId, isNull);
+        },
+      );
+
+      test('un enlace de música quitado no vuelve', () async {
+        final l = ej.lista();
+        await repo.guardarListaMusica(ej.persona, l);
+        final remota = (await repo.listasMusica(ej.persona)).single
+            .aMapaServidor();
+        await repo.borrarListaMusica(ej.persona, l.id);
+        await repo.fusionarDelServidor(ej.persona, listasMusica: [remota]);
+        expect(await repo.listasMusica(ej.persona), isEmpty);
+      });
+
+      test('si la persona la volvió a crear, se compara como siempre', () async {
+        await repo.guardarSalida(ej.persona, ej.salida(esfuerzo: 2));
+        final id = IdsBici.salida(ej.persona, ej.sabado);
+        await repo.borrarSalida(ej.persona, id);
+        await repo.guardarSalida(ej.persona, ej.salida(esfuerzo: 4));
+        await repo.fusionarDelServidor(
+          ej.persona,
+          salidas: [remotaSalida(modificado: '2026-11-28T10:00:00Z')],
+        );
+        expect((await repo.salidaDelDia(ej.persona, ej.sabado))!.esfuerzo, 4);
+      });
+
+      test('el borrado pendiente de otra persona no cuenta', () async {
+        final id = IdsBici.salida(ej.persona, ej.sabado);
+        // Beto quitó una fila con el mismo id; Ana no ha quitado nada.
+        await repo.borrarSalida(ej.otraPersona, id);
+        final n = await repo.fusionarDelServidor(
+          ej.persona,
+          salidas: [remotaSalida()],
+        );
+        expect(n, 1);
+        expect(await repo.salidas(ej.persona), hasLength(1));
+      });
+
+      test('un borrado ya enviado no impide traerla', () async {
+        await repo.guardarSalida(ej.persona, ej.salida());
+        final remota = (await repo.salidaDelDia(ej.persona, ej.sabado))!
+            .aMapaServidor();
+        await repo.borrarSalida(ej.persona, remota['id']! as String);
+        final pendiente = (await enCola()).singleWhere(
+          (r) => r.tipo == TipoColaBici.salidaBorrar,
+        );
+        await (base.update(base.pendientes)
+              ..where((t) => t.id.equals(pendiente.id)))
+            .write(
+              const PendientesCompanion(estado: Value(EstadoPendiente.enviado)),
+            );
+        await repo.fusionarDelServidor(ej.persona, salidas: [remota]);
+        expect(await repo.salidas(ej.persona), hasLength(1));
+      });
+    });
+
+    test('aMapaServidor() de perfil y de mantenimiento da enteros (B7-B2)',
+        () async {
+      final b = ej.bicicleta();
+      await repo.guardarBicicleta(ej.persona, b);
+      await repo.guardarMantenimiento(
+        ej.persona,
+        ej.mantenimiento(bicicletaId: b.id, odometroM: 351000),
+      );
+      await repo.guardarPerfil(
+        ej.persona,
+        PerfilBici(
+          reglas: const ReglasBicicleta().copiaCon(duracionPrevistaMin: 210),
+        ),
+      );
+      final m = (await repo.mantenimientos(ej.persona)).single.aMapaServidor();
+      final p = (await repo.perfil(ej.persona))!.aMapaServidor();
+      expect(m['odometro_m'], 351000);
+      expect(p['duracion_prevista_min'], 210);
+      // Todo lo que el mapa lleva se puede serializar (sin funciones).
+      expect(() => jsonEncode(m), returnsNormally);
+      expect(() => jsonEncode(p), returnsNormally);
     });
   });
 }

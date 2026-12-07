@@ -9,6 +9,7 @@ import '../datos/modelos.dart';
 import '../datos/modelos_agenda.dart';
 import '../datos/repositorio.dart';
 import '../datos/repositorio_agenda.dart';
+import 'objetivos_propios.dart';
 import 'servicio_diario.dart';
 
 class DiaConstanciaDato {
@@ -32,7 +33,7 @@ class ServicioProgreso {
     final fin = sumarDias(l, 6);
     final os = [
       for (final o in await _repo.objetivos())
-        if (o.activo) o,
+        if (o.activo && cuentaParaRachaDiaria(o)) o,
     ];
     final regs = await _repo.registros(l, fin);
     final prog = <String, int>{};
@@ -64,7 +65,7 @@ class ServicioProgreso {
     final aj = await _agenda.ajustes();
     final os = [
       for (final o in await _repo.objetivos())
-        if (o.activo) o,
+        if (o.activo && cuentaParaRachaDiaria(o)) o,
     ];
     final desde = sumarDias(hoy, -(dias + 60));
     final regs = await _repo.registros(desde, hoy);

@@ -24,6 +24,7 @@ import '../../datos/modelos.dart';
 import '../../datos/modelos_agenda.dart';
 import '../../datos/repositorio.dart';
 import '../../datos/repositorio_agenda.dart';
+import '../../casos_uso/objetivos_propios.dart' show tituloObjetivoEntrenamiento;
 import '../datos/conversion_gimnasio.dart';
 import '../datos/lector_gimnasio.dart';
 import '../datos/modelos_gimnasio.dart';
@@ -684,7 +685,7 @@ class ServicioGimnasio {
     final id = idObjetivoEntrenamiento(persona);
     final objetivo = ObjetivoHab(
       id: id,
-      titulo: 'Entrenamiento',
+      titulo: tituloObjetivoEntrenamiento,
       area: 'salud',
       tipo: TipoObjetivo.construir,
       fechaInicio: hoy,

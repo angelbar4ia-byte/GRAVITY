@@ -678,6 +678,109 @@ void main() {
         expect(await repo.sesiones(ej.persona), hasLength(1));
       },
     );
+
+    group('respeta los borrados que esperan en la cola (B7-M8)', () {
+      Map<String, Object?> remota(Map<String, Object?> fila) => {
+        ...fila,
+        'modificado_en': '2030-01-01T00:00:00Z',
+      };
+
+      test('una sesión deshecha sin señal no resucita ni trae sus series',
+          () async {
+        final ses = (await repo.guardarSesion(
+          ej.persona,
+          ej.sesion(estado: 'completa', esfuerzo: 3),
+        )).id;
+        await repo.guardarSerie(ej.persona, ej.serie(sesionId: ses));
+        final filaSesion = remota((await repo.sesion(ej.persona, ses))!.aMapaServidor());
+        final filaSerie = remota(
+          (await repo.series(ej.persona, ses)).single.aMapaServidor(),
+        );
+        await repo.borrarSesion(ej.persona, ses);
+        expect(await repo.sesiones(ej.persona), isEmpty);
+        final n = await repo.fusionarDelServidor(
+          ej.persona,
+          sesiones: [filaSesion],
+          series: [filaSerie],
+        );
+        expect(n, 0);
+        expect(await repo.sesiones(ej.persona), isEmpty);
+        expect(await repo.series(ej.persona, ses), isEmpty);
+      });
+
+      test('una serie deshecha no vuelve; la de la misma sesión sí llega',
+          () async {
+        final ses = (await repo.guardarSesion(
+          ej.persona,
+          ej.sesion(estado: 'completa', esfuerzo: 3),
+        )).id;
+        final s1 = await repo.guardarSerie(ej.persona, ej.serie(sesionId: ses));
+        final s2 = await repo.guardarSerie(
+          ej.persona,
+          ej.serie(sesionId: ses, n: 2),
+        );
+        final remotas = [
+          for (final f in await repo.series(ej.persona, ses))
+            remota(f.aMapaServidor()),
+        ];
+        await repo.borrarSerie(ej.persona, s2);
+        final n = await repo.fusionarDelServidor(ej.persona, series: remotas);
+        expect(n, 0, reason: 's1 ya está igual y s2 está quitada');
+        expect([for (final f in await repo.series(ej.persona, ses)) f.id], [s1]);
+      });
+
+      test('una banda quitada no vuelve y sus series quedan sin banda',
+          () async {
+        final ses = (await repo.guardarSesion(
+          ej.persona,
+          ej.sesion(estado: 'completa', esfuerzo: 3),
+        )).id;
+        final banda = await repo.guardarBanda(
+          ej.persona,
+          nombre: 'Verde (ejemplo)',
+          orden: 1,
+        );
+        await repo.guardarSerie(
+          ej.persona,
+          ej.serie(sesionId: ses, bandaId: banda),
+        );
+        final filaBanda = remota(
+          (await repo.bandas(ej.persona)).single.aMapaServidor(),
+        );
+        final filaSerie = remota(
+          (await repo.series(ej.persona, ses)).single.aMapaServidor(),
+        );
+        await repo.borrarBanda(ej.persona, banda);
+        await repo.fusionarDelServidor(
+          ej.persona,
+          bandas: [filaBanda],
+          series: [filaSerie],
+        );
+        expect(await repo.bandas(ej.persona), isEmpty);
+        expect((await repo.series(ej.persona, ses)).single.bandaId, isNull);
+      });
+
+      test('si la persona la volvió a crear, se compara como siempre', () async {
+        final ses = (await repo.guardarSesion(
+          ej.persona,
+          ej.sesion(estado: 'completa', esfuerzo: 2),
+        )).id;
+        await repo.borrarSesion(ej.persona, ses);
+        await repo.guardarSesion(
+          ej.persona,
+          ej.sesion(estado: 'completa', esfuerzo: 5),
+        );
+        await repo.fusionarDelServidor(
+          ej.persona,
+          sesiones: [
+            {
+              ...remotaSesion('2000-01-01T00:00:00Z'),
+            },
+          ],
+        );
+        expect((await repo.sesion(ej.persona, ses))!.esfuerzo, 5);
+      });
+    });
   });
 }
 

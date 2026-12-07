@@ -83,7 +83,6 @@ void main() {
             'al odómetro y el borrado del servidor ya no la quita del equipo',
       );
     },
-    tags: 'hallazgo',
   );
 
   test(
@@ -107,7 +106,6 @@ void main() {
         reason: 'el mantenimiento deshecho reapareció',
       );
     },
-    tags: 'hallazgo',
   );
 
   test('último cambio gana: un cambio local más nuevo no lo pisa el servidor', () async {
@@ -138,6 +136,5 @@ void main() {
       expect(perfil['duracion_prevista_min'], isA<int>(),
           reason: 'duracion_prevista_min = ${perfil['duracion_prevista_min'].runtimeType}');
     },
-    tags: 'hallazgo',
   );
 }

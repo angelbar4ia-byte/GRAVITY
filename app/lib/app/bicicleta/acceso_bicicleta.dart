@@ -71,6 +71,14 @@ enum DestinoBici {
   /// ¿Muestra rutas o el contacto de emergencia (ubicación)? Lleva FLAG_SECURE y
   /// se oculta en modo privado.
   bool get llevaUbicacion => this == rutas || this == seguridad;
+
+  /// ¿Va con `FLAG_SECURE` (sin capturas ni vista previa en «recientes») y se
+  /// oculta en modo privado? Además de B6 y B8, **Planear (B2)**, que muestra el
+  /// nombre de la ruta elegida, y **Ajustes (B9)**, que muestra y deja editar
+  /// los enlaces de mapa y de clima (pueden llevar coordenadas). Decisión del
+  /// dueño (7/dic/2026, revisión B7-M4). No cambia dónde existe cada pantalla
+  /// ni lo que hace la tablet de la casa: eso sigue con [llevaUbicacion].
+  bool get protegeCaptura => llevaUbicacion || this == planear || this == ajustes;
 }
 
 /// Rutas con nombre, para quien navega (Hoy, GRAVITY, B5).
@@ -92,10 +100,10 @@ DestinoBici? destinoBiciDeRuta(String ubicacion) {
   return null;
 }
 
-/// `true` si [ubicacion] es una pantalla con rutas o contacto (B6 o B8): sin
-/// capturas y oculta en modo privado.
+/// `true` si [ubicacion] es una pantalla con rutas, contacto o enlaces de mapa
+/// (B2, B6, B8 o B9): sin capturas y oculta en modo privado.
 bool esRutaDeUbicacionBici(String ubicacion) =>
-    destinoBiciDeRuta(ubicacion)?.llevaUbicacion ?? false;
+    destinoBiciDeRuta(ubicacion)?.protegeCaptura ?? false;
 
 /// ¿Esa pantalla existe en ese equipo? (matriz de 6.1; ver la cabecera).
 bool biciDisponibleEn(DestinoBici destino, TipoEquipoAvisos equipo) {

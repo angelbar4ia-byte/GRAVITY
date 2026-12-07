@@ -86,6 +86,9 @@ import 'bicicleta/proveedores_bicicleta.dart'
         fuenteDeRecordatoriosBiciProvider,
         repositorioBiciProvider;
 import 'gimnasio/proveedores_gimnasio.dart' show repositorioGimnasioProvider;
+import '../modulos/habitos/bicicleta/estado/proveedores_bici.dart'
+    show servicioBicicletaProvider;
+import '../nucleo/bici/rastro_en_agenda.dart';
 import 'sensibles/sensibles.dart';
 import '../nucleo/tablet/controlador_tablet.dart'
     show alEntrarConPinProvider, alSalirDeLaTabletProvider;
@@ -146,6 +149,20 @@ List<Override> conexionesDeLaApp() => [
         (persona, {required incluirMusica}) => ref
             .read(repositorioBiciProvider)
             .borrarSegunAlcance(persona, incluirMusica: incluirMusica),
+  ),
+  // «Borrar mis datos › bicicleta»: además se va el rastro en la agenda de
+  // Hábitos (objetivo «Bicicleta», sus registros por fecha y los bloques de la
+  // preparación y la salida), en el equipo y en el servidor; sin señal queda en
+  // la cola (decisión del dueño, 7/dic/2026). Solo ese alcance: `todo`, el
+  // gimnasio y la música no pasan por aquí.
+  alBorrarRastroBicicletaEnAgendaProvider.overrideWith(
+    (ref) => (persona) async {
+      // El servicio de la bicicleta de Hábitos implementa el puerto.
+      final Object? servicio = ref.read(servicioBicicletaProvider);
+      if (servicio is BorradorDeRastroBiciEnAgenda) {
+        await servicio.borrarRastroEnAgenda();
+      }
+    },
   ),
   // Avisos locales de la bicicleta (viernes y sábado, títulos genéricos),
   // sumados a los recordatorios de Hábitos.

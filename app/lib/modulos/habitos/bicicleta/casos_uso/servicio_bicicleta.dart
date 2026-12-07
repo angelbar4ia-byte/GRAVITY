@@ -316,6 +316,7 @@ class ServicioBicicleta {
     try {
       final aj = await agenda.ajustes();
       final bloques = await agenda.bloques();
+      await _recordarBloqueSalida(_bloque(bloques, 'salida') != null);
       return _LecturaAgenda(ajustes: aj, bloques: bloques, leida: true);
     } on Exception {
       return const _LecturaAgenda(
@@ -323,6 +324,32 @@ class ServicioBicicleta {
         bloques: <BloqueHab>[],
         leida: false,
       );
+    }
+  }
+
+  /// Deja en este equipo si la salida de la bici está en la agenda (B7-M3).
+  Future<void> _recordarBloqueSalida(bool existe) async {
+    try {
+      await local.guardarBloqueSalidaEnAgenda(existe);
+    } on Exception {
+      // Es una ayuda para cuando no hay señal: nunca rompe la lectura.
+    }
+  }
+
+  /// El id del bloque de la salida con el que se marca el día: el de la agenda
+  /// si se leyó; **sin señal** (agenda sin leer), el id calculado si este equipo
+  /// sabe que el bloque existe. Así *Salí* sin señal también deja en la cola la
+  /// marca del bloque y la salida sube con su `bloque_id` (B7-M3). Con la
+  /// agenda leída y sin bloque, no hay bloque que marcar.
+  Future<String?> _idBloqueSalida(_LecturaAgenda ag, BloqueHab? bloque) async {
+    if (bloque != null) return bloque.id;
+    if (ag.leida) return null;
+    try {
+      return await local.bloqueSalidaEnAgenda()
+          ? idBloqueBici(persona, 'salida')
+          : null;
+    } on Exception {
+      return null;
     }
   }
 
@@ -726,6 +753,7 @@ class ServicioBicicleta {
     final f = soloDia(c.fecha);
     final ag = await _leerAgenda();
     final bloque = _bloque(ag.bloques, 'salida');
+    final bloqueId = await _idBloqueSalida(ag, bloque);
     final reglas = await _reglas(
       d,
       bloqueSalida: bloque,
@@ -735,7 +763,7 @@ class ServicioBicicleta {
     final salida = Salida(
       id: IdsBici.salida(persona, f),
       fecha: f,
-      bloqueId: bloque?.id,
+      bloqueId: bloqueId,
       bicicletaId: d.activa?.id,
       inicioMin: c.inicioMin,
       duracionMin: omitida ? null : c.duracionMin,
@@ -768,7 +796,7 @@ class ServicioBicicleta {
         EstadoSalida.parcial => EstadoRegistro.parcial,
         EstadoSalida.omitida => EstadoRegistro.omitido,
       },
-      bloqueId: bloque?.id,
+      bloqueId: bloqueId,
       reglas: reglas,
       motivoOmision: omitida ? _motivoParaHabitos(c.motivo) : null,
     );
@@ -835,7 +863,7 @@ class ServicioBicicleta {
     await _registrarDia(
       f,
       EstadoRegistro.pendiente,
-      bloqueId: bloque?.id,
+      bloqueId: await _idBloqueSalida(ag, bloque),
       reglas: reglas,
     );
   }
@@ -942,6 +970,7 @@ class ServicioBicicleta {
       return const ResultadoAgendaBici(bloques: 0, avisos: [], sinSenal: true);
     }
     await local.guardarHoraSalida(null);
+    await _recordarBloqueSalida(true);
     await _reprogramar();
     return ResultadoAgendaBici(bloques: 2, avisos: plan.avisos);
   }
@@ -975,6 +1004,9 @@ class ServicioBicicleta {
     final b = p.bloqueSalida;
     if (b == null) {
       await local.guardarHoraSalida(inicioMin);
+      // Sin la salida en la agenda, el aviso lo da el respaldo propio de la
+      // bici: se reprograma para que use la hora nueva (B7-M7).
+      await _reprogramar();
       return;
     }
     await agenda.guardarBloque(
@@ -1404,7 +1436,15 @@ class ServicioBicicleta {
       orden: orden.clamp(1, 20),
     );
     final errores = l.validar();
-    if (errores.isNotEmpty) throw ArgumentError(errores.first);
+    if (errores.isNotEmpty) {
+      // Un enlace de otro sitio se dice aparte (la pantalla muestra «Pega aquí
+      // solo listas de música…»); lo demás, el primer error.
+      throw ArgumentError(
+        errores.contains(errorServicioDeMusicaNoPermitido)
+            ? errorServicioDeMusicaNoPermitido
+            : errores.first,
+      );
+    }
     await repo.guardarListaMusica(persona, l);
   }
 

@@ -6,7 +6,9 @@ library;
 import 'dart:convert';
 
 import '../cola/cola_sin_conexion.dart';
+import '../contratos/roles.dart' show Modulo;
 import '../seguridad/almacen_seguro.dart';
+import '../seguridad/limpieza_local.dart' show claveCopiaLocal;
 import 'cripto.dart';
 import 'llaves_habitos.dart';
 import 'sobres.dart';
@@ -225,8 +227,14 @@ enum AlcanceDeBorrado {
 
   /// Fase 8, «Bicicleta»: las cuatro tablas `hab_bici_*` del servidor y, en este
   /// equipo, las rutas y el contacto (`ubicacion_local`) y la copia local de la
-  /// bicicleta. **No toca los enlaces de música** (decisión del dueño del
-  /// 25/nov/2026: serán un módulo propio); solo `todo` los borra.
+  /// bicicleta (tablas, cola y las claves `bici_*` de la copia local: cronómetro,
+  /// marcas, clima, revisión pasada a más tarde, hora de salida, número de
+  /// emergencias). **Además** (decisión del dueño, 7/dic/2026) el objetivo
+  /// «Bicicleta», sus registros por fecha y los bloques de la agenda (preparación
+  /// del viernes y salida del sábado), en el servidor y en el equipo
+  /// ([borraRastroEnAgenda]). **No toca los enlaces de música** (decisión del
+  /// dueño del 25/nov/2026: serán un módulo propio) **ni el gimnasio**; solo
+  /// `todo` borra la música.
   bicicleta('bicicleta'),
   todo('todo');
 
@@ -252,7 +260,22 @@ enum AlcanceDeBorrado {
 
   /// ¿Incluye los enlaces de música? **Solo `todo`**.
   bool get incluyeMusica => this == todo;
+
+  /// ¿Borra además el rastro de la bicicleta en la agenda de Hábitos (objetivo
+  /// «Bicicleta», sus registros por fecha y los dos bloques)? **Solo
+  /// `bicicleta`**: `todo` ya borra objetivos, bloques y registros enteros en el
+  /// servidor (`hab_borrar_datos_de`) y el gimnasio y la música no se tocan.
+  bool get borraRastroEnAgenda => this == bicicleta;
 }
+
+/// Prefijo de las claves de la bicicleta dentro de la copia local de Hábitos
+/// (`habitos.copia.<persona>`): cronómetro, marcas de la lista de preparación,
+/// clima, revisión pasada a más tarde, hora de salida, duración de la semana,
+/// número de emergencias y «Dejarlo así» del aviso de piernas. Ver
+/// `CopiaLocalBici`. **Todas** empiezan con esto y solo las borra la bicicleta
+/// (el modo foco y el aviso del banco del gimnasio viven en las mismas copia, con
+/// otras claves, y no se tocan).
+const prefijoClavesBiciEnCopiaLocal = 'bici_';
 
 /// Palabra que hay que escribir para confirmar el borrado.
 const palabraDeConfirmacion = 'BORRAR';
@@ -277,6 +300,7 @@ class BorradoDeMisDatos {
     this.cola,
     this.alBorrarEntrenamiento,
     this.alBorrarBicicleta,
+    this.alBorrarRastroBicicletaEnAgenda,
   });
 
   final AlmacenDeSobres sobres;
@@ -300,6 +324,14 @@ class BorradoDeMisDatos {
   final Future<void> Function(String persona, {required bool incluirMusica})?
   alBorrarBicicleta;
 
+  /// Borra el rastro de la bicicleta en la agenda de Hábitos (objetivo
+  /// «Bicicleta», sus registros por fecha y los bloques de la preparación y la
+  /// salida), en el equipo y en el servidor; sin señal lo deja en la cola como
+  /// los demás borrados. Solo con el alcance `bicicleta`
+  /// ([AlcanceDeBorrado.borraRastroEnAgenda]); **nunca** con `todo`, el
+  /// entrenamiento ni la música.
+  final Future<void> Function(String persona)? alBorrarRastroBicicletaEnAgenda;
+
   /// ¿La persona escribió la palabra de confirmación?
   static bool confirma(String texto) => texto.trim() == palabraDeConfirmacion;
 
@@ -315,11 +347,23 @@ class BorradoDeMisDatos {
     if (alcance.incluyeEntrenamiento) {
       await alBorrarEntrenamiento?.call(persona);
     }
+    Object? falloRastro;
+    StackTrace? pilaRastro;
     if (alcance.incluyeBicicleta) {
       await alBorrarBicicleta?.call(
         persona,
         incluirMusica: alcance.incluyeMusica,
       );
+      await _borrarClavesBiciDeLaCopiaLocal(persona);
+    }
+    if (alcance.borraRastroEnAgenda) {
+      try {
+        await alBorrarRastroBicicletaEnAgenda?.call(persona);
+      } catch (e, pila) {
+        // Lo demás del borrado sigue (y se encola); el error se avisa al final.
+        falloRastro = e;
+        pilaRastro = pila;
+      }
     }
     if (alcance == AlcanceDeBorrado.todo) {
       await llaves.borrar(persona);
@@ -333,8 +377,43 @@ class BorradoDeMisDatos {
         personaId: persona,
         carga: {'p_alcance': alcance.valor},
       );
+    } else {
+      await nube?.borrarMisDatos(alcance);
+    }
+    if (falloRastro != null) {
+      Error.throwWithStackTrace(falloRastro, pilaRastro!);
+    }
+  }
+
+  /// Quita de la copia local de Hábitos de [persona] las claves de la bicicleta
+  /// ([prefijoClavesBiciEnCopiaLocal]) y deja las demás (B7-B1). Incluye la
+  /// revisión pasada a más tarde (`bici_revision`, B7-B6): vive **solo** en este
+  /// equipo, nunca sube, y se va con lo demás de la bicicleta. Si la copia no se
+  /// puede leer, se borra entera: es mejor perderla que dejar lo de la bicicleta.
+  Future<void> _borrarClavesBiciDeLaCopiaLocal(String persona) async {
+    final clave = claveCopiaLocal(Modulo.habitos, persona);
+    final String? texto;
+    try {
+      texto = await almacen.leer(clave);
+    } catch (_) {
+      await almacen.borrar(clave);
       return;
     }
-    await nube?.borrarMisDatos(alcance);
+    if (texto == null) return;
+    Map<String, Object?> copia;
+    try {
+      copia = (jsonDecode(texto) as Map).cast<String, Object?>();
+    } catch (_) {
+      await almacen.borrar(clave);
+      return;
+    }
+    final antes = copia.length;
+    copia.removeWhere((k, _) => k.startsWith(prefijoClavesBiciEnCopiaLocal));
+    if (copia.length == antes) return;
+    if (copia.isEmpty) {
+      await almacen.borrar(clave);
+    } else {
+      await almacen.escribir(clave, jsonEncode(copia));
+    }
   }
 }

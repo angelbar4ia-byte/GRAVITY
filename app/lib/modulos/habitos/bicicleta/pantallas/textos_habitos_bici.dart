@@ -3,6 +3,9 @@
 /// sin diagnóstico, tratamiento ni cifras de líquidos o comida (CA-B-01).
 library;
 
+import 'package:habitos_dominio/habitos_dominio.dart'
+    show mensajeEnlaceDeMusicaNoPermitido;
+
 abstract final class TextosHabitosBici {
   static const sinSesion = 'Nadie ha entrado en este equipo.';
   static const bienvenida =
@@ -129,6 +132,10 @@ abstract final class TextosHabitosBici {
       'Escribe tu PIN para abrir lo reservado y ver tus rutas y tu contacto.';
   static const enlaceInvalido = 'El enlace debe empezar por https://.';
   static const rutaInvalida = 'Revisa los datos de la ruta.';
+
+  /// Una lista de música solo acepta servicios de música conocidos (B7-M5): un
+  /// enlace de mapa o de ruta se queda en el equipo, no sube como «lista».
+  static const listaSoloMusica = mensajeEnlaceDeMusicaNoPermitido;
 
   // Mi bici (B7)
   static const anotarLectura = 'Anotar lo que marca mi bici';
@@ -292,6 +299,7 @@ abstract final class TextosHabitosBici {
     lecturaBloqueada,
     enlaceInvalido,
     rutaInvalida,
+    listaSoloMusica,
     anotarLectura,
     lecturaKm,
     cambiarIntervalos,

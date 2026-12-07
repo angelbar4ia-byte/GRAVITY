@@ -6,6 +6,7 @@ import 'package:uuid/uuid.dart';
 
 import '../datos/modelos.dart';
 import '../datos/repositorio.dart';
+import 'objetivos_propios.dart';
 
 /// Un elemento de Hoy: el objetivo, su registro del día y su racha.
 class ItemHoy {
@@ -204,7 +205,8 @@ class ServicioHabitos {
   Future<void> deshacer(ObjetivoHab o, {DateTime? fecha}) =>
       _guardar(o, fecha ?? hoy, EstadoRegistro.pendiente);
 
-  /// Avance real de cada objetivo (0 a 1): metas de una sola vez, lo
+  /// Avance real de cada objetivo (0 a 1): «Bicicleta», las salidas del mes
+  /// frente a la meta mensual; metas de una sola vez, lo
   /// acumulado frente a la meta; los demás, los días programados cumplidos en
   /// la última semana (regla 5). Sin días programados todavía, 0.
   Future<Map<String, double>> avances(List<ObjetivoHab> objetivos) async {
@@ -220,6 +222,22 @@ class ServicioHabitos {
             (x) => x.objetivoId == o.id && x.estado == EstadoRegistro.hecho,
           )
           .toList();
+      // «Bicicleta» es una meta MENSUAL de salidas (B7-M1): cuenta las salidas
+      // hechas o parciales del mes de hoy, no las de toda la vida.
+      if (esObjetivoBicicleta(o) && (o.metaValor ?? 0) > 0) {
+        final delMes = regs
+            .where(
+              (x) =>
+                  x.objetivoId == o.id &&
+                  (x.estado == EstadoRegistro.hecho ||
+                      x.estado == EstadoRegistro.parcial) &&
+                  soloDia(x.fecha).year == hoy.year &&
+                  soloDia(x.fecha).month == hoy.month,
+            )
+            .length;
+        r[o.id] = (delMes / o.metaValor!).clamp(0.0, 1.0);
+        continue;
+      }
       if (o.frecuencia == Frecuencia.total && (o.metaValor ?? 0) > 0) {
         final suma = mios.fold<int>(0, (a, x) => a + (x.valor ?? 0));
         r[o.id] = (suma / o.metaValor!).clamp(0.0, 1.0);

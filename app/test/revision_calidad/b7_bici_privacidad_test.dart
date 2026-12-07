@@ -300,7 +300,6 @@ void main() {
           expect(resto, isNot(contains(clave)), reason: 'quedó «$clave» tras borrar todo');
         }
       },
-      tags: 'hallazgo',
     );
   });
 

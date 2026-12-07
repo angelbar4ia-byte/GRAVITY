@@ -9,8 +9,8 @@ void main() {
       expect(c[ClimaSalida.lluvia]!.casilla, 'Posible lluvia');
       expect(
         c[ClimaSalida.lluvia]!.texto,
-        'Con lluvia el piso resbala y se ve menos. Considera dejarlo para '
-        'otro día o salir en calle por un rato corto.',
+        'Con lluvia el piso resbala y se ve menos. Con lluvia fuerte, mejor no '
+        'salgas: considera dejarlo para otro día.',
       );
       expect(c[ClimaSalida.calor]!.casilla, 'Mucho calor');
       expect(

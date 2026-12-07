@@ -179,6 +179,26 @@ class CopiaLocalBici {
     await _escribir(m);
   }
 
+  // ------------------------------------- los bloques de la bici en la agenda
+
+  /// ¿La última vez que se vio la agenda (o se pusieron los bloques con *Poner
+  /// en mi agenda*) la salida de la bici estaba en ella? Es una **marca de este
+  /// equipo** para que, sin señal, *Salí* siga marcando el bloque de la agenda
+  /// (su id se calcula; solo hace falta saber que existe). Revisión B7-M3.
+  Future<bool> bloqueSalidaEnAgenda() async =>
+      (await _leer())['bici_bloque_salida'] == true;
+
+  Future<void> guardarBloqueSalidaEnAgenda(bool existe) async {
+    final m = await _leer();
+    if ((m['bici_bloque_salida'] == true) == existe) return;
+    if (existe) {
+      m['bici_bloque_salida'] = true;
+    } else {
+      m.remove('bici_bloque_salida');
+    }
+    await _escribir(m);
+  }
+
   // ------------------------------------------------- duración de esta salida
 
   /// La duración que la persona fijó para la salida del [sabado] (p. ej. tras

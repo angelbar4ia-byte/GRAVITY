@@ -1,5 +1,6 @@
-/// Protege las pantallas con **rutas o contacto de emergencia** (B6 y B8, spec
-/// 7 y CA-B-25): `FLAG_SECURE`, modo privado y equipos que no las admiten.
+/// Protege las pantallas con **rutas, contacto de emergencia o enlaces de mapa**
+/// (B6 y B8, y por decisión del dueño también Planear B2 y Ajustes B9; spec 7 y
+/// CA-B-25): `FLAG_SECURE`, modo privado y equipos que no las admiten.
 ///
 /// - **`FLAG_SECURE`** (sin capturas ni vista previa en «recientes») mientras la
 ///   pantalla está a la vista, con el mismo mecanismo de Finanzas, de lo
@@ -34,7 +35,7 @@ class ProtegerUbicacion extends ConsumerWidget {
     required this.child,
   });
 
-  /// B6 o B8; con otro destino no protege nada.
+  /// B2, B6, B8 o B9; con otro destino no protege nada.
   final DestinoBici destino;
 
   /// La pantalla. Solo se construye donde se admite la ubicación (salvo B8 en
@@ -43,7 +44,7 @@ class ProtegerUbicacion extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    if (!destino.llevaUbicacion) return child;
+    if (!destino.protegeCaptura) return child;
     final equipo = ref.watch(tipoEquipoAvisosProvider);
     if (!equipoAdmiteUbicacion(equipo)) {
       if (destino == DestinoBici.rutas) {

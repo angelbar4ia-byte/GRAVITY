@@ -160,6 +160,16 @@ ResultadoPiernas revisarSemanaConBici({
 /// La última sesión de piernas hasta [hasta], sea el día que sea (CB-3,
 /// CA-B-10): C o la ruta (si cuenta). El cansancio acumulado se aplica a esa
 /// sesión y no a «la del viernes».
+///
+/// **Sin consumidor en la app, a propósito (revisión B7-B7).** Hoy «Mi
+/// gimnasio» no tiene ninguna regla de *cansancio acumulado* que ajuste una
+/// sesión (solo las molestias y la pregunta «¿Cómo amaneciste?», que no mueven
+/// sesiones de piernas), así que no hay nada a lo que aplicarle esta función y
+/// conectarla ahora sería inventar una regla clínica de entrenamiento que el
+/// dueño no pidió. Queda como el contrato de CB-3: cuando el gimnasio agregue
+/// esa regla, **debe** llamar a esta función para elegir la sesión (C o la ruta
+/// que cuenta) y no una por día de la semana. La prueba `carga_piernas_test`
+/// fija ese contrato.
 SesionProgramada? ultimaSesionDePiernas({
   required List<SesionProgramada> sesiones,
   required Catalogo catalogo,

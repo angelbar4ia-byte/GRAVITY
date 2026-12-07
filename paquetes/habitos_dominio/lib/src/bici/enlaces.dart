@@ -121,7 +121,82 @@ enum AppMusica {
   final String id;
 }
 
-/// Un enlace `https` guardado con su nombre y su actividad. GRAVITY no se
+/// Servicios de música permitidos para una lista (decisión del dueño, 7/dic/2026,
+/// revisión B7-M5): Spotify, Amazon Music, YouTube Music, YouTube, Apple Music,
+/// Deezer, SoundCloud y Tidal, con sus dominios cortos oficiales.
+///
+/// **Es la única lista**: la app (ajustes de la bici y listas del gimnasio) y el
+/// servidor usan estos mismos anfitriones. Para agregar un servicio se edita
+/// aquí y en el control del servidor (`hab_musica_listas`), nunca solo en uno.
+///
+/// Cada entrada acepta ese anfitrión y sus subdominios (`www.`, `m.`,
+/// `listen.`). Una entrada que termina en `.*` (`music.amazon.*`) acepta
+/// cualquier terminación de país de dos o tres letras (`.com`, `.es`, `.de`) o
+/// de dos partes (`.com.mx`, `.co.uk`). Todo en minúsculas.
+const List<String> anfitrionesDeMusicaPermitidos = [
+  // Spotify
+  'open.spotify.com',
+  'spotify.link',
+  // Amazon Music
+  'music.amazon.*',
+  // YouTube Music y YouTube
+  'music.youtube.com',
+  'youtube.com',
+  'youtu.be',
+  // Apple Music
+  'music.apple.com',
+  // Deezer
+  'deezer.com',
+  'dzr.page.link',
+  // SoundCloud
+  'soundcloud.com',
+  'on.soundcloud.com',
+  // Tidal
+  'tidal.com',
+];
+
+final _terminacionDePais = RegExp(r'^(?:[a-z]{2,3}|(?:co|com)\.[a-z]{2})$');
+
+/// ¿[anfitrion] es de un servicio de música de [anfitrionesDeMusicaPermitidos]?
+/// (sin importar mayúsculas ni un punto final).
+bool esAnfitrionDeMusica(String anfitrion) {
+  var h = anfitrion.trim().toLowerCase();
+  if (h.endsWith('.')) h = h.substring(0, h.length - 1);
+  if (h.isEmpty) return false;
+  for (final a in anfitrionesDeMusicaPermitidos) {
+    if (a.endsWith('.*')) {
+      final base = a.substring(0, a.length - 1); // «music.amazon.»
+      if (h.startsWith(base) &&
+          _terminacionDePais.hasMatch(h.substring(base.length))) {
+        return true;
+      }
+      // Con subdominio: «www.music.amazon.com».
+      final i = h.indexOf('.$base');
+      if (i > 0 &&
+          _terminacionDePais.hasMatch(h.substring(i + 1 + base.length))) {
+        return true;
+      }
+    } else if (h == a || h.endsWith('.$a')) {
+      return true;
+    }
+  }
+  return false;
+}
+
+/// Lo que se le dice a la persona cuando el enlace no es de un servicio de
+/// música permitido: sin culpa y sin tecnicismos.
+const mensajeEnlaceDeMusicaNoPermitido =
+    'Pega aquí solo listas de música: Spotify, Amazon Music, YouTube Music, '
+    'YouTube, Apple Music, Deezer, SoundCloud o Tidal.';
+
+/// El texto de error de [ListaMusica.validar] cuando el enlace no es de un
+/// servicio permitido (la app lo reconoce para mostrar
+/// [mensajeEnlaceDeMusicaNoPermitido]).
+const errorServicioDeMusicaNoPermitido =
+    'el enlace debe ser de un servicio de música permitido';
+
+/// Un enlace `https` de un servicio de música permitido, guardado con su
+/// nombre y su actividad. GRAVITY no se
 /// conecta a ninguna cuenta de música.
 class ListaMusica {
   const ListaMusica({
@@ -140,7 +215,8 @@ class ListaMusica {
   final String enlace;
   final int orden;
 
-  /// Nombre de 1 a 60; enlace `https://` de 10 a 300; orden de 1 a 20.
+  /// Nombre de 1 a 60; enlace `https://` de 10 a 300 de un servicio de
+  /// [anfitrionesDeMusicaPermitidos]; orden de 1 a 20.
   List<String> validar() {
     final e = <String>[];
     if (nombre.trim().isEmpty || nombre.length > 60) {
@@ -158,6 +234,11 @@ class ListaMusica {
     if (!r.valido) e.add('enlace no válido (${r.motivo})');
     if (enlaceLlevaUbicacion(enlace)) {
       e.add('un enlace con coordenadas es una ruta: va solo al equipo');
+    }
+    // Solo servicios de música conocidos: un enlace de mapa, de ruta o de
+    // cualquier otro sitio no sube a la nube como «lista» (B7-M5).
+    if (r.valido && !esAnfitrionDeMusica(Uri.parse(r.enlace!).host)) {
+      e.add(errorServicioDeMusicaNoPermitido);
     }
     if (orden < 1 || orden > 20) e.add('orden de 1 a 20');
     return e;

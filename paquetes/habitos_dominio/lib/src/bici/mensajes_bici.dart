@@ -57,6 +57,10 @@ class MensajesBici {
   static const sinRegistro = 'Sin registro';
   static const alDia = 'Al día';
   static const toca = 'Toca';
+
+  /// En la tarea de seguridad (frenos y llantas) en lugar de «Al día»: lo que
+  /// dice el calendario no sustituye mirarlos (B7-B5).
+  static const revisalo = 'Revísalo antes de salir';
   static const desactivada = 'Desactivada';
   static String mantenimientoToca(String tarea) => 'Mantenimiento: $tarea';
 
@@ -68,8 +72,8 @@ class MensajesBici {
   static const casillaFrio = 'Frío';
   static const climaBuenDia = 'Buen día para salir. Cuídate en las calles.';
   static const climaLluvia =
-      'Con lluvia el piso resbala y se ve menos. Considera dejarlo para '
-      'otro día o salir en calle por un rato corto.';
+      'Con lluvia el piso resbala y se ve menos. Con lluvia fuerte, mejor no '
+      'salgas: considera dejarlo para otro día.';
   static const climaCalor =
       'Con mucho calor, sal más temprano o acorta la salida, y lleva agua.';
   static const climaFrio = 'Con frío, abrígate por capas y calienta con calma.';
@@ -159,6 +163,7 @@ class MensajesBici {
     propuestaRevisionDomingo,
     sinRegistro,
     alDia,
+    revisalo,
     toca,
     desactivada,
     mantenimientoToca('Lubricar la cadena'),

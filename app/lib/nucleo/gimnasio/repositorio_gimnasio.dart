@@ -28,6 +28,7 @@ import 'package:crypto/crypto.dart';
 import 'package:drift/drift.dart';
 
 import '../base_local/base_local.dart';
+import '../cola/borrados_pendientes.dart';
 import '../cola/cola_sin_conexion.dart';
 import '../cola/contrato_gimnasio.dart';
 import 'ids_gimnasio.dart';
@@ -604,6 +605,11 @@ class RepositorioGimnasio {
   /// cambio gana** por `modificado_en`: lo local más nuevo o igual se queda. No
   /// encola nada (ya está en el servidor) y no toca `tiempos`. Devuelve cuántas
   /// filas cambiaron en este equipo.
+  ///
+  /// **Respeta los borrados que esperan en la cola** (B7-M8): una banda, una
+  /// sesión o una serie que la persona quitó sin señal no vuelve aunque el
+  /// servidor aún la tenga. Con una sesión quitada tampoco vuelven sus series, y
+  /// las series de una banda quitada quedan sin banda, igual que aquí.
   Future<int> fusionarDelServidor(
     String persona, {
     List<Map<String, Object?>> perfil = const [],
@@ -614,6 +620,13 @@ class RepositorioGimnasio {
     List<Map<String, Object?>> series = const [],
   }) async {
     var cambiadas = 0;
+    final pendientes = await borradosPendientesPorTabla(
+      _base,
+      persona,
+      borradosGimnasio,
+    );
+    final sesionesQuitadas = pendientes['hab_ent_sesiones'] ?? const {};
+    final bandasQuitadas = pendientes['hab_ent_bandas'] ?? const {};
     await _base.transaction(() async {
       final orden = <(String, List<Map<String, Object?>>)>[
         ('hab_ent_perfil', perfil),
@@ -624,11 +637,22 @@ class RepositorioGimnasio {
         ('hab_ent_series', series),
       ];
       for (final (tabla, filas) in orden) {
+        final quitados = pendientes[tabla] ?? const {};
         for (final remota in filas) {
           final fila = _normalizarRemota(tabla, remota);
           if (fila == null) continue;
-          final remotoEn = DateTime.parse(fila['modificado_en']! as String);
           final local = await _modificadoLocal(tabla, persona, fila);
+          // Un borrado pendiente de esta fila: no se trae de vuelta (si la
+          // persona la volvió a crear, ya está en el equipo y se compara).
+          if (local == null && quitados.contains(fila['id'])) continue;
+          if (tabla == 'hab_ent_series') {
+            // Las series de una sesión quitada se van con ella.
+            if (sesionesQuitadas.contains(fila['sesion_id'])) continue;
+            if (bandasQuitadas.contains(fila['banda_id'])) {
+              fila['banda_id'] = null;
+            }
+          }
+          final remotoEn = DateTime.parse(fila['modificado_en']! as String);
           if (local != null && !_aSegundos(remotoEn).isAfter(local)) continue;
           await _escribirLocal(tabla, persona, fila, _aSegundos(remotoEn));
           cambiadas++;

@@ -35,6 +35,8 @@ import 'contrato_bici.dart'
         nivelesDeSubidaBici;
 import 'contrato_habitos.dart'
     show destinosUpsertHabitos, nivelesDeSubidaHabitos;
+import 'contrato_rastro_bici.dart'
+    show borradosRastroBici, nivelesDeSubidaRastroBici;
 import 'contrato_servidor.dart';
 
 /// Tipos de la cola de «Mi gimnasio».
@@ -243,6 +245,7 @@ const Map<String, int> nivelesDeSubidaDeLaApp = {
   ...nivelesDeSubidaGimnasio,
   ...nivelesDeSubidaHabitos,
   ...nivelesDeSubidaBici,
+  ...nivelesDeSubidaRastroBici,
 };
 
 /// Todo lo que sube por upsert: «Mi gimnasio», la bicicleta y la música, y los
@@ -259,6 +262,7 @@ const Map<String, DestinoUpsert> destinosUpsertDeLaApp = {
 const Map<String, String> borradosDeLaApp = {
   ...borradosGimnasio,
   ...borradosBici,
+  ...borradosRastroBici,
 };
 
 /// Columnas que pone el servidor en **todas** las tablas que sube la cola.

@@ -9,6 +9,7 @@ import '../../../app/pantallas/marco_pantalla.dart';
 import '../../../diseno/diseno.dart';
 import '../../../nucleo/contratos/roles.dart';
 import '../../../nucleo/contratos/rutas.dart';
+import '../bicicleta/estado/proveedores_bici.dart' show idObjetivoBiciProvider;
 import '../estado/proveedores.dart';
 import 'edicion.dart';
 
@@ -41,7 +42,12 @@ class PantallaObjetivos extends ConsumerWidget {
             ),
             data: (datos) {
               final (l, avances) = datos;
-              final activos = l.where((o) => o.activo).toList();
+              // El objetivo «Bicicleta» (meta mensual) se ve en su tarjeta de
+              // Bicicleta, no aquí, igual que en Hoy (B7-M1).
+              final idBici = ref.watch(idObjetivoBiciProvider);
+              final activos = l
+                  .where((o) => o.activo && o.id != idBici)
+                  .toList();
               return ListView(
                 padding: const EdgeInsets.all(16),
                 children: [

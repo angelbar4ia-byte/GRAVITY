@@ -140,8 +140,12 @@ class _EstadoCuerpo extends ConsumerState<_Cuerpo> {
         enlace: _enlaceLista.text,
         orden: widget.datos.listas.length + 1,
       );
-    } on ArgumentError {
-      setState(() => _errorLista = TextosHabitosBici.enlaceInvalido);
+    } on ArgumentError catch (e) {
+      setState(
+        () => _errorLista = e.message == dom.errorServicioDeMusicaNoPermitido
+            ? TextosHabitosBici.listaSoloMusica
+            : TextosHabitosBici.enlaceInvalido,
+      );
       return;
     } on Exception {
       setState(() => _errorLista = TextosHabitosBici.noSePudoGuardar);
