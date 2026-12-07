@@ -128,8 +128,10 @@ void main() {
         deHabitos.length,
         reason: 'las herramientas de Hábitos van juntas',
       );
-      expect(catalogoDeOrdenes()[deHabitos.last + 1].modulo,
-          isNot(Modulo.habitos));
+      expect(
+        catalogoDeOrdenes()[deHabitos.last + 1].modulo,
+        isNot(Modulo.habitos),
+      );
       // Lo demás del catálogo queda igual y en el mismo orden.
       const propias = {_nombre, 'habitos.abrir_bicicleta'};
       expect(

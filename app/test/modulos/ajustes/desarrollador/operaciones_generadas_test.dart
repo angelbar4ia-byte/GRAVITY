@@ -5,6 +5,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:gravity/modulos/ajustes/desarrollador/operacion_api.dart';
 import 'package:gravity/modulos/ajustes/desarrollador/operaciones.g.dart';
 import 'package:gravity/nucleo/contratos/roles.dart';
+import 'package:gravity/modulos/gravity/ordenes/orden_bicicleta.dart';
 import 'package:gravity/modulos/gravity/ordenes/orden_entrenamiento.dart';
 import 'package:gravity/nucleo/herramientas/herramientas.dart';
 
@@ -148,6 +149,7 @@ void main() {
       'Base de datos · Finanzas',
       'Base de datos · Hábitos',
       'Base de datos · Hábitos · Entrenamiento',
+      'Base de datos · Hábitos · Bicicleta',
       'Base de datos · Cuidados',
       'Funciones del servidor',
       'Puente de casa',
@@ -156,14 +158,16 @@ void main() {
 
   test('cada herramienta registrada está documentada igual (D1, D16)', () {
     final porRuta = {for (final o in operaciones) o.ruta: o};
-    // «abre el entrenamiento» (Fase 8) la define la barra de órdenes y, mientras
-    // `nucleo/herramientas` no la registre, no está en registroDeGravity().
+    // «abre el entrenamiento» y «abre la bici» (Fase 8) las define la barra de
+    // órdenes y, mientras `nucleo/herramientas` no las registre, no están en
+    // registroDeGravity().
     final registradas = [
       ...registroDeGravity().todas,
-      if (!registroDeGravity().todas.any(
-        (h) => h.nombre == herramientaAbrirEntrenamientoHabitos.nombre,
-      ))
+      for (final h in [
         herramientaAbrirEntrenamientoHabitos,
+        herramientaAbrirBicicletaHabitos,
+      ])
+        if (!registroDeGravity().todas.any((x) => x.nombre == h.nombre)) h,
     ];
     final deFase1 = herramientasFase1().map((h) => h.nombre).toSet();
     for (final h in registradas) {
@@ -175,7 +179,10 @@ void main() {
       expect(o.soloLocal, h.soloLocal, reason: '${h.nombre}: x-solo-local');
       expect(
         o.fase,
-        h.nombre == 'habitos.abrir_entrenamiento'
+        const {
+              'habitos.abrir_entrenamiento',
+              'habitos.abrir_bicicleta',
+            }.contains(h.nombre)
             ? 8
             : h.nombre.startsWith('finanzas.') &&
                   const {
@@ -210,7 +217,7 @@ void main() {
       final base = gruposOperaciones.where(
         (g) => g.nombre.startsWith('Base de datos'),
       );
-      expect(base, hasLength(5));
+      expect(base, hasLength(6));
       for (final o in base.expand((g) => g.operaciones)) {
         expect(o.soloLocal, isTrue, reason: o.id);
         final esLectura =
@@ -1669,7 +1676,7 @@ void main() {
       expect(
         doc,
         contains(
-          'p_alcance: {type: string, enum: [sensibles, diario, entrenamiento, todo]}',
+          'p_alcance: {type: string, enum: [sensibles, diario, entrenamiento, bicicleta, todo]}',
         ),
       );
       expect(doc, contains('las seis tablas `hab_ent_*`'));
@@ -1686,6 +1693,421 @@ void main() {
       ]) {
         expect(rutas, isNot(contains('/rest/v1/rpc/$f')), reason: f);
       }
+    });
+  });
+
+  group('Fase 8: Hábitos · Bicicleta (hab_bici_* y hab_musica_listas, '
+      '20261153 a 20261155)', () {
+    String leer(String n) =>
+        File('${raiz.path}/supabase/migrations/$n').readAsStringSync();
+    final migracion = leer('20261153000000_habitos_bicicleta.sql');
+    final llaves1 = leer('20261154000000_habitos_llaves_por_persona.sql');
+    final llaves2 = leer(
+      '20261155000000_habitos_musica_aparte_y_llaves_por_persona_2.sql',
+    );
+    final grupo = gruposOperaciones.firstWhere(
+      (g) => g.nombre == 'Base de datos · Hábitos · Bicicleta',
+    );
+    final tablas = RegExp(
+      r'create table public\.(hab_bici_\w+|hab_musica_listas)',
+    ).allMatches(migracion).map((m) => m.group(1)!).toList();
+    const sinUbicacion = {
+      'ruta',
+      'rutas',
+      'lat',
+      'lon',
+      'latitud',
+      'longitud',
+      'traza',
+      'domicilio',
+      'contacto',
+      'telefono',
+      'enlace_ruta',
+      'ubicacion',
+    };
+
+    test('cada tabla hab_bici_* y hab_musica_listas de la migración está '
+        'documentada con GET, POST, PATCH y DELETE', () {
+      expect(tablas, hasLength(5));
+      for (final t in tablas) {
+        final metodos = grupo.operaciones
+            .where((o) => o.ruta == '/rest/v1/$t')
+            .map((o) => o.metodo)
+            .toSet();
+        expect(metodos, {
+          MetodoHttp.get,
+          MetodoHttp.post,
+          MetodoHttp.patch,
+          MetodoHttp.delete,
+        }, reason: t);
+      }
+      expect(grupo.operaciones.map((o) => o.ruta).toSet(), {
+        for (final t in tablas) '/rest/v1/$t',
+      }, reason: 'openapi.yaml documenta una tabla que la migración no crea');
+    });
+
+    test('toda tabla hab_* de las migraciones de Hábitos tiene su ruta (la '
+        'música incluida)', () {
+      final rutas = operaciones.map((o) => o.ruta).toSet();
+      final todas = RegExp(r'create table public\.(hab_\w+)')
+          .allMatches(
+            '${leer('20261105000000_habitos.sql')}'
+            '${leer('20261106000000_habitos_sensibles.sql')}'
+            '${leer('20261152000000_habitos_gimnasio.sql')}'
+            '$migracion',
+          )
+          .map((m) => m.group(1)!)
+          .toSet();
+      expect(todas, hasLength(24));
+      for (final t in todas) {
+        expect(rutas, contains('/rest/v1/$t'), reason: t);
+      }
+    });
+
+    test('solo dueño, coadministrador y familiar, solo locales (D3), fase 8 '
+        'y escribe solo lo que no es GET', () {
+      for (final o in grupo.operaciones) {
+        expect(o.roles, {
+          Rol.dueno,
+          Rol.coadministrador,
+          Rol.familiar,
+        }, reason: o.id);
+        expect(o.soloLocal, isTrue, reason: o.id);
+        expect(o.fase, 8, reason: o.id);
+        expect(o.escribe, o.metodo != MetodoHttp.get, reason: o.id);
+      }
+    });
+
+    test(
+      'las columnas documentadas son las que la app puede mandar (sin '
+      'persona_id, hogar_id ni actualizado_en) y ninguna es de ubicación',
+      () {
+        final doc = _plano(yaml);
+        for (final t in tablas) {
+          final grant = RegExp(
+            'grant insert \\(([^)]*)\\)[^;]*?on public\\.$t to authenticated',
+            dotAll: true,
+          ).firstMatch(migracion);
+          expect(grant, isNotNull, reason: t);
+          final columnas = grant!
+              .group(1)!
+              .split(',')
+              .map((c) => c.trim())
+              .toList();
+          for (final c in columnas) {
+            expect(
+              ['persona_id', 'hogar_id', 'actualizado_en'],
+              isNot(contains(c)),
+              reason: '$t.$c',
+            );
+            expect(sinUbicacion, isNot(contains(c)), reason: '$t.$c');
+            expect(doc, contains('$c:'), reason: '$t.$c');
+          }
+        }
+        // Los esquemas de las cinco tablas no declaran ninguna propiedad de
+        // ubicación (CA-B-18): solo números sin lugar.
+        for (final esquema in [
+          'HabBiciPerfil',
+          'HabBiciBicicleta',
+          'HabBiciMantenimiento',
+          'HabBiciSalida',
+          'HabMusicaLista',
+        ]) {
+          final bloque = RegExp('\n    $esquema:\n(?:      .*\n|\n)*')
+              .firstMatch(yaml)!
+              .group(0)!;
+          final propiedades = RegExp(
+            r'^        ([a-z_]+):',
+            multiLine: true,
+          ).allMatches(bloque).map((m) => m.group(1)!).toSet();
+          expect(propiedades, isNotEmpty, reason: esquema);
+          expect(
+            propiedades.intersection(sinUbicacion),
+            isEmpty,
+            reason: esquema,
+          );
+        }
+        // ... ni la migración crea una columna de ubicación.
+        for (final linea in migracion.split('\n')) {
+          final m = RegExp(
+            r'^\s+([a-z_]+)\s+(uuid|text|integer|smallint|jsonb|'
+            r'boolean|date|time|timestamptz)\b',
+          ).firstMatch(linea);
+          if (m != null) {
+            expect(sinUbicacion, isNot(contains(m.group(1))), reason: linea);
+          }
+        }
+      },
+    );
+
+    test('los rangos y las listas de los esquemas coinciden con la '
+        'migración', () {
+      for (final (yamlTexto, sql) in [
+        (
+          "distancia_m: {type: [integer, 'null'], minimum: 0, maximum: 1000000",
+          'distancia_m between 0 and 1000000',
+        ),
+        (
+          "desnivel_m: {type: [integer, 'null'], minimum: 0, maximum: 20000",
+          'desnivel_m between 0 and 20000',
+        ),
+        (
+          "duracion_min: {type: [integer, 'null'], minimum: 1, maximum: 1440",
+          'duracion_min between 1 and 1440',
+        ),
+        ('n: {type: integer, minimum: 1, maximum: 3', 'n between 1 and 3'),
+        (
+          'odometro_inicial_m: {type: integer, minimum: 0, maximum: 200000000',
+          'odometro_inicial_m between 0 and 200000000',
+        ),
+        (
+          "odometro_m: {type: [integer, 'null'], minimum: 0, maximum: 200000000",
+          'odometro_m between 0 and 200000000',
+        ),
+        (
+          'duracion_prevista_min: {type: integer, minimum: 30, maximum: 720',
+          'duracion_prevista_min between 30 and 720',
+        ),
+        (
+          'margen_revision_min: {type: integer, minimum: 0, maximum: 240',
+          'margen_revision_min between 0 and 240',
+        ),
+        (
+          'tope_aumento_pct: {type: integer, minimum: 5, maximum: 50',
+          'tope_aumento_pct between 5 and 50',
+        ),
+        (
+          "intervalo_agua_min: {type: [integer, 'null'], minimum: 10, maximum: 120",
+          'intervalo_agua_min between 10 and 120',
+        ),
+        (
+          'orden: {type: integer, minimum: 1, maximum: 20}',
+          'orden between 1 and 20',
+        ),
+        (
+          'nombre: {type: string, minLength: 1, maxLength: 40',
+          'char_length(btrim(nombre)) between 1 and 40',
+        ),
+        (
+          "nota: {type: [string, 'null'], maxLength: 120",
+          'char_length(nota) <= 120',
+        ),
+      ]) {
+        expect(yaml, contains(yamlTexto), reason: yamlTexto);
+        expect(migracion, contains(sql), reason: sql);
+      }
+      // Las listas: cada valor del check de la migración está en el esquema.
+      final doc = _plano(yaml);
+      for (final lista in [
+        "tarea in ('lubricar_cadena', 'limpiar_transmision', 'revisar_frenos_llantas',",
+        "tipo in ('montana', 'ruta', 'gravel', 'urbana', 'otra')",
+        "superficie in ('calle', 'terreno', 'mixta')",
+        "clima in ('despejado', 'nublado', 'lluvia', 'calor', 'frio')",
+        "estado in ('hecha', 'parcial', 'omitida')",
+        "motivo in ('clima', 'seguridad', 'otra')",
+        "actividad in ('bicicleta', 'fuerza', 'regenerativo', 'traslado', 'devocional')",
+        "app in ('spotify', 'amazon_music', 'otra')",
+        "carga_piernas in ('normal', 'ligera', 'por_esfuerzo')",
+      ]) {
+        expect(migracion, contains(lista), reason: lista);
+        for (final v
+            in RegExp(r"'([a-z_]+)'")
+                .allMatches(lista.substring(lista.indexOf('(')))
+                .map((m) => m.group(1)!)) {
+          expect(doc, contains(v), reason: '$lista → $v');
+        }
+      }
+      expect(
+        migracion,
+        contains("enlace ~ '^https://[^[:space:][:cntrl:]]+\$'"),
+      );
+      expect(yaml, contains(r"pattern: '^https://[^\s\u0000-\u001f\u007f]+$'"));
+    });
+
+    test('los dos jsonb, el tope 54000 y la regla de que no hay ubicación en '
+        'el servidor están documentados', () {
+      final tag = _plano(yaml);
+      expect(migracion, contains("errcode = '54000'"));
+      expect(migracion, contains('octet_length(preparacion::text) <= 4096'));
+      expect(migracion, contains('octet_length(intervalos::text) <= 1024'));
+      expect(migracion, contains("when 'hab_bici_salidas' then 1500"));
+      expect(migracion, contains("when 'hab_bici_mantenimientos' then 2000"));
+      expect(migracion, contains("when 'hab_bici_bicicletas' then 20"));
+      expect(migracion, contains("when 'hab_musica_listas' then 100"));
+      for (final frase in [
+        'hasta 40 puntos, hasta 4 KB',
+        'hasta 1 KB',
+        '54000, 500',
+        'salidas 1 500, mantenimientos 2 000, bicicletas 20, listas de música 100 y perfil 1',
+        'no existe ninguna columna ni tabla de ruta, trazo, latitud, longitud, enlace de ruta, domicilio, contacto de emergencia ni teléfono',
+        'la salida no se enlaza con ninguna ruta',
+        'un sobre de ese tipo es rechazado',
+        'ni las salidas, kilómetros ni mantenimientos llegan a la IA en la nube',
+      ]) {
+        expect(tag, contains(frase), reason: frase);
+      }
+      // Las respuestas compartidas existen y las usan POST (tope) y PATCH.
+      for (final t in tablas) {
+        final post = _plano(_bloque(yaml, '/rest/v1/$t'));
+        expect(post, contains('#/components/responses/ReglaBicicleta'));
+        expect(post, contains('#/components/responses/ConflictoBicicleta'));
+        expect(post, contains('#/components/responses/TopeBicicleta'));
+      }
+      // La forma fija de los dos jsonb en el esquema.
+      expect(yaml, contains('HabBiciPuntoCatalogo:'));
+      expect(yaml, contains('HabBiciPuntoPropio:'));
+      expect(yaml, contains('HabBiciIntervalos:'));
+      expect(yaml, contains('additionalProperties: false'));
+      for (final t in [
+        'lubricar_cadena',
+        'limpiar_transmision',
+        'revisar_frenos_llantas',
+        'revision_general',
+      ]) {
+        expect(migracion, contains("'$t'"), reason: t);
+      }
+      // Las funciones nuevas son de triggers: no hay operación.
+      final rutas = operaciones.map((o) => o.ruta).toSet();
+      for (final f in [
+        'hab_bici_validar_perfil',
+        'hab_bici_validar_bicicleta',
+      ]) {
+        expect(rutas, isNot(contains('/rest/v1/rpc/$f')), reason: f);
+      }
+    });
+
+    test('llaves por persona: el on_conflict de la cola es persona_id,id en '
+        'las doce tablas de las migraciones 20261154 y 20261155', () {
+      final conLlave = RegExp(
+        r'alter table public\.(\w+)\s+drop constraint \w+_pkey,[^;]*?add primary key \(persona_id, id\)',
+        dotAll: true,
+      ).allMatches('$llaves1$llaves2').map((m) => m.group(1)!).toSet();
+      expect(conLlave, {
+        'hab_ent_bandas',
+        'hab_ent_sesiones',
+        'hab_ent_series',
+        'hab_bici_bicicletas',
+        'hab_bici_mantenimientos',
+        'hab_bici_salidas',
+        'hab_musica_listas',
+        'hab_objetivos',
+        'hab_bloques',
+        'hab_registros',
+        'hab_marcas_biblia',
+        'hab_revisiones',
+      });
+      for (final t in conLlave) {
+        final bloque = _bloque(yaml, '/rest/v1/$t');
+        final post = bloque.substring(bloque.indexOf('\n    post:\n'));
+        final parametro = t == 'hab_revisiones'
+            ? 'alConflictoPersonaSemana'
+            : 'alConflictoPersonaId';
+        expect(
+          post,
+          contains("#/components/parameters/$parametro'"),
+          reason: t,
+        );
+        expect(
+          post,
+          isNot(contains("#/components/parameters/alConflicto'")),
+          reason: '$t: el viejo on_conflict=id da 42P10',
+        );
+      }
+      // Las de ids v4 aleatorios no cambiaron de llave: siguen con id.
+      for (final t in ['hab_pausas', 'hab_planes_lectura', 'hab_lecturas']) {
+        expect(
+          _bloque(yaml, '/rest/v1/$t'),
+          contains("#/components/parameters/alConflicto'"),
+          reason: t,
+        );
+      }
+      final plano = _plano(yaml);
+      expect(plano, isNot(contains('La cola usa `on_conflict=id`')));
+      expect(plano, contains('persona_id,id'));
+      expect(plano, contains('ya no da 42501'));
+      expect(
+        RegExp(
+          r"    alConflictoPersonaId:\n(?:      .*\n)*?        enum: \['persona_id,id'\]",
+        ).hasMatch(yaml),
+        isTrue,
+      );
+      expect(
+        RegExp(
+          r"    alConflictoPersonaSemana:\n(?:      .*\n)*?        enum: \['persona_id,semana', 'persona_id,id'\]",
+        ).hasMatch(yaml),
+        isTrue,
+      );
+      expect(llaves1, contains('(`ON CONFLICT (persona_id, id)`'));
+    });
+
+    test('habBorrarMisDatos suma el alcance bicicleta (las cuatro hab_bici_*, '
+        'sin la música) y su texto de error', () {
+      final doc = _plano(_bloque(yaml, '/rest/v1/rpc/hab_borrar_mis_datos'));
+      expect(doc, contains('`bicicleta` (las **cuatro** tablas `hab_bici_*`'));
+      expect(
+        doc,
+        contains('**no** borra los enlaces de música `hab_musica_listas`'),
+      );
+      expect(
+        doc,
+        contains(
+          'El alcance es sensibles, diario, entrenamiento, bicicleta o todo.',
+        ),
+      );
+      expect(
+        llaves2,
+        contains(
+          "'El alcance es sensibles, diario, entrenamiento, bicicleta o todo.'",
+        ),
+      );
+      expect(
+        llaves2,
+        contains(
+          "p_alcance not in ('sensibles', 'diario', 'entrenamiento', 'bicicleta', 'todo')",
+        ),
+      );
+      // El bloque «bicicleta» de la función borra cuatro tablas y no la música;
+      // «todo» sí la borra.
+      final bloque = RegExp(
+        r"if p_alcance in \('bicicleta', 'todo'\) then(.*?)end if;",
+        dotAll: true,
+      ).firstMatch(llaves2)!.group(1)!;
+      expect(
+        RegExp(r'delete from public\.(hab_\w+)')
+            .allMatches(bloque)
+            .map((m) => m.group(1)!)
+            .toSet(),
+        {
+          'hab_bici_mantenimientos',
+          'hab_bici_salidas',
+          'hab_bici_perfil',
+          'hab_bici_bicicletas',
+        },
+      );
+      expect(bloque, isNot(contains('hab_musica_listas')));
+      final todo = RegExp(
+        r"if p_alcance = 'todo' then(.*?)end if;",
+        dotAll: true,
+      ).firstMatch(llaves2)!.group(1)!;
+      expect(todo, contains('delete from public.hab_musica_listas'));
+    });
+
+    test('la herramienta habitos.abrir_bicicleta solo navega y no está en el '
+        'catálogo del asistente en la nube', () {
+      final doc = _plano(
+        _bloque(yaml, '/herramientas/habitos.abrir_bicicleta'),
+      );
+      expect(doc, contains('**Solo navega**'));
+      expect(doc, contains('`para_ia` siempre es nulo'));
+      expect(
+        doc,
+        contains('tampoco está en el catálogo del asistente en la nube'),
+      );
+      expect(doc, contains('/habitos/bicicleta'));
+      final catalogo = File(
+        '${raiz.path}/supabase/functions/gravity-asistente/catalogo.json',
+      ).readAsStringSync();
+      expect(catalogo, isNot(contains('habitos.abrir_bicicleta')));
     });
   });
 }
