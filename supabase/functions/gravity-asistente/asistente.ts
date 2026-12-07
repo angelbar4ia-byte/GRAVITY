@@ -1,6 +1,7 @@
 // Núcleo de la función gravity-asistente, sin Deno ni red directa: todo lo externo entra por
 // Dependencias, así se prueba con un proveedor falso (asistente_test.ts).
 import { armarContexto, ContextoSensibleError, type HerramientaCatalogo, ROLES_QUE_CONVERSAN, type Turno } from "./contexto.ts";
+import { tieneClaveDeLaBici } from "./filtro_d3_privado.ts";
 import type { ProveedorIa } from "./proveedores.ts";
 import { armarContextoRecetas, PeticionRecetasError, RespuestaRecetasError, validarContextoRecetas, validarRespuestaRecetas } from "./sugerir_recetas.ts";
 import { atenderGoogle, CATALOGO_GOOGLE, esAccionGoogle, type DepsGoogle, type PeticionGoogle } from "./herramientas_google.ts";
@@ -77,6 +78,11 @@ function turnos(valor: unknown): Turno[] {
 }
 
 export async function responder(p: Peticion, d: Dependencias): Promise<Resultado> {
+  // Filtro de D3 para ubicación y datos privados: primero que todo, antes de leer la sesión, armar contexto o llamar a nadie.
+  // El mensaje es genérico a propósito: no dice qué clave fue ni repite ningún valor, y nada se registra.
+  if (tieneClaveDeLaBici(p)) {
+    return error(400, "peticion_no_permitida", "Esta petición lleva datos que GRAVITY no procesa con la IA en la nube.");
+  }
   // Ejecutar una herramienta de Google (o conectar la cuenta): lo pide la app, nunca el modelo. El resultado va a la
   // app y no pasa por el proveedor de IA.
   if (esAccionGoogle(p)) {

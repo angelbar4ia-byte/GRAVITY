@@ -36,6 +36,24 @@ la persona escriba se reemplazan por `[dato oculto]`, y el contexto se vuelve a 
 enviarse (`contexto.ts`). No hay herramientas de lectura que devuelvan datos al modelo. Cuidador y
 Casa no conversan (D5).
 
+**Filtro de ubicación y de la bici (defensa adicional, spec de Hábitos · bicicleta, 7.3).** La app nunca manda estos
+datos; el servidor lo comprueba por si algún cliente futuro o ajeno lo hiciera:
+
+- `filtro_d3_privado.ts` (función pura, sin importaciones): `tieneClaveDeLaBici(cuerpo)` revisa las **claves** de la
+  petición a cualquier profundidad (sin importar mayúsculas, acentos, plurales ni sufijos: `Lat`, `lat_e5`, `ruta_id`,
+  `Teléfono`, `rutaFavorita`) contra `ruta, lat, lon, lng, latitud, longitud, traza, trazo, contacto, telefono,
+  domicilio, direccion, distancia, salida, odometro, kilometraje, bicicleta, bici, entrenamiento, molestia, ubicacion,
+  coordenada, gps`. Una carga demasiado profunda (más de 20 niveles) o grande (más de 10 000 claves) también se rechaza.
+- `responder` lo llama **antes de todo** (también para `sugerir_recetas` y las acciones de Google): si hay
+  coincidencia devuelve `400 peticion_no_permitida` con un mensaje genérico (no dice qué clave ni repite valores) y no
+  consulta la identidad, ni arma contexto, ni llama al proveedor, ni escribe en la bitácora.
+- `redactar` (`contexto.ts`) además oculta, como las cifras de dinero, las coordenadas (`19.4326, -99.1332`, `lat: 19.43`,
+  `19°25'N`), los enlaces `geo:` y los enlaces de mapas o rutas (Google Maps, goo.gl/maps, OpenStreetMap, Apple, Waze,
+  Strava, Komoot, Wikiloc, AllTrails, RideWithGPS, Garmin Connect y archivos `.gpx/.kml/.kmz/.tcx`). Limitaciones: no
+  detecta coordenadas con coma decimal ni nombres de lugares escritos en prosa; para eso sigue valiendo que la app no
+  mande ubicación.
+- Si un flujo nuevo necesita una de esas claves, no se agrega aquí: es una decisión nueva del dueño (D3).
+
 `catalogo.json` es un espejo del registro de la app; `app/test/modulos/gravity/conversacion/catalogo_servidor_test.dart`
 falla si dejan de coincidir.
 

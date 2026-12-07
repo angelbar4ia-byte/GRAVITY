@@ -5,6 +5,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { responder, type Dependencias, type FilaBitacora } from "./asistente.ts";
 import { armarContexto, ContextoSensibleError, herramientasParaRol, redactar, tieneDatoSensible, verificarContextoLimpio, type ContextoIa } from "./contexto.ts";
+import { CLAVES_DE_LA_BICI, esClaveDeLaBici, tieneClaveDeLaBici } from "./filtro_d3_privado.ts";
 import { chatgpt, claude, crearProveedor, ErrorProveedor, gemini, type ProveedorIa } from "./proveedores.ts";
 
 const catalogo = JSON.parse(readFileSync(new URL("./catalogo.json", import.meta.url), "utf8")).herramientas;
@@ -193,6 +194,173 @@ test("si el proveedor falla: 502 sin el detalle y queda en bitácora sin texto",
   const r = await responder(pide("hola"), d);
   assert.equal(r.estado, 502);
   assert.equal(filas[0].detalle.resultado, "error_proveedor");
+});
+
+// --- Filtro D3 de ubicación y de la bici (defensa adicional) ----------------------------------
+
+test("filtro D3: cada clave de la lista se detecta, anidada, en minúsculas, mayúsculas y acentuada", () => {
+  for (const clave of CLAVES_DE_LA_BICI) {
+    for (const k of [clave, clave.toUpperCase(), clave[0].toUpperCase() + clave.slice(1)]) {
+      assert.equal(tieneClaveDeLaBici({ mensaje: "hola", contexto: { x: [{ y: { [k]: 1 } }] } }), true, k);
+    }
+  }
+  for (const k of ["Teléfono", "TELÉFONO", "dirección", "Odómetro", "ubicación", "lat_e5", "lon_e5", "distancia_m", "ruta_id", "salida_id", "rutaFavorita", "Rutas", "contactos", "coordenadas"]) {
+    assert.equal(esClaveDeLaBici(k), true, k);
+    assert.equal(tieneClaveDeLaBici({ a: { b: { [k]: "x" } } }), true, k);
+  }
+  assert.equal(tieneClaveDeLaBici([{ ok: 1 }, [{ ok: { Latitud: 19 } }]]), true);
+});
+
+test("filtro D3: las peticiones legítimas de hoy siguen pasando (sin falsos positivos)", () => {
+  const legitimas: unknown[] = [
+    pide("abre finanzas", { rol: "dueno", historial: [{ de: "persona", texto: "hola" }, { de: "asistente", texto: "Hola." }] }),
+    {
+      accion: "sugerir_recetas",
+      contexto: { ingredientes: [{ nombre: "frijol", cantidad_aprox: 2, unidad: "kg" }, { nombre: "fruta", cantidad_aprox: 1, unidad: "pza" }], preferencias: "sin picante" },
+    },
+    { accion: "herramienta", herramienta: "calendario.crear", sesion: SESION, confirmado: true, parametros: { titulo: "Cita", inicio: "2026-11-20T09:00:00Z", fin: "2026-11-20T10:00:00Z", descripcion: "x", lugar: "Oficina" } },
+    { accion: "herramienta", herramienta: "gmail.redactar", sesion: SESION, parametros: { para: "a@b.mx", asunto: "Hola", cuerpo: "Texto" } },
+    { accion: "herramienta", herramienta: "gmail.enviar", sesion: SESION, confirmado: true, parametros: { borrador_id: "abc" } },
+    { accion: "herramienta", herramienta: "calendario.ver", sesion: SESION, parametros: { dias: 7 } },
+    { accion: "google_url", ambito: "casa" },
+    { accion: "google_codigo", codigo: "4/0AbC", estado: "e.f" },
+  ];
+  for (const p of legitimas) assert.equal(tieneClaveDeLaBici(p), false, JSON.stringify(p));
+  // Palabras parecidas que no son la clave: "fruta" contiene "ruta", "plato" contiene "lat", "melon" contiene "lon".
+  for (const k of ["fruta", "plato", "melon", "cantidad_aprox", "borrador_id", "preferencias"]) assert.equal(esClaveDeLaBici(k), false, k);
+  assert.equal(tieneClaveDeLaBici(null), false);
+  assert.equal(tieneClaveDeLaBici("ruta"), false, "un texto suelto no es una clave");
+  assert.equal(tieneClaveDeLaBici({ mensaje: "mi ruta de hoy", sesion: SESION }), false, "los valores los limpia redactar, no este filtro");
+});
+
+test("filtro D3: una carga demasiado profunda o demasiado grande se rechaza", () => {
+  let hondo: Record<string, unknown> = { fin: 1 };
+  for (let i = 0; i < 40; i++) hondo = { n: hondo };
+  assert.equal(tieneClaveDeLaBici(hondo), true);
+  const ancho: Record<string, number> = {};
+  for (let i = 0; i < 10_001; i++) ancho[`k${i}`] = i;
+  assert.equal(tieneClaveDeLaBici(ancho), true);
+});
+
+test("filtro D3: con claves de la bici responde 400 genérico y no llama a nadie ni registra el valor", async () => {
+  const peticiones: Array<Record<string, unknown>> = [
+    pide("hola", { contexto: { ruta: "Cerro 19.4326,-99.1332" } }),
+    pide("hola", { historial: [{ de: "persona", texto: "hola", Lat: 19.43 }] }),
+    pide("hola", { Traza: [{ lat_e5: 1943260, lon_e5: -9913320 }] }),
+    { accion: "sugerir_recetas", contexto: { ingredientes: [{ nombre: "frijol", cantidad_aprox: 1, unidad: "kg" }], preferencias: "x", ODOMETRO: 4700 } },
+    { accion: "herramienta", herramienta: "calendario.crear", sesion: SESION, confirmado: true, parametros: { titulo: "Salida", Contacto: "55 1234 5678" } },
+    { accion: "google_url", ambito: "personal", entrenamiento: { molestia: "rodilla" } },
+  ];
+  for (const peticion of peticiones) {
+    let identidades = 0, usos = 0;
+    const { d, vistos, filas } = deps("dueno", {
+      identidad: async () => (identidades++, { personaId: PERSONA, hogarId: "h", rol: "dueno" }),
+      usoHoy: async () => (usos++, 0),
+    });
+    const r = await responder(peticion, d);
+    assert.equal(r.estado, 400, JSON.stringify(peticion));
+    assert.equal(r.cuerpo.error, "peticion_no_permitida");
+    assert.equal(vistos.length, 0, "el proveedor no se llama");
+    assert.equal(filas.length, 0, "no se registra nada");
+    assert.equal(identidades + usos, 0, "ni siquiera se consulta la identidad");
+    const eco = JSON.stringify(r.cuerpo);
+    for (const secreto of ["Cerro", "19.43", "4700", "1234", "rodilla", "lat_e5"]) assert.equal(eco.includes(secreto), false, secreto);
+  }
+});
+
+test("filtro D3: el rechazo corre aunque no haya clave del proveedor ni sesión válida (va primero)", async () => {
+  const { d } = deps("dueno", { clave: undefined, identidad: async () => null });
+  assert.equal((await responder(pide("hola", { ruta: "x" }), d)).estado, 400);
+  // Sin esa clave, el mismo caso sigue su camino normal (aquí, 401).
+  assert.equal((await responder(pide("hola"), d)).estado, 401);
+});
+
+test("filtro D3: una petición legítima sigue llegando al proveedor", async () => {
+  const { d, vistos } = deps("dueno");
+  const r = await responder(pide("abre finanzas", { historial: [{ de: "persona", texto: "hola" }] }), d);
+  assert.equal(r.estado, 200);
+  assert.equal(vistos.length, 1);
+});
+
+test("redactar oculta coordenadas, enlaces geo: y enlaces de mapa (como las cifras de dinero)", () => {
+  const sucios = [
+    "estoy en 19.4326, -99.1332 ahorita",
+    "19.4326,-99.1332",
+    "19.432608 -99.133209",
+    "lat: 19.4326 lon: -99.1332",
+    "latitud=19.4326",
+    "Longitud -99.1332",
+    "19°25'57\"N 99°07'59\"O",
+    "geo:19.4326,-99.1332?z=15",
+    "GEO:0,0?q=casa",
+    "https://www.google.com/maps/place/Cerro/@19.4326,-99.1332,15z",
+    "https://maps.google.com/?q=cerro",
+    "https://goo.gl/maps/abc123",
+    "https://maps.app.goo.gl/xyz789",
+    "maps.google.com/?q=cerro",
+    "https://www.openstreetmap.org/#map=15/19.43/-99.13",
+    "https://www.strava.com/activities/123456789",
+    "https://www.komoot.com/tour/123",
+    "https://es.wikiloc.com/rutas-senderismo/cerro-123",
+    "https://www.alltrails.com/trail/mexico/cerro",
+    "mira https://ridewithgps.com/routes/123 mañana",
+    "baja mi_ruta.gpx para la salida",
+  ];
+  for (const frase of sucios) {
+    assert.equal(tieneDatoSensible(frase), true, `debía detectar: ${frase}`);
+    const limpio = redactar(frase);
+    assert.match(limpio, /\[dato oculto\]/, frase);
+    assert.equal(tieneDatoSensible(limpio), false, `quedó algo: ${limpio}`);
+    assert.equal(/19\.43|99\.13|maps|strava|komoot|wikiloc|alltrails|openstreetmap|geo:|gpx|ridewith/i.test(limpio), false, `se coló: ${limpio}`);
+  }
+  assert.equal(redactar("estoy en 19.4326, -99.1332 ahorita"), "estoy en [dato oculto] ahorita");
+});
+
+test("redactar no toca números y enlaces comunes que no son ubicación", () => {
+  const limpios = [
+    "agrega 1.5 kg de arroz",
+    "2.5, 3.5 y 4.5",
+    "la versión 1.2.3 de la app",
+    "la cita es el 25/10 a las 8",
+    "abre https://www.google.com/search?q=receta",
+    "mira https://youtu.be/abc y https://strava.example.org/algo",
+    "hoy corrí 5.2 vueltas",
+  ];
+  for (const frase of limpios) {
+    // (tieneDatoSensible puede detectar otras cosas como "kg"; aquí solo importa que no se oculte por ubicación)
+    assert.equal(redactar(frase).includes("[dato oculto]"), frase.includes("kg"), frase);
+  }
+});
+
+test("el contexto armado nunca lleva coordenadas ni enlaces de mapa, ni en el mensaje ni en el historial", async () => {
+  const frases = ["estoy en 19.4326, -99.1332", "mi ruta https://maps.app.goo.gl/xyz789", "geo:19.4326,-99.1332", "https://www.strava.com/activities/1"];
+  for (const frase of frases) {
+    const c = armarContexto({ catalogo, rol: "dueno", mensaje: frase, historial: [{ de: "persona", texto: frase }, { de: "asistente", texto: frase }] });
+    const todo = JSON.stringify(c);
+    assert.equal(tieneDatoSensible(todo), false, frase);
+    assert.equal(/19\.43|maps|strava|geo:/i.test(todo), false, `se coló: ${frase}`);
+    const { d, vistos } = deps("dueno");
+    const r = await responder(pide(frase, { historial: [{ de: "persona", texto: frase }] }), d);
+    assert.equal(r.estado, 200, frase);
+    assert.equal(/19\.43|maps|strava|geo:/i.test(JSON.stringify(vistos[0].contexto)), false, `llegó al proveedor: ${frase}`);
+  }
+});
+
+test("las preferencias de recetas con coordenadas o enlaces de mapa se ocultan antes del proveedor", async () => {
+  const f = falso({ texto: JSON.stringify({ recetas: [{ titulo: "Sopa", porciones: 2, pasos: ["Hervir"], ingredientes: [{ nombre: "agua", cantidad: 1, unidad: "l" }] }] }), herramienta: null });
+  const { d } = deps("dueno", { proveedor: f.p });
+  const vistos = f.vistos;
+  const r = await responder(
+    { accion: "sugerir_recetas", contexto: { ingredientes: [{ nombre: "frijol", cantidad_aprox: 1, unidad: "kg" }], preferencias: "cerca de 19.4326, -99.1332 o https://goo.gl/maps/abc" } },
+    d,
+  );
+  assert.equal(r.estado, 200);
+  assert.equal(/19\.43|goo\.gl/.test(JSON.stringify(vistos[0].contexto)), false);
+});
+
+test("el catálogo y sus descripciones no nombran claves de ubicación ni enlaces de mapa", () => {
+  for (const h of catalogo) assert.equal(tieneDatoSensible(`${h.nombre} ${h.descripcion}`), false, h.nombre);
+  assert.equal(tieneClaveDeLaBici(catalogo), false);
 });
 
 // --- Adaptadores (fetch falso) -----------------------------------------------------------------

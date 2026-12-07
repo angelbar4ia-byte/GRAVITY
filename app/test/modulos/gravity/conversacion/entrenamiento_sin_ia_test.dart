@@ -113,7 +113,16 @@ void main() {
         '.ts',
       );
       expect(fuentes, isNotEmpty);
-      for (final f in fuentes) {
+      // Única excepción, por nombre: el filtro de D3 que RECHAZA las claves de
+      // ubicación, de la bici y del entrenamiento. Es una función pura y la
+      // guardia de la bicicleta vigila que lo siga siendo.
+      expect(
+        fuentes.map((f) => f.path.split('/').last),
+        contains('filtro_d3_privado.ts'),
+      );
+      for (final f in fuentes.where(
+        (f) => !f.path.endsWith('/filtro_d3_privado.ts'),
+      )) {
         final texto = f.readAsStringSync();
         expect(
           _tema.hasMatch(texto),

@@ -46,6 +46,10 @@ const _clavesDeLaBici = {
   'odometro',
 };
 
+/// El único archivo de la función del asistente que puede nombrar la bici: el
+/// filtro de D3 que rechaza sus claves (7.3). Función pura, sin importaciones.
+const _archivoDelFiltro = 'filtro_d3_privado.ts';
+
 /// Lo que no puede aparecer en el texto de `habitos.resumen_hoy` ni en lo que
 /// lo arma (CA-B-27: «sin cifras ni rutas»): solo un conteo.
 final RegExp _datosDeLaBici = RegExp(
@@ -207,7 +211,16 @@ void main() {
         '.ts',
       );
       expect(fuentes, isNotEmpty);
-      for (final f in fuentes) {
+      // Única excepción, por nombre: el filtro de D3 que RECHAZA las claves de
+      // la bici (7.3). Se vigila aparte, en el grupo «El filtro de D3 del
+      // servidor».
+      expect(
+        fuentes.map((f) => f.path.split('/').last),
+        contains(_archivoDelFiltro),
+      );
+      for (final f in fuentes.where(
+        (f) => !f.path.endsWith('/$_archivoDelFiltro'),
+      )) {
         final texto = f.readAsStringSync();
         expect(
           _tema.hasMatch(texto),
@@ -252,6 +265,64 @@ void main() {
       for (final e in catalogo) {
         final texto = '${e['nombre']} ${e['descripcion']}';
         expect(_datosDeLaBici.hasMatch(texto), isFalse, reason: texto);
+      }
+    });
+  });
+
+  group('El filtro de D3 del servidor (7.3)', () {
+    late String filtro;
+    late String asistente;
+    setUpAll(() {
+      final dir = '${raiz.path}/supabase/functions/gravity-asistente';
+      filtro = File('$dir/$_archivoDelFiltro').readAsStringSync();
+      asistente = File('$dir/asistente.ts').readAsStringSync();
+    });
+
+    test('es una función pura: sin importaciones, red, Deno ni proveedor (no '
+        'puede ser un camino hacia la IA)', () {
+      final codigo = _sinComentarios(filtro);
+      expect(RegExp(r'^\s*import\b', multiLine: true).hasMatch(codigo), isFalse);
+      for (final prohibido in [
+        'fetch',
+        'Deno',
+        'proveedor',
+        'generar',
+        'XMLHttpRequest',
+      ]) {
+        expect(codigo, isNot(contains(prohibido)), reason: prohibido);
+      }
+    });
+
+    test('su lista contiene todas las claves que esta guardia vigila en la '
+        'app', () {
+      final lista = RegExp(
+        r'CLAVES_DE_LA_BICI[^=]*=\s*new Set\(\[(.*?)\]\)',
+        dotAll: true,
+      ).firstMatch(filtro);
+      expect(lista, isNotNull, reason: 'No encontré CLAVES_DE_LA_BICI');
+      final claves = RegExp(
+        r'"([a-z]+)"',
+      ).allMatches(lista!.group(1)!).map((m) => m.group(1)!).toSet();
+      expect(claves.containsAll(_clavesDeLaBici), isTrue,
+          reason: '${_clavesDeLaBici.difference(claves)}');
+    });
+
+    test('responder lo llama antes que cualquier otra cosa: antes de leer la '
+        'sesión, de armar contexto y de llamar al proveedor', () {
+      final codigo = _sinComentarios(asistente);
+      final cuerpo = codigo.substring(
+        codigo.indexOf('export async function responder'),
+      );
+      final llamada = cuerpo.indexOf('tieneClaveDeLaBici(p)');
+      expect(llamada, greaterThan(-1));
+      for (final despues in [
+        'esAccionGoogle(',
+        'sugerirRecetas(',
+        'd.identidad(',
+        'armarContexto(',
+        'generar(',
+      ]) {
+        expect(cuerpo.indexOf(despues), greaterThan(llamada), reason: despues);
       }
     });
   });

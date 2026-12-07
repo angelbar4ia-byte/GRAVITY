@@ -6,8 +6,9 @@
 //     del servidor puede usar y que son de Finanzas, Hábitos o Cuidados (catalogo.json).
 //  2. El resultado de una herramienta NUNCA vuelve al modelo: se ejecuta y se muestra en el dispositivo. Esto incluye
 //     Gmail y Calendar (herramientas_google.ts): ni cuerpos, ni asuntos, ni cuántos resultados hubo.
-//  3. Lo que la persona escribe se limpia de montos y de medidas de salud antes de enviarse, y el
-//     contexto armado se revisa de nuevo: si aún tiene algo así, no se llama al proveedor.
+//  3. Lo que la persona escribe se limpia de montos, de medidas de salud, de coordenadas y de enlaces de mapa
+//     antes de enviarse, y el contexto armado se revisa de nuevo: si aún tiene algo así, no se llama al proveedor.
+//  4. Las peticiones con claves de ubicación o de datos privados se rechazan antes de armar nada (filtro_d3_privado.ts).
 
 export type RolHogar = "dueno" | "coadministrador" | "familiar" | "cuidador" | "casa";
 
@@ -54,16 +55,28 @@ const PATRON_SALUD = [
   /\b\d{3}\s*\/\s*\d{2,3}\b/g,
 ];
 
-const TODOS = [...PATRON_MONTO, ...PATRON_SALUD];
+// Ubicación (D3: nunca a la IA en la nube): pares de coordenadas decimales ("19.4326, -99.1332" o con espacio),
+// una coordenada con su nombre ("lat: 19.4326"), grados-minutos ("19°25'N"), enlaces `geo:` y enlaces de mapas o de
+// rutas conocidos, con o sin "https://". Un decimal suelto con pocos decimales ("1.5") no es una coordenada.
+const COORD = String.raw`[-+\u2212]?\d{1,3}\.\d{3,}`;
+const PATRON_UBICACION = [
+  new RegExp(String.raw`(?<![\d.])${COORD}\s*[,;]?\s*${COORD}(?![\d.])`, "g"),
+  new RegExp(String.raw`\b(?:lat|lon|lng|latitud|longitud)\w*\s*[:=]?\s*[-+\u2212]?\d{1,3}\.\d+`, "gi"),
+  /\b\d{1,3}\s*°\s*\d{1,2}\s*['′]\s*(?:\d{1,2}(?:\.\d+)?\s*["″]\s*)?[NSEOW]\b/g,
+  /\bgeo:[^\s"'<>]*/gi,
+  /(?:\b(?:https?:\/\/)?(?:[\w-]+\.)*(?:maps\.google\.[a-z.]+|google\.[a-z.]+\/maps|maps\.app\.goo\.gl|goo\.gl\/maps|maps\.apple\.com|openstreetmap\.org|osm\.org|waze\.com|strava\.com|komoot\.[a-z]+|wikiloc\.com|alltrails\.com|ridewithgps\.com|connect\.garmin\.com)\b|\b(?:https?:\/\/)?[^\s"'<>]+\.(?:gpx|kml|kmz|tcx)\b)[^\s"'<>]*/gi,
+];
 
-/** Quita montos y medidas de salud de un texto libre. */
+const TODOS = [...PATRON_MONTO, ...PATRON_SALUD, ...PATRON_UBICACION];
+
+/** Quita montos, medidas de salud, coordenadas y enlaces de mapa de un texto libre. */
 export function redactar(texto: string): string {
   let r = texto;
   for (const p of TODOS) r = r.replace(new RegExp(p.source, p.flags), MARCA_OCULTA);
   return r;
 }
 
-/** `true` si el texto aún contiene un monto o una medida de salud. */
+/** `true` si el texto aún contiene un monto, una medida de salud, una coordenada o un enlace de mapa. */
 export function tieneDatoSensible(texto: string): boolean {
   return TODOS.some((p) => new RegExp(p.source, p.flags).test(texto));
 }
