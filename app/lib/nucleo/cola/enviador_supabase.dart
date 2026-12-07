@@ -29,6 +29,7 @@ import '../base_local/base_local.dart' show OrigenRegistro;
 import '../sesion/errores_red.dart';
 import 'cola_sin_conexion.dart';
 import 'contrato_gimnasio.dart';
+import 'contrato_habitos.dart' show onConflictDeHabitos;
 import 'contrato_servidor.dart';
 
 class EnviadorSupabase implements EnviadorOrdenado {
@@ -189,7 +190,8 @@ class EnviadorSupabase implements EnviadorOrdenado {
         'solo con el nombre (D14).',
       );
     }
-    // Las molestias (salud_local) nunca salen del equipo, ni cifradas (PG-03).
+    // Las molestias (salud_local) y las rutas y el contacto (ubicacion_local)
+    // nunca salen del equipo, ni cifrados (PG-03, D-B).
     if (cargaLlevaSobreSoloLocal(peticion.carga)) {
       throw const RechazoEnvio(
         'Hay datos que solo viven en este equipo y no se suben.',
@@ -213,7 +215,7 @@ class EnviadorSupabase implements EnviadorOrdenado {
     }
   }
 
-  /// `INSERT … ON CONFLICT (id) DO NOTHING`, sin las columnas del servidor.
+  /// `INSERT … ON CONFLICT (llave) DO NOTHING`, sin las columnas del servidor.
   Future<void> _insertar(
     SupabaseClient cliente,
     String tabla,
@@ -236,8 +238,19 @@ class EnviadorSupabase implements EnviadorOrdenado {
     }
     await cliente
         .from(tabla)
-        .upsert(fila, onConflict: 'id', ignoreDuplicates: true);
+        .upsert(
+          fila,
+          onConflict: onConflictDeInsercion(tabla),
+          ignoreDuplicates: true,
+        );
   }
+
+  /// `on_conflict` del «insertar y no pisar» de [tabla]: `persona_id,id` en
+  /// las tablas de Hábitos que ya tienen esa llave primaria
+  /// ([onConflictDeHabitos], p. ej. `hab_objetivos`) y `id` en las demás (el
+  /// libro de Finanzas).
+  static String onConflictDeInsercion(String tabla) =>
+      onConflictDeHabitos[tabla] ?? 'id';
 
   /// `INSERT … ON CONFLICT (llave) DO UPDATE`, sin las columnas del servidor.
   /// La fila lleva **su** llave ([DestinoUpsert.llevaId]: el `id` v4 o v5 de la

@@ -35,8 +35,9 @@ class ModosLocales {
       'hab.modo.$persona.${tipo.valor}';
 
   Future<ModoSensible> modo(String persona, TipoSensible tipo) async {
-    // Lo que no admite nube (las molestias) es siempre solo teléfono: no se
-    // lee nada del almacén, así no hay valor guardado que lo contradiga.
+    // Lo que no admite nube (las molestias y la ubicación) es siempre solo
+    // teléfono: no se lee nada del almacén, así no hay valor guardado que lo
+    // contradiga.
     if (!tipo.admiteNube) return ModoSensible.soloTelefono;
     final v = await _almacen.leer(_clave(persona, tipo));
     return ModoSensible.values.firstWhere(

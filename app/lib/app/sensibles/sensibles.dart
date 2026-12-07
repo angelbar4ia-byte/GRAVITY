@@ -89,6 +89,16 @@ final subidaDiferidaProvider = Provider<SubidaDiferidaDeSobres>(
 final alBorrarEntrenamientoProvider =
     Provider<Future<void> Function(String personaId)?>((ref) => null);
 
+/// Borra la copia local de la bicicleta de una persona (tablas locales y lo
+/// suyo que espera en la cola); con `incluirMusica` también los enlaces de
+/// música (solo el alcance `todo`). La app lo conecta en el arranque; sin
+/// conectar, no borra nada local. Las rutas y el contacto
+/// (`ubicacion_local`) los borra el propio `BorradoDeMisDatos` (son sobres).
+final alBorrarBicicletaProvider =
+    Provider<
+      Future<void> Function(String personaId, {required bool incluirMusica})?
+    >((ref) => null);
+
 final borradoDeMisDatosProvider = Provider<BorradoDeMisDatos>(
   (ref) => BorradoDeMisDatos(
     sobres: ref.watch(almacenDeSobresProvider),
@@ -98,5 +108,6 @@ final borradoDeMisDatosProvider = Provider<BorradoDeMisDatos>(
     nube: ref.watch(nubeDeHabitosProvider),
     cola: ref.watch(colaSinConexionProvider),
     alBorrarEntrenamiento: ref.watch(alBorrarEntrenamientoProvider),
+    alBorrarBicicleta: ref.watch(alBorrarBicicletaProvider),
   ),
 );

@@ -230,6 +230,14 @@ class MisDatosDeHabitos extends ConsumerWidget {
             child: const Text('Mi gimnasio (y las molestias de este equipo)'),
           ),
           SimpleDialogOption(
+            key: const ValueKey('borrar-bicicleta'),
+            onPressed: () => Navigator.pop(c, AlcanceDeBorrado.bicicleta),
+            child: const Text(
+              'Mi bicicleta (y las rutas y el contacto de este equipo; '
+              'no toca la música)',
+            ),
+          ),
+          SimpleDialogOption(
             key: const ValueKey('borrar-todo'),
             onPressed: () => Navigator.pop(c, AlcanceDeBorrado.todo),
             child: const Text('Todo lo mío de Hábitos'),

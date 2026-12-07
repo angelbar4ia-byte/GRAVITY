@@ -28,27 +28,44 @@ import 'cripto.dart';
 import 'palabras_es.dart';
 
 /// Los tipos sensibles. Los dos primeros pueden pasar a la nube cifrada
-/// (`hab_modos.tipo`); [saludLocal] **nunca**.
+/// (`hab_modos.tipo`); [saludLocal] y [ubicacionLocal] **nunca**: son los tipos
+/// **solo locales** (marca [soloLocal]).
+///
+/// Los tipos locales son **datos de esta lista**, no un desarrollo por tipo
+/// (PB-03 de la bicicleta, spec `fase-8-habitos-bicicleta.md` 7.1): sin modo,
+/// sin fila en `hab_modos`, sin botón de nube, sin subida diferida, sin cola;
+/// siempre cifrados con la llave local de la persona. El servidor tampoco los
+/// admite (`hab_sobres.tipo` y `hab_modos.tipo` solo tienen los dos primeros,
+/// `supabase/tests/124` y `131`), así que un error de la app que intentara
+/// subirlos sería rechazado. Aun así, la app no lo intenta: ver [admiteNube].
 enum TipoSensible {
   habitosSensibles('habitos_sensibles'),
   diarioOracion('diario_oracion'),
 
   /// Tercer tipo (Fase 8, «Mi gimnasio», PG-03; extiende D21): las molestias
   /// físicas. **Solo en el equipo donde se escribieron**: siempre
-  /// `solo_telefono` y cifrado con la llave local; sin modo, sin botón para
-  /// pasarlo a la nube, sin subida diferida, sin cola y fuera de cualquier
-  /// envío. El servidor tampoco lo admite (`hab_sobres.tipo` y `hab_modos.tipo`
-  /// solo tienen los dos de arriba, `supabase/tests/124`), así que un error de
-  /// la app que intentara subirlo sería rechazado. Aun así, la app no lo
-  /// intenta: ver [admiteNube].
-  saludLocal('salud_local');
+  /// `solo_telefono` y cifrado con la llave local.
+  saludLocal('salud_local', soloLocal: true),
 
-  const TipoSensible(this.valor);
+  /// Cuarto tipo (Fase 8, «Bicicleta», decisión D-B; extiende D21): las
+  /// **rutas guardadas, los enlaces de ruta, el contacto de emergencia** y, en
+  /// la V2, los trazos. **Solo en el equipo donde se escribieron** (teléfono y
+  /// tablet personal; nunca la laptop ni la tablet pública), cifrado con la
+  /// llave local, excluido de la subida diferida, de la nube y de cualquier
+  /// envío, y fuera del respaldo automático de Android. Solo viaja en el
+  /// respaldo local cifrado con la frase de 12 palabras.
+  ubicacionLocal('ubicacion_local', soloLocal: true);
+
+  const TipoSensible(this.valor, {this.soloLocal = false});
 
   final String valor;
 
-  /// `false` solo en [saludLocal]: nada de este tipo sale del equipo.
-  bool get admiteNube => this != TipoSensible.saludLocal;
+  /// `true` si nada de este tipo sale del equipo ([saludLocal] y
+  /// [ubicacionLocal]).
+  final bool soloLocal;
+
+  /// `false` en los tipos [soloLocal]: nada de este tipo sale del equipo.
+  bool get admiteNube => !soloLocal;
 
   /// Los tipos que pueden estar en la nube cifrada (los que el servidor
   /// conoce). **Todo lo que decide modos, subida o nube recorre esta lista**,
@@ -56,6 +73,12 @@ enum TipoSensible {
   static List<TipoSensible> get enNube => [
     for (final t in values)
       if (t.admiteNube) t,
+  ];
+
+  /// Los tipos que **solo** viven en el equipo.
+  static List<TipoSensible> get soloEnEquipo => [
+    for (final t in values)
+      if (t.soloLocal) t,
   ];
 }
 

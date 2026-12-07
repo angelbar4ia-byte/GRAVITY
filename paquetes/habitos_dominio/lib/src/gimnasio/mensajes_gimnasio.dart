@@ -72,12 +72,20 @@ class MensajesGimnasio {
   static String sugiereVentana(String ventana) =>
       'Te fue mejor por la $ventana. Tú decides si la cambias.';
 
+  /// Aviso del banco antes de la primera vez (spec 3.2, G6-M3): una sola vez
+  /// por persona, sin diagnóstico.
+  static const avisoBanco =
+      'Antes de usar el banco por primera vez, comprueba en el aparato su '
+      'capacidad y que esté estable y firme. Si no puedes comprobarlo, elige '
+      'otro ejercicio.';
+
   /// Avisos de molestia: todos recomiendan consultar a alguien competente.
   static const avisosDeMolestia = [molestiaFuerte, molestiaConPrecaucion];
 
   /// Todos los textos fijos (para las pruebas de tono y de contenido).
   static List<String> get todos => [
     contenidoEnRevision,
+    avisoBanco,
     guiaGeneral,
     consultaAntesDeEmpezar,
     semanaDeDescarga,

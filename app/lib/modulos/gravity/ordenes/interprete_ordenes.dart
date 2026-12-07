@@ -114,6 +114,20 @@ const Set<String> _palabrasSensibles = {
   'lesiones',
   'dolor',
   'duele',
+  // Bicicleta (Fase 8, docs/specs/fase-8-habitos-bicicleta.md, 7 y 7.3): una
+  // orden de la bici, de una ruta o de una ubicación tampoco se guarda tal cual
+  // (rutas, coordenadas y contacto nunca salen del equipo).
+  'bici',
+  'bicicleta',
+  'bicicletas',
+  'ciclismo',
+  'ruta',
+  'rutas',
+  'gps',
+  'ubicacion',
+  'coordenadas',
+  'odometro',
+  'kilometraje',
 };
 
 /// Texto que puede guardarse en un historial (el de GRAVITY o cualquier otro)

@@ -96,10 +96,7 @@ abstract final class TextosHabitosGimnasio {
 
   // Aviso del banco antes de la primera vez (3.2, G6-M3): una sola vez por
   // persona, sin diagnóstico.
-  static const avisoBanco =
-      'Antes de usar el banco por primera vez, comprueba en el aparato su '
-      'capacidad y que esté estable y firme. Si no puedes comprobarlo, elige '
-      'otro ejercicio.';
+  static const avisoBanco = MensajesGimnasio.avisoBanco;
   static const yaLoRevise = 'Ya lo revisé';
 
   static List<String> get todos => [

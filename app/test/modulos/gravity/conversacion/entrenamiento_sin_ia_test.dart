@@ -14,6 +14,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:gravity/modulos/gravity/conversacion/cliente_asistente.dart';
 import 'package:gravity/modulos/gravity/conversacion/conversacion.dart';
+import 'package:gravity/modulos/gravity/ordenes/catalogo_ordenes.dart';
 import 'package:gravity/modulos/gravity/ordenes/orden_entrenamiento.dart';
 import 'package:gravity/nucleo/contratos/roles.dart';
 import 'package:gravity/nucleo/herramientas/herramientas.dart';

@@ -3,6 +3,7 @@ library;
 import 'package:habitos_dominio/habitos_dominio.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
+import '../../../nucleo/cola/contrato_habitos.dart' show onConflictDeHabitos;
 import 'modelos.dart';
 
 abstract interface class RepositorioHabitos {
@@ -58,7 +59,14 @@ class RepositorioHabitosSupabase implements RepositorioHabitos {
 
   @override
   Future<void> guardarObjetivo(ObjetivoHab o) async =>
-      _cliente().from('hab_objetivos').upsert(o.aFila());
+      // Llave primaria (persona_id, id): sin `on_conflict` explícito PostgREST
+      // la toma del esquema, pero así no depende de eso (migración 20261155).
+      _cliente()
+          .from('hab_objetivos')
+          .upsert(
+            o.aFila(),
+            onConflict: onConflictDeHabitos['hab_objetivos'],
+          );
 
   @override
   Future<List<RegistroHab>> registros(DateTime desde, DateTime hasta) async => [
@@ -73,5 +81,10 @@ class RepositorioHabitosSupabase implements RepositorioHabitos {
 
   @override
   Future<void> guardarRegistro(RegistroHab r) async =>
-      _cliente().from('hab_registros').upsert(r.aFila());
+      _cliente()
+          .from('hab_registros')
+          .upsert(
+            r.aFila(),
+            onConflict: onConflictDeHabitos['hab_registros'],
+          );
 }

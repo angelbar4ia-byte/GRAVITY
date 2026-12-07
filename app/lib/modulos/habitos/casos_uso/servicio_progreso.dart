@@ -105,22 +105,34 @@ class ServicioProgreso {
 }
 
 class ServicioRevision {
+  /// [persona]: de quién es la revisión (entra en el id; sin sesión, en
+  /// memoria, queda vacía). Desde la migración 20261155 la llave de
+  /// `hab_revisiones` es `(persona_id, id)` y el id debe llevar a la persona:
+  /// antes era `v5('revision|<lunes>')`, el mismo para todo el hogar.
   ServicioRevision(
     this._agenda,
     this._progreso,
     this._diario, {
     DateTime Function()? ahora,
+    this.persona = '',
   }) : _ahora = ahora ?? DateTime.now;
   final RepositorioAgenda _agenda;
   final ServicioProgreso _progreso;
   final ServicioDiario? _diario;
   final DateTime Function() _ahora;
+  final String persona;
 
   DateTime get lunes => lunesDe(_ahora());
 
+  /// Id de la revisión de [semana] de [persona]. No hace falta migrar filas
+  /// locales: la app no guarda revisiones en la base local (van directo al
+  /// servidor) y la fila que ya exista con el id de antes **converge sola**: el
+  /// guardado resuelve por el único natural `(persona_id, semana)` y `id` es
+  /// una columna actualizable, así que el id nuevo reemplaza al viejo en esa
+  /// misma fila.
   String _id(DateTime semana) => const Uuid().v5(
     '6b1f8e0a-4c3d-5e2f-9a7b-1d2c3e4f5a6b',
-    'revision|${soloDia(semana).toIso8601String().substring(0, 10)}',
+    'revision|$persona|${soloDia(semana).toIso8601String().substring(0, 10)}',
   );
 
   /// Cuándo es la revisión de esta semana y su aviso (reglas 124 y 113).

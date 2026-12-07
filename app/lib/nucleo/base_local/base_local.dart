@@ -217,6 +217,126 @@ class GimSeries extends Table {
   Set<Column<Object>> get primaryKey => {id};
 }
 
+// ---------------------------------------------------------------------------
+// «Bicicleta» (Fase 8, B3): espejo local de las cuatro tablas `hab_bici_*` y de
+// `hab_musica_listas` del servidor
+// (`supabase/migrations/20261153000000_habitos_bicicleta.sql`, con las llaves
+// primarias por persona de `20261154…` y `20261155…`). Local primero: lo que la
+// persona hace se guarda aquí y se encola para subirlo.
+//
+// - Llave primaria `(personaId, id)`, como el servidor: el mismo id de dos
+//   personas (una tablet personal la comparten el dueño y su pareja) son dos
+//   filas.
+// - Mismos nombres y rangos que el servidor; las fechas son `AAAA-MM-DD` y las
+//   horas `HH:MM`, como las del servidor, para no mezclar zonas.
+// - **Sin ubicación:** no existe columna de latitud, longitud, trazo, ruta,
+//   enlace de ruta, domicilio ni contacto (CA-B-18, CA-B-25). Las rutas y el
+//   contacto viven solo en el almacén cifrado (`ubicacion_local`), nunca aquí.
+//   La salida tampoco se enlaza con ninguna ruta (PB-04).
+// ---------------------------------------------------------------------------
+
+/// `hab_bici_perfil`: una fila por persona.
+@DataClassName('BiciPerfilFila')
+class BiciPerfil extends Table {
+  TextColumn get personaId => text()();
+  TextColumn get bicicletaActivaId => text().nullable()();
+  IntColumn get duracionPrevistaMin =>
+      integer().withDefault(const Constant(240))();
+  IntColumn get margenRevisionMin =>
+      integer().withDefault(const Constant(90))();
+  TextColumn get cargaPiernas =>
+      text().withDefault(const Constant('normal'))();
+  IntColumn get topeAumentoPct => integer().withDefault(const Constant(20))();
+
+  /// Lista de preparación (JSON): puntos `{id, activo}` y `{texto}` propios.
+  TextColumn get preparacion => text().withDefault(const Constant('[]'))();
+
+  /// Solo V2; nulos mientras no exista el visor.
+  IntColumn get intervaloAguaMin => integer().nullable()();
+  IntColumn get intervaloComidaMin => integer().nullable()();
+  DateTimeColumn get avisoVistoEn => dateTime().nullable()();
+  DateTimeColumn get modificadoEn => dateTime()();
+
+  @override
+  Set<Column<Object>> get primaryKey => {personaId};
+}
+
+/// `hab_bici_bicicletas`: las bicicletas de la persona (id v4).
+@DataClassName('BiciBicicletaFila')
+class BiciBicicletas extends Table {
+  TextColumn get id => text()();
+  TextColumn get personaId => text()();
+  TextColumn get nombre => text()();
+  TextColumn get tipo => text().nullable()();
+  IntColumn get odometroInicialM => integer().withDefault(const Constant(0))();
+
+  /// `{tarea: {km, semanas}}` (JSON) o nulo (los valores iniciales).
+  TextColumn get intervalos => text().nullable()();
+  BoolColumn get activa => boolean().withDefault(const Constant(true))();
+  DateTimeColumn get modificadoEn => dateTime()();
+
+  @override
+  Set<Column<Object>> get primaryKey => {personaId, id};
+}
+
+/// `hab_bici_mantenimientos`: tareas hechas y lecturas del odómetro (id v5).
+@DataClassName('BiciMantenimientoFila')
+class BiciMantenimientos extends Table {
+  TextColumn get id => text()();
+  TextColumn get personaId => text()();
+  TextColumn get bicicletaId => text()();
+  TextColumn get tarea => text()();
+  TextColumn get fecha => text()();
+  IntColumn get odometroM => integer().nullable()();
+  TextColumn get nota => text().nullable()();
+  DateTimeColumn get modificadoEn => dateTime()();
+
+  @override
+  Set<Column<Object>> get primaryKey => {personaId, id};
+}
+
+/// `hab_bici_salidas`: una por día y número (id v5).
+@DataClassName('BiciSalidaFila')
+class BiciSalidas extends Table {
+  TextColumn get id => text()();
+  TextColumn get personaId => text()();
+  TextColumn get fecha => text()();
+  IntColumn get n => integer().withDefault(const Constant(1))();
+  TextColumn get bloqueId => text().nullable()();
+  TextColumn get bicicletaId => text().nullable()();
+  TextColumn get inicio => text().nullable()();
+  IntColumn get duracionMin => integer().nullable()();
+  IntColumn get distanciaM => integer().nullable()();
+  IntColumn get desnivelM => integer().nullable()();
+  TextColumn get superficie => text().nullable()();
+  IntColumn get esfuerzo => integer().nullable()();
+  TextColumn get clima => text().nullable()();
+  BoolColumn get acompanado => boolean().withDefault(const Constant(false))();
+  TextColumn get estado => text()();
+  TextColumn get motivo => text().nullable()();
+  DateTimeColumn get modificadoEn => dateTime()();
+
+  @override
+  Set<Column<Object>> get primaryKey => {personaId, id};
+}
+
+/// `hab_musica_listas`: enlaces `https` a listas de música (id v4). Compartida
+/// con el gimnasio; **fuera del borrado de la bicicleta** (25/nov/2026).
+@DataClassName('MusicaListaFila')
+class MusicaListas extends Table {
+  TextColumn get id => text()();
+  TextColumn get personaId => text()();
+  TextColumn get nombre => text()();
+  TextColumn get actividad => text()();
+  TextColumn get app => text()();
+  TextColumn get enlace => text()();
+  IntColumn get orden => integer()();
+  DateTimeColumn get modificadoEn => dateTime()();
+
+  @override
+  Set<Column<Object>> get primaryKey => {personaId, id};
+}
+
 @DriftDatabase(
   tables: [
     Pendientes,
@@ -226,6 +346,11 @@ class GimSeries extends Table {
     GimBandas,
     GimSesiones,
     GimSeries,
+    BiciPerfil,
+    BiciBicicletas,
+    BiciMantenimientos,
+    BiciSalidas,
+    MusicaListas,
   ],
 )
 class BaseLocal extends _$BaseLocal {
@@ -239,7 +364,7 @@ class BaseLocal extends _$BaseLocal {
   factory BaseLocal.enMemoria() => BaseLocal(NativeDatabase.memory());
 
   @override
-  int get schemaVersion => 4;
+  int get schemaVersion => 5;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
@@ -254,6 +379,15 @@ class BaseLocal extends _$BaseLocal {
         await migrador.createTable(gimBandas);
         await migrador.createTable(gimSesiones);
         await migrador.createTable(gimSeries);
+      }
+      // 5: «Bicicleta» (Fase 8): las cuatro tablas hab_bici_* y la música,
+      // vacías. Sin ninguna columna de ubicación.
+      if (desde < 5) {
+        await migrador.createTable(biciPerfil);
+        await migrador.createTable(biciBicicletas);
+        await migrador.createTable(biciMantenimientos);
+        await migrador.createTable(biciSalidas);
+        await migrador.createTable(musicaListas);
       }
     },
   );

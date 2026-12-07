@@ -17,9 +17,10 @@
 /// Hábitos cuando se construye la app del bloque (plataforma G3 y app G5).
 /// Cambiar a dónde lleva la orden es cambiar esa constante y nada más.
 ///
-/// Cuando `nucleo/herramientas` la registre (`navegacionFase8`, en
-/// `herramientasNavegacion`), [catalogoDeOrdenes] la deja pasar sin repetirla y
-/// este archivo solo conserva la definición.
+/// El catálogo de la barra de órdenes (`catalogo_ordenes.dart`, con esta orden y
+/// la de la bicicleta) la agrega sin repetirla cuando `nucleo/herramientas` la
+/// registre (`navegacionFase8`, en `herramientasNavegacion`); este archivo solo
+/// conserva la definición.
 library;
 
 import '../../../nucleo/contratos/roles.dart';
@@ -56,30 +57,3 @@ final herramientaAbrirEntrenamientoHabitos = HerramientaNavegacion(
       'Abre Hábitos › Entrenamiento. Solo abre la vista: no lee ni dice series, '
       'cargas ni molestias, nada va a la IA y no se guarda en ningún historial.',
 );
-
-/// El catálogo de navegación de la barra de órdenes: el de la plataforma más
-/// [herramientaAbrirEntrenamientoHabitos], si `nucleo/herramientas` todavía no
-/// la registra (sin repetirla si ya lo hace). Va después de lo último de
-/// Hábitos, que es donde se sugiere.
-List<HerramientaNavegacion> catalogoDeOrdenes() {
-  final base = herramientasNavegacion;
-  if (base.any(
-    (h) => h.nombre == herramientaAbrirEntrenamientoHabitos.nombre,
-  )) {
-    return base;
-  }
-  final ultimaDeHabitos = base.lastIndexWhere(
-    (h) => h.modulo == Modulo.habitos,
-  );
-  return List.unmodifiable([
-    ...base.take(ultimaDeHabitos + 1),
-    herramientaAbrirEntrenamientoHabitos,
-    ...base.skip(ultimaDeHabitos + 1),
-  ]);
-}
-
-/// Registro de la barra: las herramientas de [catalogoDeOrdenes]. Es el
-/// registro con el que la barra ejecuta una orden; el del panel de conversación
-/// con la IA (`registroDeGravity`) no la lleva a propósito.
-RegistroHerramientas registroDeOrdenes() =>
-    RegistroHerramientas(catalogoDeOrdenes());

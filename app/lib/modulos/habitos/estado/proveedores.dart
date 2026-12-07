@@ -155,6 +155,7 @@ final servicioMarcasProvider = Provider<ServicioMarcas>(
   (ref) => ServicioMarcas(
     ref.watch(repositorioAgendaProvider),
     ahora: ref.watch(relojProvider).ahora,
+    persona: ref.watch(sesionEfectivaProvider)?.persona.id ?? '',
   ),
 );
 
@@ -189,6 +190,7 @@ final servicioRevisionProvider = Provider<ServicioRevision>(
     ref.watch(servicioProgresoProvider),
     ref.watch(servicioDiarioProvider),
     ahora: ref.watch(relojProvider).ahora,
+    persona: ref.watch(sesionEfectivaProvider)?.persona.id ?? '',
   ),
 );
 

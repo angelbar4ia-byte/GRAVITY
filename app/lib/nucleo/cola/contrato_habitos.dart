@@ -24,7 +24,7 @@
 ///   reintenta.
 library;
 
-import 'contrato_gimnasio.dart' show DestinoUpsert;
+import 'contrato_gimnasio.dart' show DestinoUpsert, llavePorPersonaConId;
 
 /// Tipos de la cola de Hábitos que usa «Mi gimnasio».
 abstract final class TipoColaHabitos {
@@ -34,7 +34,34 @@ abstract final class TipoColaHabitos {
 
 /// Tipo → destino de las escrituras por upsert.
 const Map<String, DestinoUpsert> destinosUpsertHabitos = {
-  TipoColaHabitos.registro: DestinoUpsert('hab_registros', 'id', llevaId: true),
+  TipoColaHabitos.registro: DestinoUpsert(
+    'hab_registros',
+    llavePorPersonaConId,
+    llevaId: true,
+  ),
+};
+
+/// `on_conflict` de cada tabla de Hábitos que la app escribe por upsert o por
+/// «insertar y no pisar» (PostgREST `?on_conflict=`), desde las migraciones
+/// `20261154000000_habitos_llaves_por_persona` y
+/// `20261155000000_habitos_musica_aparte_y_llaves_por_persona_2`:
+///
+/// - `hab_objetivos`, `hab_bloques`, `hab_registros` y `hab_marcas_biblia`: la
+///   llave primaria es `(persona_id, id)`. Un `on_conflict=id` solo ya no tiene
+///   llave única que lo respalde (Postgres responde 42P10).
+/// - `hab_revisiones`: la llave primaria también es `(persona_id, id)`, pero la
+///   app resuelve por su único natural `(persona_id, semana)` (una revisión por
+///   semana y persona); sigue valiendo.
+///
+/// La app **no manda `persona_id`**: el trigger `hab_a_propio` (BEFORE INSERT)
+/// lo pone antes de que Postgres busque el conflicto. Lo que no está aquí (por
+/// ejemplo las tablas de Finanzas) resuelve por `id`.
+const Map<String, String> onConflictDeHabitos = {
+  'hab_objetivos': llavePorPersonaConId,
+  'hab_bloques': llavePorPersonaConId,
+  'hab_registros': llavePorPersonaConId,
+  'hab_marcas_biblia': llavePorPersonaConId,
+  'hab_revisiones': 'persona_id,semana',
 };
 
 /// Tipo → tabla de las altas que **no pisan** lo que ya hay (`DO NOTHING`).

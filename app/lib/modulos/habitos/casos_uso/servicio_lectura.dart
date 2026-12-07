@@ -112,19 +112,51 @@ class ServicioLectura {
 /// Subrayados (6 colores) y marcadores del lector (E8). Sin texto libre y en
 /// claro (la base los permite); las notas son sensibles y van aparte.
 class ServicioMarcas {
-  ServicioMarcas(this._repo, {DateTime Function()? ahora})
+  /// [persona]: quien subraya (entra en el id de cada marca; sin sesión, en
+  /// memoria, queda vacía). Desde la migración 20261155 la llave de
+  /// `hab_marcas_biblia` es `(persona_id, id)`: el id debe llevar a la persona
+  /// para que dos personas del hogar no calculen el mismo.
+  ServicioMarcas(this._repo, {DateTime Function()? ahora, this.persona = ''})
     : _ahora = ahora ?? DateTime.now;
   final RepositorioAgenda _repo;
   final DateTime Function() _ahora;
+  final String persona;
 
   static const _ns = '6b1f8e0a-4c3d-5e2f-9a7b-1d2c3e4f5a6b';
 
-  /// Id estable por tipo y referencia: marcar dos veces no duplica.
-  static String idDe(String tipo, String referencia) =>
+  /// Id estable por persona, tipo y referencia: marcar dos veces no duplica y
+  /// dos personas no comparten id.
+  String idDe(String tipo, String referencia) =>
+      const Uuid().v5(_ns, 'marca|$persona|$tipo|$referencia');
+
+  /// El id que tenían **antes** de que entrara la persona (`marca|tipo|ref`).
+  /// Las marcas que se guardaron con él se siguen leyendo y se **reemplazan** al
+  /// volver a marcar el versículo: ver [_retirarPrevias].
+  static String idHeredadoDe(String tipo, String referencia) =>
       const Uuid().v5(_ns, 'marca|$tipo|$referencia');
 
   Future<List<MarcaBiblia>> delCapitulo(int libro, int cap) =>
       _repo.marcas(libro, cap);
+
+  /// Quita las marcas del mismo tipo y versículo que **no** llevan el id
+  /// actual (las de antes de que el id incluyera a la persona). Sin esto,
+  /// volver a subrayar dejaría dos filas del mismo versículo: la tabla no tiene
+  /// un único natural por referencia. Es la migración de esos datos: cada marca
+  /// se actualiza sola la primera vez que se vuelve a tocar, y mientras tanto
+  /// se sigue leyendo y se puede quitar por el id que traiga.
+  Future<void> _retirarPrevias(
+    int libro,
+    int cap,
+    String tipo,
+    String referencia,
+    String idActual,
+  ) async {
+    for (final m in await _repo.marcas(libro, cap)) {
+      if (m.tipo == tipo && m.referencia == referencia && m.id != idActual) {
+        await _repo.quitarMarca(m.id);
+      }
+    }
+  }
 
   /// Subraya (o cambia el color de) un versículo.
   Future<MarcaBiblia> subrayar(
@@ -137,27 +169,37 @@ class ServicioMarcas {
       throw ArgumentError('Ese color no existe.');
     }
     final ref = referenciaMarca(libro, cap, ver);
+    final id = idDe('subrayado', ref);
     final m = MarcaBiblia(
-      id: idDe('subrayado', ref),
+      id: id,
       tipo: 'subrayado',
       referencia: ref,
       color: color,
       modificadoEn: _ahora().toUtc(),
     );
     await _repo.guardarMarca(m);
+    await _retirarPrevias(libro, cap, 'subrayado', ref, id);
     return m;
   }
 
-  Future<void> quitarSubrayado(int libro, int cap, int ver) =>
-      _repo.quitarMarca(idDe('subrayado', referenciaMarca(libro, cap, ver)));
+  Future<void> quitarSubrayado(int libro, int cap, int ver) async {
+    final ref = referenciaMarca(libro, cap, ver);
+    await _repo.quitarMarca(idDe('subrayado', ref));
+    // Una marca guardada con el id de antes también se va.
+    await _retirarPrevias(libro, cap, 'subrayado', ref, '');
+  }
 
   /// Pone o quita el marcador; devuelve si quedó puesto.
   Future<bool> alternarMarcador(int libro, int cap, int ver) async {
     final ref = referenciaMarca(libro, cap, ver);
     final id = idDe('marcador', ref);
-    final hay = (await _repo.marcas(libro, cap)).any((m) => m.id == id);
+    final hay = (await _repo.marcas(
+      libro,
+      cap,
+    )).any((m) => m.tipo == 'marcador' && m.referencia == ref);
     if (hay) {
       await _repo.quitarMarca(id);
+      await _retirarPrevias(libro, cap, 'marcador', ref, '');
       return false;
     }
     await _repo.guardarMarca(

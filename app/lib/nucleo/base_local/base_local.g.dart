@@ -4813,6 +4813,3232 @@ class GimSeriesCompanion extends UpdateCompanion<GimSerieFila> {
   }
 }
 
+class $BiciPerfilTable extends BiciPerfil
+    with TableInfo<$BiciPerfilTable, BiciPerfilFila> {
+  @override
+  final GeneratedDatabase attachedDatabase;
+  final String? _alias;
+  $BiciPerfilTable(this.attachedDatabase, [this._alias]);
+  static const VerificationMeta _personaIdMeta = const VerificationMeta(
+    'personaId',
+  );
+  @override
+  late final GeneratedColumn<String> personaId = GeneratedColumn<String>(
+    'persona_id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _bicicletaActivaIdMeta = const VerificationMeta(
+    'bicicletaActivaId',
+  );
+  @override
+  late final GeneratedColumn<String> bicicletaActivaId =
+      GeneratedColumn<String>(
+        'bicicleta_activa_id',
+        aliasedName,
+        true,
+        type: DriftSqlType.string,
+        requiredDuringInsert: false,
+      );
+  static const VerificationMeta _duracionPrevistaMinMeta =
+      const VerificationMeta('duracionPrevistaMin');
+  @override
+  late final GeneratedColumn<int> duracionPrevistaMin = GeneratedColumn<int>(
+    'duracion_prevista_min',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+    defaultValue: const Constant(240),
+  );
+  static const VerificationMeta _margenRevisionMinMeta = const VerificationMeta(
+    'margenRevisionMin',
+  );
+  @override
+  late final GeneratedColumn<int> margenRevisionMin = GeneratedColumn<int>(
+    'margen_revision_min',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+    defaultValue: const Constant(90),
+  );
+  static const VerificationMeta _cargaPiernasMeta = const VerificationMeta(
+    'cargaPiernas',
+  );
+  @override
+  late final GeneratedColumn<String> cargaPiernas = GeneratedColumn<String>(
+    'carga_piernas',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+    defaultValue: const Constant('normal'),
+  );
+  static const VerificationMeta _topeAumentoPctMeta = const VerificationMeta(
+    'topeAumentoPct',
+  );
+  @override
+  late final GeneratedColumn<int> topeAumentoPct = GeneratedColumn<int>(
+    'tope_aumento_pct',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+    defaultValue: const Constant(20),
+  );
+  static const VerificationMeta _preparacionMeta = const VerificationMeta(
+    'preparacion',
+  );
+  @override
+  late final GeneratedColumn<String> preparacion = GeneratedColumn<String>(
+    'preparacion',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+    defaultValue: const Constant('[]'),
+  );
+  static const VerificationMeta _intervaloAguaMinMeta = const VerificationMeta(
+    'intervaloAguaMin',
+  );
+  @override
+  late final GeneratedColumn<int> intervaloAguaMin = GeneratedColumn<int>(
+    'intervalo_agua_min',
+    aliasedName,
+    true,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _intervaloComidaMinMeta =
+      const VerificationMeta('intervaloComidaMin');
+  @override
+  late final GeneratedColumn<int> intervaloComidaMin = GeneratedColumn<int>(
+    'intervalo_comida_min',
+    aliasedName,
+    true,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _avisoVistoEnMeta = const VerificationMeta(
+    'avisoVistoEn',
+  );
+  @override
+  late final GeneratedColumn<DateTime> avisoVistoEn = GeneratedColumn<DateTime>(
+    'aviso_visto_en',
+    aliasedName,
+    true,
+    type: DriftSqlType.dateTime,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _modificadoEnMeta = const VerificationMeta(
+    'modificadoEn',
+  );
+  @override
+  late final GeneratedColumn<DateTime> modificadoEn = GeneratedColumn<DateTime>(
+    'modificado_en',
+    aliasedName,
+    false,
+    type: DriftSqlType.dateTime,
+    requiredDuringInsert: true,
+  );
+  @override
+  List<GeneratedColumn> get $columns => [
+    personaId,
+    bicicletaActivaId,
+    duracionPrevistaMin,
+    margenRevisionMin,
+    cargaPiernas,
+    topeAumentoPct,
+    preparacion,
+    intervaloAguaMin,
+    intervaloComidaMin,
+    avisoVistoEn,
+    modificadoEn,
+  ];
+  @override
+  String get aliasedName => _alias ?? actualTableName;
+  @override
+  String get actualTableName => $name;
+  static const String $name = 'bici_perfil';
+  @override
+  VerificationContext validateIntegrity(
+    Insertable<BiciPerfilFila> instance, {
+    bool isInserting = false,
+  }) {
+    final context = VerificationContext();
+    final data = instance.toColumns(true);
+    if (data.containsKey('persona_id')) {
+      context.handle(
+        _personaIdMeta,
+        personaId.isAcceptableOrUnknown(data['persona_id']!, _personaIdMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_personaIdMeta);
+    }
+    if (data.containsKey('bicicleta_activa_id')) {
+      context.handle(
+        _bicicletaActivaIdMeta,
+        bicicletaActivaId.isAcceptableOrUnknown(
+          data['bicicleta_activa_id']!,
+          _bicicletaActivaIdMeta,
+        ),
+      );
+    }
+    if (data.containsKey('duracion_prevista_min')) {
+      context.handle(
+        _duracionPrevistaMinMeta,
+        duracionPrevistaMin.isAcceptableOrUnknown(
+          data['duracion_prevista_min']!,
+          _duracionPrevistaMinMeta,
+        ),
+      );
+    }
+    if (data.containsKey('margen_revision_min')) {
+      context.handle(
+        _margenRevisionMinMeta,
+        margenRevisionMin.isAcceptableOrUnknown(
+          data['margen_revision_min']!,
+          _margenRevisionMinMeta,
+        ),
+      );
+    }
+    if (data.containsKey('carga_piernas')) {
+      context.handle(
+        _cargaPiernasMeta,
+        cargaPiernas.isAcceptableOrUnknown(
+          data['carga_piernas']!,
+          _cargaPiernasMeta,
+        ),
+      );
+    }
+    if (data.containsKey('tope_aumento_pct')) {
+      context.handle(
+        _topeAumentoPctMeta,
+        topeAumentoPct.isAcceptableOrUnknown(
+          data['tope_aumento_pct']!,
+          _topeAumentoPctMeta,
+        ),
+      );
+    }
+    if (data.containsKey('preparacion')) {
+      context.handle(
+        _preparacionMeta,
+        preparacion.isAcceptableOrUnknown(
+          data['preparacion']!,
+          _preparacionMeta,
+        ),
+      );
+    }
+    if (data.containsKey('intervalo_agua_min')) {
+      context.handle(
+        _intervaloAguaMinMeta,
+        intervaloAguaMin.isAcceptableOrUnknown(
+          data['intervalo_agua_min']!,
+          _intervaloAguaMinMeta,
+        ),
+      );
+    }
+    if (data.containsKey('intervalo_comida_min')) {
+      context.handle(
+        _intervaloComidaMinMeta,
+        intervaloComidaMin.isAcceptableOrUnknown(
+          data['intervalo_comida_min']!,
+          _intervaloComidaMinMeta,
+        ),
+      );
+    }
+    if (data.containsKey('aviso_visto_en')) {
+      context.handle(
+        _avisoVistoEnMeta,
+        avisoVistoEn.isAcceptableOrUnknown(
+          data['aviso_visto_en']!,
+          _avisoVistoEnMeta,
+        ),
+      );
+    }
+    if (data.containsKey('modificado_en')) {
+      context.handle(
+        _modificadoEnMeta,
+        modificadoEn.isAcceptableOrUnknown(
+          data['modificado_en']!,
+          _modificadoEnMeta,
+        ),
+      );
+    } else if (isInserting) {
+      context.missing(_modificadoEnMeta);
+    }
+    return context;
+  }
+
+  @override
+  Set<GeneratedColumn> get $primaryKey => {personaId};
+  @override
+  BiciPerfilFila map(Map<String, dynamic> data, {String? tablePrefix}) {
+    final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
+    return BiciPerfilFila(
+      personaId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}persona_id'],
+      )!,
+      bicicletaActivaId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}bicicleta_activa_id'],
+      ),
+      duracionPrevistaMin: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}duracion_prevista_min'],
+      )!,
+      margenRevisionMin: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}margen_revision_min'],
+      )!,
+      cargaPiernas: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}carga_piernas'],
+      )!,
+      topeAumentoPct: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}tope_aumento_pct'],
+      )!,
+      preparacion: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}preparacion'],
+      )!,
+      intervaloAguaMin: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}intervalo_agua_min'],
+      ),
+      intervaloComidaMin: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}intervalo_comida_min'],
+      ),
+      avisoVistoEn: attachedDatabase.typeMapping.read(
+        DriftSqlType.dateTime,
+        data['${effectivePrefix}aviso_visto_en'],
+      ),
+      modificadoEn: attachedDatabase.typeMapping.read(
+        DriftSqlType.dateTime,
+        data['${effectivePrefix}modificado_en'],
+      )!,
+    );
+  }
+
+  @override
+  $BiciPerfilTable createAlias(String alias) {
+    return $BiciPerfilTable(attachedDatabase, alias);
+  }
+}
+
+class BiciPerfilFila extends DataClass implements Insertable<BiciPerfilFila> {
+  final String personaId;
+  final String? bicicletaActivaId;
+  final int duracionPrevistaMin;
+  final int margenRevisionMin;
+  final String cargaPiernas;
+  final int topeAumentoPct;
+
+  /// Lista de preparación (JSON): puntos `{id, activo}` y `{texto}` propios.
+  final String preparacion;
+
+  /// Solo V2; nulos mientras no exista el visor.
+  final int? intervaloAguaMin;
+  final int? intervaloComidaMin;
+  final DateTime? avisoVistoEn;
+  final DateTime modificadoEn;
+  const BiciPerfilFila({
+    required this.personaId,
+    this.bicicletaActivaId,
+    required this.duracionPrevistaMin,
+    required this.margenRevisionMin,
+    required this.cargaPiernas,
+    required this.topeAumentoPct,
+    required this.preparacion,
+    this.intervaloAguaMin,
+    this.intervaloComidaMin,
+    this.avisoVistoEn,
+    required this.modificadoEn,
+  });
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    map['persona_id'] = Variable<String>(personaId);
+    if (!nullToAbsent || bicicletaActivaId != null) {
+      map['bicicleta_activa_id'] = Variable<String>(bicicletaActivaId);
+    }
+    map['duracion_prevista_min'] = Variable<int>(duracionPrevistaMin);
+    map['margen_revision_min'] = Variable<int>(margenRevisionMin);
+    map['carga_piernas'] = Variable<String>(cargaPiernas);
+    map['tope_aumento_pct'] = Variable<int>(topeAumentoPct);
+    map['preparacion'] = Variable<String>(preparacion);
+    if (!nullToAbsent || intervaloAguaMin != null) {
+      map['intervalo_agua_min'] = Variable<int>(intervaloAguaMin);
+    }
+    if (!nullToAbsent || intervaloComidaMin != null) {
+      map['intervalo_comida_min'] = Variable<int>(intervaloComidaMin);
+    }
+    if (!nullToAbsent || avisoVistoEn != null) {
+      map['aviso_visto_en'] = Variable<DateTime>(avisoVistoEn);
+    }
+    map['modificado_en'] = Variable<DateTime>(modificadoEn);
+    return map;
+  }
+
+  BiciPerfilCompanion toCompanion(bool nullToAbsent) {
+    return BiciPerfilCompanion(
+      personaId: Value(personaId),
+      bicicletaActivaId: bicicletaActivaId == null && nullToAbsent
+          ? const Value.absent()
+          : Value(bicicletaActivaId),
+      duracionPrevistaMin: Value(duracionPrevistaMin),
+      margenRevisionMin: Value(margenRevisionMin),
+      cargaPiernas: Value(cargaPiernas),
+      topeAumentoPct: Value(topeAumentoPct),
+      preparacion: Value(preparacion),
+      intervaloAguaMin: intervaloAguaMin == null && nullToAbsent
+          ? const Value.absent()
+          : Value(intervaloAguaMin),
+      intervaloComidaMin: intervaloComidaMin == null && nullToAbsent
+          ? const Value.absent()
+          : Value(intervaloComidaMin),
+      avisoVistoEn: avisoVistoEn == null && nullToAbsent
+          ? const Value.absent()
+          : Value(avisoVistoEn),
+      modificadoEn: Value(modificadoEn),
+    );
+  }
+
+  factory BiciPerfilFila.fromJson(
+    Map<String, dynamic> json, {
+    ValueSerializer? serializer,
+  }) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return BiciPerfilFila(
+      personaId: serializer.fromJson<String>(json['personaId']),
+      bicicletaActivaId: serializer.fromJson<String?>(
+        json['bicicletaActivaId'],
+      ),
+      duracionPrevistaMin: serializer.fromJson<int>(
+        json['duracionPrevistaMin'],
+      ),
+      margenRevisionMin: serializer.fromJson<int>(json['margenRevisionMin']),
+      cargaPiernas: serializer.fromJson<String>(json['cargaPiernas']),
+      topeAumentoPct: serializer.fromJson<int>(json['topeAumentoPct']),
+      preparacion: serializer.fromJson<String>(json['preparacion']),
+      intervaloAguaMin: serializer.fromJson<int?>(json['intervaloAguaMin']),
+      intervaloComidaMin: serializer.fromJson<int?>(json['intervaloComidaMin']),
+      avisoVistoEn: serializer.fromJson<DateTime?>(json['avisoVistoEn']),
+      modificadoEn: serializer.fromJson<DateTime>(json['modificadoEn']),
+    );
+  }
+  @override
+  Map<String, dynamic> toJson({ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return <String, dynamic>{
+      'personaId': serializer.toJson<String>(personaId),
+      'bicicletaActivaId': serializer.toJson<String?>(bicicletaActivaId),
+      'duracionPrevistaMin': serializer.toJson<int>(duracionPrevistaMin),
+      'margenRevisionMin': serializer.toJson<int>(margenRevisionMin),
+      'cargaPiernas': serializer.toJson<String>(cargaPiernas),
+      'topeAumentoPct': serializer.toJson<int>(topeAumentoPct),
+      'preparacion': serializer.toJson<String>(preparacion),
+      'intervaloAguaMin': serializer.toJson<int?>(intervaloAguaMin),
+      'intervaloComidaMin': serializer.toJson<int?>(intervaloComidaMin),
+      'avisoVistoEn': serializer.toJson<DateTime?>(avisoVistoEn),
+      'modificadoEn': serializer.toJson<DateTime>(modificadoEn),
+    };
+  }
+
+  BiciPerfilFila copyWith({
+    String? personaId,
+    Value<String?> bicicletaActivaId = const Value.absent(),
+    int? duracionPrevistaMin,
+    int? margenRevisionMin,
+    String? cargaPiernas,
+    int? topeAumentoPct,
+    String? preparacion,
+    Value<int?> intervaloAguaMin = const Value.absent(),
+    Value<int?> intervaloComidaMin = const Value.absent(),
+    Value<DateTime?> avisoVistoEn = const Value.absent(),
+    DateTime? modificadoEn,
+  }) => BiciPerfilFila(
+    personaId: personaId ?? this.personaId,
+    bicicletaActivaId: bicicletaActivaId.present
+        ? bicicletaActivaId.value
+        : this.bicicletaActivaId,
+    duracionPrevistaMin: duracionPrevistaMin ?? this.duracionPrevistaMin,
+    margenRevisionMin: margenRevisionMin ?? this.margenRevisionMin,
+    cargaPiernas: cargaPiernas ?? this.cargaPiernas,
+    topeAumentoPct: topeAumentoPct ?? this.topeAumentoPct,
+    preparacion: preparacion ?? this.preparacion,
+    intervaloAguaMin: intervaloAguaMin.present
+        ? intervaloAguaMin.value
+        : this.intervaloAguaMin,
+    intervaloComidaMin: intervaloComidaMin.present
+        ? intervaloComidaMin.value
+        : this.intervaloComidaMin,
+    avisoVistoEn: avisoVistoEn.present ? avisoVistoEn.value : this.avisoVistoEn,
+    modificadoEn: modificadoEn ?? this.modificadoEn,
+  );
+  BiciPerfilFila copyWithCompanion(BiciPerfilCompanion data) {
+    return BiciPerfilFila(
+      personaId: data.personaId.present ? data.personaId.value : this.personaId,
+      bicicletaActivaId: data.bicicletaActivaId.present
+          ? data.bicicletaActivaId.value
+          : this.bicicletaActivaId,
+      duracionPrevistaMin: data.duracionPrevistaMin.present
+          ? data.duracionPrevistaMin.value
+          : this.duracionPrevistaMin,
+      margenRevisionMin: data.margenRevisionMin.present
+          ? data.margenRevisionMin.value
+          : this.margenRevisionMin,
+      cargaPiernas: data.cargaPiernas.present
+          ? data.cargaPiernas.value
+          : this.cargaPiernas,
+      topeAumentoPct: data.topeAumentoPct.present
+          ? data.topeAumentoPct.value
+          : this.topeAumentoPct,
+      preparacion: data.preparacion.present
+          ? data.preparacion.value
+          : this.preparacion,
+      intervaloAguaMin: data.intervaloAguaMin.present
+          ? data.intervaloAguaMin.value
+          : this.intervaloAguaMin,
+      intervaloComidaMin: data.intervaloComidaMin.present
+          ? data.intervaloComidaMin.value
+          : this.intervaloComidaMin,
+      avisoVistoEn: data.avisoVistoEn.present
+          ? data.avisoVistoEn.value
+          : this.avisoVistoEn,
+      modificadoEn: data.modificadoEn.present
+          ? data.modificadoEn.value
+          : this.modificadoEn,
+    );
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('BiciPerfilFila(')
+          ..write('personaId: $personaId, ')
+          ..write('bicicletaActivaId: $bicicletaActivaId, ')
+          ..write('duracionPrevistaMin: $duracionPrevistaMin, ')
+          ..write('margenRevisionMin: $margenRevisionMin, ')
+          ..write('cargaPiernas: $cargaPiernas, ')
+          ..write('topeAumentoPct: $topeAumentoPct, ')
+          ..write('preparacion: $preparacion, ')
+          ..write('intervaloAguaMin: $intervaloAguaMin, ')
+          ..write('intervaloComidaMin: $intervaloComidaMin, ')
+          ..write('avisoVistoEn: $avisoVistoEn, ')
+          ..write('modificadoEn: $modificadoEn')
+          ..write(')'))
+        .toString();
+  }
+
+  @override
+  int get hashCode => Object.hash(
+    personaId,
+    bicicletaActivaId,
+    duracionPrevistaMin,
+    margenRevisionMin,
+    cargaPiernas,
+    topeAumentoPct,
+    preparacion,
+    intervaloAguaMin,
+    intervaloComidaMin,
+    avisoVistoEn,
+    modificadoEn,
+  );
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is BiciPerfilFila &&
+          other.personaId == this.personaId &&
+          other.bicicletaActivaId == this.bicicletaActivaId &&
+          other.duracionPrevistaMin == this.duracionPrevistaMin &&
+          other.margenRevisionMin == this.margenRevisionMin &&
+          other.cargaPiernas == this.cargaPiernas &&
+          other.topeAumentoPct == this.topeAumentoPct &&
+          other.preparacion == this.preparacion &&
+          other.intervaloAguaMin == this.intervaloAguaMin &&
+          other.intervaloComidaMin == this.intervaloComidaMin &&
+          other.avisoVistoEn == this.avisoVistoEn &&
+          other.modificadoEn == this.modificadoEn);
+}
+
+class BiciPerfilCompanion extends UpdateCompanion<BiciPerfilFila> {
+  final Value<String> personaId;
+  final Value<String?> bicicletaActivaId;
+  final Value<int> duracionPrevistaMin;
+  final Value<int> margenRevisionMin;
+  final Value<String> cargaPiernas;
+  final Value<int> topeAumentoPct;
+  final Value<String> preparacion;
+  final Value<int?> intervaloAguaMin;
+  final Value<int?> intervaloComidaMin;
+  final Value<DateTime?> avisoVistoEn;
+  final Value<DateTime> modificadoEn;
+  final Value<int> rowid;
+  const BiciPerfilCompanion({
+    this.personaId = const Value.absent(),
+    this.bicicletaActivaId = const Value.absent(),
+    this.duracionPrevistaMin = const Value.absent(),
+    this.margenRevisionMin = const Value.absent(),
+    this.cargaPiernas = const Value.absent(),
+    this.topeAumentoPct = const Value.absent(),
+    this.preparacion = const Value.absent(),
+    this.intervaloAguaMin = const Value.absent(),
+    this.intervaloComidaMin = const Value.absent(),
+    this.avisoVistoEn = const Value.absent(),
+    this.modificadoEn = const Value.absent(),
+    this.rowid = const Value.absent(),
+  });
+  BiciPerfilCompanion.insert({
+    required String personaId,
+    this.bicicletaActivaId = const Value.absent(),
+    this.duracionPrevistaMin = const Value.absent(),
+    this.margenRevisionMin = const Value.absent(),
+    this.cargaPiernas = const Value.absent(),
+    this.topeAumentoPct = const Value.absent(),
+    this.preparacion = const Value.absent(),
+    this.intervaloAguaMin = const Value.absent(),
+    this.intervaloComidaMin = const Value.absent(),
+    this.avisoVistoEn = const Value.absent(),
+    required DateTime modificadoEn,
+    this.rowid = const Value.absent(),
+  }) : personaId = Value(personaId),
+       modificadoEn = Value(modificadoEn);
+  static Insertable<BiciPerfilFila> custom({
+    Expression<String>? personaId,
+    Expression<String>? bicicletaActivaId,
+    Expression<int>? duracionPrevistaMin,
+    Expression<int>? margenRevisionMin,
+    Expression<String>? cargaPiernas,
+    Expression<int>? topeAumentoPct,
+    Expression<String>? preparacion,
+    Expression<int>? intervaloAguaMin,
+    Expression<int>? intervaloComidaMin,
+    Expression<DateTime>? avisoVistoEn,
+    Expression<DateTime>? modificadoEn,
+    Expression<int>? rowid,
+  }) {
+    return RawValuesInsertable({
+      if (personaId != null) 'persona_id': personaId,
+      if (bicicletaActivaId != null) 'bicicleta_activa_id': bicicletaActivaId,
+      if (duracionPrevistaMin != null)
+        'duracion_prevista_min': duracionPrevistaMin,
+      if (margenRevisionMin != null) 'margen_revision_min': margenRevisionMin,
+      if (cargaPiernas != null) 'carga_piernas': cargaPiernas,
+      if (topeAumentoPct != null) 'tope_aumento_pct': topeAumentoPct,
+      if (preparacion != null) 'preparacion': preparacion,
+      if (intervaloAguaMin != null) 'intervalo_agua_min': intervaloAguaMin,
+      if (intervaloComidaMin != null)
+        'intervalo_comida_min': intervaloComidaMin,
+      if (avisoVistoEn != null) 'aviso_visto_en': avisoVistoEn,
+      if (modificadoEn != null) 'modificado_en': modificadoEn,
+      if (rowid != null) 'rowid': rowid,
+    });
+  }
+
+  BiciPerfilCompanion copyWith({
+    Value<String>? personaId,
+    Value<String?>? bicicletaActivaId,
+    Value<int>? duracionPrevistaMin,
+    Value<int>? margenRevisionMin,
+    Value<String>? cargaPiernas,
+    Value<int>? topeAumentoPct,
+    Value<String>? preparacion,
+    Value<int?>? intervaloAguaMin,
+    Value<int?>? intervaloComidaMin,
+    Value<DateTime?>? avisoVistoEn,
+    Value<DateTime>? modificadoEn,
+    Value<int>? rowid,
+  }) {
+    return BiciPerfilCompanion(
+      personaId: personaId ?? this.personaId,
+      bicicletaActivaId: bicicletaActivaId ?? this.bicicletaActivaId,
+      duracionPrevistaMin: duracionPrevistaMin ?? this.duracionPrevistaMin,
+      margenRevisionMin: margenRevisionMin ?? this.margenRevisionMin,
+      cargaPiernas: cargaPiernas ?? this.cargaPiernas,
+      topeAumentoPct: topeAumentoPct ?? this.topeAumentoPct,
+      preparacion: preparacion ?? this.preparacion,
+      intervaloAguaMin: intervaloAguaMin ?? this.intervaloAguaMin,
+      intervaloComidaMin: intervaloComidaMin ?? this.intervaloComidaMin,
+      avisoVistoEn: avisoVistoEn ?? this.avisoVistoEn,
+      modificadoEn: modificadoEn ?? this.modificadoEn,
+      rowid: rowid ?? this.rowid,
+    );
+  }
+
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    if (personaId.present) {
+      map['persona_id'] = Variable<String>(personaId.value);
+    }
+    if (bicicletaActivaId.present) {
+      map['bicicleta_activa_id'] = Variable<String>(bicicletaActivaId.value);
+    }
+    if (duracionPrevistaMin.present) {
+      map['duracion_prevista_min'] = Variable<int>(duracionPrevistaMin.value);
+    }
+    if (margenRevisionMin.present) {
+      map['margen_revision_min'] = Variable<int>(margenRevisionMin.value);
+    }
+    if (cargaPiernas.present) {
+      map['carga_piernas'] = Variable<String>(cargaPiernas.value);
+    }
+    if (topeAumentoPct.present) {
+      map['tope_aumento_pct'] = Variable<int>(topeAumentoPct.value);
+    }
+    if (preparacion.present) {
+      map['preparacion'] = Variable<String>(preparacion.value);
+    }
+    if (intervaloAguaMin.present) {
+      map['intervalo_agua_min'] = Variable<int>(intervaloAguaMin.value);
+    }
+    if (intervaloComidaMin.present) {
+      map['intervalo_comida_min'] = Variable<int>(intervaloComidaMin.value);
+    }
+    if (avisoVistoEn.present) {
+      map['aviso_visto_en'] = Variable<DateTime>(avisoVistoEn.value);
+    }
+    if (modificadoEn.present) {
+      map['modificado_en'] = Variable<DateTime>(modificadoEn.value);
+    }
+    if (rowid.present) {
+      map['rowid'] = Variable<int>(rowid.value);
+    }
+    return map;
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('BiciPerfilCompanion(')
+          ..write('personaId: $personaId, ')
+          ..write('bicicletaActivaId: $bicicletaActivaId, ')
+          ..write('duracionPrevistaMin: $duracionPrevistaMin, ')
+          ..write('margenRevisionMin: $margenRevisionMin, ')
+          ..write('cargaPiernas: $cargaPiernas, ')
+          ..write('topeAumentoPct: $topeAumentoPct, ')
+          ..write('preparacion: $preparacion, ')
+          ..write('intervaloAguaMin: $intervaloAguaMin, ')
+          ..write('intervaloComidaMin: $intervaloComidaMin, ')
+          ..write('avisoVistoEn: $avisoVistoEn, ')
+          ..write('modificadoEn: $modificadoEn, ')
+          ..write('rowid: $rowid')
+          ..write(')'))
+        .toString();
+  }
+}
+
+class $BiciBicicletasTable extends BiciBicicletas
+    with TableInfo<$BiciBicicletasTable, BiciBicicletaFila> {
+  @override
+  final GeneratedDatabase attachedDatabase;
+  final String? _alias;
+  $BiciBicicletasTable(this.attachedDatabase, [this._alias]);
+  static const VerificationMeta _idMeta = const VerificationMeta('id');
+  @override
+  late final GeneratedColumn<String> id = GeneratedColumn<String>(
+    'id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _personaIdMeta = const VerificationMeta(
+    'personaId',
+  );
+  @override
+  late final GeneratedColumn<String> personaId = GeneratedColumn<String>(
+    'persona_id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _nombreMeta = const VerificationMeta('nombre');
+  @override
+  late final GeneratedColumn<String> nombre = GeneratedColumn<String>(
+    'nombre',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _tipoMeta = const VerificationMeta('tipo');
+  @override
+  late final GeneratedColumn<String> tipo = GeneratedColumn<String>(
+    'tipo',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _odometroInicialMMeta = const VerificationMeta(
+    'odometroInicialM',
+  );
+  @override
+  late final GeneratedColumn<int> odometroInicialM = GeneratedColumn<int>(
+    'odometro_inicial_m',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+    defaultValue: const Constant(0),
+  );
+  static const VerificationMeta _intervalosMeta = const VerificationMeta(
+    'intervalos',
+  );
+  @override
+  late final GeneratedColumn<String> intervalos = GeneratedColumn<String>(
+    'intervalos',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _activaMeta = const VerificationMeta('activa');
+  @override
+  late final GeneratedColumn<bool> activa = GeneratedColumn<bool>(
+    'activa',
+    aliasedName,
+    false,
+    type: DriftSqlType.bool,
+    requiredDuringInsert: false,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'CHECK ("activa" IN (0, 1))',
+    ),
+    defaultValue: const Constant(true),
+  );
+  static const VerificationMeta _modificadoEnMeta = const VerificationMeta(
+    'modificadoEn',
+  );
+  @override
+  late final GeneratedColumn<DateTime> modificadoEn = GeneratedColumn<DateTime>(
+    'modificado_en',
+    aliasedName,
+    false,
+    type: DriftSqlType.dateTime,
+    requiredDuringInsert: true,
+  );
+  @override
+  List<GeneratedColumn> get $columns => [
+    id,
+    personaId,
+    nombre,
+    tipo,
+    odometroInicialM,
+    intervalos,
+    activa,
+    modificadoEn,
+  ];
+  @override
+  String get aliasedName => _alias ?? actualTableName;
+  @override
+  String get actualTableName => $name;
+  static const String $name = 'bici_bicicletas';
+  @override
+  VerificationContext validateIntegrity(
+    Insertable<BiciBicicletaFila> instance, {
+    bool isInserting = false,
+  }) {
+    final context = VerificationContext();
+    final data = instance.toColumns(true);
+    if (data.containsKey('id')) {
+      context.handle(_idMeta, id.isAcceptableOrUnknown(data['id']!, _idMeta));
+    } else if (isInserting) {
+      context.missing(_idMeta);
+    }
+    if (data.containsKey('persona_id')) {
+      context.handle(
+        _personaIdMeta,
+        personaId.isAcceptableOrUnknown(data['persona_id']!, _personaIdMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_personaIdMeta);
+    }
+    if (data.containsKey('nombre')) {
+      context.handle(
+        _nombreMeta,
+        nombre.isAcceptableOrUnknown(data['nombre']!, _nombreMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_nombreMeta);
+    }
+    if (data.containsKey('tipo')) {
+      context.handle(
+        _tipoMeta,
+        tipo.isAcceptableOrUnknown(data['tipo']!, _tipoMeta),
+      );
+    }
+    if (data.containsKey('odometro_inicial_m')) {
+      context.handle(
+        _odometroInicialMMeta,
+        odometroInicialM.isAcceptableOrUnknown(
+          data['odometro_inicial_m']!,
+          _odometroInicialMMeta,
+        ),
+      );
+    }
+    if (data.containsKey('intervalos')) {
+      context.handle(
+        _intervalosMeta,
+        intervalos.isAcceptableOrUnknown(data['intervalos']!, _intervalosMeta),
+      );
+    }
+    if (data.containsKey('activa')) {
+      context.handle(
+        _activaMeta,
+        activa.isAcceptableOrUnknown(data['activa']!, _activaMeta),
+      );
+    }
+    if (data.containsKey('modificado_en')) {
+      context.handle(
+        _modificadoEnMeta,
+        modificadoEn.isAcceptableOrUnknown(
+          data['modificado_en']!,
+          _modificadoEnMeta,
+        ),
+      );
+    } else if (isInserting) {
+      context.missing(_modificadoEnMeta);
+    }
+    return context;
+  }
+
+  @override
+  Set<GeneratedColumn> get $primaryKey => {personaId, id};
+  @override
+  BiciBicicletaFila map(Map<String, dynamic> data, {String? tablePrefix}) {
+    final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
+    return BiciBicicletaFila(
+      id: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}id'],
+      )!,
+      personaId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}persona_id'],
+      )!,
+      nombre: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}nombre'],
+      )!,
+      tipo: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}tipo'],
+      ),
+      odometroInicialM: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}odometro_inicial_m'],
+      )!,
+      intervalos: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}intervalos'],
+      ),
+      activa: attachedDatabase.typeMapping.read(
+        DriftSqlType.bool,
+        data['${effectivePrefix}activa'],
+      )!,
+      modificadoEn: attachedDatabase.typeMapping.read(
+        DriftSqlType.dateTime,
+        data['${effectivePrefix}modificado_en'],
+      )!,
+    );
+  }
+
+  @override
+  $BiciBicicletasTable createAlias(String alias) {
+    return $BiciBicicletasTable(attachedDatabase, alias);
+  }
+}
+
+class BiciBicicletaFila extends DataClass
+    implements Insertable<BiciBicicletaFila> {
+  final String id;
+  final String personaId;
+  final String nombre;
+  final String? tipo;
+  final int odometroInicialM;
+
+  /// `{tarea: {km, semanas}}` (JSON) o nulo (los valores iniciales).
+  final String? intervalos;
+  final bool activa;
+  final DateTime modificadoEn;
+  const BiciBicicletaFila({
+    required this.id,
+    required this.personaId,
+    required this.nombre,
+    this.tipo,
+    required this.odometroInicialM,
+    this.intervalos,
+    required this.activa,
+    required this.modificadoEn,
+  });
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    map['id'] = Variable<String>(id);
+    map['persona_id'] = Variable<String>(personaId);
+    map['nombre'] = Variable<String>(nombre);
+    if (!nullToAbsent || tipo != null) {
+      map['tipo'] = Variable<String>(tipo);
+    }
+    map['odometro_inicial_m'] = Variable<int>(odometroInicialM);
+    if (!nullToAbsent || intervalos != null) {
+      map['intervalos'] = Variable<String>(intervalos);
+    }
+    map['activa'] = Variable<bool>(activa);
+    map['modificado_en'] = Variable<DateTime>(modificadoEn);
+    return map;
+  }
+
+  BiciBicicletasCompanion toCompanion(bool nullToAbsent) {
+    return BiciBicicletasCompanion(
+      id: Value(id),
+      personaId: Value(personaId),
+      nombre: Value(nombre),
+      tipo: tipo == null && nullToAbsent ? const Value.absent() : Value(tipo),
+      odometroInicialM: Value(odometroInicialM),
+      intervalos: intervalos == null && nullToAbsent
+          ? const Value.absent()
+          : Value(intervalos),
+      activa: Value(activa),
+      modificadoEn: Value(modificadoEn),
+    );
+  }
+
+  factory BiciBicicletaFila.fromJson(
+    Map<String, dynamic> json, {
+    ValueSerializer? serializer,
+  }) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return BiciBicicletaFila(
+      id: serializer.fromJson<String>(json['id']),
+      personaId: serializer.fromJson<String>(json['personaId']),
+      nombre: serializer.fromJson<String>(json['nombre']),
+      tipo: serializer.fromJson<String?>(json['tipo']),
+      odometroInicialM: serializer.fromJson<int>(json['odometroInicialM']),
+      intervalos: serializer.fromJson<String?>(json['intervalos']),
+      activa: serializer.fromJson<bool>(json['activa']),
+      modificadoEn: serializer.fromJson<DateTime>(json['modificadoEn']),
+    );
+  }
+  @override
+  Map<String, dynamic> toJson({ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return <String, dynamic>{
+      'id': serializer.toJson<String>(id),
+      'personaId': serializer.toJson<String>(personaId),
+      'nombre': serializer.toJson<String>(nombre),
+      'tipo': serializer.toJson<String?>(tipo),
+      'odometroInicialM': serializer.toJson<int>(odometroInicialM),
+      'intervalos': serializer.toJson<String?>(intervalos),
+      'activa': serializer.toJson<bool>(activa),
+      'modificadoEn': serializer.toJson<DateTime>(modificadoEn),
+    };
+  }
+
+  BiciBicicletaFila copyWith({
+    String? id,
+    String? personaId,
+    String? nombre,
+    Value<String?> tipo = const Value.absent(),
+    int? odometroInicialM,
+    Value<String?> intervalos = const Value.absent(),
+    bool? activa,
+    DateTime? modificadoEn,
+  }) => BiciBicicletaFila(
+    id: id ?? this.id,
+    personaId: personaId ?? this.personaId,
+    nombre: nombre ?? this.nombre,
+    tipo: tipo.present ? tipo.value : this.tipo,
+    odometroInicialM: odometroInicialM ?? this.odometroInicialM,
+    intervalos: intervalos.present ? intervalos.value : this.intervalos,
+    activa: activa ?? this.activa,
+    modificadoEn: modificadoEn ?? this.modificadoEn,
+  );
+  BiciBicicletaFila copyWithCompanion(BiciBicicletasCompanion data) {
+    return BiciBicicletaFila(
+      id: data.id.present ? data.id.value : this.id,
+      personaId: data.personaId.present ? data.personaId.value : this.personaId,
+      nombre: data.nombre.present ? data.nombre.value : this.nombre,
+      tipo: data.tipo.present ? data.tipo.value : this.tipo,
+      odometroInicialM: data.odometroInicialM.present
+          ? data.odometroInicialM.value
+          : this.odometroInicialM,
+      intervalos: data.intervalos.present
+          ? data.intervalos.value
+          : this.intervalos,
+      activa: data.activa.present ? data.activa.value : this.activa,
+      modificadoEn: data.modificadoEn.present
+          ? data.modificadoEn.value
+          : this.modificadoEn,
+    );
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('BiciBicicletaFila(')
+          ..write('id: $id, ')
+          ..write('personaId: $personaId, ')
+          ..write('nombre: $nombre, ')
+          ..write('tipo: $tipo, ')
+          ..write('odometroInicialM: $odometroInicialM, ')
+          ..write('intervalos: $intervalos, ')
+          ..write('activa: $activa, ')
+          ..write('modificadoEn: $modificadoEn')
+          ..write(')'))
+        .toString();
+  }
+
+  @override
+  int get hashCode => Object.hash(
+    id,
+    personaId,
+    nombre,
+    tipo,
+    odometroInicialM,
+    intervalos,
+    activa,
+    modificadoEn,
+  );
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is BiciBicicletaFila &&
+          other.id == this.id &&
+          other.personaId == this.personaId &&
+          other.nombre == this.nombre &&
+          other.tipo == this.tipo &&
+          other.odometroInicialM == this.odometroInicialM &&
+          other.intervalos == this.intervalos &&
+          other.activa == this.activa &&
+          other.modificadoEn == this.modificadoEn);
+}
+
+class BiciBicicletasCompanion extends UpdateCompanion<BiciBicicletaFila> {
+  final Value<String> id;
+  final Value<String> personaId;
+  final Value<String> nombre;
+  final Value<String?> tipo;
+  final Value<int> odometroInicialM;
+  final Value<String?> intervalos;
+  final Value<bool> activa;
+  final Value<DateTime> modificadoEn;
+  final Value<int> rowid;
+  const BiciBicicletasCompanion({
+    this.id = const Value.absent(),
+    this.personaId = const Value.absent(),
+    this.nombre = const Value.absent(),
+    this.tipo = const Value.absent(),
+    this.odometroInicialM = const Value.absent(),
+    this.intervalos = const Value.absent(),
+    this.activa = const Value.absent(),
+    this.modificadoEn = const Value.absent(),
+    this.rowid = const Value.absent(),
+  });
+  BiciBicicletasCompanion.insert({
+    required String id,
+    required String personaId,
+    required String nombre,
+    this.tipo = const Value.absent(),
+    this.odometroInicialM = const Value.absent(),
+    this.intervalos = const Value.absent(),
+    this.activa = const Value.absent(),
+    required DateTime modificadoEn,
+    this.rowid = const Value.absent(),
+  }) : id = Value(id),
+       personaId = Value(personaId),
+       nombre = Value(nombre),
+       modificadoEn = Value(modificadoEn);
+  static Insertable<BiciBicicletaFila> custom({
+    Expression<String>? id,
+    Expression<String>? personaId,
+    Expression<String>? nombre,
+    Expression<String>? tipo,
+    Expression<int>? odometroInicialM,
+    Expression<String>? intervalos,
+    Expression<bool>? activa,
+    Expression<DateTime>? modificadoEn,
+    Expression<int>? rowid,
+  }) {
+    return RawValuesInsertable({
+      if (id != null) 'id': id,
+      if (personaId != null) 'persona_id': personaId,
+      if (nombre != null) 'nombre': nombre,
+      if (tipo != null) 'tipo': tipo,
+      if (odometroInicialM != null) 'odometro_inicial_m': odometroInicialM,
+      if (intervalos != null) 'intervalos': intervalos,
+      if (activa != null) 'activa': activa,
+      if (modificadoEn != null) 'modificado_en': modificadoEn,
+      if (rowid != null) 'rowid': rowid,
+    });
+  }
+
+  BiciBicicletasCompanion copyWith({
+    Value<String>? id,
+    Value<String>? personaId,
+    Value<String>? nombre,
+    Value<String?>? tipo,
+    Value<int>? odometroInicialM,
+    Value<String?>? intervalos,
+    Value<bool>? activa,
+    Value<DateTime>? modificadoEn,
+    Value<int>? rowid,
+  }) {
+    return BiciBicicletasCompanion(
+      id: id ?? this.id,
+      personaId: personaId ?? this.personaId,
+      nombre: nombre ?? this.nombre,
+      tipo: tipo ?? this.tipo,
+      odometroInicialM: odometroInicialM ?? this.odometroInicialM,
+      intervalos: intervalos ?? this.intervalos,
+      activa: activa ?? this.activa,
+      modificadoEn: modificadoEn ?? this.modificadoEn,
+      rowid: rowid ?? this.rowid,
+    );
+  }
+
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    if (id.present) {
+      map['id'] = Variable<String>(id.value);
+    }
+    if (personaId.present) {
+      map['persona_id'] = Variable<String>(personaId.value);
+    }
+    if (nombre.present) {
+      map['nombre'] = Variable<String>(nombre.value);
+    }
+    if (tipo.present) {
+      map['tipo'] = Variable<String>(tipo.value);
+    }
+    if (odometroInicialM.present) {
+      map['odometro_inicial_m'] = Variable<int>(odometroInicialM.value);
+    }
+    if (intervalos.present) {
+      map['intervalos'] = Variable<String>(intervalos.value);
+    }
+    if (activa.present) {
+      map['activa'] = Variable<bool>(activa.value);
+    }
+    if (modificadoEn.present) {
+      map['modificado_en'] = Variable<DateTime>(modificadoEn.value);
+    }
+    if (rowid.present) {
+      map['rowid'] = Variable<int>(rowid.value);
+    }
+    return map;
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('BiciBicicletasCompanion(')
+          ..write('id: $id, ')
+          ..write('personaId: $personaId, ')
+          ..write('nombre: $nombre, ')
+          ..write('tipo: $tipo, ')
+          ..write('odometroInicialM: $odometroInicialM, ')
+          ..write('intervalos: $intervalos, ')
+          ..write('activa: $activa, ')
+          ..write('modificadoEn: $modificadoEn, ')
+          ..write('rowid: $rowid')
+          ..write(')'))
+        .toString();
+  }
+}
+
+class $BiciMantenimientosTable extends BiciMantenimientos
+    with TableInfo<$BiciMantenimientosTable, BiciMantenimientoFila> {
+  @override
+  final GeneratedDatabase attachedDatabase;
+  final String? _alias;
+  $BiciMantenimientosTable(this.attachedDatabase, [this._alias]);
+  static const VerificationMeta _idMeta = const VerificationMeta('id');
+  @override
+  late final GeneratedColumn<String> id = GeneratedColumn<String>(
+    'id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _personaIdMeta = const VerificationMeta(
+    'personaId',
+  );
+  @override
+  late final GeneratedColumn<String> personaId = GeneratedColumn<String>(
+    'persona_id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _bicicletaIdMeta = const VerificationMeta(
+    'bicicletaId',
+  );
+  @override
+  late final GeneratedColumn<String> bicicletaId = GeneratedColumn<String>(
+    'bicicleta_id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _tareaMeta = const VerificationMeta('tarea');
+  @override
+  late final GeneratedColumn<String> tarea = GeneratedColumn<String>(
+    'tarea',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _fechaMeta = const VerificationMeta('fecha');
+  @override
+  late final GeneratedColumn<String> fecha = GeneratedColumn<String>(
+    'fecha',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _odometroMMeta = const VerificationMeta(
+    'odometroM',
+  );
+  @override
+  late final GeneratedColumn<int> odometroM = GeneratedColumn<int>(
+    'odometro_m',
+    aliasedName,
+    true,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _notaMeta = const VerificationMeta('nota');
+  @override
+  late final GeneratedColumn<String> nota = GeneratedColumn<String>(
+    'nota',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _modificadoEnMeta = const VerificationMeta(
+    'modificadoEn',
+  );
+  @override
+  late final GeneratedColumn<DateTime> modificadoEn = GeneratedColumn<DateTime>(
+    'modificado_en',
+    aliasedName,
+    false,
+    type: DriftSqlType.dateTime,
+    requiredDuringInsert: true,
+  );
+  @override
+  List<GeneratedColumn> get $columns => [
+    id,
+    personaId,
+    bicicletaId,
+    tarea,
+    fecha,
+    odometroM,
+    nota,
+    modificadoEn,
+  ];
+  @override
+  String get aliasedName => _alias ?? actualTableName;
+  @override
+  String get actualTableName => $name;
+  static const String $name = 'bici_mantenimientos';
+  @override
+  VerificationContext validateIntegrity(
+    Insertable<BiciMantenimientoFila> instance, {
+    bool isInserting = false,
+  }) {
+    final context = VerificationContext();
+    final data = instance.toColumns(true);
+    if (data.containsKey('id')) {
+      context.handle(_idMeta, id.isAcceptableOrUnknown(data['id']!, _idMeta));
+    } else if (isInserting) {
+      context.missing(_idMeta);
+    }
+    if (data.containsKey('persona_id')) {
+      context.handle(
+        _personaIdMeta,
+        personaId.isAcceptableOrUnknown(data['persona_id']!, _personaIdMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_personaIdMeta);
+    }
+    if (data.containsKey('bicicleta_id')) {
+      context.handle(
+        _bicicletaIdMeta,
+        bicicletaId.isAcceptableOrUnknown(
+          data['bicicleta_id']!,
+          _bicicletaIdMeta,
+        ),
+      );
+    } else if (isInserting) {
+      context.missing(_bicicletaIdMeta);
+    }
+    if (data.containsKey('tarea')) {
+      context.handle(
+        _tareaMeta,
+        tarea.isAcceptableOrUnknown(data['tarea']!, _tareaMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_tareaMeta);
+    }
+    if (data.containsKey('fecha')) {
+      context.handle(
+        _fechaMeta,
+        fecha.isAcceptableOrUnknown(data['fecha']!, _fechaMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_fechaMeta);
+    }
+    if (data.containsKey('odometro_m')) {
+      context.handle(
+        _odometroMMeta,
+        odometroM.isAcceptableOrUnknown(data['odometro_m']!, _odometroMMeta),
+      );
+    }
+    if (data.containsKey('nota')) {
+      context.handle(
+        _notaMeta,
+        nota.isAcceptableOrUnknown(data['nota']!, _notaMeta),
+      );
+    }
+    if (data.containsKey('modificado_en')) {
+      context.handle(
+        _modificadoEnMeta,
+        modificadoEn.isAcceptableOrUnknown(
+          data['modificado_en']!,
+          _modificadoEnMeta,
+        ),
+      );
+    } else if (isInserting) {
+      context.missing(_modificadoEnMeta);
+    }
+    return context;
+  }
+
+  @override
+  Set<GeneratedColumn> get $primaryKey => {personaId, id};
+  @override
+  BiciMantenimientoFila map(Map<String, dynamic> data, {String? tablePrefix}) {
+    final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
+    return BiciMantenimientoFila(
+      id: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}id'],
+      )!,
+      personaId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}persona_id'],
+      )!,
+      bicicletaId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}bicicleta_id'],
+      )!,
+      tarea: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}tarea'],
+      )!,
+      fecha: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}fecha'],
+      )!,
+      odometroM: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}odometro_m'],
+      ),
+      nota: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}nota'],
+      ),
+      modificadoEn: attachedDatabase.typeMapping.read(
+        DriftSqlType.dateTime,
+        data['${effectivePrefix}modificado_en'],
+      )!,
+    );
+  }
+
+  @override
+  $BiciMantenimientosTable createAlias(String alias) {
+    return $BiciMantenimientosTable(attachedDatabase, alias);
+  }
+}
+
+class BiciMantenimientoFila extends DataClass
+    implements Insertable<BiciMantenimientoFila> {
+  final String id;
+  final String personaId;
+  final String bicicletaId;
+  final String tarea;
+  final String fecha;
+  final int? odometroM;
+  final String? nota;
+  final DateTime modificadoEn;
+  const BiciMantenimientoFila({
+    required this.id,
+    required this.personaId,
+    required this.bicicletaId,
+    required this.tarea,
+    required this.fecha,
+    this.odometroM,
+    this.nota,
+    required this.modificadoEn,
+  });
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    map['id'] = Variable<String>(id);
+    map['persona_id'] = Variable<String>(personaId);
+    map['bicicleta_id'] = Variable<String>(bicicletaId);
+    map['tarea'] = Variable<String>(tarea);
+    map['fecha'] = Variable<String>(fecha);
+    if (!nullToAbsent || odometroM != null) {
+      map['odometro_m'] = Variable<int>(odometroM);
+    }
+    if (!nullToAbsent || nota != null) {
+      map['nota'] = Variable<String>(nota);
+    }
+    map['modificado_en'] = Variable<DateTime>(modificadoEn);
+    return map;
+  }
+
+  BiciMantenimientosCompanion toCompanion(bool nullToAbsent) {
+    return BiciMantenimientosCompanion(
+      id: Value(id),
+      personaId: Value(personaId),
+      bicicletaId: Value(bicicletaId),
+      tarea: Value(tarea),
+      fecha: Value(fecha),
+      odometroM: odometroM == null && nullToAbsent
+          ? const Value.absent()
+          : Value(odometroM),
+      nota: nota == null && nullToAbsent ? const Value.absent() : Value(nota),
+      modificadoEn: Value(modificadoEn),
+    );
+  }
+
+  factory BiciMantenimientoFila.fromJson(
+    Map<String, dynamic> json, {
+    ValueSerializer? serializer,
+  }) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return BiciMantenimientoFila(
+      id: serializer.fromJson<String>(json['id']),
+      personaId: serializer.fromJson<String>(json['personaId']),
+      bicicletaId: serializer.fromJson<String>(json['bicicletaId']),
+      tarea: serializer.fromJson<String>(json['tarea']),
+      fecha: serializer.fromJson<String>(json['fecha']),
+      odometroM: serializer.fromJson<int?>(json['odometroM']),
+      nota: serializer.fromJson<String?>(json['nota']),
+      modificadoEn: serializer.fromJson<DateTime>(json['modificadoEn']),
+    );
+  }
+  @override
+  Map<String, dynamic> toJson({ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return <String, dynamic>{
+      'id': serializer.toJson<String>(id),
+      'personaId': serializer.toJson<String>(personaId),
+      'bicicletaId': serializer.toJson<String>(bicicletaId),
+      'tarea': serializer.toJson<String>(tarea),
+      'fecha': serializer.toJson<String>(fecha),
+      'odometroM': serializer.toJson<int?>(odometroM),
+      'nota': serializer.toJson<String?>(nota),
+      'modificadoEn': serializer.toJson<DateTime>(modificadoEn),
+    };
+  }
+
+  BiciMantenimientoFila copyWith({
+    String? id,
+    String? personaId,
+    String? bicicletaId,
+    String? tarea,
+    String? fecha,
+    Value<int?> odometroM = const Value.absent(),
+    Value<String?> nota = const Value.absent(),
+    DateTime? modificadoEn,
+  }) => BiciMantenimientoFila(
+    id: id ?? this.id,
+    personaId: personaId ?? this.personaId,
+    bicicletaId: bicicletaId ?? this.bicicletaId,
+    tarea: tarea ?? this.tarea,
+    fecha: fecha ?? this.fecha,
+    odometroM: odometroM.present ? odometroM.value : this.odometroM,
+    nota: nota.present ? nota.value : this.nota,
+    modificadoEn: modificadoEn ?? this.modificadoEn,
+  );
+  BiciMantenimientoFila copyWithCompanion(BiciMantenimientosCompanion data) {
+    return BiciMantenimientoFila(
+      id: data.id.present ? data.id.value : this.id,
+      personaId: data.personaId.present ? data.personaId.value : this.personaId,
+      bicicletaId: data.bicicletaId.present
+          ? data.bicicletaId.value
+          : this.bicicletaId,
+      tarea: data.tarea.present ? data.tarea.value : this.tarea,
+      fecha: data.fecha.present ? data.fecha.value : this.fecha,
+      odometroM: data.odometroM.present ? data.odometroM.value : this.odometroM,
+      nota: data.nota.present ? data.nota.value : this.nota,
+      modificadoEn: data.modificadoEn.present
+          ? data.modificadoEn.value
+          : this.modificadoEn,
+    );
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('BiciMantenimientoFila(')
+          ..write('id: $id, ')
+          ..write('personaId: $personaId, ')
+          ..write('bicicletaId: $bicicletaId, ')
+          ..write('tarea: $tarea, ')
+          ..write('fecha: $fecha, ')
+          ..write('odometroM: $odometroM, ')
+          ..write('nota: $nota, ')
+          ..write('modificadoEn: $modificadoEn')
+          ..write(')'))
+        .toString();
+  }
+
+  @override
+  int get hashCode => Object.hash(
+    id,
+    personaId,
+    bicicletaId,
+    tarea,
+    fecha,
+    odometroM,
+    nota,
+    modificadoEn,
+  );
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is BiciMantenimientoFila &&
+          other.id == this.id &&
+          other.personaId == this.personaId &&
+          other.bicicletaId == this.bicicletaId &&
+          other.tarea == this.tarea &&
+          other.fecha == this.fecha &&
+          other.odometroM == this.odometroM &&
+          other.nota == this.nota &&
+          other.modificadoEn == this.modificadoEn);
+}
+
+class BiciMantenimientosCompanion
+    extends UpdateCompanion<BiciMantenimientoFila> {
+  final Value<String> id;
+  final Value<String> personaId;
+  final Value<String> bicicletaId;
+  final Value<String> tarea;
+  final Value<String> fecha;
+  final Value<int?> odometroM;
+  final Value<String?> nota;
+  final Value<DateTime> modificadoEn;
+  final Value<int> rowid;
+  const BiciMantenimientosCompanion({
+    this.id = const Value.absent(),
+    this.personaId = const Value.absent(),
+    this.bicicletaId = const Value.absent(),
+    this.tarea = const Value.absent(),
+    this.fecha = const Value.absent(),
+    this.odometroM = const Value.absent(),
+    this.nota = const Value.absent(),
+    this.modificadoEn = const Value.absent(),
+    this.rowid = const Value.absent(),
+  });
+  BiciMantenimientosCompanion.insert({
+    required String id,
+    required String personaId,
+    required String bicicletaId,
+    required String tarea,
+    required String fecha,
+    this.odometroM = const Value.absent(),
+    this.nota = const Value.absent(),
+    required DateTime modificadoEn,
+    this.rowid = const Value.absent(),
+  }) : id = Value(id),
+       personaId = Value(personaId),
+       bicicletaId = Value(bicicletaId),
+       tarea = Value(tarea),
+       fecha = Value(fecha),
+       modificadoEn = Value(modificadoEn);
+  static Insertable<BiciMantenimientoFila> custom({
+    Expression<String>? id,
+    Expression<String>? personaId,
+    Expression<String>? bicicletaId,
+    Expression<String>? tarea,
+    Expression<String>? fecha,
+    Expression<int>? odometroM,
+    Expression<String>? nota,
+    Expression<DateTime>? modificadoEn,
+    Expression<int>? rowid,
+  }) {
+    return RawValuesInsertable({
+      if (id != null) 'id': id,
+      if (personaId != null) 'persona_id': personaId,
+      if (bicicletaId != null) 'bicicleta_id': bicicletaId,
+      if (tarea != null) 'tarea': tarea,
+      if (fecha != null) 'fecha': fecha,
+      if (odometroM != null) 'odometro_m': odometroM,
+      if (nota != null) 'nota': nota,
+      if (modificadoEn != null) 'modificado_en': modificadoEn,
+      if (rowid != null) 'rowid': rowid,
+    });
+  }
+
+  BiciMantenimientosCompanion copyWith({
+    Value<String>? id,
+    Value<String>? personaId,
+    Value<String>? bicicletaId,
+    Value<String>? tarea,
+    Value<String>? fecha,
+    Value<int?>? odometroM,
+    Value<String?>? nota,
+    Value<DateTime>? modificadoEn,
+    Value<int>? rowid,
+  }) {
+    return BiciMantenimientosCompanion(
+      id: id ?? this.id,
+      personaId: personaId ?? this.personaId,
+      bicicletaId: bicicletaId ?? this.bicicletaId,
+      tarea: tarea ?? this.tarea,
+      fecha: fecha ?? this.fecha,
+      odometroM: odometroM ?? this.odometroM,
+      nota: nota ?? this.nota,
+      modificadoEn: modificadoEn ?? this.modificadoEn,
+      rowid: rowid ?? this.rowid,
+    );
+  }
+
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    if (id.present) {
+      map['id'] = Variable<String>(id.value);
+    }
+    if (personaId.present) {
+      map['persona_id'] = Variable<String>(personaId.value);
+    }
+    if (bicicletaId.present) {
+      map['bicicleta_id'] = Variable<String>(bicicletaId.value);
+    }
+    if (tarea.present) {
+      map['tarea'] = Variable<String>(tarea.value);
+    }
+    if (fecha.present) {
+      map['fecha'] = Variable<String>(fecha.value);
+    }
+    if (odometroM.present) {
+      map['odometro_m'] = Variable<int>(odometroM.value);
+    }
+    if (nota.present) {
+      map['nota'] = Variable<String>(nota.value);
+    }
+    if (modificadoEn.present) {
+      map['modificado_en'] = Variable<DateTime>(modificadoEn.value);
+    }
+    if (rowid.present) {
+      map['rowid'] = Variable<int>(rowid.value);
+    }
+    return map;
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('BiciMantenimientosCompanion(')
+          ..write('id: $id, ')
+          ..write('personaId: $personaId, ')
+          ..write('bicicletaId: $bicicletaId, ')
+          ..write('tarea: $tarea, ')
+          ..write('fecha: $fecha, ')
+          ..write('odometroM: $odometroM, ')
+          ..write('nota: $nota, ')
+          ..write('modificadoEn: $modificadoEn, ')
+          ..write('rowid: $rowid')
+          ..write(')'))
+        .toString();
+  }
+}
+
+class $BiciSalidasTable extends BiciSalidas
+    with TableInfo<$BiciSalidasTable, BiciSalidaFila> {
+  @override
+  final GeneratedDatabase attachedDatabase;
+  final String? _alias;
+  $BiciSalidasTable(this.attachedDatabase, [this._alias]);
+  static const VerificationMeta _idMeta = const VerificationMeta('id');
+  @override
+  late final GeneratedColumn<String> id = GeneratedColumn<String>(
+    'id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _personaIdMeta = const VerificationMeta(
+    'personaId',
+  );
+  @override
+  late final GeneratedColumn<String> personaId = GeneratedColumn<String>(
+    'persona_id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _fechaMeta = const VerificationMeta('fecha');
+  @override
+  late final GeneratedColumn<String> fecha = GeneratedColumn<String>(
+    'fecha',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _nMeta = const VerificationMeta('n');
+  @override
+  late final GeneratedColumn<int> n = GeneratedColumn<int>(
+    'n',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+    defaultValue: const Constant(1),
+  );
+  static const VerificationMeta _bloqueIdMeta = const VerificationMeta(
+    'bloqueId',
+  );
+  @override
+  late final GeneratedColumn<String> bloqueId = GeneratedColumn<String>(
+    'bloque_id',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _bicicletaIdMeta = const VerificationMeta(
+    'bicicletaId',
+  );
+  @override
+  late final GeneratedColumn<String> bicicletaId = GeneratedColumn<String>(
+    'bicicleta_id',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _inicioMeta = const VerificationMeta('inicio');
+  @override
+  late final GeneratedColumn<String> inicio = GeneratedColumn<String>(
+    'inicio',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _duracionMinMeta = const VerificationMeta(
+    'duracionMin',
+  );
+  @override
+  late final GeneratedColumn<int> duracionMin = GeneratedColumn<int>(
+    'duracion_min',
+    aliasedName,
+    true,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _distanciaMMeta = const VerificationMeta(
+    'distanciaM',
+  );
+  @override
+  late final GeneratedColumn<int> distanciaM = GeneratedColumn<int>(
+    'distancia_m',
+    aliasedName,
+    true,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _desnivelMMeta = const VerificationMeta(
+    'desnivelM',
+  );
+  @override
+  late final GeneratedColumn<int> desnivelM = GeneratedColumn<int>(
+    'desnivel_m',
+    aliasedName,
+    true,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _superficieMeta = const VerificationMeta(
+    'superficie',
+  );
+  @override
+  late final GeneratedColumn<String> superficie = GeneratedColumn<String>(
+    'superficie',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _esfuerzoMeta = const VerificationMeta(
+    'esfuerzo',
+  );
+  @override
+  late final GeneratedColumn<int> esfuerzo = GeneratedColumn<int>(
+    'esfuerzo',
+    aliasedName,
+    true,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _climaMeta = const VerificationMeta('clima');
+  @override
+  late final GeneratedColumn<String> clima = GeneratedColumn<String>(
+    'clima',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _acompanadoMeta = const VerificationMeta(
+    'acompanado',
+  );
+  @override
+  late final GeneratedColumn<bool> acompanado = GeneratedColumn<bool>(
+    'acompanado',
+    aliasedName,
+    false,
+    type: DriftSqlType.bool,
+    requiredDuringInsert: false,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'CHECK ("acompanado" IN (0, 1))',
+    ),
+    defaultValue: const Constant(false),
+  );
+  static const VerificationMeta _estadoMeta = const VerificationMeta('estado');
+  @override
+  late final GeneratedColumn<String> estado = GeneratedColumn<String>(
+    'estado',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _motivoMeta = const VerificationMeta('motivo');
+  @override
+  late final GeneratedColumn<String> motivo = GeneratedColumn<String>(
+    'motivo',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _modificadoEnMeta = const VerificationMeta(
+    'modificadoEn',
+  );
+  @override
+  late final GeneratedColumn<DateTime> modificadoEn = GeneratedColumn<DateTime>(
+    'modificado_en',
+    aliasedName,
+    false,
+    type: DriftSqlType.dateTime,
+    requiredDuringInsert: true,
+  );
+  @override
+  List<GeneratedColumn> get $columns => [
+    id,
+    personaId,
+    fecha,
+    n,
+    bloqueId,
+    bicicletaId,
+    inicio,
+    duracionMin,
+    distanciaM,
+    desnivelM,
+    superficie,
+    esfuerzo,
+    clima,
+    acompanado,
+    estado,
+    motivo,
+    modificadoEn,
+  ];
+  @override
+  String get aliasedName => _alias ?? actualTableName;
+  @override
+  String get actualTableName => $name;
+  static const String $name = 'bici_salidas';
+  @override
+  VerificationContext validateIntegrity(
+    Insertable<BiciSalidaFila> instance, {
+    bool isInserting = false,
+  }) {
+    final context = VerificationContext();
+    final data = instance.toColumns(true);
+    if (data.containsKey('id')) {
+      context.handle(_idMeta, id.isAcceptableOrUnknown(data['id']!, _idMeta));
+    } else if (isInserting) {
+      context.missing(_idMeta);
+    }
+    if (data.containsKey('persona_id')) {
+      context.handle(
+        _personaIdMeta,
+        personaId.isAcceptableOrUnknown(data['persona_id']!, _personaIdMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_personaIdMeta);
+    }
+    if (data.containsKey('fecha')) {
+      context.handle(
+        _fechaMeta,
+        fecha.isAcceptableOrUnknown(data['fecha']!, _fechaMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_fechaMeta);
+    }
+    if (data.containsKey('n')) {
+      context.handle(_nMeta, n.isAcceptableOrUnknown(data['n']!, _nMeta));
+    }
+    if (data.containsKey('bloque_id')) {
+      context.handle(
+        _bloqueIdMeta,
+        bloqueId.isAcceptableOrUnknown(data['bloque_id']!, _bloqueIdMeta),
+      );
+    }
+    if (data.containsKey('bicicleta_id')) {
+      context.handle(
+        _bicicletaIdMeta,
+        bicicletaId.isAcceptableOrUnknown(
+          data['bicicleta_id']!,
+          _bicicletaIdMeta,
+        ),
+      );
+    }
+    if (data.containsKey('inicio')) {
+      context.handle(
+        _inicioMeta,
+        inicio.isAcceptableOrUnknown(data['inicio']!, _inicioMeta),
+      );
+    }
+    if (data.containsKey('duracion_min')) {
+      context.handle(
+        _duracionMinMeta,
+        duracionMin.isAcceptableOrUnknown(
+          data['duracion_min']!,
+          _duracionMinMeta,
+        ),
+      );
+    }
+    if (data.containsKey('distancia_m')) {
+      context.handle(
+        _distanciaMMeta,
+        distanciaM.isAcceptableOrUnknown(data['distancia_m']!, _distanciaMMeta),
+      );
+    }
+    if (data.containsKey('desnivel_m')) {
+      context.handle(
+        _desnivelMMeta,
+        desnivelM.isAcceptableOrUnknown(data['desnivel_m']!, _desnivelMMeta),
+      );
+    }
+    if (data.containsKey('superficie')) {
+      context.handle(
+        _superficieMeta,
+        superficie.isAcceptableOrUnknown(data['superficie']!, _superficieMeta),
+      );
+    }
+    if (data.containsKey('esfuerzo')) {
+      context.handle(
+        _esfuerzoMeta,
+        esfuerzo.isAcceptableOrUnknown(data['esfuerzo']!, _esfuerzoMeta),
+      );
+    }
+    if (data.containsKey('clima')) {
+      context.handle(
+        _climaMeta,
+        clima.isAcceptableOrUnknown(data['clima']!, _climaMeta),
+      );
+    }
+    if (data.containsKey('acompanado')) {
+      context.handle(
+        _acompanadoMeta,
+        acompanado.isAcceptableOrUnknown(data['acompanado']!, _acompanadoMeta),
+      );
+    }
+    if (data.containsKey('estado')) {
+      context.handle(
+        _estadoMeta,
+        estado.isAcceptableOrUnknown(data['estado']!, _estadoMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_estadoMeta);
+    }
+    if (data.containsKey('motivo')) {
+      context.handle(
+        _motivoMeta,
+        motivo.isAcceptableOrUnknown(data['motivo']!, _motivoMeta),
+      );
+    }
+    if (data.containsKey('modificado_en')) {
+      context.handle(
+        _modificadoEnMeta,
+        modificadoEn.isAcceptableOrUnknown(
+          data['modificado_en']!,
+          _modificadoEnMeta,
+        ),
+      );
+    } else if (isInserting) {
+      context.missing(_modificadoEnMeta);
+    }
+    return context;
+  }
+
+  @override
+  Set<GeneratedColumn> get $primaryKey => {personaId, id};
+  @override
+  BiciSalidaFila map(Map<String, dynamic> data, {String? tablePrefix}) {
+    final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
+    return BiciSalidaFila(
+      id: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}id'],
+      )!,
+      personaId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}persona_id'],
+      )!,
+      fecha: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}fecha'],
+      )!,
+      n: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}n'],
+      )!,
+      bloqueId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}bloque_id'],
+      ),
+      bicicletaId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}bicicleta_id'],
+      ),
+      inicio: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}inicio'],
+      ),
+      duracionMin: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}duracion_min'],
+      ),
+      distanciaM: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}distancia_m'],
+      ),
+      desnivelM: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}desnivel_m'],
+      ),
+      superficie: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}superficie'],
+      ),
+      esfuerzo: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}esfuerzo'],
+      ),
+      clima: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}clima'],
+      ),
+      acompanado: attachedDatabase.typeMapping.read(
+        DriftSqlType.bool,
+        data['${effectivePrefix}acompanado'],
+      )!,
+      estado: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}estado'],
+      )!,
+      motivo: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}motivo'],
+      ),
+      modificadoEn: attachedDatabase.typeMapping.read(
+        DriftSqlType.dateTime,
+        data['${effectivePrefix}modificado_en'],
+      )!,
+    );
+  }
+
+  @override
+  $BiciSalidasTable createAlias(String alias) {
+    return $BiciSalidasTable(attachedDatabase, alias);
+  }
+}
+
+class BiciSalidaFila extends DataClass implements Insertable<BiciSalidaFila> {
+  final String id;
+  final String personaId;
+  final String fecha;
+  final int n;
+  final String? bloqueId;
+  final String? bicicletaId;
+  final String? inicio;
+  final int? duracionMin;
+  final int? distanciaM;
+  final int? desnivelM;
+  final String? superficie;
+  final int? esfuerzo;
+  final String? clima;
+  final bool acompanado;
+  final String estado;
+  final String? motivo;
+  final DateTime modificadoEn;
+  const BiciSalidaFila({
+    required this.id,
+    required this.personaId,
+    required this.fecha,
+    required this.n,
+    this.bloqueId,
+    this.bicicletaId,
+    this.inicio,
+    this.duracionMin,
+    this.distanciaM,
+    this.desnivelM,
+    this.superficie,
+    this.esfuerzo,
+    this.clima,
+    required this.acompanado,
+    required this.estado,
+    this.motivo,
+    required this.modificadoEn,
+  });
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    map['id'] = Variable<String>(id);
+    map['persona_id'] = Variable<String>(personaId);
+    map['fecha'] = Variable<String>(fecha);
+    map['n'] = Variable<int>(n);
+    if (!nullToAbsent || bloqueId != null) {
+      map['bloque_id'] = Variable<String>(bloqueId);
+    }
+    if (!nullToAbsent || bicicletaId != null) {
+      map['bicicleta_id'] = Variable<String>(bicicletaId);
+    }
+    if (!nullToAbsent || inicio != null) {
+      map['inicio'] = Variable<String>(inicio);
+    }
+    if (!nullToAbsent || duracionMin != null) {
+      map['duracion_min'] = Variable<int>(duracionMin);
+    }
+    if (!nullToAbsent || distanciaM != null) {
+      map['distancia_m'] = Variable<int>(distanciaM);
+    }
+    if (!nullToAbsent || desnivelM != null) {
+      map['desnivel_m'] = Variable<int>(desnivelM);
+    }
+    if (!nullToAbsent || superficie != null) {
+      map['superficie'] = Variable<String>(superficie);
+    }
+    if (!nullToAbsent || esfuerzo != null) {
+      map['esfuerzo'] = Variable<int>(esfuerzo);
+    }
+    if (!nullToAbsent || clima != null) {
+      map['clima'] = Variable<String>(clima);
+    }
+    map['acompanado'] = Variable<bool>(acompanado);
+    map['estado'] = Variable<String>(estado);
+    if (!nullToAbsent || motivo != null) {
+      map['motivo'] = Variable<String>(motivo);
+    }
+    map['modificado_en'] = Variable<DateTime>(modificadoEn);
+    return map;
+  }
+
+  BiciSalidasCompanion toCompanion(bool nullToAbsent) {
+    return BiciSalidasCompanion(
+      id: Value(id),
+      personaId: Value(personaId),
+      fecha: Value(fecha),
+      n: Value(n),
+      bloqueId: bloqueId == null && nullToAbsent
+          ? const Value.absent()
+          : Value(bloqueId),
+      bicicletaId: bicicletaId == null && nullToAbsent
+          ? const Value.absent()
+          : Value(bicicletaId),
+      inicio: inicio == null && nullToAbsent
+          ? const Value.absent()
+          : Value(inicio),
+      duracionMin: duracionMin == null && nullToAbsent
+          ? const Value.absent()
+          : Value(duracionMin),
+      distanciaM: distanciaM == null && nullToAbsent
+          ? const Value.absent()
+          : Value(distanciaM),
+      desnivelM: desnivelM == null && nullToAbsent
+          ? const Value.absent()
+          : Value(desnivelM),
+      superficie: superficie == null && nullToAbsent
+          ? const Value.absent()
+          : Value(superficie),
+      esfuerzo: esfuerzo == null && nullToAbsent
+          ? const Value.absent()
+          : Value(esfuerzo),
+      clima: clima == null && nullToAbsent
+          ? const Value.absent()
+          : Value(clima),
+      acompanado: Value(acompanado),
+      estado: Value(estado),
+      motivo: motivo == null && nullToAbsent
+          ? const Value.absent()
+          : Value(motivo),
+      modificadoEn: Value(modificadoEn),
+    );
+  }
+
+  factory BiciSalidaFila.fromJson(
+    Map<String, dynamic> json, {
+    ValueSerializer? serializer,
+  }) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return BiciSalidaFila(
+      id: serializer.fromJson<String>(json['id']),
+      personaId: serializer.fromJson<String>(json['personaId']),
+      fecha: serializer.fromJson<String>(json['fecha']),
+      n: serializer.fromJson<int>(json['n']),
+      bloqueId: serializer.fromJson<String?>(json['bloqueId']),
+      bicicletaId: serializer.fromJson<String?>(json['bicicletaId']),
+      inicio: serializer.fromJson<String?>(json['inicio']),
+      duracionMin: serializer.fromJson<int?>(json['duracionMin']),
+      distanciaM: serializer.fromJson<int?>(json['distanciaM']),
+      desnivelM: serializer.fromJson<int?>(json['desnivelM']),
+      superficie: serializer.fromJson<String?>(json['superficie']),
+      esfuerzo: serializer.fromJson<int?>(json['esfuerzo']),
+      clima: serializer.fromJson<String?>(json['clima']),
+      acompanado: serializer.fromJson<bool>(json['acompanado']),
+      estado: serializer.fromJson<String>(json['estado']),
+      motivo: serializer.fromJson<String?>(json['motivo']),
+      modificadoEn: serializer.fromJson<DateTime>(json['modificadoEn']),
+    );
+  }
+  @override
+  Map<String, dynamic> toJson({ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return <String, dynamic>{
+      'id': serializer.toJson<String>(id),
+      'personaId': serializer.toJson<String>(personaId),
+      'fecha': serializer.toJson<String>(fecha),
+      'n': serializer.toJson<int>(n),
+      'bloqueId': serializer.toJson<String?>(bloqueId),
+      'bicicletaId': serializer.toJson<String?>(bicicletaId),
+      'inicio': serializer.toJson<String?>(inicio),
+      'duracionMin': serializer.toJson<int?>(duracionMin),
+      'distanciaM': serializer.toJson<int?>(distanciaM),
+      'desnivelM': serializer.toJson<int?>(desnivelM),
+      'superficie': serializer.toJson<String?>(superficie),
+      'esfuerzo': serializer.toJson<int?>(esfuerzo),
+      'clima': serializer.toJson<String?>(clima),
+      'acompanado': serializer.toJson<bool>(acompanado),
+      'estado': serializer.toJson<String>(estado),
+      'motivo': serializer.toJson<String?>(motivo),
+      'modificadoEn': serializer.toJson<DateTime>(modificadoEn),
+    };
+  }
+
+  BiciSalidaFila copyWith({
+    String? id,
+    String? personaId,
+    String? fecha,
+    int? n,
+    Value<String?> bloqueId = const Value.absent(),
+    Value<String?> bicicletaId = const Value.absent(),
+    Value<String?> inicio = const Value.absent(),
+    Value<int?> duracionMin = const Value.absent(),
+    Value<int?> distanciaM = const Value.absent(),
+    Value<int?> desnivelM = const Value.absent(),
+    Value<String?> superficie = const Value.absent(),
+    Value<int?> esfuerzo = const Value.absent(),
+    Value<String?> clima = const Value.absent(),
+    bool? acompanado,
+    String? estado,
+    Value<String?> motivo = const Value.absent(),
+    DateTime? modificadoEn,
+  }) => BiciSalidaFila(
+    id: id ?? this.id,
+    personaId: personaId ?? this.personaId,
+    fecha: fecha ?? this.fecha,
+    n: n ?? this.n,
+    bloqueId: bloqueId.present ? bloqueId.value : this.bloqueId,
+    bicicletaId: bicicletaId.present ? bicicletaId.value : this.bicicletaId,
+    inicio: inicio.present ? inicio.value : this.inicio,
+    duracionMin: duracionMin.present ? duracionMin.value : this.duracionMin,
+    distanciaM: distanciaM.present ? distanciaM.value : this.distanciaM,
+    desnivelM: desnivelM.present ? desnivelM.value : this.desnivelM,
+    superficie: superficie.present ? superficie.value : this.superficie,
+    esfuerzo: esfuerzo.present ? esfuerzo.value : this.esfuerzo,
+    clima: clima.present ? clima.value : this.clima,
+    acompanado: acompanado ?? this.acompanado,
+    estado: estado ?? this.estado,
+    motivo: motivo.present ? motivo.value : this.motivo,
+    modificadoEn: modificadoEn ?? this.modificadoEn,
+  );
+  BiciSalidaFila copyWithCompanion(BiciSalidasCompanion data) {
+    return BiciSalidaFila(
+      id: data.id.present ? data.id.value : this.id,
+      personaId: data.personaId.present ? data.personaId.value : this.personaId,
+      fecha: data.fecha.present ? data.fecha.value : this.fecha,
+      n: data.n.present ? data.n.value : this.n,
+      bloqueId: data.bloqueId.present ? data.bloqueId.value : this.bloqueId,
+      bicicletaId: data.bicicletaId.present
+          ? data.bicicletaId.value
+          : this.bicicletaId,
+      inicio: data.inicio.present ? data.inicio.value : this.inicio,
+      duracionMin: data.duracionMin.present
+          ? data.duracionMin.value
+          : this.duracionMin,
+      distanciaM: data.distanciaM.present
+          ? data.distanciaM.value
+          : this.distanciaM,
+      desnivelM: data.desnivelM.present ? data.desnivelM.value : this.desnivelM,
+      superficie: data.superficie.present
+          ? data.superficie.value
+          : this.superficie,
+      esfuerzo: data.esfuerzo.present ? data.esfuerzo.value : this.esfuerzo,
+      clima: data.clima.present ? data.clima.value : this.clima,
+      acompanado: data.acompanado.present
+          ? data.acompanado.value
+          : this.acompanado,
+      estado: data.estado.present ? data.estado.value : this.estado,
+      motivo: data.motivo.present ? data.motivo.value : this.motivo,
+      modificadoEn: data.modificadoEn.present
+          ? data.modificadoEn.value
+          : this.modificadoEn,
+    );
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('BiciSalidaFila(')
+          ..write('id: $id, ')
+          ..write('personaId: $personaId, ')
+          ..write('fecha: $fecha, ')
+          ..write('n: $n, ')
+          ..write('bloqueId: $bloqueId, ')
+          ..write('bicicletaId: $bicicletaId, ')
+          ..write('inicio: $inicio, ')
+          ..write('duracionMin: $duracionMin, ')
+          ..write('distanciaM: $distanciaM, ')
+          ..write('desnivelM: $desnivelM, ')
+          ..write('superficie: $superficie, ')
+          ..write('esfuerzo: $esfuerzo, ')
+          ..write('clima: $clima, ')
+          ..write('acompanado: $acompanado, ')
+          ..write('estado: $estado, ')
+          ..write('motivo: $motivo, ')
+          ..write('modificadoEn: $modificadoEn')
+          ..write(')'))
+        .toString();
+  }
+
+  @override
+  int get hashCode => Object.hash(
+    id,
+    personaId,
+    fecha,
+    n,
+    bloqueId,
+    bicicletaId,
+    inicio,
+    duracionMin,
+    distanciaM,
+    desnivelM,
+    superficie,
+    esfuerzo,
+    clima,
+    acompanado,
+    estado,
+    motivo,
+    modificadoEn,
+  );
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is BiciSalidaFila &&
+          other.id == this.id &&
+          other.personaId == this.personaId &&
+          other.fecha == this.fecha &&
+          other.n == this.n &&
+          other.bloqueId == this.bloqueId &&
+          other.bicicletaId == this.bicicletaId &&
+          other.inicio == this.inicio &&
+          other.duracionMin == this.duracionMin &&
+          other.distanciaM == this.distanciaM &&
+          other.desnivelM == this.desnivelM &&
+          other.superficie == this.superficie &&
+          other.esfuerzo == this.esfuerzo &&
+          other.clima == this.clima &&
+          other.acompanado == this.acompanado &&
+          other.estado == this.estado &&
+          other.motivo == this.motivo &&
+          other.modificadoEn == this.modificadoEn);
+}
+
+class BiciSalidasCompanion extends UpdateCompanion<BiciSalidaFila> {
+  final Value<String> id;
+  final Value<String> personaId;
+  final Value<String> fecha;
+  final Value<int> n;
+  final Value<String?> bloqueId;
+  final Value<String?> bicicletaId;
+  final Value<String?> inicio;
+  final Value<int?> duracionMin;
+  final Value<int?> distanciaM;
+  final Value<int?> desnivelM;
+  final Value<String?> superficie;
+  final Value<int?> esfuerzo;
+  final Value<String?> clima;
+  final Value<bool> acompanado;
+  final Value<String> estado;
+  final Value<String?> motivo;
+  final Value<DateTime> modificadoEn;
+  final Value<int> rowid;
+  const BiciSalidasCompanion({
+    this.id = const Value.absent(),
+    this.personaId = const Value.absent(),
+    this.fecha = const Value.absent(),
+    this.n = const Value.absent(),
+    this.bloqueId = const Value.absent(),
+    this.bicicletaId = const Value.absent(),
+    this.inicio = const Value.absent(),
+    this.duracionMin = const Value.absent(),
+    this.distanciaM = const Value.absent(),
+    this.desnivelM = const Value.absent(),
+    this.superficie = const Value.absent(),
+    this.esfuerzo = const Value.absent(),
+    this.clima = const Value.absent(),
+    this.acompanado = const Value.absent(),
+    this.estado = const Value.absent(),
+    this.motivo = const Value.absent(),
+    this.modificadoEn = const Value.absent(),
+    this.rowid = const Value.absent(),
+  });
+  BiciSalidasCompanion.insert({
+    required String id,
+    required String personaId,
+    required String fecha,
+    this.n = const Value.absent(),
+    this.bloqueId = const Value.absent(),
+    this.bicicletaId = const Value.absent(),
+    this.inicio = const Value.absent(),
+    this.duracionMin = const Value.absent(),
+    this.distanciaM = const Value.absent(),
+    this.desnivelM = const Value.absent(),
+    this.superficie = const Value.absent(),
+    this.esfuerzo = const Value.absent(),
+    this.clima = const Value.absent(),
+    this.acompanado = const Value.absent(),
+    required String estado,
+    this.motivo = const Value.absent(),
+    required DateTime modificadoEn,
+    this.rowid = const Value.absent(),
+  }) : id = Value(id),
+       personaId = Value(personaId),
+       fecha = Value(fecha),
+       estado = Value(estado),
+       modificadoEn = Value(modificadoEn);
+  static Insertable<BiciSalidaFila> custom({
+    Expression<String>? id,
+    Expression<String>? personaId,
+    Expression<String>? fecha,
+    Expression<int>? n,
+    Expression<String>? bloqueId,
+    Expression<String>? bicicletaId,
+    Expression<String>? inicio,
+    Expression<int>? duracionMin,
+    Expression<int>? distanciaM,
+    Expression<int>? desnivelM,
+    Expression<String>? superficie,
+    Expression<int>? esfuerzo,
+    Expression<String>? clima,
+    Expression<bool>? acompanado,
+    Expression<String>? estado,
+    Expression<String>? motivo,
+    Expression<DateTime>? modificadoEn,
+    Expression<int>? rowid,
+  }) {
+    return RawValuesInsertable({
+      if (id != null) 'id': id,
+      if (personaId != null) 'persona_id': personaId,
+      if (fecha != null) 'fecha': fecha,
+      if (n != null) 'n': n,
+      if (bloqueId != null) 'bloque_id': bloqueId,
+      if (bicicletaId != null) 'bicicleta_id': bicicletaId,
+      if (inicio != null) 'inicio': inicio,
+      if (duracionMin != null) 'duracion_min': duracionMin,
+      if (distanciaM != null) 'distancia_m': distanciaM,
+      if (desnivelM != null) 'desnivel_m': desnivelM,
+      if (superficie != null) 'superficie': superficie,
+      if (esfuerzo != null) 'esfuerzo': esfuerzo,
+      if (clima != null) 'clima': clima,
+      if (acompanado != null) 'acompanado': acompanado,
+      if (estado != null) 'estado': estado,
+      if (motivo != null) 'motivo': motivo,
+      if (modificadoEn != null) 'modificado_en': modificadoEn,
+      if (rowid != null) 'rowid': rowid,
+    });
+  }
+
+  BiciSalidasCompanion copyWith({
+    Value<String>? id,
+    Value<String>? personaId,
+    Value<String>? fecha,
+    Value<int>? n,
+    Value<String?>? bloqueId,
+    Value<String?>? bicicletaId,
+    Value<String?>? inicio,
+    Value<int?>? duracionMin,
+    Value<int?>? distanciaM,
+    Value<int?>? desnivelM,
+    Value<String?>? superficie,
+    Value<int?>? esfuerzo,
+    Value<String?>? clima,
+    Value<bool>? acompanado,
+    Value<String>? estado,
+    Value<String?>? motivo,
+    Value<DateTime>? modificadoEn,
+    Value<int>? rowid,
+  }) {
+    return BiciSalidasCompanion(
+      id: id ?? this.id,
+      personaId: personaId ?? this.personaId,
+      fecha: fecha ?? this.fecha,
+      n: n ?? this.n,
+      bloqueId: bloqueId ?? this.bloqueId,
+      bicicletaId: bicicletaId ?? this.bicicletaId,
+      inicio: inicio ?? this.inicio,
+      duracionMin: duracionMin ?? this.duracionMin,
+      distanciaM: distanciaM ?? this.distanciaM,
+      desnivelM: desnivelM ?? this.desnivelM,
+      superficie: superficie ?? this.superficie,
+      esfuerzo: esfuerzo ?? this.esfuerzo,
+      clima: clima ?? this.clima,
+      acompanado: acompanado ?? this.acompanado,
+      estado: estado ?? this.estado,
+      motivo: motivo ?? this.motivo,
+      modificadoEn: modificadoEn ?? this.modificadoEn,
+      rowid: rowid ?? this.rowid,
+    );
+  }
+
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    if (id.present) {
+      map['id'] = Variable<String>(id.value);
+    }
+    if (personaId.present) {
+      map['persona_id'] = Variable<String>(personaId.value);
+    }
+    if (fecha.present) {
+      map['fecha'] = Variable<String>(fecha.value);
+    }
+    if (n.present) {
+      map['n'] = Variable<int>(n.value);
+    }
+    if (bloqueId.present) {
+      map['bloque_id'] = Variable<String>(bloqueId.value);
+    }
+    if (bicicletaId.present) {
+      map['bicicleta_id'] = Variable<String>(bicicletaId.value);
+    }
+    if (inicio.present) {
+      map['inicio'] = Variable<String>(inicio.value);
+    }
+    if (duracionMin.present) {
+      map['duracion_min'] = Variable<int>(duracionMin.value);
+    }
+    if (distanciaM.present) {
+      map['distancia_m'] = Variable<int>(distanciaM.value);
+    }
+    if (desnivelM.present) {
+      map['desnivel_m'] = Variable<int>(desnivelM.value);
+    }
+    if (superficie.present) {
+      map['superficie'] = Variable<String>(superficie.value);
+    }
+    if (esfuerzo.present) {
+      map['esfuerzo'] = Variable<int>(esfuerzo.value);
+    }
+    if (clima.present) {
+      map['clima'] = Variable<String>(clima.value);
+    }
+    if (acompanado.present) {
+      map['acompanado'] = Variable<bool>(acompanado.value);
+    }
+    if (estado.present) {
+      map['estado'] = Variable<String>(estado.value);
+    }
+    if (motivo.present) {
+      map['motivo'] = Variable<String>(motivo.value);
+    }
+    if (modificadoEn.present) {
+      map['modificado_en'] = Variable<DateTime>(modificadoEn.value);
+    }
+    if (rowid.present) {
+      map['rowid'] = Variable<int>(rowid.value);
+    }
+    return map;
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('BiciSalidasCompanion(')
+          ..write('id: $id, ')
+          ..write('personaId: $personaId, ')
+          ..write('fecha: $fecha, ')
+          ..write('n: $n, ')
+          ..write('bloqueId: $bloqueId, ')
+          ..write('bicicletaId: $bicicletaId, ')
+          ..write('inicio: $inicio, ')
+          ..write('duracionMin: $duracionMin, ')
+          ..write('distanciaM: $distanciaM, ')
+          ..write('desnivelM: $desnivelM, ')
+          ..write('superficie: $superficie, ')
+          ..write('esfuerzo: $esfuerzo, ')
+          ..write('clima: $clima, ')
+          ..write('acompanado: $acompanado, ')
+          ..write('estado: $estado, ')
+          ..write('motivo: $motivo, ')
+          ..write('modificadoEn: $modificadoEn, ')
+          ..write('rowid: $rowid')
+          ..write(')'))
+        .toString();
+  }
+}
+
+class $MusicaListasTable extends MusicaListas
+    with TableInfo<$MusicaListasTable, MusicaListaFila> {
+  @override
+  final GeneratedDatabase attachedDatabase;
+  final String? _alias;
+  $MusicaListasTable(this.attachedDatabase, [this._alias]);
+  static const VerificationMeta _idMeta = const VerificationMeta('id');
+  @override
+  late final GeneratedColumn<String> id = GeneratedColumn<String>(
+    'id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _personaIdMeta = const VerificationMeta(
+    'personaId',
+  );
+  @override
+  late final GeneratedColumn<String> personaId = GeneratedColumn<String>(
+    'persona_id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _nombreMeta = const VerificationMeta('nombre');
+  @override
+  late final GeneratedColumn<String> nombre = GeneratedColumn<String>(
+    'nombre',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _actividadMeta = const VerificationMeta(
+    'actividad',
+  );
+  @override
+  late final GeneratedColumn<String> actividad = GeneratedColumn<String>(
+    'actividad',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _appMeta = const VerificationMeta('app');
+  @override
+  late final GeneratedColumn<String> app = GeneratedColumn<String>(
+    'app',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _enlaceMeta = const VerificationMeta('enlace');
+  @override
+  late final GeneratedColumn<String> enlace = GeneratedColumn<String>(
+    'enlace',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _ordenMeta = const VerificationMeta('orden');
+  @override
+  late final GeneratedColumn<int> orden = GeneratedColumn<int>(
+    'orden',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _modificadoEnMeta = const VerificationMeta(
+    'modificadoEn',
+  );
+  @override
+  late final GeneratedColumn<DateTime> modificadoEn = GeneratedColumn<DateTime>(
+    'modificado_en',
+    aliasedName,
+    false,
+    type: DriftSqlType.dateTime,
+    requiredDuringInsert: true,
+  );
+  @override
+  List<GeneratedColumn> get $columns => [
+    id,
+    personaId,
+    nombre,
+    actividad,
+    app,
+    enlace,
+    orden,
+    modificadoEn,
+  ];
+  @override
+  String get aliasedName => _alias ?? actualTableName;
+  @override
+  String get actualTableName => $name;
+  static const String $name = 'musica_listas';
+  @override
+  VerificationContext validateIntegrity(
+    Insertable<MusicaListaFila> instance, {
+    bool isInserting = false,
+  }) {
+    final context = VerificationContext();
+    final data = instance.toColumns(true);
+    if (data.containsKey('id')) {
+      context.handle(_idMeta, id.isAcceptableOrUnknown(data['id']!, _idMeta));
+    } else if (isInserting) {
+      context.missing(_idMeta);
+    }
+    if (data.containsKey('persona_id')) {
+      context.handle(
+        _personaIdMeta,
+        personaId.isAcceptableOrUnknown(data['persona_id']!, _personaIdMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_personaIdMeta);
+    }
+    if (data.containsKey('nombre')) {
+      context.handle(
+        _nombreMeta,
+        nombre.isAcceptableOrUnknown(data['nombre']!, _nombreMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_nombreMeta);
+    }
+    if (data.containsKey('actividad')) {
+      context.handle(
+        _actividadMeta,
+        actividad.isAcceptableOrUnknown(data['actividad']!, _actividadMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_actividadMeta);
+    }
+    if (data.containsKey('app')) {
+      context.handle(
+        _appMeta,
+        app.isAcceptableOrUnknown(data['app']!, _appMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_appMeta);
+    }
+    if (data.containsKey('enlace')) {
+      context.handle(
+        _enlaceMeta,
+        enlace.isAcceptableOrUnknown(data['enlace']!, _enlaceMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_enlaceMeta);
+    }
+    if (data.containsKey('orden')) {
+      context.handle(
+        _ordenMeta,
+        orden.isAcceptableOrUnknown(data['orden']!, _ordenMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_ordenMeta);
+    }
+    if (data.containsKey('modificado_en')) {
+      context.handle(
+        _modificadoEnMeta,
+        modificadoEn.isAcceptableOrUnknown(
+          data['modificado_en']!,
+          _modificadoEnMeta,
+        ),
+      );
+    } else if (isInserting) {
+      context.missing(_modificadoEnMeta);
+    }
+    return context;
+  }
+
+  @override
+  Set<GeneratedColumn> get $primaryKey => {personaId, id};
+  @override
+  MusicaListaFila map(Map<String, dynamic> data, {String? tablePrefix}) {
+    final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
+    return MusicaListaFila(
+      id: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}id'],
+      )!,
+      personaId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}persona_id'],
+      )!,
+      nombre: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}nombre'],
+      )!,
+      actividad: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}actividad'],
+      )!,
+      app: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}app'],
+      )!,
+      enlace: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}enlace'],
+      )!,
+      orden: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}orden'],
+      )!,
+      modificadoEn: attachedDatabase.typeMapping.read(
+        DriftSqlType.dateTime,
+        data['${effectivePrefix}modificado_en'],
+      )!,
+    );
+  }
+
+  @override
+  $MusicaListasTable createAlias(String alias) {
+    return $MusicaListasTable(attachedDatabase, alias);
+  }
+}
+
+class MusicaListaFila extends DataClass implements Insertable<MusicaListaFila> {
+  final String id;
+  final String personaId;
+  final String nombre;
+  final String actividad;
+  final String app;
+  final String enlace;
+  final int orden;
+  final DateTime modificadoEn;
+  const MusicaListaFila({
+    required this.id,
+    required this.personaId,
+    required this.nombre,
+    required this.actividad,
+    required this.app,
+    required this.enlace,
+    required this.orden,
+    required this.modificadoEn,
+  });
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    map['id'] = Variable<String>(id);
+    map['persona_id'] = Variable<String>(personaId);
+    map['nombre'] = Variable<String>(nombre);
+    map['actividad'] = Variable<String>(actividad);
+    map['app'] = Variable<String>(app);
+    map['enlace'] = Variable<String>(enlace);
+    map['orden'] = Variable<int>(orden);
+    map['modificado_en'] = Variable<DateTime>(modificadoEn);
+    return map;
+  }
+
+  MusicaListasCompanion toCompanion(bool nullToAbsent) {
+    return MusicaListasCompanion(
+      id: Value(id),
+      personaId: Value(personaId),
+      nombre: Value(nombre),
+      actividad: Value(actividad),
+      app: Value(app),
+      enlace: Value(enlace),
+      orden: Value(orden),
+      modificadoEn: Value(modificadoEn),
+    );
+  }
+
+  factory MusicaListaFila.fromJson(
+    Map<String, dynamic> json, {
+    ValueSerializer? serializer,
+  }) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return MusicaListaFila(
+      id: serializer.fromJson<String>(json['id']),
+      personaId: serializer.fromJson<String>(json['personaId']),
+      nombre: serializer.fromJson<String>(json['nombre']),
+      actividad: serializer.fromJson<String>(json['actividad']),
+      app: serializer.fromJson<String>(json['app']),
+      enlace: serializer.fromJson<String>(json['enlace']),
+      orden: serializer.fromJson<int>(json['orden']),
+      modificadoEn: serializer.fromJson<DateTime>(json['modificadoEn']),
+    );
+  }
+  @override
+  Map<String, dynamic> toJson({ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return <String, dynamic>{
+      'id': serializer.toJson<String>(id),
+      'personaId': serializer.toJson<String>(personaId),
+      'nombre': serializer.toJson<String>(nombre),
+      'actividad': serializer.toJson<String>(actividad),
+      'app': serializer.toJson<String>(app),
+      'enlace': serializer.toJson<String>(enlace),
+      'orden': serializer.toJson<int>(orden),
+      'modificadoEn': serializer.toJson<DateTime>(modificadoEn),
+    };
+  }
+
+  MusicaListaFila copyWith({
+    String? id,
+    String? personaId,
+    String? nombre,
+    String? actividad,
+    String? app,
+    String? enlace,
+    int? orden,
+    DateTime? modificadoEn,
+  }) => MusicaListaFila(
+    id: id ?? this.id,
+    personaId: personaId ?? this.personaId,
+    nombre: nombre ?? this.nombre,
+    actividad: actividad ?? this.actividad,
+    app: app ?? this.app,
+    enlace: enlace ?? this.enlace,
+    orden: orden ?? this.orden,
+    modificadoEn: modificadoEn ?? this.modificadoEn,
+  );
+  MusicaListaFila copyWithCompanion(MusicaListasCompanion data) {
+    return MusicaListaFila(
+      id: data.id.present ? data.id.value : this.id,
+      personaId: data.personaId.present ? data.personaId.value : this.personaId,
+      nombre: data.nombre.present ? data.nombre.value : this.nombre,
+      actividad: data.actividad.present ? data.actividad.value : this.actividad,
+      app: data.app.present ? data.app.value : this.app,
+      enlace: data.enlace.present ? data.enlace.value : this.enlace,
+      orden: data.orden.present ? data.orden.value : this.orden,
+      modificadoEn: data.modificadoEn.present
+          ? data.modificadoEn.value
+          : this.modificadoEn,
+    );
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('MusicaListaFila(')
+          ..write('id: $id, ')
+          ..write('personaId: $personaId, ')
+          ..write('nombre: $nombre, ')
+          ..write('actividad: $actividad, ')
+          ..write('app: $app, ')
+          ..write('enlace: $enlace, ')
+          ..write('orden: $orden, ')
+          ..write('modificadoEn: $modificadoEn')
+          ..write(')'))
+        .toString();
+  }
+
+  @override
+  int get hashCode => Object.hash(
+    id,
+    personaId,
+    nombre,
+    actividad,
+    app,
+    enlace,
+    orden,
+    modificadoEn,
+  );
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is MusicaListaFila &&
+          other.id == this.id &&
+          other.personaId == this.personaId &&
+          other.nombre == this.nombre &&
+          other.actividad == this.actividad &&
+          other.app == this.app &&
+          other.enlace == this.enlace &&
+          other.orden == this.orden &&
+          other.modificadoEn == this.modificadoEn);
+}
+
+class MusicaListasCompanion extends UpdateCompanion<MusicaListaFila> {
+  final Value<String> id;
+  final Value<String> personaId;
+  final Value<String> nombre;
+  final Value<String> actividad;
+  final Value<String> app;
+  final Value<String> enlace;
+  final Value<int> orden;
+  final Value<DateTime> modificadoEn;
+  final Value<int> rowid;
+  const MusicaListasCompanion({
+    this.id = const Value.absent(),
+    this.personaId = const Value.absent(),
+    this.nombre = const Value.absent(),
+    this.actividad = const Value.absent(),
+    this.app = const Value.absent(),
+    this.enlace = const Value.absent(),
+    this.orden = const Value.absent(),
+    this.modificadoEn = const Value.absent(),
+    this.rowid = const Value.absent(),
+  });
+  MusicaListasCompanion.insert({
+    required String id,
+    required String personaId,
+    required String nombre,
+    required String actividad,
+    required String app,
+    required String enlace,
+    required int orden,
+    required DateTime modificadoEn,
+    this.rowid = const Value.absent(),
+  }) : id = Value(id),
+       personaId = Value(personaId),
+       nombre = Value(nombre),
+       actividad = Value(actividad),
+       app = Value(app),
+       enlace = Value(enlace),
+       orden = Value(orden),
+       modificadoEn = Value(modificadoEn);
+  static Insertable<MusicaListaFila> custom({
+    Expression<String>? id,
+    Expression<String>? personaId,
+    Expression<String>? nombre,
+    Expression<String>? actividad,
+    Expression<String>? app,
+    Expression<String>? enlace,
+    Expression<int>? orden,
+    Expression<DateTime>? modificadoEn,
+    Expression<int>? rowid,
+  }) {
+    return RawValuesInsertable({
+      if (id != null) 'id': id,
+      if (personaId != null) 'persona_id': personaId,
+      if (nombre != null) 'nombre': nombre,
+      if (actividad != null) 'actividad': actividad,
+      if (app != null) 'app': app,
+      if (enlace != null) 'enlace': enlace,
+      if (orden != null) 'orden': orden,
+      if (modificadoEn != null) 'modificado_en': modificadoEn,
+      if (rowid != null) 'rowid': rowid,
+    });
+  }
+
+  MusicaListasCompanion copyWith({
+    Value<String>? id,
+    Value<String>? personaId,
+    Value<String>? nombre,
+    Value<String>? actividad,
+    Value<String>? app,
+    Value<String>? enlace,
+    Value<int>? orden,
+    Value<DateTime>? modificadoEn,
+    Value<int>? rowid,
+  }) {
+    return MusicaListasCompanion(
+      id: id ?? this.id,
+      personaId: personaId ?? this.personaId,
+      nombre: nombre ?? this.nombre,
+      actividad: actividad ?? this.actividad,
+      app: app ?? this.app,
+      enlace: enlace ?? this.enlace,
+      orden: orden ?? this.orden,
+      modificadoEn: modificadoEn ?? this.modificadoEn,
+      rowid: rowid ?? this.rowid,
+    );
+  }
+
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    if (id.present) {
+      map['id'] = Variable<String>(id.value);
+    }
+    if (personaId.present) {
+      map['persona_id'] = Variable<String>(personaId.value);
+    }
+    if (nombre.present) {
+      map['nombre'] = Variable<String>(nombre.value);
+    }
+    if (actividad.present) {
+      map['actividad'] = Variable<String>(actividad.value);
+    }
+    if (app.present) {
+      map['app'] = Variable<String>(app.value);
+    }
+    if (enlace.present) {
+      map['enlace'] = Variable<String>(enlace.value);
+    }
+    if (orden.present) {
+      map['orden'] = Variable<int>(orden.value);
+    }
+    if (modificadoEn.present) {
+      map['modificado_en'] = Variable<DateTime>(modificadoEn.value);
+    }
+    if (rowid.present) {
+      map['rowid'] = Variable<int>(rowid.value);
+    }
+    return map;
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('MusicaListasCompanion(')
+          ..write('id: $id, ')
+          ..write('personaId: $personaId, ')
+          ..write('nombre: $nombre, ')
+          ..write('actividad: $actividad, ')
+          ..write('app: $app, ')
+          ..write('enlace: $enlace, ')
+          ..write('orden: $orden, ')
+          ..write('modificadoEn: $modificadoEn, ')
+          ..write('rowid: $rowid')
+          ..write(')'))
+        .toString();
+  }
+}
+
 abstract class _$BaseLocal extends GeneratedDatabase {
   _$BaseLocal(QueryExecutor e) : super(e);
   $BaseLocalManager get managers => $BaseLocalManager(this);
@@ -4823,6 +8049,12 @@ abstract class _$BaseLocal extends GeneratedDatabase {
   late final $GimBandasTable gimBandas = $GimBandasTable(this);
   late final $GimSesionesTable gimSesiones = $GimSesionesTable(this);
   late final $GimSeriesTable gimSeries = $GimSeriesTable(this);
+  late final $BiciPerfilTable biciPerfil = $BiciPerfilTable(this);
+  late final $BiciBicicletasTable biciBicicletas = $BiciBicicletasTable(this);
+  late final $BiciMantenimientosTable biciMantenimientos =
+      $BiciMantenimientosTable(this);
+  late final $BiciSalidasTable biciSalidas = $BiciSalidasTable(this);
+  late final $MusicaListasTable musicaListas = $MusicaListasTable(this);
   @override
   Iterable<TableInfo<Table, Object?>> get allTables =>
       allSchemaEntities.whereType<TableInfo<Table, Object?>>();
@@ -4835,6 +8067,11 @@ abstract class _$BaseLocal extends GeneratedDatabase {
     gimBandas,
     gimSesiones,
     gimSeries,
+    biciPerfil,
+    biciBicicletas,
+    biciMantenimientos,
+    biciSalidas,
+    musicaListas,
   ];
 }
 
@@ -7185,6 +10422,1625 @@ typedef $$GimSeriesTableProcessedTableManager =
       GimSerieFila,
       PrefetchHooks Function()
     >;
+typedef $$BiciPerfilTableCreateCompanionBuilder = BiciPerfilCompanion Function({
+  required String personaId,
+  Value<String?> bicicletaActivaId,
+  Value<int> duracionPrevistaMin,
+  Value<int> margenRevisionMin,
+  Value<String> cargaPiernas,
+  Value<int> topeAumentoPct,
+  Value<String> preparacion,
+  Value<int?> intervaloAguaMin,
+  Value<int?> intervaloComidaMin,
+  Value<DateTime?> avisoVistoEn,
+  required DateTime modificadoEn,
+  Value<int> rowid,
+});
+typedef $$BiciPerfilTableUpdateCompanionBuilder = BiciPerfilCompanion Function({
+  Value<String> personaId,
+  Value<String?> bicicletaActivaId,
+  Value<int> duracionPrevistaMin,
+  Value<int> margenRevisionMin,
+  Value<String> cargaPiernas,
+  Value<int> topeAumentoPct,
+  Value<String> preparacion,
+  Value<int?> intervaloAguaMin,
+  Value<int?> intervaloComidaMin,
+  Value<DateTime?> avisoVistoEn,
+  Value<DateTime> modificadoEn,
+  Value<int> rowid,
+});
+
+class $$BiciPerfilTableFilterComposer
+    extends Composer<_$BaseLocal, $BiciPerfilTable> {
+  $$BiciPerfilTableFilterComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnFilters<String> get personaId => $composableBuilder(
+    column: $table.personaId,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get bicicletaActivaId => $composableBuilder(
+    column: $table.bicicletaActivaId,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get duracionPrevistaMin => $composableBuilder(
+    column: $table.duracionPrevistaMin,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get margenRevisionMin => $composableBuilder(
+    column: $table.margenRevisionMin,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get cargaPiernas => $composableBuilder(
+    column: $table.cargaPiernas,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get topeAumentoPct => $composableBuilder(
+    column: $table.topeAumentoPct,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get preparacion => $composableBuilder(
+    column: $table.preparacion,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get intervaloAguaMin => $composableBuilder(
+    column: $table.intervaloAguaMin,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get intervaloComidaMin => $composableBuilder(
+    column: $table.intervaloComidaMin,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<DateTime> get avisoVistoEn => $composableBuilder(
+    column: $table.avisoVistoEn,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<DateTime> get modificadoEn => $composableBuilder(
+    column: $table.modificadoEn,
+    builder: (column) => ColumnFilters(column),
+  );
+}
+
+class $$BiciPerfilTableOrderingComposer
+    extends Composer<_$BaseLocal, $BiciPerfilTable> {
+  $$BiciPerfilTableOrderingComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnOrderings<String> get personaId => $composableBuilder(
+    column: $table.personaId,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get bicicletaActivaId => $composableBuilder(
+    column: $table.bicicletaActivaId,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get duracionPrevistaMin => $composableBuilder(
+    column: $table.duracionPrevistaMin,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get margenRevisionMin => $composableBuilder(
+    column: $table.margenRevisionMin,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get cargaPiernas => $composableBuilder(
+    column: $table.cargaPiernas,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get topeAumentoPct => $composableBuilder(
+    column: $table.topeAumentoPct,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get preparacion => $composableBuilder(
+    column: $table.preparacion,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get intervaloAguaMin => $composableBuilder(
+    column: $table.intervaloAguaMin,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get intervaloComidaMin => $composableBuilder(
+    column: $table.intervaloComidaMin,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<DateTime> get avisoVistoEn => $composableBuilder(
+    column: $table.avisoVistoEn,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<DateTime> get modificadoEn => $composableBuilder(
+    column: $table.modificadoEn,
+    builder: (column) => ColumnOrderings(column),
+  );
+}
+
+class $$BiciPerfilTableAnnotationComposer
+    extends Composer<_$BaseLocal, $BiciPerfilTable> {
+  $$BiciPerfilTableAnnotationComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  GeneratedColumn<String> get personaId =>
+      $composableBuilder(column: $table.personaId, builder: (column) => column);
+
+  GeneratedColumn<String> get bicicletaActivaId => $composableBuilder(
+    column: $table.bicicletaActivaId,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<int> get duracionPrevistaMin => $composableBuilder(
+    column: $table.duracionPrevistaMin,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<int> get margenRevisionMin => $composableBuilder(
+    column: $table.margenRevisionMin,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get cargaPiernas => $composableBuilder(
+    column: $table.cargaPiernas,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<int> get topeAumentoPct => $composableBuilder(
+    column: $table.topeAumentoPct,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get preparacion => $composableBuilder(
+    column: $table.preparacion,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<int> get intervaloAguaMin => $composableBuilder(
+    column: $table.intervaloAguaMin,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<int> get intervaloComidaMin => $composableBuilder(
+    column: $table.intervaloComidaMin,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<DateTime> get avisoVistoEn => $composableBuilder(
+    column: $table.avisoVistoEn,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<DateTime> get modificadoEn => $composableBuilder(
+    column: $table.modificadoEn,
+    builder: (column) => column,
+  );
+}
+
+class $$BiciPerfilTableTableManager
+    extends
+        RootTableManager<
+          _$BaseLocal,
+          $BiciPerfilTable,
+          BiciPerfilFila,
+          $$BiciPerfilTableFilterComposer,
+          $$BiciPerfilTableOrderingComposer,
+          $$BiciPerfilTableAnnotationComposer,
+          $$BiciPerfilTableCreateCompanionBuilder,
+          $$BiciPerfilTableUpdateCompanionBuilder,
+          (
+            BiciPerfilFila,
+            BaseReferences<_$BaseLocal, $BiciPerfilTable, BiciPerfilFila>,
+          ),
+          BiciPerfilFila,
+          PrefetchHooks Function()
+        > {
+  $$BiciPerfilTableTableManager(_$BaseLocal db, $BiciPerfilTable table)
+    : super(
+        TableManagerState(
+          db: db,
+          table: table,
+          createFilteringComposer: () =>
+              $$BiciPerfilTableFilterComposer($db: db, $table: table),
+          createOrderingComposer: () =>
+              $$BiciPerfilTableOrderingComposer($db: db, $table: table),
+          createComputedFieldComposer: () =>
+              $$BiciPerfilTableAnnotationComposer($db: db, $table: table),
+          updateCompanionCallback:
+              ({
+                Value<String> personaId = const Value.absent(),
+                Value<String?> bicicletaActivaId = const Value.absent(),
+                Value<int> duracionPrevistaMin = const Value.absent(),
+                Value<int> margenRevisionMin = const Value.absent(),
+                Value<String> cargaPiernas = const Value.absent(),
+                Value<int> topeAumentoPct = const Value.absent(),
+                Value<String> preparacion = const Value.absent(),
+                Value<int?> intervaloAguaMin = const Value.absent(),
+                Value<int?> intervaloComidaMin = const Value.absent(),
+                Value<DateTime?> avisoVistoEn = const Value.absent(),
+                Value<DateTime> modificadoEn = const Value.absent(),
+                Value<int> rowid = const Value.absent(),
+              }) => BiciPerfilCompanion(
+                personaId: personaId,
+                bicicletaActivaId: bicicletaActivaId,
+                duracionPrevistaMin: duracionPrevistaMin,
+                margenRevisionMin: margenRevisionMin,
+                cargaPiernas: cargaPiernas,
+                topeAumentoPct: topeAumentoPct,
+                preparacion: preparacion,
+                intervaloAguaMin: intervaloAguaMin,
+                intervaloComidaMin: intervaloComidaMin,
+                avisoVistoEn: avisoVistoEn,
+                modificadoEn: modificadoEn,
+                rowid: rowid,
+              ),
+          createCompanionCallback:
+              ({
+                required String personaId,
+                Value<String?> bicicletaActivaId = const Value.absent(),
+                Value<int> duracionPrevistaMin = const Value.absent(),
+                Value<int> margenRevisionMin = const Value.absent(),
+                Value<String> cargaPiernas = const Value.absent(),
+                Value<int> topeAumentoPct = const Value.absent(),
+                Value<String> preparacion = const Value.absent(),
+                Value<int?> intervaloAguaMin = const Value.absent(),
+                Value<int?> intervaloComidaMin = const Value.absent(),
+                Value<DateTime?> avisoVistoEn = const Value.absent(),
+                required DateTime modificadoEn,
+                Value<int> rowid = const Value.absent(),
+              }) => BiciPerfilCompanion.insert(
+                personaId: personaId,
+                bicicletaActivaId: bicicletaActivaId,
+                duracionPrevistaMin: duracionPrevistaMin,
+                margenRevisionMin: margenRevisionMin,
+                cargaPiernas: cargaPiernas,
+                topeAumentoPct: topeAumentoPct,
+                preparacion: preparacion,
+                intervaloAguaMin: intervaloAguaMin,
+                intervaloComidaMin: intervaloComidaMin,
+                avisoVistoEn: avisoVistoEn,
+                modificadoEn: modificadoEn,
+                rowid: rowid,
+              ),
+          withReferenceMapper: (p0) => p0
+              .map(
+                (e) => (
+                  e.readTable<$BiciPerfilTable, BiciPerfilFila>(table),
+                  BaseReferences<_$BaseLocal, $BiciPerfilTable, BiciPerfilFila>(
+                    db,
+                    table,
+                    e,
+                  ),
+                ),
+              )
+              .toList(),
+          prefetchHooksCallback: null,
+        ),
+      );
+}
+
+typedef $$BiciPerfilTableProcessedTableManager =
+    ProcessedTableManager<
+      _$BaseLocal,
+      $BiciPerfilTable,
+      BiciPerfilFila,
+      $$BiciPerfilTableFilterComposer,
+      $$BiciPerfilTableOrderingComposer,
+      $$BiciPerfilTableAnnotationComposer,
+      $$BiciPerfilTableCreateCompanionBuilder,
+      $$BiciPerfilTableUpdateCompanionBuilder,
+      (
+        BiciPerfilFila,
+        BaseReferences<_$BaseLocal, $BiciPerfilTable, BiciPerfilFila>,
+      ),
+      BiciPerfilFila,
+      PrefetchHooks Function()
+    >;
+typedef $$BiciBicicletasTableCreateCompanionBuilder =
+    BiciBicicletasCompanion Function({
+      required String id,
+      required String personaId,
+      required String nombre,
+      Value<String?> tipo,
+      Value<int> odometroInicialM,
+      Value<String?> intervalos,
+      Value<bool> activa,
+      required DateTime modificadoEn,
+      Value<int> rowid,
+    });
+typedef $$BiciBicicletasTableUpdateCompanionBuilder =
+    BiciBicicletasCompanion Function({
+      Value<String> id,
+      Value<String> personaId,
+      Value<String> nombre,
+      Value<String?> tipo,
+      Value<int> odometroInicialM,
+      Value<String?> intervalos,
+      Value<bool> activa,
+      Value<DateTime> modificadoEn,
+      Value<int> rowid,
+    });
+
+class $$BiciBicicletasTableFilterComposer
+    extends Composer<_$BaseLocal, $BiciBicicletasTable> {
+  $$BiciBicicletasTableFilterComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnFilters<String> get id => $composableBuilder(
+    column: $table.id,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get personaId => $composableBuilder(
+    column: $table.personaId,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get nombre => $composableBuilder(
+    column: $table.nombre,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get tipo => $composableBuilder(
+    column: $table.tipo,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get odometroInicialM => $composableBuilder(
+    column: $table.odometroInicialM,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get intervalos => $composableBuilder(
+    column: $table.intervalos,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<bool> get activa => $composableBuilder(
+    column: $table.activa,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<DateTime> get modificadoEn => $composableBuilder(
+    column: $table.modificadoEn,
+    builder: (column) => ColumnFilters(column),
+  );
+}
+
+class $$BiciBicicletasTableOrderingComposer
+    extends Composer<_$BaseLocal, $BiciBicicletasTable> {
+  $$BiciBicicletasTableOrderingComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnOrderings<String> get id => $composableBuilder(
+    column: $table.id,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get personaId => $composableBuilder(
+    column: $table.personaId,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get nombre => $composableBuilder(
+    column: $table.nombre,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get tipo => $composableBuilder(
+    column: $table.tipo,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get odometroInicialM => $composableBuilder(
+    column: $table.odometroInicialM,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get intervalos => $composableBuilder(
+    column: $table.intervalos,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<bool> get activa => $composableBuilder(
+    column: $table.activa,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<DateTime> get modificadoEn => $composableBuilder(
+    column: $table.modificadoEn,
+    builder: (column) => ColumnOrderings(column),
+  );
+}
+
+class $$BiciBicicletasTableAnnotationComposer
+    extends Composer<_$BaseLocal, $BiciBicicletasTable> {
+  $$BiciBicicletasTableAnnotationComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  GeneratedColumn<String> get id =>
+      $composableBuilder(column: $table.id, builder: (column) => column);
+
+  GeneratedColumn<String> get personaId =>
+      $composableBuilder(column: $table.personaId, builder: (column) => column);
+
+  GeneratedColumn<String> get nombre =>
+      $composableBuilder(column: $table.nombre, builder: (column) => column);
+
+  GeneratedColumn<String> get tipo =>
+      $composableBuilder(column: $table.tipo, builder: (column) => column);
+
+  GeneratedColumn<int> get odometroInicialM => $composableBuilder(
+    column: $table.odometroInicialM,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get intervalos => $composableBuilder(
+    column: $table.intervalos,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<bool> get activa =>
+      $composableBuilder(column: $table.activa, builder: (column) => column);
+
+  GeneratedColumn<DateTime> get modificadoEn => $composableBuilder(
+    column: $table.modificadoEn,
+    builder: (column) => column,
+  );
+}
+
+class $$BiciBicicletasTableTableManager
+    extends
+        RootTableManager<
+          _$BaseLocal,
+          $BiciBicicletasTable,
+          BiciBicicletaFila,
+          $$BiciBicicletasTableFilterComposer,
+          $$BiciBicicletasTableOrderingComposer,
+          $$BiciBicicletasTableAnnotationComposer,
+          $$BiciBicicletasTableCreateCompanionBuilder,
+          $$BiciBicicletasTableUpdateCompanionBuilder,
+          (
+            BiciBicicletaFila,
+            BaseReferences<
+              _$BaseLocal,
+              $BiciBicicletasTable,
+              BiciBicicletaFila
+            >,
+          ),
+          BiciBicicletaFila,
+          PrefetchHooks Function()
+        > {
+  $$BiciBicicletasTableTableManager(_$BaseLocal db, $BiciBicicletasTable table)
+    : super(
+        TableManagerState(
+          db: db,
+          table: table,
+          createFilteringComposer: () =>
+              $$BiciBicicletasTableFilterComposer($db: db, $table: table),
+          createOrderingComposer: () =>
+              $$BiciBicicletasTableOrderingComposer($db: db, $table: table),
+          createComputedFieldComposer: () =>
+              $$BiciBicicletasTableAnnotationComposer($db: db, $table: table),
+          updateCompanionCallback:
+              ({
+                Value<String> id = const Value.absent(),
+                Value<String> personaId = const Value.absent(),
+                Value<String> nombre = const Value.absent(),
+                Value<String?> tipo = const Value.absent(),
+                Value<int> odometroInicialM = const Value.absent(),
+                Value<String?> intervalos = const Value.absent(),
+                Value<bool> activa = const Value.absent(),
+                Value<DateTime> modificadoEn = const Value.absent(),
+                Value<int> rowid = const Value.absent(),
+              }) => BiciBicicletasCompanion(
+                id: id,
+                personaId: personaId,
+                nombre: nombre,
+                tipo: tipo,
+                odometroInicialM: odometroInicialM,
+                intervalos: intervalos,
+                activa: activa,
+                modificadoEn: modificadoEn,
+                rowid: rowid,
+              ),
+          createCompanionCallback:
+              ({
+                required String id,
+                required String personaId,
+                required String nombre,
+                Value<String?> tipo = const Value.absent(),
+                Value<int> odometroInicialM = const Value.absent(),
+                Value<String?> intervalos = const Value.absent(),
+                Value<bool> activa = const Value.absent(),
+                required DateTime modificadoEn,
+                Value<int> rowid = const Value.absent(),
+              }) => BiciBicicletasCompanion.insert(
+                id: id,
+                personaId: personaId,
+                nombre: nombre,
+                tipo: tipo,
+                odometroInicialM: odometroInicialM,
+                intervalos: intervalos,
+                activa: activa,
+                modificadoEn: modificadoEn,
+                rowid: rowid,
+              ),
+          withReferenceMapper: (p0) => p0
+              .map(
+                (e) => (
+                  e.readTable<$BiciBicicletasTable, BiciBicicletaFila>(table),
+                  BaseReferences<
+                    _$BaseLocal,
+                    $BiciBicicletasTable,
+                    BiciBicicletaFila
+                  >(db, table, e),
+                ),
+              )
+              .toList(),
+          prefetchHooksCallback: null,
+        ),
+      );
+}
+
+typedef $$BiciBicicletasTableProcessedTableManager =
+    ProcessedTableManager<
+      _$BaseLocal,
+      $BiciBicicletasTable,
+      BiciBicicletaFila,
+      $$BiciBicicletasTableFilterComposer,
+      $$BiciBicicletasTableOrderingComposer,
+      $$BiciBicicletasTableAnnotationComposer,
+      $$BiciBicicletasTableCreateCompanionBuilder,
+      $$BiciBicicletasTableUpdateCompanionBuilder,
+      (
+        BiciBicicletaFila,
+        BaseReferences<_$BaseLocal, $BiciBicicletasTable, BiciBicicletaFila>,
+      ),
+      BiciBicicletaFila,
+      PrefetchHooks Function()
+    >;
+typedef $$BiciMantenimientosTableCreateCompanionBuilder =
+    BiciMantenimientosCompanion Function({
+      required String id,
+      required String personaId,
+      required String bicicletaId,
+      required String tarea,
+      required String fecha,
+      Value<int?> odometroM,
+      Value<String?> nota,
+      required DateTime modificadoEn,
+      Value<int> rowid,
+    });
+typedef $$BiciMantenimientosTableUpdateCompanionBuilder =
+    BiciMantenimientosCompanion Function({
+      Value<String> id,
+      Value<String> personaId,
+      Value<String> bicicletaId,
+      Value<String> tarea,
+      Value<String> fecha,
+      Value<int?> odometroM,
+      Value<String?> nota,
+      Value<DateTime> modificadoEn,
+      Value<int> rowid,
+    });
+
+class $$BiciMantenimientosTableFilterComposer
+    extends Composer<_$BaseLocal, $BiciMantenimientosTable> {
+  $$BiciMantenimientosTableFilterComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnFilters<String> get id => $composableBuilder(
+    column: $table.id,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get personaId => $composableBuilder(
+    column: $table.personaId,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get bicicletaId => $composableBuilder(
+    column: $table.bicicletaId,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get tarea => $composableBuilder(
+    column: $table.tarea,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get fecha => $composableBuilder(
+    column: $table.fecha,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get odometroM => $composableBuilder(
+    column: $table.odometroM,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get nota => $composableBuilder(
+    column: $table.nota,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<DateTime> get modificadoEn => $composableBuilder(
+    column: $table.modificadoEn,
+    builder: (column) => ColumnFilters(column),
+  );
+}
+
+class $$BiciMantenimientosTableOrderingComposer
+    extends Composer<_$BaseLocal, $BiciMantenimientosTable> {
+  $$BiciMantenimientosTableOrderingComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnOrderings<String> get id => $composableBuilder(
+    column: $table.id,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get personaId => $composableBuilder(
+    column: $table.personaId,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get bicicletaId => $composableBuilder(
+    column: $table.bicicletaId,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get tarea => $composableBuilder(
+    column: $table.tarea,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get fecha => $composableBuilder(
+    column: $table.fecha,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get odometroM => $composableBuilder(
+    column: $table.odometroM,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get nota => $composableBuilder(
+    column: $table.nota,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<DateTime> get modificadoEn => $composableBuilder(
+    column: $table.modificadoEn,
+    builder: (column) => ColumnOrderings(column),
+  );
+}
+
+class $$BiciMantenimientosTableAnnotationComposer
+    extends Composer<_$BaseLocal, $BiciMantenimientosTable> {
+  $$BiciMantenimientosTableAnnotationComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  GeneratedColumn<String> get id =>
+      $composableBuilder(column: $table.id, builder: (column) => column);
+
+  GeneratedColumn<String> get personaId =>
+      $composableBuilder(column: $table.personaId, builder: (column) => column);
+
+  GeneratedColumn<String> get bicicletaId => $composableBuilder(
+    column: $table.bicicletaId,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get tarea =>
+      $composableBuilder(column: $table.tarea, builder: (column) => column);
+
+  GeneratedColumn<String> get fecha =>
+      $composableBuilder(column: $table.fecha, builder: (column) => column);
+
+  GeneratedColumn<int> get odometroM =>
+      $composableBuilder(column: $table.odometroM, builder: (column) => column);
+
+  GeneratedColumn<String> get nota =>
+      $composableBuilder(column: $table.nota, builder: (column) => column);
+
+  GeneratedColumn<DateTime> get modificadoEn => $composableBuilder(
+    column: $table.modificadoEn,
+    builder: (column) => column,
+  );
+}
+
+class $$BiciMantenimientosTableTableManager
+    extends
+        RootTableManager<
+          _$BaseLocal,
+          $BiciMantenimientosTable,
+          BiciMantenimientoFila,
+          $$BiciMantenimientosTableFilterComposer,
+          $$BiciMantenimientosTableOrderingComposer,
+          $$BiciMantenimientosTableAnnotationComposer,
+          $$BiciMantenimientosTableCreateCompanionBuilder,
+          $$BiciMantenimientosTableUpdateCompanionBuilder,
+          (
+            BiciMantenimientoFila,
+            BaseReferences<
+              _$BaseLocal,
+              $BiciMantenimientosTable,
+              BiciMantenimientoFila
+            >,
+          ),
+          BiciMantenimientoFila,
+          PrefetchHooks Function()
+        > {
+  $$BiciMantenimientosTableTableManager(
+    _$BaseLocal db,
+    $BiciMantenimientosTable table,
+  ) : super(
+        TableManagerState(
+          db: db,
+          table: table,
+          createFilteringComposer: () =>
+              $$BiciMantenimientosTableFilterComposer($db: db, $table: table),
+          createOrderingComposer: () =>
+              $$BiciMantenimientosTableOrderingComposer($db: db, $table: table),
+          createComputedFieldComposer: () =>
+              $$BiciMantenimientosTableAnnotationComposer(
+                $db: db,
+                $table: table,
+              ),
+          updateCompanionCallback:
+              ({
+                Value<String> id = const Value.absent(),
+                Value<String> personaId = const Value.absent(),
+                Value<String> bicicletaId = const Value.absent(),
+                Value<String> tarea = const Value.absent(),
+                Value<String> fecha = const Value.absent(),
+                Value<int?> odometroM = const Value.absent(),
+                Value<String?> nota = const Value.absent(),
+                Value<DateTime> modificadoEn = const Value.absent(),
+                Value<int> rowid = const Value.absent(),
+              }) => BiciMantenimientosCompanion(
+                id: id,
+                personaId: personaId,
+                bicicletaId: bicicletaId,
+                tarea: tarea,
+                fecha: fecha,
+                odometroM: odometroM,
+                nota: nota,
+                modificadoEn: modificadoEn,
+                rowid: rowid,
+              ),
+          createCompanionCallback:
+              ({
+                required String id,
+                required String personaId,
+                required String bicicletaId,
+                required String tarea,
+                required String fecha,
+                Value<int?> odometroM = const Value.absent(),
+                Value<String?> nota = const Value.absent(),
+                required DateTime modificadoEn,
+                Value<int> rowid = const Value.absent(),
+              }) => BiciMantenimientosCompanion.insert(
+                id: id,
+                personaId: personaId,
+                bicicletaId: bicicletaId,
+                tarea: tarea,
+                fecha: fecha,
+                odometroM: odometroM,
+                nota: nota,
+                modificadoEn: modificadoEn,
+                rowid: rowid,
+              ),
+          withReferenceMapper: (p0) => p0
+              .map(
+                (e) => (
+                  e.readTable<$BiciMantenimientosTable, BiciMantenimientoFila>(
+                    table,
+                  ),
+                  BaseReferences<
+                    _$BaseLocal,
+                    $BiciMantenimientosTable,
+                    BiciMantenimientoFila
+                  >(db, table, e),
+                ),
+              )
+              .toList(),
+          prefetchHooksCallback: null,
+        ),
+      );
+}
+
+typedef $$BiciMantenimientosTableProcessedTableManager =
+    ProcessedTableManager<
+      _$BaseLocal,
+      $BiciMantenimientosTable,
+      BiciMantenimientoFila,
+      $$BiciMantenimientosTableFilterComposer,
+      $$BiciMantenimientosTableOrderingComposer,
+      $$BiciMantenimientosTableAnnotationComposer,
+      $$BiciMantenimientosTableCreateCompanionBuilder,
+      $$BiciMantenimientosTableUpdateCompanionBuilder,
+      (
+        BiciMantenimientoFila,
+        BaseReferences<
+          _$BaseLocal,
+          $BiciMantenimientosTable,
+          BiciMantenimientoFila
+        >,
+      ),
+      BiciMantenimientoFila,
+      PrefetchHooks Function()
+    >;
+typedef $$BiciSalidasTableCreateCompanionBuilder =
+    BiciSalidasCompanion Function({
+      required String id,
+      required String personaId,
+      required String fecha,
+      Value<int> n,
+      Value<String?> bloqueId,
+      Value<String?> bicicletaId,
+      Value<String?> inicio,
+      Value<int?> duracionMin,
+      Value<int?> distanciaM,
+      Value<int?> desnivelM,
+      Value<String?> superficie,
+      Value<int?> esfuerzo,
+      Value<String?> clima,
+      Value<bool> acompanado,
+      required String estado,
+      Value<String?> motivo,
+      required DateTime modificadoEn,
+      Value<int> rowid,
+    });
+typedef $$BiciSalidasTableUpdateCompanionBuilder =
+    BiciSalidasCompanion Function({
+      Value<String> id,
+      Value<String> personaId,
+      Value<String> fecha,
+      Value<int> n,
+      Value<String?> bloqueId,
+      Value<String?> bicicletaId,
+      Value<String?> inicio,
+      Value<int?> duracionMin,
+      Value<int?> distanciaM,
+      Value<int?> desnivelM,
+      Value<String?> superficie,
+      Value<int?> esfuerzo,
+      Value<String?> clima,
+      Value<bool> acompanado,
+      Value<String> estado,
+      Value<String?> motivo,
+      Value<DateTime> modificadoEn,
+      Value<int> rowid,
+    });
+
+class $$BiciSalidasTableFilterComposer
+    extends Composer<_$BaseLocal, $BiciSalidasTable> {
+  $$BiciSalidasTableFilterComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnFilters<String> get id => $composableBuilder(
+    column: $table.id,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get personaId => $composableBuilder(
+    column: $table.personaId,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get fecha => $composableBuilder(
+    column: $table.fecha,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get n => $composableBuilder(
+    column: $table.n,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get bloqueId => $composableBuilder(
+    column: $table.bloqueId,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get bicicletaId => $composableBuilder(
+    column: $table.bicicletaId,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get inicio => $composableBuilder(
+    column: $table.inicio,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get duracionMin => $composableBuilder(
+    column: $table.duracionMin,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get distanciaM => $composableBuilder(
+    column: $table.distanciaM,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get desnivelM => $composableBuilder(
+    column: $table.desnivelM,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get superficie => $composableBuilder(
+    column: $table.superficie,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get esfuerzo => $composableBuilder(
+    column: $table.esfuerzo,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get clima => $composableBuilder(
+    column: $table.clima,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<bool> get acompanado => $composableBuilder(
+    column: $table.acompanado,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get estado => $composableBuilder(
+    column: $table.estado,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get motivo => $composableBuilder(
+    column: $table.motivo,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<DateTime> get modificadoEn => $composableBuilder(
+    column: $table.modificadoEn,
+    builder: (column) => ColumnFilters(column),
+  );
+}
+
+class $$BiciSalidasTableOrderingComposer
+    extends Composer<_$BaseLocal, $BiciSalidasTable> {
+  $$BiciSalidasTableOrderingComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnOrderings<String> get id => $composableBuilder(
+    column: $table.id,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get personaId => $composableBuilder(
+    column: $table.personaId,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get fecha => $composableBuilder(
+    column: $table.fecha,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get n => $composableBuilder(
+    column: $table.n,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get bloqueId => $composableBuilder(
+    column: $table.bloqueId,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get bicicletaId => $composableBuilder(
+    column: $table.bicicletaId,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get inicio => $composableBuilder(
+    column: $table.inicio,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get duracionMin => $composableBuilder(
+    column: $table.duracionMin,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get distanciaM => $composableBuilder(
+    column: $table.distanciaM,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get desnivelM => $composableBuilder(
+    column: $table.desnivelM,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get superficie => $composableBuilder(
+    column: $table.superficie,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get esfuerzo => $composableBuilder(
+    column: $table.esfuerzo,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get clima => $composableBuilder(
+    column: $table.clima,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<bool> get acompanado => $composableBuilder(
+    column: $table.acompanado,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get estado => $composableBuilder(
+    column: $table.estado,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get motivo => $composableBuilder(
+    column: $table.motivo,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<DateTime> get modificadoEn => $composableBuilder(
+    column: $table.modificadoEn,
+    builder: (column) => ColumnOrderings(column),
+  );
+}
+
+class $$BiciSalidasTableAnnotationComposer
+    extends Composer<_$BaseLocal, $BiciSalidasTable> {
+  $$BiciSalidasTableAnnotationComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  GeneratedColumn<String> get id =>
+      $composableBuilder(column: $table.id, builder: (column) => column);
+
+  GeneratedColumn<String> get personaId =>
+      $composableBuilder(column: $table.personaId, builder: (column) => column);
+
+  GeneratedColumn<String> get fecha =>
+      $composableBuilder(column: $table.fecha, builder: (column) => column);
+
+  GeneratedColumn<int> get n =>
+      $composableBuilder(column: $table.n, builder: (column) => column);
+
+  GeneratedColumn<String> get bloqueId =>
+      $composableBuilder(column: $table.bloqueId, builder: (column) => column);
+
+  GeneratedColumn<String> get bicicletaId => $composableBuilder(
+    column: $table.bicicletaId,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get inicio =>
+      $composableBuilder(column: $table.inicio, builder: (column) => column);
+
+  GeneratedColumn<int> get duracionMin => $composableBuilder(
+    column: $table.duracionMin,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<int> get distanciaM => $composableBuilder(
+    column: $table.distanciaM,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<int> get desnivelM =>
+      $composableBuilder(column: $table.desnivelM, builder: (column) => column);
+
+  GeneratedColumn<String> get superficie => $composableBuilder(
+    column: $table.superficie,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<int> get esfuerzo =>
+      $composableBuilder(column: $table.esfuerzo, builder: (column) => column);
+
+  GeneratedColumn<String> get clima =>
+      $composableBuilder(column: $table.clima, builder: (column) => column);
+
+  GeneratedColumn<bool> get acompanado => $composableBuilder(
+    column: $table.acompanado,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get estado =>
+      $composableBuilder(column: $table.estado, builder: (column) => column);
+
+  GeneratedColumn<String> get motivo =>
+      $composableBuilder(column: $table.motivo, builder: (column) => column);
+
+  GeneratedColumn<DateTime> get modificadoEn => $composableBuilder(
+    column: $table.modificadoEn,
+    builder: (column) => column,
+  );
+}
+
+class $$BiciSalidasTableTableManager
+    extends
+        RootTableManager<
+          _$BaseLocal,
+          $BiciSalidasTable,
+          BiciSalidaFila,
+          $$BiciSalidasTableFilterComposer,
+          $$BiciSalidasTableOrderingComposer,
+          $$BiciSalidasTableAnnotationComposer,
+          $$BiciSalidasTableCreateCompanionBuilder,
+          $$BiciSalidasTableUpdateCompanionBuilder,
+          (
+            BiciSalidaFila,
+            BaseReferences<_$BaseLocal, $BiciSalidasTable, BiciSalidaFila>,
+          ),
+          BiciSalidaFila,
+          PrefetchHooks Function()
+        > {
+  $$BiciSalidasTableTableManager(_$BaseLocal db, $BiciSalidasTable table)
+    : super(
+        TableManagerState(
+          db: db,
+          table: table,
+          createFilteringComposer: () =>
+              $$BiciSalidasTableFilterComposer($db: db, $table: table),
+          createOrderingComposer: () =>
+              $$BiciSalidasTableOrderingComposer($db: db, $table: table),
+          createComputedFieldComposer: () =>
+              $$BiciSalidasTableAnnotationComposer($db: db, $table: table),
+          updateCompanionCallback:
+              ({
+                Value<String> id = const Value.absent(),
+                Value<String> personaId = const Value.absent(),
+                Value<String> fecha = const Value.absent(),
+                Value<int> n = const Value.absent(),
+                Value<String?> bloqueId = const Value.absent(),
+                Value<String?> bicicletaId = const Value.absent(),
+                Value<String?> inicio = const Value.absent(),
+                Value<int?> duracionMin = const Value.absent(),
+                Value<int?> distanciaM = const Value.absent(),
+                Value<int?> desnivelM = const Value.absent(),
+                Value<String?> superficie = const Value.absent(),
+                Value<int?> esfuerzo = const Value.absent(),
+                Value<String?> clima = const Value.absent(),
+                Value<bool> acompanado = const Value.absent(),
+                Value<String> estado = const Value.absent(),
+                Value<String?> motivo = const Value.absent(),
+                Value<DateTime> modificadoEn = const Value.absent(),
+                Value<int> rowid = const Value.absent(),
+              }) => BiciSalidasCompanion(
+                id: id,
+                personaId: personaId,
+                fecha: fecha,
+                n: n,
+                bloqueId: bloqueId,
+                bicicletaId: bicicletaId,
+                inicio: inicio,
+                duracionMin: duracionMin,
+                distanciaM: distanciaM,
+                desnivelM: desnivelM,
+                superficie: superficie,
+                esfuerzo: esfuerzo,
+                clima: clima,
+                acompanado: acompanado,
+                estado: estado,
+                motivo: motivo,
+                modificadoEn: modificadoEn,
+                rowid: rowid,
+              ),
+          createCompanionCallback:
+              ({
+                required String id,
+                required String personaId,
+                required String fecha,
+                Value<int> n = const Value.absent(),
+                Value<String?> bloqueId = const Value.absent(),
+                Value<String?> bicicletaId = const Value.absent(),
+                Value<String?> inicio = const Value.absent(),
+                Value<int?> duracionMin = const Value.absent(),
+                Value<int?> distanciaM = const Value.absent(),
+                Value<int?> desnivelM = const Value.absent(),
+                Value<String?> superficie = const Value.absent(),
+                Value<int?> esfuerzo = const Value.absent(),
+                Value<String?> clima = const Value.absent(),
+                Value<bool> acompanado = const Value.absent(),
+                required String estado,
+                Value<String?> motivo = const Value.absent(),
+                required DateTime modificadoEn,
+                Value<int> rowid = const Value.absent(),
+              }) => BiciSalidasCompanion.insert(
+                id: id,
+                personaId: personaId,
+                fecha: fecha,
+                n: n,
+                bloqueId: bloqueId,
+                bicicletaId: bicicletaId,
+                inicio: inicio,
+                duracionMin: duracionMin,
+                distanciaM: distanciaM,
+                desnivelM: desnivelM,
+                superficie: superficie,
+                esfuerzo: esfuerzo,
+                clima: clima,
+                acompanado: acompanado,
+                estado: estado,
+                motivo: motivo,
+                modificadoEn: modificadoEn,
+                rowid: rowid,
+              ),
+          withReferenceMapper: (p0) => p0
+              .map(
+                (e) => (
+                  e.readTable<$BiciSalidasTable, BiciSalidaFila>(table),
+                  BaseReferences<
+                    _$BaseLocal,
+                    $BiciSalidasTable,
+                    BiciSalidaFila
+                  >(db, table, e),
+                ),
+              )
+              .toList(),
+          prefetchHooksCallback: null,
+        ),
+      );
+}
+
+typedef $$BiciSalidasTableProcessedTableManager =
+    ProcessedTableManager<
+      _$BaseLocal,
+      $BiciSalidasTable,
+      BiciSalidaFila,
+      $$BiciSalidasTableFilterComposer,
+      $$BiciSalidasTableOrderingComposer,
+      $$BiciSalidasTableAnnotationComposer,
+      $$BiciSalidasTableCreateCompanionBuilder,
+      $$BiciSalidasTableUpdateCompanionBuilder,
+      (
+        BiciSalidaFila,
+        BaseReferences<_$BaseLocal, $BiciSalidasTable, BiciSalidaFila>,
+      ),
+      BiciSalidaFila,
+      PrefetchHooks Function()
+    >;
+typedef $$MusicaListasTableCreateCompanionBuilder =
+    MusicaListasCompanion Function({
+      required String id,
+      required String personaId,
+      required String nombre,
+      required String actividad,
+      required String app,
+      required String enlace,
+      required int orden,
+      required DateTime modificadoEn,
+      Value<int> rowid,
+    });
+typedef $$MusicaListasTableUpdateCompanionBuilder =
+    MusicaListasCompanion Function({
+      Value<String> id,
+      Value<String> personaId,
+      Value<String> nombre,
+      Value<String> actividad,
+      Value<String> app,
+      Value<String> enlace,
+      Value<int> orden,
+      Value<DateTime> modificadoEn,
+      Value<int> rowid,
+    });
+
+class $$MusicaListasTableFilterComposer
+    extends Composer<_$BaseLocal, $MusicaListasTable> {
+  $$MusicaListasTableFilterComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnFilters<String> get id => $composableBuilder(
+    column: $table.id,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get personaId => $composableBuilder(
+    column: $table.personaId,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get nombre => $composableBuilder(
+    column: $table.nombre,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get actividad => $composableBuilder(
+    column: $table.actividad,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get app => $composableBuilder(
+    column: $table.app,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get enlace => $composableBuilder(
+    column: $table.enlace,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get orden => $composableBuilder(
+    column: $table.orden,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<DateTime> get modificadoEn => $composableBuilder(
+    column: $table.modificadoEn,
+    builder: (column) => ColumnFilters(column),
+  );
+}
+
+class $$MusicaListasTableOrderingComposer
+    extends Composer<_$BaseLocal, $MusicaListasTable> {
+  $$MusicaListasTableOrderingComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnOrderings<String> get id => $composableBuilder(
+    column: $table.id,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get personaId => $composableBuilder(
+    column: $table.personaId,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get nombre => $composableBuilder(
+    column: $table.nombre,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get actividad => $composableBuilder(
+    column: $table.actividad,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get app => $composableBuilder(
+    column: $table.app,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get enlace => $composableBuilder(
+    column: $table.enlace,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get orden => $composableBuilder(
+    column: $table.orden,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<DateTime> get modificadoEn => $composableBuilder(
+    column: $table.modificadoEn,
+    builder: (column) => ColumnOrderings(column),
+  );
+}
+
+class $$MusicaListasTableAnnotationComposer
+    extends Composer<_$BaseLocal, $MusicaListasTable> {
+  $$MusicaListasTableAnnotationComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  GeneratedColumn<String> get id =>
+      $composableBuilder(column: $table.id, builder: (column) => column);
+
+  GeneratedColumn<String> get personaId =>
+      $composableBuilder(column: $table.personaId, builder: (column) => column);
+
+  GeneratedColumn<String> get nombre =>
+      $composableBuilder(column: $table.nombre, builder: (column) => column);
+
+  GeneratedColumn<String> get actividad =>
+      $composableBuilder(column: $table.actividad, builder: (column) => column);
+
+  GeneratedColumn<String> get app =>
+      $composableBuilder(column: $table.app, builder: (column) => column);
+
+  GeneratedColumn<String> get enlace =>
+      $composableBuilder(column: $table.enlace, builder: (column) => column);
+
+  GeneratedColumn<int> get orden =>
+      $composableBuilder(column: $table.orden, builder: (column) => column);
+
+  GeneratedColumn<DateTime> get modificadoEn => $composableBuilder(
+    column: $table.modificadoEn,
+    builder: (column) => column,
+  );
+}
+
+class $$MusicaListasTableTableManager
+    extends
+        RootTableManager<
+          _$BaseLocal,
+          $MusicaListasTable,
+          MusicaListaFila,
+          $$MusicaListasTableFilterComposer,
+          $$MusicaListasTableOrderingComposer,
+          $$MusicaListasTableAnnotationComposer,
+          $$MusicaListasTableCreateCompanionBuilder,
+          $$MusicaListasTableUpdateCompanionBuilder,
+          (
+            MusicaListaFila,
+            BaseReferences<_$BaseLocal, $MusicaListasTable, MusicaListaFila>,
+          ),
+          MusicaListaFila,
+          PrefetchHooks Function()
+        > {
+  $$MusicaListasTableTableManager(_$BaseLocal db, $MusicaListasTable table)
+    : super(
+        TableManagerState(
+          db: db,
+          table: table,
+          createFilteringComposer: () =>
+              $$MusicaListasTableFilterComposer($db: db, $table: table),
+          createOrderingComposer: () =>
+              $$MusicaListasTableOrderingComposer($db: db, $table: table),
+          createComputedFieldComposer: () =>
+              $$MusicaListasTableAnnotationComposer($db: db, $table: table),
+          updateCompanionCallback:
+              ({
+                Value<String> id = const Value.absent(),
+                Value<String> personaId = const Value.absent(),
+                Value<String> nombre = const Value.absent(),
+                Value<String> actividad = const Value.absent(),
+                Value<String> app = const Value.absent(),
+                Value<String> enlace = const Value.absent(),
+                Value<int> orden = const Value.absent(),
+                Value<DateTime> modificadoEn = const Value.absent(),
+                Value<int> rowid = const Value.absent(),
+              }) => MusicaListasCompanion(
+                id: id,
+                personaId: personaId,
+                nombre: nombre,
+                actividad: actividad,
+                app: app,
+                enlace: enlace,
+                orden: orden,
+                modificadoEn: modificadoEn,
+                rowid: rowid,
+              ),
+          createCompanionCallback:
+              ({
+                required String id,
+                required String personaId,
+                required String nombre,
+                required String actividad,
+                required String app,
+                required String enlace,
+                required int orden,
+                required DateTime modificadoEn,
+                Value<int> rowid = const Value.absent(),
+              }) => MusicaListasCompanion.insert(
+                id: id,
+                personaId: personaId,
+                nombre: nombre,
+                actividad: actividad,
+                app: app,
+                enlace: enlace,
+                orden: orden,
+                modificadoEn: modificadoEn,
+                rowid: rowid,
+              ),
+          withReferenceMapper: (p0) => p0
+              .map(
+                (e) => (
+                  e.readTable<$MusicaListasTable, MusicaListaFila>(table),
+                  BaseReferences<
+                    _$BaseLocal,
+                    $MusicaListasTable,
+                    MusicaListaFila
+                  >(db, table, e),
+                ),
+              )
+              .toList(),
+          prefetchHooksCallback: null,
+        ),
+      );
+}
+
+typedef $$MusicaListasTableProcessedTableManager =
+    ProcessedTableManager<
+      _$BaseLocal,
+      $MusicaListasTable,
+      MusicaListaFila,
+      $$MusicaListasTableFilterComposer,
+      $$MusicaListasTableOrderingComposer,
+      $$MusicaListasTableAnnotationComposer,
+      $$MusicaListasTableCreateCompanionBuilder,
+      $$MusicaListasTableUpdateCompanionBuilder,
+      (
+        MusicaListaFila,
+        BaseReferences<_$BaseLocal, $MusicaListasTable, MusicaListaFila>,
+      ),
+      MusicaListaFila,
+      PrefetchHooks Function()
+    >;
 
 class $BaseLocalManager {
   final _$BaseLocal _db;
@@ -7203,4 +12059,14 @@ class $BaseLocalManager {
       $$GimSesionesTableTableManager(_db, _db.gimSesiones);
   $$GimSeriesTableTableManager get gimSeries =>
       $$GimSeriesTableTableManager(_db, _db.gimSeries);
+  $$BiciPerfilTableTableManager get biciPerfil =>
+      $$BiciPerfilTableTableManager(_db, _db.biciPerfil);
+  $$BiciBicicletasTableTableManager get biciBicicletas =>
+      $$BiciBicicletasTableTableManager(_db, _db.biciBicicletas);
+  $$BiciMantenimientosTableTableManager get biciMantenimientos =>
+      $$BiciMantenimientosTableTableManager(_db, _db.biciMantenimientos);
+  $$BiciSalidasTableTableManager get biciSalidas =>
+      $$BiciSalidasTableTableManager(_db, _db.biciSalidas);
+  $$MusicaListasTableTableManager get musicaListas =>
+      $$MusicaListasTableTableManager(_db, _db.musicaListas);
 }

@@ -11,6 +11,7 @@ import 'package:gravity/app/sesion_efectiva.dart';
 import 'package:gravity/modulos/gravity/conversacion/cliente_asistente.dart';
 import 'package:gravity/modulos/gravity/conversacion/conversacion.dart';
 import 'package:gravity/modulos/gravity/ordenes/barra_ordenes.dart';
+import 'package:gravity/modulos/gravity/ordenes/catalogo_ordenes.dart';
 import 'package:gravity/modulos/gravity/ordenes/interprete_ordenes.dart';
 import 'package:gravity/modulos/gravity/ordenes/orden_entrenamiento.dart';
 import 'package:gravity/nucleo/contratos/dispositivo.dart';
@@ -116,13 +117,26 @@ void main() {
         Modulo.habitos,
         reason: 'va pegada al resto de Hábitos',
       );
-      expect(catalogoDeOrdenes()[i + 1].modulo, isNot(Modulo.habitos));
-      // Lo demás del catálogo queda igual y en el mismo orden.
+      // Lo de Hábitos queda seguido (con la bicicleta de la Fase 8 al lado) y
+      // después viene otro módulo.
+      final deHabitos = [
+        for (var k = 0; k < nombres.length; k++)
+          if (catalogoDeOrdenes()[k].modulo == Modulo.habitos) k,
+      ];
       expect(
-        nombres.where((n) => n != _nombre).toList(),
+        deHabitos.last - deHabitos.first + 1,
+        deHabitos.length,
+        reason: 'las herramientas de Hábitos van juntas',
+      );
+      expect(catalogoDeOrdenes()[deHabitos.last + 1].modulo,
+          isNot(Modulo.habitos));
+      // Lo demás del catálogo queda igual y en el mismo orden.
+      const propias = {_nombre, 'habitos.abrir_bicicleta'};
+      expect(
+        nombres.where((n) => !propias.contains(n)).toList(),
         herramientasNavegacion
             .map((x) => x.nombre)
-            .where((n) => n != _nombre)
+            .where((n) => !propias.contains(n))
             .toList(),
       );
     });

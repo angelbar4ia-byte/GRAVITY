@@ -264,7 +264,7 @@ Future<List<Override>> prepararArranque({
             (aparte as SesionAparteSupabase).cliente,
             tablas: tablasDeLaCola,
             upserts: destinosUpsertDeLaApp,
-            borrados: borradosGimnasio,
+            borrados: borradosDeLaApp,
           ),
         ),
       );
@@ -272,10 +272,11 @@ Future<List<Override>> prepararArranque({
       enviador = EnviadorSupabase.dinamico(
         () => servicio.clienteActivo,
         tablas: tablasDeLaCola,
-        // Mi gimnasio (Fase 8): las seis tablas hab_ent_* suben por upsert
-        // (último gana) y se borran por id; nunca molestias.
+        // Mi gimnasio y la bicicleta (Fase 8): las seis tablas hab_ent_*, las
+        // cuatro hab_bici_* y los enlaces de música suben por upsert (último
+        // gana) y se borran por id; nunca molestias, rutas ni contacto.
         upserts: destinosUpsertDeLaApp,
-        borrados: borradosGimnasio,
+        borrados: borradosDeLaApp,
         // Hábitos (Fase 3): sobres ya cifrados, por la función del servidor.
         funciones: const {
           tipoColaSobres: funcionSubirSobres,

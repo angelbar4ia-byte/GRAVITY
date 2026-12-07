@@ -348,7 +348,10 @@ void main() {
   group('la cola sabe subir los dos tipos de Hábitos', () {
     test('contrato: registro por upsert con su id, objetivo sin pisar', () {
       expect(destinosUpsertHabitos[TipoColaHabitos.registro]!.tabla, 'hab_registros');
-      expect(destinosUpsertHabitos[TipoColaHabitos.registro]!.onConflict, 'id');
+      expect(
+        destinosUpsertHabitos[TipoColaHabitos.registro]!.onConflict,
+        'persona_id,id',
+      );
       expect(destinosUpsertHabitos[TipoColaHabitos.registro]!.llevaId, isTrue);
       expect(tablasInsertarHabitos[TipoColaHabitos.objetivo], 'hab_objetivos');
       // El objetivo sube antes que el registro (llave foránea).

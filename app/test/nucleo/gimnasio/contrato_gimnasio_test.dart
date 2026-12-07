@@ -27,6 +27,30 @@ String _migracion() {
       .replaceAll(RegExp(r'--[^\n]*'), '');
 }
 
+/// Las llaves primarias que cambiaron después (migraciones 20261154 y
+/// 20261155): `alter table public.<t> … add primary key (persona_id, id)`.
+/// tabla → columnas de la llave primaria vigente.
+Map<String, String> _llavesPrimariasNuevas() {
+  final r = <String, String>{};
+  for (final nombre in [
+    '20261154000000_habitos_llaves_por_persona.sql',
+    '20261155000000_habitos_musica_aparte_y_llaves_por_persona_2.sql',
+  ]) {
+    final f = [
+      File('../supabase/migrations/$nombre'),
+      File('supabase/migrations/$nombre'),
+    ].firstWhere((f) => f.existsSync());
+    final sql = f.readAsStringSync().replaceAll(RegExp(r'--[^\n]*'), '');
+    for (final m in RegExp(
+      r'alter table public\.(\w+)\s+(?:drop constraint \w+,\s*)*add primary key\s*\(([^)]*)\)',
+      dotAll: true,
+    ).allMatches(sql)) {
+      r[m[1]!] = m[2]!.split(',').map((c) => c.trim()).join(',');
+    }
+  }
+  return r;
+}
+
 Map<String, String> _cuerposDeTablas(String sql) => {
   for (final m in RegExp(
     r'create table public\.(hab_ent_\w+)\s*\((.*?)\n\);',
@@ -125,9 +149,25 @@ void main() {
   });
 
   group('on_conflict', () {
+    // El estado vigente: la llave primaria que pusieron las migraciones
+    // 20261154 y 20261155 reemplaza a `id uuid primary key` de la original.
+    final nuevas = _llavesPrimariasNuevas();
     final llavesUnicas = <String, Set<String>>{
-      for (final e in tablas.entries) e.key: _llaves(e.value),
+      for (final e in tablas.entries)
+        e.key: nuevas.containsKey(e.key)
+            ? ({..._llaves(e.value)}..remove('id')) // la global ya no existe
+            : _llaves(e.value),
     };
+    for (final e in nuevas.entries) {
+      if (llavesUnicas.containsKey(e.key)) llavesUnicas[e.key]!.add(e.value);
+    }
+
+    test('las tablas con id ya no tienen `id` solo como llave (42P10)', () {
+      for (final t in ['hab_ent_bandas', 'hab_ent_sesiones', 'hab_ent_series']) {
+        expect(nuevas[t], 'persona_id,id', reason: t);
+        expect(llavesUnicas[t], isNot(contains('id')), reason: t);
+      }
+    });
 
     for (final d in destinosUpsertGimnasio.entries) {
       test('${d.key} usa una llave única de ${d.value.tabla}', () {
@@ -141,9 +181,19 @@ void main() {
       });
     }
 
-    test('llevaId solo en las tablas cuya llave es id', () {
+    test('llevaId solo en las tablas cuya llave lleva id', () {
       for (final d in destinosUpsertGimnasio.values) {
-        expect(d.llevaId, d.onConflict == 'id');
+        expect(d.llevaId, d.onConflict.split(',').contains('id'));
+      }
+    });
+
+    test('bandas, sesiones y series resuelven por persona_id,id', () {
+      for (final tipo in [
+        TipoColaGimnasio.banda,
+        TipoColaGimnasio.sesion,
+        TipoColaGimnasio.serie,
+      ]) {
+        expect(destinosUpsertGimnasio[tipo]!.onConflict, 'persona_id,id');
       }
     });
   });

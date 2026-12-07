@@ -1,14 +1,14 @@
 // GENERADO por api/generar_dart.mjs a partir de api/openapi.yaml. No se edita a mano.
 // Permite abrir Swagger UI con doble clic (file://), donde el navegador no deja leer
 // ../openapi.yaml. Servida por http, la página lee openapi.yaml directamente.
-// huella: fnv1a32:382d5773
+// huella: fnv1a32:0f3e689a
 window.ESPECIFICACION_GRAVITY = {
   "openapi": "3.1.0",
   "info": {
     "title": "GRAVITY · APIs del sistema",
-    "version": "0.8.0",
+    "version": "0.9.0",
     "summary": "Herramientas de GRAVITY, base de datos, funciones del servidor y puente de casa (D16).",
-    "description": "Especificación de las APIs de GRAVITY (decisión D16). Se consulta en la laptop, en\nAjustes › Desarrollador, solo con rol Dueño. **No se publica en internet.**\n\nCada operación declara, con extensiones propias:\n\n- `x-roles`: roles que la pueden usar (D5): `dueno`, `coadministrador`, `familiar`,\n  `cuidador`, `casa`. La verdad de los permisos está en el servidor (RLS).\n- `x-escribe`: `true` si escribe datos; GRAVITY y esta consola piden confirmación antes\n  de enviarla. `segun-herramienta` en la operación genérica de herramientas.\n- `x-solo-local`: `true` si su resultado nunca pasa por la IA en la nube (D3: dinero,\n  datos clínicos y datos personales). `segun-herramienta` en la operación genérica.\n- `x-fase`: fase del roadmap en que se construye.\n\nConvenciones (especificación de la Fase 0, sección 4): dinero en centavos (`int`),\nidentificadores UUID, fechas `date` y `timestamptz`, semana en lunes, libros solo-agregar.\n\nFase 1 (Finanzas, D19): cada quien ve **su** libro y los compartidos de los que es\nmiembro (o que son públicos); la **cuenta maestra** es otra persona con su propio login\ny de solo lectura total: lee con una consulta registrada y no escribe nada. Las\nsalvaguardas y las respuestas del dueño del 23/oct viven en el servidor, no en el\ncliente (`supabase/migrations/20261023000000_finanzas_salvaguardas.sql` y\n`supabase/migrations/20261024000000_finanzas_respuestas_dueno.sql`). Los ejemplos\nson inventados (el hogar de Ana y Alex de `supabase/seed.sql`, con \"Papá (ejemplo)\").\n\nFase 8 (Finanzas, bloque 6; versión 0.7.0): fugas silenciosas y deuda buena o mala\n(`20261146`), reparto de ingresos con confirmación (`20261147`), actualización entre\ndispositivos con Realtime (`20261148`), cambiar un reparto con control de versión\n(`20261149`), «pagos al corte» sin dato (`20261150`) e ingreso anulado con reparto\n(`20261151`). El dinero nunca viaja por avisos ni por el canal de Realtime (D3, D6, D20);\nen el libro de Papá toda decisión queda en su nombre y con motivo (D19).\n\nFase 8 (Hábitos, bloque 7 · Mi gimnasio; versión 0.8.0): las seis tablas `hab_ent_*` del\nentrenamiento propio (perfil, plan semanal, inventario del equipo, bandas, sesiones y\nseries; migración `20261152`), el alcance `entrenamiento` de `habBorrarMisDatos` y la\norden `habitos.abrir_entrenamiento`, que solo navega. Todo es solo local (D3): ni las\nseries, cargas y esfuerzo, ni mucho menos las molestias (que nunca salen del dispositivo)\nllegan a la IA en la nube ni a las bocinas.\n\nLas llaves (Supabase, Home Assistant) entran por `--dart-define` o archivos ignorados\npor git; nunca se escriben aquí.\n",
+    "description": "Especificación de las APIs de GRAVITY (decisión D16). Se consulta en la laptop, en\nAjustes › Desarrollador, solo con rol Dueño. **No se publica en internet.**\n\nCada operación declara, con extensiones propias:\n\n- `x-roles`: roles que la pueden usar (D5): `dueno`, `coadministrador`, `familiar`,\n  `cuidador`, `casa`. La verdad de los permisos está en el servidor (RLS).\n- `x-escribe`: `true` si escribe datos; GRAVITY y esta consola piden confirmación antes\n  de enviarla. `segun-herramienta` en la operación genérica de herramientas.\n- `x-solo-local`: `true` si su resultado nunca pasa por la IA en la nube (D3: dinero,\n  datos clínicos y datos personales). `segun-herramienta` en la operación genérica.\n- `x-fase`: fase del roadmap en que se construye.\n\nConvenciones (especificación de la Fase 0, sección 4): dinero en centavos (`int`),\nidentificadores UUID, fechas `date` y `timestamptz`, semana en lunes, libros solo-agregar.\n\nFase 1 (Finanzas, D19): cada quien ve **su** libro y los compartidos de los que es\nmiembro (o que son públicos); la **cuenta maestra** es otra persona con su propio login\ny de solo lectura total: lee con una consulta registrada y no escribe nada. Las\nsalvaguardas y las respuestas del dueño del 23/oct viven en el servidor, no en el\ncliente (`supabase/migrations/20261023000000_finanzas_salvaguardas.sql` y\n`supabase/migrations/20261024000000_finanzas_respuestas_dueno.sql`). Los ejemplos\nson inventados (el hogar de Ana y Alex de `supabase/seed.sql`, con \"Papá (ejemplo)\").\n\nFase 8 (Finanzas, bloque 6; versión 0.7.0): fugas silenciosas y deuda buena o mala\n(`20261146`), reparto de ingresos con confirmación (`20261147`), actualización entre\ndispositivos con Realtime (`20261148`), cambiar un reparto con control de versión\n(`20261149`), «pagos al corte» sin dato (`20261150`) e ingreso anulado con reparto\n(`20261151`). El dinero nunca viaja por avisos ni por el canal de Realtime (D3, D6, D20);\nen el libro de Papá toda decisión queda en su nombre y con motivo (D19).\n\nFase 8 (Hábitos, bloque 7 · Mi gimnasio; versión 0.8.0): las seis tablas `hab_ent_*` del\nentrenamiento propio (perfil, plan semanal, inventario del equipo, bandas, sesiones y\nseries; migración `20261152`), el alcance `entrenamiento` de `habBorrarMisDatos` y la\norden `habitos.abrir_entrenamiento`, que solo navega. Todo es solo local (D3): ni las\nseries, cargas y esfuerzo, ni mucho menos las molestias (que nunca salen del dispositivo)\nllegan a la IA en la nube ni a las bocinas.\n\nFase 8 (Hábitos, Bicicleta de los sábados; versión 0.9.0): las cinco tablas `hab_bici_perfil`,\n`hab_bici_bicicletas`, `hab_bici_mantenimientos`, `hab_bici_salidas` y `hab_musica_listas`\n(migración `20261153`), el alcance `bicicleta` de `habBorrarMisDatos` (las cuatro `hab_bici_*`, **sin**\nla música, `20261155`) y la orden `habitos.abrir_bicicleta`, que solo navega. **Llaves por persona**\n(`20261154` y `20261155`): las tablas de Hábitos con ids que se pueden calcular tienen llave primaria\n`(persona_id, id)`, así que la cola sube con `on_conflict=persona_id,id` (`persona_id,semana` en\n`hab_revisiones`; el viejo `on_conflict=id` da 42P10) y subir el `id` de otra persona ya no da 42501 ni\n23505: crea la fila propia sin tocar la ajena. Todo es solo local (D3): ni las salidas, kilómetros ni\nmantenimientos llegan a la IA en la nube ni a las bocinas (D6), y las rutas, las coordenadas, los enlaces\nde ruta y el contacto de emergencia **no existen en el servidor**: viven solo en el dispositivo.\n\nLas llaves (Supabase, Home Assistant) entran por `--dart-define` o archivos ignorados\npor git; nunca se escriben aquí.\n",
     "license": {
       "name": "Privado. Uso exclusivo del proyecto Segundo Cerebro; no se publica."
     }
@@ -50,11 +50,15 @@ window.ESPECIFICACION_GRAVITY = {
     },
     {
       "name": "Base de datos · Hábitos",
-      "description": "Tablas `hab_*` y funciones de Hábitos (Fase 3, D13), según\n`supabase/migrations/20261105000000_habitos.sql` y\n`supabase/migrations/20261106000000_habitos_sensibles.sql`. Lo ven y lo escriben solo dueño,\ncoadministrador y familiar, y **solo lo propio** (RLS por persona): ni el dueño ve lo del\nfamiliar. La cuenta maestra, el cuidador y la cuenta Hogar no tienen Hábitos (403 / filas\nvacías). Nada de esto va a la IA en la nube ni a las bocinas (D3, D6, D13).\n\n- **Dos modos para lo sensible (D13):** `habitos_sensibles` y `diario_oracion` nacen\n  `solo_telefono` (nada sale del teléfono). Solo con `habCambiarModo` pasan a\n  `nube_cifrada`, y entonces el servidor guarda **solo sobres cifrados** (AES-256-GCM hecho\n  en el teléfono, un sobre por día y tipo, id opaco): nunca ve texto claro, ni la hora de\n  cada registro, ni la llave maestra, que viaja envuelta con una frase de 12 palabras\n  (`hab_llaves`). La tablet personal funciona como el teléfono; la pública nunca recibe\n  la llave.\n- **Lo no sensible** (objetivos, bloques, registros, pausas, planes y lecturas de la\n  Biblia, marcas, revisiones y ajustes) está en claro. No existe el tipo \"eliminar\":\n  vive en el documento cifrado. No mandes `persona_id`, `hogar_id` ni `actualizado_en`:\n  los pone el servidor.\n- **Entrenamiento (Fase 8):** las seis tablas `hab_ent_*` de Mi gimnasio van en claro y\n  bajo la misma regla (solo lo propio), pero tienen su propio grupo, «Base de datos ·\n  Hábitos · Entrenamiento». Las **molestias no existen en el servidor**: viven solo en el\n  almacén local cifrado del dispositivo. `habBorrarMisDatos` las borra con el alcance\n  `entrenamiento`.\n- **El último cambio gana** por `modificado_en`: un UPDATE con una marca más vieja se\n  ignora sin error y una a más de 5 minutos en el futuro se ajusta a la hora del servidor.\n- **Sin bitácora de contenido:** las tablas `hab_*` no tienen trigger de bitácora y el\n  prefijo `habitos*` está reservado al servidor (42501 si la app lo escribe). Las\n  constancias (`habitos.activar_cifrado`, `habitos.cambiar_modo`,\n  `habitos.reiniciar_nube`, `habitos.borrar_datos`) no llevan contenido y solo las ve\n  quien las hizo: ni el dueño ni la maestra.\n- **Errores:** `23514` check de la tabla (rangos, días, referencias) → 400; `22023` regla\n  de negocio (modo, revisión, cuota, alcance) → 400; `23503` y `23505` como en Finanzas\n  → 409; `55000` llave no guardada → 500; `42501` sin Hábitos en el hogar o columna que\n  no se manda → 403.\n- Lo de quien se da de baja se conserva sin acceso y se borra a los 90 días\n  (`hab_limpiar`, interna).\n- **Funciones internas:** `hab_nota`, `hab_exigir_activa`, `hab_borrar_datos_de`,\n  `hab_limpiar`, `hab_propio`, `hab_iniciar_persona`, `hab_iniciar`, `hab_miembro_activo`,\n  `hab_cuota_filas` y los validadores `hab_ent_validar_sesion` y `hab_ent_validar_inventario`\n  (triggers) no son llamables desde la API; sí `hab_activa` y `hab_hogar_de`, que usan las\n  reglas.\n"
+      "description": "Tablas `hab_*` y funciones de Hábitos (Fase 3, D13), según\n`supabase/migrations/20261105000000_habitos.sql` y\n`supabase/migrations/20261106000000_habitos_sensibles.sql`. Lo ven y lo escriben solo dueño,\ncoadministrador y familiar, y **solo lo propio** (RLS por persona): ni el dueño ve lo del\nfamiliar. La cuenta maestra, el cuidador y la cuenta Hogar no tienen Hábitos (403 / filas\nvacías). Nada de esto va a la IA en la nube ni a las bocinas (D3, D6, D13).\n\n- **Dos modos para lo sensible (D13):** `habitos_sensibles` y `diario_oracion` nacen\n  `solo_telefono` (nada sale del teléfono). Solo con `habCambiarModo` pasan a\n  `nube_cifrada`, y entonces el servidor guarda **solo sobres cifrados** (AES-256-GCM hecho\n  en el teléfono, un sobre por día y tipo, id opaco): nunca ve texto claro, ni la hora de\n  cada registro, ni la llave maestra, que viaja envuelta con una frase de 12 palabras\n  (`hab_llaves`). La tablet personal funciona como el teléfono; la pública nunca recibe\n  la llave.\n- **Lo no sensible** (objetivos, bloques, registros, pausas, planes y lecturas de la\n  Biblia, marcas, revisiones y ajustes) está en claro. No existe el tipo \"eliminar\":\n  vive en el documento cifrado. No mandes `persona_id`, `hogar_id` ni `actualizado_en`:\n  los pone el servidor.\n- **Entrenamiento (Fase 8):** las seis tablas `hab_ent_*` de Mi gimnasio van en claro y\n  bajo la misma regla (solo lo propio), pero tienen su propio grupo, «Base de datos ·\n  Hábitos · Entrenamiento». Las **molestias no existen en el servidor**: viven solo en el\n  almacén local cifrado del dispositivo. `habBorrarMisDatos` las borra con el alcance\n  `entrenamiento`.\n- **Llaves por persona (desde `20261154` y `20261155`):** `hab_objetivos`, `hab_bloques`,\n  `hab_registros`, `hab_marcas_biblia` y `hab_revisiones` tienen llave primaria `(persona_id, id)`\n  (con las seis de gimnasio y bicicleta). Su upsert desde la cola usa\n  **`on_conflict=persona_id,id`** (`persona_id,semana` en `hab_revisiones`): la app no manda\n  `persona_id`, lo pone el servidor. Un `on_conflict=id` solo da el error 42P10. Subir el `id` de otra\n  persona ya no da 42501 ni 23505: crea la fila propia. Los planes de lectura, las pausas y las\n  lecturas (ids v4 aleatorios) y los sobres siguen con `on_conflict=id`.\n- **Bicicleta (Fase 8):** las cinco tablas de la Bicicleta de los sábados van en claro y bajo la misma regla\n  (solo lo propio), en su propio grupo, «Base de datos · Hábitos · Bicicleta». Rutas, coordenadas,\n  enlaces de ruta y contacto de emergencia no existen en el servidor.\n- **El último cambio gana** por `modificado_en`: un UPDATE con una marca más vieja se\n  ignora sin error y una a más de 5 minutos en el futuro se ajusta a la hora del servidor.\n- **Sin bitácora de contenido:** las tablas `hab_*` no tienen trigger de bitácora y el\n  prefijo `habitos*` está reservado al servidor (42501 si la app lo escribe). Las\n  constancias (`habitos.activar_cifrado`, `habitos.cambiar_modo`,\n  `habitos.reiniciar_nube`, `habitos.borrar_datos`) no llevan contenido y solo las ve\n  quien las hizo: ni el dueño ni la maestra.\n- **Errores:** `23514` check de la tabla (rangos, días, referencias) → 400; `22023` regla\n  de negocio (modo, revisión, cuota, alcance) → 400; `23503` y `23505` como en Finanzas\n  → 409; `55000` llave no guardada → 500; `42501` sin Hábitos en el hogar o columna que\n  no se manda → 403.\n- Lo de quien se da de baja se conserva sin acceso y se borra a los 90 días\n  (`hab_limpiar`, interna).\n- **Funciones internas:** `hab_nota`, `hab_exigir_activa`, `hab_borrar_datos_de`,\n  `hab_limpiar`, `hab_propio`, `hab_iniciar_persona`, `hab_iniciar`, `hab_miembro_activo`,\n  `hab_cuota_filas` y los validadores `hab_ent_validar_sesion` y `hab_ent_validar_inventario`\n  (triggers) no son llamables desde la API; sí `hab_activa` y `hab_hogar_de`, que usan las\n  reglas.\n"
     },
     {
       "name": "Base de datos · Hábitos · Entrenamiento",
-      "description": "Tablas `hab_ent_*` de **Mi gimnasio** (Fase 8, bloque 7: entrenamiento propio, primera versión\nsin IA), según `supabase/migrations/20261152000000_habitos_gimnasio.sql`,\n`docs/specs/fase-8-habitos-gimnasio.md` (4.1 a 4.3 y 9) y `supabase/README.md` («Entrenamiento:\ntablas hab_ent_*»). Seis tablas **en claro, de una sola persona**: `hab_ent_perfil`,\n`hab_ent_plan_dias`, `hab_ent_inventario`, `hab_ent_bandas`, `hab_ent_sesiones` y\n`hab_ent_series`. Nada de esto va a la IA en la nube ni a las bocinas (D3, D6).\n\n- **Quién:** dueño, coadministrador y familiar, y **solo lo propio** (RLS por persona y\n  `hab_activa`): ni el dueño ve lo de su pareja. La cuenta maestra, el cuidador, la cuenta Hogar\n  (tablet pública), otro hogar y `anon` no leen ni escriben nada (insertar es 42501, 403).\n- **Editables, no solo agregar:** como `hab_registros`, con el último cambio ganador por\n  `modificado_en` (uno más viejo se ignora sin error; uno a más de 5 minutos en el futuro se ajusta\n  a la hora del servidor) y la persona puede borrar lo suyo (`DELETE` o `habBorrarMisDatos` con\n  el alcance `entrenamiento`). No mandes `persona_id`, `hogar_id` ni `actualizado_en`: los pone el\n  servidor (sin permiso de columna, 42501).\n- **Subida desde la cola sin conexión (idempotente):** `POST` con `Prefer: resolution=merge-duplicates`\n  y `on_conflict` (perfil `persona_id`; plan `persona_id,dia_semana`; inventario\n  `persona_id,item_id`; bandas, sesiones y series `id`) o con `resolution=ignore-duplicates`. Los\n  `id` de sesiones y series son UUID v5, así que dos equipos que registran lo mismo convergen. Un\n  duplicado con otro `id` (la misma sesión del día o la misma serie) es 409 (23505).\n- **Dos jsonb con forma fija:** el `plan` de una sesión (lista de hasta 40 objetos con solo\n  `ejercicio`, `variante`, `series`, `reps_min` y `reps_max`, hasta 2 KB) y lo `confirmado` de un aparato\n  (hasta 20 campos y 2 KB, solo datos del equipo). Una clave de más o un campo de salud es 400 (23514).\n- **Sin molestias, nunca:** ni columna ni tabla de molestias, zonas, dolor o diagnósticos. El\n  motivo de cambio de una serie admite `no_disponible`, `preferencia` u `otra`; si la persona\n  cambia por una molestia, el servidor ve `otra`.\n- **Tope por persona** (54000, 500): sesiones 3 000, series 60 000, inventario 200, bandas 50,\n  plan 7 y perfil 1. Sin trigger de bitácora (el prefijo `hab_` la oculta).\n- **Errores:** `23514` rango, lista, lunes o forma de un jsonb → 400; `23503` y `23505` → 409;\n  `42501` sin Hábitos en el hogar o columna que no se manda → 403; `54000` tope → 500.\n"
+      "description": "Tablas `hab_ent_*` de **Mi gimnasio** (Fase 8, bloque 7: entrenamiento propio, primera versión\nsin IA), según `supabase/migrations/20261152000000_habitos_gimnasio.sql`,\n`docs/specs/fase-8-habitos-gimnasio.md` (4.1 a 4.3 y 9) y `supabase/README.md` («Entrenamiento:\ntablas hab_ent_*»). Seis tablas **en claro, de una sola persona**: `hab_ent_perfil`,\n`hab_ent_plan_dias`, `hab_ent_inventario`, `hab_ent_bandas`, `hab_ent_sesiones` y\n`hab_ent_series`. Nada de esto va a la IA en la nube ni a las bocinas (D3, D6).\n\n- **Quién:** dueño, coadministrador y familiar, y **solo lo propio** (RLS por persona y\n  `hab_activa`): ni el dueño ve lo de su pareja. La cuenta maestra, el cuidador, la cuenta Hogar\n  (tablet pública), otro hogar y `anon` no leen ni escriben nada (insertar es 42501, 403).\n- **Editables, no solo agregar:** como `hab_registros`, con el último cambio ganador por\n  `modificado_en` (uno más viejo se ignora sin error; uno a más de 5 minutos en el futuro se ajusta\n  a la hora del servidor) y la persona puede borrar lo suyo (`DELETE` o `habBorrarMisDatos` con\n  el alcance `entrenamiento`). No mandes `persona_id`, `hogar_id` ni `actualizado_en`: los pone el\n  servidor (sin permiso de columna, 42501).\n- **Subida desde la cola sin conexión (idempotente):** `POST` con `Prefer: resolution=merge-duplicates`\n  y `on_conflict` (perfil `persona_id`; plan `persona_id,dia_semana`; inventario\n  `persona_id,item_id`; bandas, sesiones y series **`persona_id,id`**, desde `20261154`) o con\n  `resolution=ignore-duplicates`. La llave primaria de bandas, sesiones y series es por persona: un\n  `on_conflict=id` solo da 42P10 y subir el `id` de otra persona ya no da 42501, crea la fila propia sin\n  tocar la ajena. Los `id` de sesiones y series son UUID v5, así que dos equipos que registran lo mismo\n  convergen. Un duplicado con otro `id` (la misma sesión del día o la misma serie) sigue siendo 409\n  (23505), también con upsert.\n- **Dos jsonb con forma fija:** el `plan` de una sesión (lista de hasta 40 objetos con solo\n  `ejercicio`, `variante`, `series`, `reps_min` y `reps_max`, hasta 2 KB) y lo `confirmado` de un aparato\n  (hasta 20 campos y 2 KB, solo datos del equipo). Una clave de más o un campo de salud es 400 (23514).\n- **Sin molestias, nunca:** ni columna ni tabla de molestias, zonas, dolor o diagnósticos. El\n  motivo de cambio de una serie admite `no_disponible`, `preferencia` u `otra`; si la persona\n  cambia por una molestia, el servidor ve `otra`.\n- **Tope por persona** (54000, 500): sesiones 3 000, series 60 000, inventario 200, bandas 50,\n  plan 7 y perfil 1. Sin trigger de bitácora (el prefijo `hab_` la oculta).\n- **Errores:** `23514` rango, lista, lunes o forma de un jsonb → 400; `23503` y `23505` → 409;\n  `42501` sin Hábitos en el hogar o columna que no se manda → 403; `54000` tope → 500.\n"
+    },
+    {
+      "name": "Base de datos · Hábitos · Bicicleta",
+      "description": "Tablas de la **Bicicleta de los sábados** (Fase 8, primera versión sin paquetes ni permisos nuevos), según\n`supabase/migrations/20261153000000_habitos_bicicleta.sql`,\n`supabase/migrations/20261154000000_habitos_llaves_por_persona.sql`,\n`supabase/migrations/20261155000000_habitos_musica_aparte_y_llaves_por_persona_2.sql`,\n`docs/specs/fase-8-habitos-bicicleta.md` (5.2, 7 y 9) y `supabase/README.md`. Cinco tablas **en claro, de una\nsola persona**: `hab_bici_perfil`, `hab_bici_bicicletas`, `hab_bici_mantenimientos`, `hab_bici_salidas` y\n`hab_musica_listas` (esta última compartida con el gimnasio). Nada de esto va a la IA en la nube ni a las\nbocinas (D3, D6).\n\n- **Quién:** dueño, coadministrador y familiar, y **solo lo propio** (RLS por persona y `hab_activa`): ni el\n  dueño ve lo de su pareja. La cuenta maestra, el cuidador, la cuenta Hogar (tablet pública), otro hogar y\n  `anon` no leen ni escriben nada (insertar es 42501, 403).\n- **Sin ubicación, nunca:** no existe ninguna columna ni tabla de ruta, trazo, latitud, longitud, enlace de\n  ruta, domicilio, contacto de emergencia ni teléfono, y la salida no se enlaza con ninguna ruta. Las rutas y\n  el contacto viven solo en el almacén local cifrado del dispositivo (tipo `ubicacion_local`); un sobre de\n  ese tipo es rechazado. Lo que sube son números sin lugar: fecha, duración, distancia que escribe la persona,\n  desnivel, superficie, esfuerzo, clima.\n- **Editables, no solo agregar:** como `hab_registros`, con el último cambio ganador por `modificado_en` (uno\n  más viejo se ignora sin error; uno a más de 5 minutos en el futuro se ajusta a la hora del servidor) y la\n  persona puede borrar lo suyo (`DELETE` o `habBorrarMisDatos`). No mandes `persona_id`, `hogar_id` ni\n  `actualizado_en`: los pone el servidor (sin permiso de columna, 42501).\n- **Llave primaria por persona:** `(persona_id, id)` en bicicletas, mantenimientos, salidas y listas de música;\n  `persona_id` en el perfil. La cola sube con `POST` y `Prefer: resolution=merge-duplicates` (o\n  `ignore-duplicates`) con **`on_conflict=persona_id,id`** (`persona_id` en el perfil): la app no manda\n  `persona_id`, lo pone el servidor antes de buscar el conflicto. Un `on_conflict=id` solo ya no tiene llave\n  que lo respalde (42P10). Subir el `id` de otra persona **ya no da 42501**: crea la fila propia, sin tocar ni\n  revelar la ajena. Los `id` de mantenimientos y salidas son UUID v5, así que dos equipos que registran lo\n  mismo convergen; un duplicado con otro `id` (el mismo mantenimiento o la misma salida del día) es 409\n  (23505).\n- **Dos jsonb con forma fija:** la lista de preparación del perfil (`preparacion`: hasta 40 puntos, hasta 4 KB;\n  cada uno `{id, activo}` del catálogo o, hasta 10, `{texto}` propio de 1 a 60 caracteres) y los intervalos de\n  una bicicleta (`intervalos`: `{tarea: {km, semanas}}` de las cuatro tareas con intervalo, hasta 1 KB). Una\n  clave de más (una `ruta`, por ejemplo) es 400 (23514).\n- **Borrar:** `habBorrarMisDatos` con el alcance `bicicleta` borra las cuatro tablas `hab_bici_*` y **no** los\n  enlaces de música (la música será un módulo propio: decisión del 25/nov/2026); solo `todo` los borra.\n- **Tope por persona** (54000, 500): salidas 1 500, mantenimientos 2 000, bicicletas 20, listas de música 100\n  y perfil 1. Sin trigger de bitácora (el prefijo `hab_` la oculta).\n- **Errores:** `23514` rango, lista o forma de un jsonb → 400; `23503` y `23505` → 409; `42501` sin Hábitos en\n  el hogar o columna que no se manda → 403; `54000` tope → 500; `42P10` un `on_conflict` sin llave única que lo\n  respalde (se corrige la llamada, no los datos).\n"
     },
     {
       "name": "Base de datos · Cuidados",
@@ -853,6 +857,46 @@ window.ESPECIFICACION_GRAVITY = {
         "operationId": "herramientaHabitosAbrirEntrenamiento",
         "summary": "habitos.abrir_entrenamiento · Abrir Entrenamiento",
         "description": "Abre Hábitos › Entrenamiento (`/habitos/entrenamiento`, Fase 8, bloque 7). Órdenes: \"abre el entrenamiento\", \"gimnasio\", \"qué toca hoy en el gimnasio\". **Solo navega**: no lee series, cargas, esfuerzo ni molestias, no escribe nada, `para_ia` siempre es nulo, nunca va a las bocinas (D6) y la orden no se guarda en ningún historial (si se guardara, sería \"Orden de Hábitos reservada\"). Es solo local (D3, D13) y se resuelve en la barra de órdenes, sin IA: tampoco está en el catálogo del asistente en la nube. No la recibe la cuenta maestra que no es la dueña, ni el cuidador, ni Casa.",
+        "x-roles": [
+          "dueno",
+          "coadministrador",
+          "familiar"
+        ],
+        "x-escribe": false,
+        "x-solo-local": true,
+        "x-fase": 8,
+        "requestBody": {
+          "$ref": "#/components/requestBodies/PeticionHerramienta"
+        },
+        "responses": {
+          "200": {
+            "$ref": "#/components/responses/ResultadoHerramienta"
+          },
+          "404": {
+            "$ref": "#/components/responses/HerramientaNoDisponible"
+          }
+        }
+      }
+    },
+    "/herramientas/habitos.abrir_bicicleta": {
+      "servers": [
+        {
+          "url": "http://127.0.0.1:{puerto}",
+          "description": "Propuesta para la Fase 6: GRAVITY en la laptop atiende las herramientas para el puente de casa. En la Fase 0 se ejecutan dentro de la app, sin red.",
+          "variables": {
+            "puerto": {
+              "default": "8787"
+            }
+          }
+        }
+      ],
+      "post": {
+        "tags": [
+          "Herramientas de GRAVITY"
+        ],
+        "operationId": "herramientaHabitosAbrirBicicleta",
+        "summary": "habitos.abrir_bicicleta · Abrir Bicicleta",
+        "description": "Abre Hábitos › Bicicleta (`/habitos/bicicleta`, Fase 8). Órdenes: \"abre la bici\", \"abre bicicleta\", \"qué toca el sábado en la bici\". **Solo navega**: no lee salidas, kilómetros, mantenimientos, rutas, coordenadas, enlaces de ruta ni el contacto de emergencia, no escribe nada, `para_ia` siempre es nulo, nunca va a las bocinas (D6) y la orden no se guarda en ningún historial (si se guardara, sería \"Orden de Hábitos reservada\"). Es solo local (D3, D13) y se resuelve en la barra de órdenes, sin IA: tampoco está en el catálogo del asistente en la nube. No la recibe la cuenta maestra que no es la dueña, ni el cuidador, ni Casa.",
         "x-roles": [
           "dueno",
           "coadministrador",
@@ -2890,7 +2934,7 @@ window.ESPECIFICACION_GRAVITY = {
         ],
         "operationId": "agregarObjetivos",
         "summary": "Agregar objetivos",
-        "description": "Objetivos no sensibles. No existe el tipo eliminar: vive en el documento cifrado. No mandes `persona_id`, `hogar_id` ni `actualizado_en`: los pone el servidor (sin permiso de columna, 42501). El último cambio gana por `modificado_en`. Un check que no se cumple responde 400 (23514).",
+        "description": "Objetivos no sensibles. No existe el tipo eliminar: vive en el documento cifrado. No mandes `persona_id`, `hogar_id` ni `actualizado_en`: los pone el servidor (sin permiso de columna, 42501). El último cambio gana por `modificado_en`. Un check que no se cumple responde 400 (23514). Para subir desde la cola sin conexión usa `Prefer: resolution=ignore-duplicates` con `on_conflict=persona_id,id` (llave primaria por persona, `20261154` y `20261155`; el viejo `on_conflict=id` da 42P10): subir el `id` de otra persona ya no da 42501, crea la fila propia.",
         "x-roles": [
           "dueno",
           "coadministrador",
@@ -2901,7 +2945,7 @@ window.ESPECIFICACION_GRAVITY = {
         "x-fase": 3,
         "parameters": [
           {
-            "$ref": "#/components/parameters/alConflicto"
+            "$ref": "#/components/parameters/alConflictoPersonaId"
           },
           {
             "$ref": "#/components/parameters/preferirAlSubir"
@@ -3121,7 +3165,7 @@ window.ESPECIFICACION_GRAVITY = {
         ],
         "operationId": "agregarBloques",
         "summary": "Agregar bloques de agenda",
-        "description": "Bloques de la agenda semanal: actividad, trabajo, traslado, revisión o cita, con días como máscara de 7 bits. No mandes `persona_id`, `hogar_id` ni `actualizado_en`: los pone el servidor (sin permiso de columna, 42501). El último cambio gana por `modificado_en`. El objetivo, si lo lleva, es tuyo (23503 si no existe aún; la cola reintenta).",
+        "description": "Bloques de la agenda semanal: actividad, trabajo, traslado, revisión o cita, con días como máscara de 7 bits. No mandes `persona_id`, `hogar_id` ni `actualizado_en`: los pone el servidor (sin permiso de columna, 42501). El último cambio gana por `modificado_en`. El objetivo, si lo lleva, es tuyo (23503 si no existe aún; la cola reintenta). Para subir desde la cola sin conexión usa `Prefer: resolution=ignore-duplicates` con `on_conflict=persona_id,id` (llave primaria por persona, `20261154` y `20261155`; el viejo `on_conflict=id` da 42P10): subir el `id` de otra persona ya no da 42501, crea la fila propia.",
         "x-roles": [
           "dueno",
           "coadministrador",
@@ -3132,7 +3176,7 @@ window.ESPECIFICACION_GRAVITY = {
         "x-fase": 3,
         "parameters": [
           {
-            "$ref": "#/components/parameters/alConflicto"
+            "$ref": "#/components/parameters/alConflictoPersonaId"
           },
           {
             "$ref": "#/components/parameters/preferirAlSubir"
@@ -3348,7 +3392,7 @@ window.ESPECIFICACION_GRAVITY = {
         ],
         "operationId": "agregarRegistros",
         "summary": "Agregar registros del día",
-        "description": "Cómo salió cada objetivo o bloque en un día: hecho, parcial, omitido o pospuesto. Uno por elemento y día. No mandes `persona_id`, `hogar_id` ni `actualizado_en`: los pone el servidor (sin permiso de columna, 42501). El último cambio gana por `modificado_en`. Lleva `objetivo_id`, `bloque_id` o ambos (23514 si ninguno); un segundo registro del mismo elemento y día es 409 (23505).",
+        "description": "Cómo salió cada objetivo o bloque en un día: hecho, parcial, omitido o pospuesto. Uno por elemento y día. No mandes `persona_id`, `hogar_id` ni `actualizado_en`: los pone el servidor (sin permiso de columna, 42501). El último cambio gana por `modificado_en`. Lleva `objetivo_id`, `bloque_id` o ambos (23514 si ninguno); un segundo registro del mismo elemento y día es 409 (23505). Para subir desde la cola sin conexión usa `Prefer: resolution=ignore-duplicates` con `on_conflict=persona_id,id` (llave primaria por persona, `20261154` y `20261155`; el viejo `on_conflict=id` da 42P10): subir el `id` de otra persona ya no da 42501, crea la fila propia.",
         "x-roles": [
           "dueno",
           "coadministrador",
@@ -3359,7 +3403,7 @@ window.ESPECIFICACION_GRAVITY = {
         "x-fase": 3,
         "parameters": [
           {
-            "$ref": "#/components/parameters/alConflicto"
+            "$ref": "#/components/parameters/alConflictoPersonaId"
           },
           {
             "$ref": "#/components/parameters/preferirAlSubir"
@@ -4462,7 +4506,7 @@ window.ESPECIFICACION_GRAVITY = {
         ],
         "operationId": "agregarMarcasBiblia",
         "summary": "Agregar marcas de la Biblia",
-        "description": "Subrayados y marcadores. Sin texto libre: las notas del lector son sensibles y van en el documento cifrado. No mandes `persona_id`, `hogar_id` ni `actualizado_en`: los pone el servidor (sin permiso de columna, 42501). El último cambio gana por `modificado_en`. `referencia` es `libro:capitulo:versiculo` (o con rango); el subrayado lleva color y el marcador no (23514).",
+        "description": "Subrayados y marcadores. Sin texto libre: las notas del lector son sensibles y van en el documento cifrado. No mandes `persona_id`, `hogar_id` ni `actualizado_en`: los pone el servidor (sin permiso de columna, 42501). El último cambio gana por `modificado_en`. `referencia` es `libro:capitulo:versiculo` (o con rango); el subrayado lleva color y el marcador no (23514). Para subir desde la cola sin conexión usa `Prefer: resolution=ignore-duplicates` con `on_conflict=persona_id,id` (llave primaria por persona, `20261154` y `20261155`; el viejo `on_conflict=id` da 42P10): subir el `id` de otra persona ya no da 42501, crea la fila propia.",
         "x-roles": [
           "dueno",
           "coadministrador",
@@ -4473,7 +4517,7 @@ window.ESPECIFICACION_GRAVITY = {
         "x-fase": 3,
         "parameters": [
           {
-            "$ref": "#/components/parameters/alConflicto"
+            "$ref": "#/components/parameters/alConflictoPersonaId"
           },
           {
             "$ref": "#/components/parameters/preferirAlSubir"
@@ -4679,7 +4723,7 @@ window.ESPECIFICACION_GRAVITY = {
         ],
         "operationId": "agregarRevisiones",
         "summary": "Agregar revisiones semanales",
-        "description": "La revisión semanal (una por persona y semana en lunes). No mandes `persona_id`, `hogar_id` ni `actualizado_en`: los pone el servidor (sin permiso de columna, 42501). El último cambio gana por `modificado_en`. `semana` es lunes (23514) y hay una por semana (409, 23505).",
+        "description": "La revisión semanal (una por persona y semana en lunes). No mandes `persona_id`, `hogar_id` ni `actualizado_en`: los pone el servidor (sin permiso de columna, 42501). El último cambio gana por `modificado_en`. `semana` es lunes (23514) y hay una por semana (409, 23505). Para subir desde la cola sin conexión usa `on_conflict=persona_id,semana` (la revisión de la semana es única por persona; la llave primaria `(persona_id, id)` también vale con `persona_id,id`, `20261155`); el viejo `on_conflict=id` da 42P10. Subir el `id` o la semana de otra persona ya no da 42501 ni 23505: crea la fila propia.",
         "x-roles": [
           "dueno",
           "coadministrador",
@@ -4690,7 +4734,7 @@ window.ESPECIFICACION_GRAVITY = {
         "x-fase": 3,
         "parameters": [
           {
-            "$ref": "#/components/parameters/alConflicto"
+            "$ref": "#/components/parameters/alConflictoPersonaSemana"
           },
           {
             "$ref": "#/components/parameters/preferirAlSubir"
@@ -5336,7 +5380,7 @@ window.ESPECIFICACION_GRAVITY = {
         ],
         "operationId": "habBorrarMisDatos",
         "summary": "Borrar mis datos de Hábitos",
-        "description": "Borrado físico de lo propio: `sensibles`, `diario`, `entrenamiento` (las seis tablas `hab_ent_*` de Mi gimnasio, desde la Fase 8; no toca sobres, modos ni la época de la nube) o `todo` (con `todo`, también la llave y las tablas en claro, las de entrenamiento incluidas; deja `hab_ajustes`). Las molestias no están en el servidor: se borran del dispositivo. Alcance desconocido, 400 (22023). Deja la constancia `habitos.borrar_datos` sin contenido. No es un libro contable: se puede borrar. Exige Hábitos en el hogar: a la cuenta maestra, al cuidador, a la cuenta Hogar y a quien no tiene sesión, 403 (42501).",
+        "description": "Borrado físico de lo propio: `sensibles`, `diario`, `entrenamiento` (las seis tablas `hab_ent_*` de Mi gimnasio, desde la Fase 8; no toca sobres, modos ni la época de la nube), `bicicleta` (las **cuatro** tablas `hab_bici_*`: perfil, bicicletas, mantenimientos y salidas, desde la Fase 8; **no** borra los enlaces de música `hab_musica_listas`, que serán un módulo propio, y tampoco toca sobres, modos ni la época de la nube) o `todo` (con `todo`, también la llave y las tablas en claro, las de entrenamiento y bicicleta incluidas y **también la música**; deja `hab_ajustes`). Las molestias, las rutas y el contacto de emergencia no están en el servidor: se borran del dispositivo. Alcance desconocido, 400 (22023): «El alcance es sensibles, diario, entrenamiento, bicicleta o todo.» Deja la constancia `habitos.borrar_datos` sin contenido. No es un libro contable: se puede borrar. Exige Hábitos en el hogar: a la cuenta maestra, al cuidador, a la cuenta Hogar y a quien no tiene sesión, 403 (42501).",
         "x-roles": [
           "dueno",
           "coadministrador",
@@ -5361,6 +5405,7 @@ window.ESPECIFICACION_GRAVITY = {
                       "sensibles",
                       "diario",
                       "entrenamiento",
+                      "bicicleta",
                       "todo"
                     ]
                   }
@@ -6233,7 +6278,7 @@ window.ESPECIFICACION_GRAVITY = {
         ],
         "operationId": "agregarEntBandas",
         "summary": "Agregar una banda",
-        "description": "El `id` es un UUID v4 que genera el dispositivo. No mandes `persona_id`, `hogar_id` ni `actualizado_en`: los pone el servidor (sin permiso de columna, 42501). El último cambio gana por `modificado_en`. Para subir desde la cola sin conexión usa `Prefer: resolution=merge-duplicates` con `on_conflict` (el último cambio gana: un reenvío con `modificado_en` más viejo no cambia nada) o `resolution=ignore-duplicates` (un reenvío idéntico no hace nada). Sin `resolution`, un duplicado es 409 (23505). Al pasar el tope de filas de la persona, 500 (54000). La cola usa `on_conflict=id`. `orden` de 1 a 20, `cantidad` de 1 a 10 y `resistencia_kg_x10` nulo o de 1 a 2000, o 400 (23514).",
+        "description": "El `id` es un UUID v4 que genera el dispositivo. No mandes `persona_id`, `hogar_id` ni `actualizado_en`: los pone el servidor (sin permiso de columna, 42501). El último cambio gana por `modificado_en`. Para subir desde la cola sin conexión usa `Prefer: resolution=merge-duplicates` con `on_conflict` (el último cambio gana: un reenvío con `modificado_en` más viejo no cambia nada) o `resolution=ignore-duplicates` (un reenvío idéntico no hace nada). Sin `resolution`, un duplicado es 409 (23505). Al pasar el tope de filas de la persona, 500 (54000). La cola usa `on_conflict=persona_id,id`. `orden` de 1 a 20, `cantidad` de 1 a 10 y `resistencia_kg_x10` nulo o de 1 a 2000, o 400 (23514).",
         "x-roles": [
           "dueno",
           "coadministrador",
@@ -6244,7 +6289,7 @@ window.ESPECIFICACION_GRAVITY = {
         "x-fase": 8,
         "parameters": [
           {
-            "$ref": "#/components/parameters/alConflicto"
+            "$ref": "#/components/parameters/alConflictoPersonaId"
           },
           {
             "$ref": "#/components/parameters/preferirUpsertEnt"
@@ -6479,7 +6524,7 @@ window.ESPECIFICACION_GRAVITY = {
         ],
         "operationId": "agregarEntSesiones",
         "summary": "Agregar una sesión de entrenamiento",
-        "description": "El `id` es un UUID v5 de la persona, la fecha y la plantilla: dos equipos que registran la misma sesión convergen. Es única por día y plantilla: otro `id` para el mismo día y plantilla es 409 (23505). `estado` `en_curso` si y solo si `fin` es nulo, y `fin` no es anterior a `inicio` (400, 23514). `plan` es una lista de hasta 40 ejercicios y 2 KB con solo `ejercicio`, `variante`, `series`, `reps_min` y `reps_max` (cualquier otra clave, 400, 23514). `bloque_id`, si se manda, es un bloque de la agenda tuyo (23503 si no). No mandes `persona_id`, `hogar_id` ni `actualizado_en`: los pone el servidor (sin permiso de columna, 42501). El último cambio gana por `modificado_en`. Para subir desde la cola sin conexión usa `Prefer: resolution=merge-duplicates` con `on_conflict` (el último cambio gana: un reenvío con `modificado_en` más viejo no cambia nada) o `resolution=ignore-duplicates` (un reenvío idéntico no hace nada). Sin `resolution`, un duplicado es 409 (23505). Al pasar el tope de filas de la persona, 500 (54000). La cola usa `on_conflict=id`.",
+        "description": "El `id` es un UUID v5 de la persona, la fecha y la plantilla: dos equipos que registran la misma sesión convergen. Es única por persona, día y plantilla: una sesión tuya con otro `id` para el mismo día y plantilla es 409 (23505), también con upsert (el conflicto de `persona_id,id` no la reemplaza). `estado` `en_curso` si y solo si `fin` es nulo, y `fin` no es anterior a `inicio` (400, 23514). `plan` es una lista de hasta 40 ejercicios y 2 KB con solo `ejercicio`, `variante`, `series`, `reps_min` y `reps_max` (cualquier otra clave, 400, 23514). `bloque_id`, si se manda, es un bloque de la agenda tuyo (23503 si no). No mandes `persona_id`, `hogar_id` ni `actualizado_en`: los pone el servidor (sin permiso de columna, 42501). El último cambio gana por `modificado_en`. Para subir desde la cola sin conexión usa `Prefer: resolution=merge-duplicates` con `on_conflict` (el último cambio gana: un reenvío con `modificado_en` más viejo no cambia nada) o `resolution=ignore-duplicates` (un reenvío idéntico no hace nada). Sin `resolution`, un duplicado es 409 (23505). Al pasar el tope de filas de la persona, 500 (54000). La cola usa `on_conflict=persona_id,id` (el viejo `on_conflict=id` da 42P10); subir el `id` de la sesión de otra persona ya no da 42501: crea la tuya.",
         "x-roles": [
           "dueno",
           "coadministrador",
@@ -6490,7 +6535,7 @@ window.ESPECIFICACION_GRAVITY = {
         "x-fase": 8,
         "parameters": [
           {
-            "$ref": "#/components/parameters/alConflicto"
+            "$ref": "#/components/parameters/alConflictoPersonaId"
           },
           {
             "$ref": "#/components/parameters/preferirUpsertEnt"
@@ -6743,7 +6788,7 @@ window.ESPECIFICACION_GRAVITY = {
         ],
         "operationId": "agregarEntSeries",
         "summary": "Agregar una serie",
-        "description": "El `id` es un UUID v5 de la persona, la sesión, el ejercicio, el número y el lado: la misma serie con otro `id` es 409 (23505). `sesion_id` es una sesión tuya que ya se subió (23503 si no: la cola reintenta); `banda_id`, si se manda, una banda tuya (23503 si no). `n` de 1 a 12, `reps` de 0 a 100, `segundos` de 0 a 900, `carga_pasos` de 0 a 60, `esfuerzo` de 1 a 5 y `descanso_real_s` de 0 a 900, o 400 (23514); `motivo_cambio` solo admite `no_disponible`, `preferencia` u `otra`. No mandes `persona_id`, `hogar_id` ni `actualizado_en`: los pone el servidor (sin permiso de columna, 42501). El último cambio gana por `modificado_en`. Para subir desde la cola sin conexión usa `Prefer: resolution=merge-duplicates` con `on_conflict` (el último cambio gana: un reenvío con `modificado_en` más viejo no cambia nada) o `resolution=ignore-duplicates` (un reenvío idéntico no hace nada). Sin `resolution`, un duplicado es 409 (23505). Al pasar el tope de filas de la persona, 500 (54000). La cola usa `on_conflict=id`.",
+        "description": "El `id` es un UUID v5 de la persona, la sesión, el ejercicio, el número y el lado: la misma serie con otro `id` es 409 (23505). `sesion_id` es una sesión tuya que ya se subió (23503 si no: la cola reintenta); `banda_id`, si se manda, una banda tuya (23503 si no). `n` de 1 a 12, `reps` de 0 a 100, `segundos` de 0 a 900, `carga_pasos` de 0 a 60, `esfuerzo` de 1 a 5 y `descanso_real_s` de 0 a 900, o 400 (23514); `motivo_cambio` solo admite `no_disponible`, `preferencia` u `otra`. No mandes `persona_id`, `hogar_id` ni `actualizado_en`: los pone el servidor (sin permiso de columna, 42501). El último cambio gana por `modificado_en`. Para subir desde la cola sin conexión usa `Prefer: resolution=merge-duplicates` con `on_conflict` (el último cambio gana: un reenvío con `modificado_en` más viejo no cambia nada) o `resolution=ignore-duplicates` (un reenvío idéntico no hace nada). Sin `resolution`, un duplicado es 409 (23505). Al pasar el tope de filas de la persona, 500 (54000). La cola usa `on_conflict=persona_id,id` (el viejo `on_conflict=id` da 42P10); subir el `id` de la serie de otra persona ya no da 42501: crea la tuya.",
         "x-roles": [
           "dueno",
           "coadministrador",
@@ -6754,7 +6799,7 @@ window.ESPECIFICACION_GRAVITY = {
         "x-fase": 8,
         "parameters": [
           {
-            "$ref": "#/components/parameters/alConflicto"
+            "$ref": "#/components/parameters/alConflictoPersonaId"
           },
           {
             "$ref": "#/components/parameters/preferirUpsertEnt"
@@ -6889,6 +6934,1187 @@ window.ESPECIFICACION_GRAVITY = {
         "operationId": "borrarEntSeries",
         "summary": "Borrar una serie",
         "description": "Borra una serie tuya. Borrar la sesión borra todas sus series. Solo lo tuyo (RLS): quien no tiene Hábitos en el hogar (la cuenta maestra, el cuidador, la cuenta Hogar) no lee ni escribe nada, y el dueño tampoco ve lo de su pareja.",
+        "x-roles": [
+          "dueno",
+          "coadministrador",
+          "familiar"
+        ],
+        "x-escribe": true,
+        "x-solo-local": true,
+        "x-fase": 8,
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/filtroIdObligatorio"
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Borrado."
+          },
+          "403": {
+            "$ref": "#/components/responses/Prohibido"
+          }
+        }
+      }
+    },
+    "/rest/v1/hab_bici_perfil": {
+      "get": {
+        "tags": [
+          "Base de datos · Hábitos · Bicicleta"
+        ],
+        "operationId": "leerBiciPerfil",
+        "summary": "Leer mi perfil de bicicleta",
+        "description": "Una fila por persona con Hábitos (se crea al primer uso): bicicleta activa, duración prevista de la salida (de 30 a 720 minutos; 240 por omisión), margen con la revisión semanal (de 0 a 240; 90), carga de piernas (`normal`, `ligera` o `por_esfuerzo`), tope de aumento de la progresión (de 5 a 50 %; 20), la lista de preparación (`preparacion`, un `jsonb` de forma fija de hasta 4 KB), los intervalos de agua y de comida (solo V2: nulos, o de 10 a 120 minutos; la app no sugiere un valor) y cuándo viste el aviso. Preferencias y reglas: ningún dato de ubicación, de ruta ni de salud. Solo lo tuyo (RLS): quien no tiene Hábitos en el hogar (la cuenta maestra, el cuidador, la cuenta Hogar) no lee ni escribe nada, y el dueño tampoco ve lo de su pareja.",
+        "x-roles": [
+          "dueno",
+          "coadministrador",
+          "familiar"
+        ],
+        "x-escribe": false,
+        "x-solo-local": true,
+        "x-fase": 8,
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/select"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Filas tuyas.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/HabBiciPerfil"
+                  }
+                },
+                "example": [
+                  {
+                    "persona_id": "e0000000-0000-4000-8000-000000000001",
+                    "hogar_id": "b0000000-0000-4000-8000-000000000001",
+                    "bicicleta_activa_id": "f8500000-0000-4000-8000-000000000001",
+                    "duracion_prevista_min": 240,
+                    "margen_revision_min": 90,
+                    "carga_piernas": "normal",
+                    "tope_aumento_pct": 20,
+                    "preparacion": [
+                      {
+                        "id": "bici_revisada",
+                        "activo": true
+                      },
+                      {
+                        "texto": "Llevar mi gorra (ejemplo)",
+                        "activo": true
+                      }
+                    ],
+                    "intervalo_agua_min": null,
+                    "intervalo_comida_min": null,
+                    "aviso_visto_en": "2026-11-23T20:00:00-06:00",
+                    "modificado_en": "2026-11-23T20:00:00-06:00"
+                  }
+                ]
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/SinSesion"
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "Base de datos · Hábitos · Bicicleta"
+        ],
+        "operationId": "agregarBiciPerfil",
+        "summary": "Crear mi perfil de bicicleta",
+        "description": "Crea tu fila de perfil (una por persona: la llave es `persona_id`, que pone el servidor; una segunda es 409, 23505). No mandes `persona_id`, `hogar_id` ni `actualizado_en`: los pone el servidor (sin permiso de columna, 42501). El último cambio gana por `modificado_en`. Para subir desde la cola sin conexión usa `Prefer: resolution=merge-duplicates` con `on_conflict=persona_id` (el último cambio gana: un reenvío con `modificado_en` más viejo no cambia nada) o `resolution=ignore-duplicates` (un reenvío idéntico no hace nada). Sin `resolution`, un duplicado es 409 (23505). Al pasar el tope de filas de la persona (1), 500 (54000). `bicicleta_activa_id`, si se manda, es una bicicleta tuya que ya se subió (23503 si no: la cola reintenta). Rangos y listas fuera de lo permitido, 400 (23514). `preparacion` es una lista de hasta 40 puntos: cada uno es `{id, activo}` del catálogo (una ficha corta en minúsculas y `_`) o, hasta 10, `{texto}` propio de 1 a 60 caracteres sin caracteres de control; cualquier otra clave (una ruta, por ejemplo) o más de 4 KB es 400 (23514).",
+        "x-roles": [
+          "dueno",
+          "coadministrador",
+          "familiar"
+        ],
+        "x-escribe": true,
+        "x-solo-local": true,
+        "x-fase": 8,
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/alConflictoEntPerfil"
+          },
+          {
+            "$ref": "#/components/parameters/preferirUpsertEnt"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "allOf": [
+                  {
+                    "$ref": "#/components/schemas/HabBiciPerfil"
+                  },
+                  {
+                    "required": [
+                      "modificado_en"
+                    ]
+                  }
+                ]
+              },
+              "example": {
+                "bicicleta_activa_id": "f8500000-0000-4000-8000-000000000001",
+                "duracion_prevista_min": 240,
+                "margen_revision_min": 90,
+                "carga_piernas": "normal",
+                "tope_aumento_pct": 20,
+                "preparacion": [
+                  {
+                    "id": "bici_revisada",
+                    "activo": true
+                  },
+                  {
+                    "texto": "Llevar mi gorra (ejemplo)",
+                    "activo": true
+                  }
+                ],
+                "intervalo_agua_min": null,
+                "intervalo_comida_min": null,
+                "aviso_visto_en": "2026-11-23T20:00:00-06:00",
+                "modificado_en": "2026-11-23T20:00:00-06:00"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "$ref": "#/components/responses/Agregado"
+          },
+          "400": {
+            "$ref": "#/components/responses/ReglaBicicleta"
+          },
+          "403": {
+            "$ref": "#/components/responses/Prohibido"
+          },
+          "409": {
+            "$ref": "#/components/responses/ConflictoBicicleta"
+          },
+          "500": {
+            "$ref": "#/components/responses/TopeBicicleta"
+          }
+        }
+      },
+      "patch": {
+        "tags": [
+          "Base de datos · Hábitos · Bicicleta"
+        ],
+        "operationId": "cambiarBiciPerfil",
+        "summary": "Cambiar mi perfil de bicicleta",
+        "description": "No mandes `persona_id`, `hogar_id` ni `actualizado_en`: los pone el servidor (sin permiso de columna, 42501). El último cambio gana por `modificado_en`. Solo hay una fila tuya: no hace falta filtro (las reglas de fila solo dejan tocar la tuya). Al cambiar `preparacion` se manda la lista completa.",
+        "x-roles": [
+          "dueno",
+          "coadministrador",
+          "familiar"
+        ],
+        "x-escribe": true,
+        "x-solo-local": true,
+        "x-fase": 8,
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/preferir"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "allOf": [
+                  {
+                    "$ref": "#/components/schemas/HabBiciPerfil"
+                  },
+                  {
+                    "minProperties": 1
+                  }
+                ]
+              },
+              "example": {
+                "carga_piernas": "ligera",
+                "modificado_en": "2026-11-24T08:00:00-06:00"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "$ref": "#/components/responses/Actualizado"
+          },
+          "204": {
+            "description": "Actualizado (sin cuerpo)."
+          },
+          "400": {
+            "$ref": "#/components/responses/ReglaBicicleta"
+          },
+          "403": {
+            "$ref": "#/components/responses/Prohibido"
+          },
+          "409": {
+            "$ref": "#/components/responses/ConflictoBicicleta"
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "Base de datos · Hábitos · Bicicleta"
+        ],
+        "operationId": "borrarBiciPerfil",
+        "summary": "Borrar mi perfil de bicicleta",
+        "description": "Borra tu fila de perfil. Para borrar toda la bicicleta a la vez usa `habBorrarMisDatos` con el alcance `bicicleta` (las cuatro tablas `hab_bici_*`; los enlaces de música no se tocan). Solo lo tuyo (RLS): quien no tiene Hábitos en el hogar (la cuenta maestra, el cuidador, la cuenta Hogar) no lee ni escribe nada, y el dueño tampoco ve lo de su pareja.",
+        "x-roles": [
+          "dueno",
+          "coadministrador",
+          "familiar"
+        ],
+        "x-escribe": true,
+        "x-solo-local": true,
+        "x-fase": 8,
+        "responses": {
+          "204": {
+            "description": "Borrado."
+          },
+          "403": {
+            "$ref": "#/components/responses/Prohibido"
+          }
+        }
+      }
+    },
+    "/rest/v1/hab_bici_bicicletas": {
+      "get": {
+        "tags": [
+          "Base de datos · Hábitos · Bicicleta"
+        ],
+        "operationId": "leerBiciBicicletas",
+        "summary": "Leer mis bicicletas",
+        "description": "Las bicicletas de la persona (hasta 20): nombre que ella escribe (de 1 a 40 caracteres), tipo (nulo, o `montana`, `ruta`, `gravel`, `urbana` u `otra`: no se supone ninguno), lo que ya marcaba su odómetro al registrarla (`odometro_inicial_m`, en metros, de 0 a 200 000 000) y los intervalos de mantenimiento propios (`intervalos`, un `jsonb` de forma fija: nulo son los valores iniciales). **El odómetro no se guarda**: se calcula (inicial, última lectura y salidas). Solo lo tuyo (RLS): quien no tiene Hábitos en el hogar (la cuenta maestra, el cuidador, la cuenta Hogar) no lee ni escribe nada, y el dueño tampoco ve lo de su pareja.",
+        "x-roles": [
+          "dueno",
+          "coadministrador",
+          "familiar"
+        ],
+        "x-escribe": false,
+        "x-solo-local": true,
+        "x-fase": 8,
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/select"
+          },
+          {
+            "$ref": "#/components/parameters/filtroId"
+          },
+          {
+            "$ref": "#/components/parameters/orden"
+          },
+          {
+            "$ref": "#/components/parameters/limite"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Filas tuyas.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/HabBiciBicicleta"
+                  }
+                },
+                "example": [
+                  {
+                    "id": "f8500000-0000-4000-8000-000000000001",
+                    "nombre": "Mi bici (ejemplo)",
+                    "tipo": "montana",
+                    "odometro_inicial_m": 350000,
+                    "intervalos": {
+                      "lubricar_cadena": {
+                        "km": 150,
+                        "semanas": 4
+                      }
+                    },
+                    "activa": true,
+                    "modificado_en": "2026-11-23T20:00:00-06:00",
+                    "persona_id": "e0000000-0000-4000-8000-000000000001",
+                    "hogar_id": "b0000000-0000-4000-8000-000000000001"
+                  }
+                ]
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/SinSesion"
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "Base de datos · Hábitos · Bicicleta"
+        ],
+        "operationId": "agregarBiciBicicletas",
+        "summary": "Agregar una bicicleta",
+        "description": "El `id` es un UUID v4 que genera el dispositivo. No mandes `persona_id`, `hogar_id` ni `actualizado_en`: los pone el servidor (sin permiso de columna, 42501). El último cambio gana por `modificado_en`. Para subir desde la cola sin conexión usa `Prefer: resolution=merge-duplicates` con `on_conflict=persona_id,id` (el último cambio gana: un reenvío con `modificado_en` más viejo no cambia nada) o `resolution=ignore-duplicates` (un reenvío idéntico no hace nada). Sin `resolution`, un duplicado propio es 409 (23505). Al pasar el tope de filas de la persona (20), 500 (54000). `intervalos` es un objeto `{tarea: {km, semanas}}` solo de las cuatro tareas con intervalo (`lubricar_cadena`, `limpiar_transmision`, `revisar_frenos_llantas`, `revision_general`), con `km` de 1 a 100 000 y `semanas` de 1 a 520 o nulos, de hasta 1 KB: un 0, otra tarea (`lectura_odometro` incluida) u otra clave es 400 (23514). Un `odometro_inicial_m` negativo o de más de 200 000 000 es 400 (23514).",
+        "x-roles": [
+          "dueno",
+          "coadministrador",
+          "familiar"
+        ],
+        "x-escribe": true,
+        "x-solo-local": true,
+        "x-fase": 8,
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/alConflictoPersonaId"
+          },
+          {
+            "$ref": "#/components/parameters/preferirUpsertEnt"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "allOf": [
+                  {
+                    "$ref": "#/components/schemas/HabBiciBicicleta"
+                  },
+                  {
+                    "required": [
+                      "id",
+                      "nombre",
+                      "modificado_en"
+                    ]
+                  }
+                ]
+              },
+              "example": {
+                "id": "f8500000-0000-4000-8000-000000000001",
+                "nombre": "Mi bici (ejemplo)",
+                "tipo": "montana",
+                "odometro_inicial_m": 350000,
+                "intervalos": {
+                  "lubricar_cadena": {
+                    "km": 150,
+                    "semanas": 4
+                  }
+                },
+                "activa": true,
+                "modificado_en": "2026-11-23T20:00:00-06:00"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "$ref": "#/components/responses/Agregado"
+          },
+          "400": {
+            "$ref": "#/components/responses/ReglaBicicleta"
+          },
+          "403": {
+            "$ref": "#/components/responses/Prohibido"
+          },
+          "409": {
+            "$ref": "#/components/responses/ConflictoBicicleta"
+          },
+          "500": {
+            "$ref": "#/components/responses/TopeBicicleta"
+          }
+        }
+      },
+      "patch": {
+        "tags": [
+          "Base de datos · Hábitos · Bicicleta"
+        ],
+        "operationId": "cambiarBiciBicicletas",
+        "summary": "Cambiar una bicicleta",
+        "description": "No mandes `persona_id`, `hogar_id` ni `actualizado_en`: los pone el servidor (sin permiso de columna, 42501). El último cambio gana por `modificado_en`. Con `?id=eq.<uuid>` ajeno no cambia nada (RLS).",
+        "x-roles": [
+          "dueno",
+          "coadministrador",
+          "familiar"
+        ],
+        "x-escribe": true,
+        "x-solo-local": true,
+        "x-fase": 8,
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/filtroIdObligatorio"
+          },
+          {
+            "$ref": "#/components/parameters/preferir"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "allOf": [
+                  {
+                    "$ref": "#/components/schemas/HabBiciBicicleta"
+                  },
+                  {
+                    "minProperties": 1
+                  }
+                ]
+              },
+              "example": {
+                "nombre": "Mi bici de montaña (ejemplo)",
+                "modificado_en": "2026-11-24T08:00:00-06:00"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "$ref": "#/components/responses/Actualizado"
+          },
+          "204": {
+            "description": "Actualizado (sin cuerpo)."
+          },
+          "400": {
+            "$ref": "#/components/responses/ReglaBicicleta"
+          },
+          "403": {
+            "$ref": "#/components/responses/Prohibido"
+          },
+          "409": {
+            "$ref": "#/components/responses/ConflictoBicicleta"
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "Base de datos · Hábitos · Bicicleta"
+        ],
+        "operationId": "borrarBiciBicicletas",
+        "summary": "Borrar una bicicleta",
+        "description": "Borra una bicicleta tuya. Sus mantenimientos se borran con ella; sus salidas quedan con `bicicleta_id` nulo (no se borran) y el perfil queda sin bicicleta activa. Solo lo tuyo (RLS): quien no tiene Hábitos en el hogar (la cuenta maestra, el cuidador, la cuenta Hogar) no lee ni escribe nada, y el dueño tampoco ve lo de su pareja.",
+        "x-roles": [
+          "dueno",
+          "coadministrador",
+          "familiar"
+        ],
+        "x-escribe": true,
+        "x-solo-local": true,
+        "x-fase": 8,
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/filtroIdObligatorio"
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Borrado."
+          },
+          "403": {
+            "$ref": "#/components/responses/Prohibido"
+          }
+        }
+      }
+    },
+    "/rest/v1/hab_bici_mantenimientos": {
+      "get": {
+        "tags": [
+          "Base de datos · Hábitos · Bicicleta"
+        ],
+        "operationId": "leerBiciMantenimientos",
+        "summary": "Leer mis mantenimientos de bicicleta",
+        "description": "Los hechos del cuidado de la bici: lubricar la cadena, limpiar la transmisión, revisar frenos y llantas, la revisión general, otra tarea y las **lecturas del odómetro** (`lectura_odometro`: «hoy marca X km», con `odometro_m` obligatorio). Lo que toca por kilómetros o semanas **no se guarda**: se calcula de aquí y de las salidas. Hasta 2 000 filas por persona. Solo lo tuyo (RLS): quien no tiene Hábitos en el hogar (la cuenta maestra, el cuidador, la cuenta Hogar) no lee ni escribe nada, y el dueño tampoco ve lo de su pareja.",
+        "x-roles": [
+          "dueno",
+          "coadministrador",
+          "familiar"
+        ],
+        "x-escribe": false,
+        "x-solo-local": true,
+        "x-fase": 8,
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/select"
+          },
+          {
+            "$ref": "#/components/parameters/filtroId"
+          },
+          {
+            "$ref": "#/components/parameters/filtroBicicletaBici"
+          },
+          {
+            "$ref": "#/components/parameters/filtroFecha"
+          },
+          {
+            "$ref": "#/components/parameters/orden"
+          },
+          {
+            "$ref": "#/components/parameters/limite"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Filas tuyas.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/HabBiciMantenimiento"
+                  }
+                },
+                "example": [
+                  {
+                    "id": "f8600000-0000-5000-8000-000000000001",
+                    "bicicleta_id": "f8500000-0000-4000-8000-000000000001",
+                    "tarea": "lubricar_cadena",
+                    "fecha": "2026-11-14",
+                    "odometro_m": 350000,
+                    "nota": null,
+                    "modificado_en": "2026-11-14T18:00:00-06:00",
+                    "persona_id": "e0000000-0000-4000-8000-000000000001",
+                    "hogar_id": "b0000000-0000-4000-8000-000000000001"
+                  }
+                ]
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/SinSesion"
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "Base de datos · Hábitos · Bicicleta"
+        ],
+        "operationId": "agregarBiciMantenimientos",
+        "summary": "Agregar un mantenimiento o una lectura del odómetro",
+        "description": "El `id` es un UUID v5 de la persona, la bicicleta, la tarea y la fecha: dos equipos que registran lo mismo convergen, y un mismo mantenimiento (bicicleta, tarea y fecha) con otro `id` es 409 (23505). `bicicleta_id` es una bicicleta tuya que ya se subió (23503 si no: la cola reintenta). `tarea` solo admite `lubricar_cadena`, `limpiar_transmision`, `revisar_frenos_llantas`, `revision_general`, `lectura_odometro` u `otra`; `odometro_m` es nulo o de 0 a 200 000 000, y una `lectura_odometro` sin `odometro_m` es 400 (23514). `nota` de hasta 120 caracteres: **no escribas lugares ni nombres de talleres** (el servidor no lo puede validar). No mandes `persona_id`, `hogar_id` ni `actualizado_en`: los pone el servidor (sin permiso de columna, 42501). El último cambio gana por `modificado_en`. Para subir desde la cola sin conexión usa `Prefer: resolution=merge-duplicates` con `on_conflict=persona_id,id` (el último cambio gana: un reenvío con `modificado_en` más viejo no cambia nada) o `resolution=ignore-duplicates` (un reenvío idéntico no hace nada). Sin `resolution`, un duplicado propio es 409 (23505). Al pasar el tope de filas de la persona (2 000), 500 (54000).",
+        "x-roles": [
+          "dueno",
+          "coadministrador",
+          "familiar"
+        ],
+        "x-escribe": true,
+        "x-solo-local": true,
+        "x-fase": 8,
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/alConflictoPersonaId"
+          },
+          {
+            "$ref": "#/components/parameters/preferirUpsertEnt"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "allOf": [
+                  {
+                    "$ref": "#/components/schemas/HabBiciMantenimiento"
+                  },
+                  {
+                    "required": [
+                      "id",
+                      "bicicleta_id",
+                      "tarea",
+                      "fecha",
+                      "modificado_en"
+                    ]
+                  }
+                ]
+              },
+              "example": {
+                "id": "f8600000-0000-5000-8000-000000000001",
+                "bicicleta_id": "f8500000-0000-4000-8000-000000000001",
+                "tarea": "lubricar_cadena",
+                "fecha": "2026-11-14",
+                "odometro_m": 350000,
+                "nota": null,
+                "modificado_en": "2026-11-14T18:00:00-06:00"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "$ref": "#/components/responses/Agregado"
+          },
+          "400": {
+            "$ref": "#/components/responses/ReglaBicicleta"
+          },
+          "403": {
+            "$ref": "#/components/responses/Prohibido"
+          },
+          "409": {
+            "$ref": "#/components/responses/ConflictoBicicleta"
+          },
+          "500": {
+            "$ref": "#/components/responses/TopeBicicleta"
+          }
+        }
+      },
+      "patch": {
+        "tags": [
+          "Base de datos · Hábitos · Bicicleta"
+        ],
+        "operationId": "cambiarBiciMantenimientos",
+        "summary": "Corregir un mantenimiento",
+        "description": "No mandes `persona_id`, `hogar_id` ni `actualizado_en`: los pone el servidor (sin permiso de columna, 42501). El último cambio gana por `modificado_en`. Con `?id=eq.<uuid>` ajeno no cambia nada (RLS).",
+        "x-roles": [
+          "dueno",
+          "coadministrador",
+          "familiar"
+        ],
+        "x-escribe": true,
+        "x-solo-local": true,
+        "x-fase": 8,
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/filtroIdObligatorio"
+          },
+          {
+            "$ref": "#/components/parameters/preferir"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "allOf": [
+                  {
+                    "$ref": "#/components/schemas/HabBiciMantenimiento"
+                  },
+                  {
+                    "minProperties": 1
+                  }
+                ]
+              },
+              "example": {
+                "odometro_m": 352000,
+                "modificado_en": "2026-11-14T18:05:00-06:00"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "$ref": "#/components/responses/Actualizado"
+          },
+          "204": {
+            "description": "Actualizado (sin cuerpo)."
+          },
+          "400": {
+            "$ref": "#/components/responses/ReglaBicicleta"
+          },
+          "403": {
+            "$ref": "#/components/responses/Prohibido"
+          },
+          "409": {
+            "$ref": "#/components/responses/ConflictoBicicleta"
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "Base de datos · Hábitos · Bicicleta"
+        ],
+        "operationId": "borrarBiciMantenimientos",
+        "summary": "Borrar un mantenimiento",
+        "description": "Borra un mantenimiento o una lectura tuyos (el odómetro y lo que toca se recalculan). Solo lo tuyo (RLS): quien no tiene Hábitos en el hogar (la cuenta maestra, el cuidador, la cuenta Hogar) no lee ni escribe nada, y el dueño tampoco ve lo de su pareja.",
+        "x-roles": [
+          "dueno",
+          "coadministrador",
+          "familiar"
+        ],
+        "x-escribe": true,
+        "x-solo-local": true,
+        "x-fase": 8,
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/filtroIdObligatorio"
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Borrado."
+          },
+          "403": {
+            "$ref": "#/components/responses/Prohibido"
+          }
+        }
+      }
+    },
+    "/rest/v1/hab_bici_salidas": {
+      "get": {
+        "tags": [
+          "Base de datos · Hábitos · Bicicleta"
+        ],
+        "operationId": "leerBiciSalidas",
+        "summary": "Leer mis salidas en bicicleta",
+        "description": "Una salida por día y número (1 a 3): fecha, hora de inicio, duración (de 1 a 1 440 minutos), distancia en metros **que escribe la persona** (de 0 a 1 000 000), desnivel (de 0 a 20 000 m), superficie (`calle`, `terreno` o `mixta`), esfuerzo percibido (1 a 5), clima, si salió acompañada (sin identificar a nadie), estado (`hecha`, `parcial` u `omitida`) y, solo si se omitió, el motivo (`clima`, `seguridad` u `otra`). **Solo números sin lugar:** no hay columna de ruta, trazo, coordenadas, enlace de ruta, domicilio, contacto ni teléfono, y la salida no se enlaza con ninguna ruta (el vínculo vive solo en el dispositivo). El historial, el promedio, la progresión y el odómetro **no se guardan**: se calculan de aquí. Hasta 1 500 filas por persona. Solo lo tuyo (RLS): quien no tiene Hábitos en el hogar (la cuenta maestra, el cuidador, la cuenta Hogar) no lee ni escribe nada, y el dueño tampoco ve lo de su pareja.",
+        "x-roles": [
+          "dueno",
+          "coadministrador",
+          "familiar"
+        ],
+        "x-escribe": false,
+        "x-solo-local": true,
+        "x-fase": 8,
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/select"
+          },
+          {
+            "$ref": "#/components/parameters/filtroId"
+          },
+          {
+            "$ref": "#/components/parameters/filtroBicicletaBici"
+          },
+          {
+            "$ref": "#/components/parameters/filtroFecha"
+          },
+          {
+            "$ref": "#/components/parameters/orden"
+          },
+          {
+            "$ref": "#/components/parameters/limite"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Filas tuyas.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/HabBiciSalida"
+                  }
+                },
+                "example": [
+                  {
+                    "id": "f8700000-0000-5000-8000-000000000001",
+                    "fecha": "2026-11-21",
+                    "n": 1,
+                    "bloque_id": null,
+                    "bicicleta_id": "f8500000-0000-4000-8000-000000000001",
+                    "inicio": "08:00:00",
+                    "duracion_min": 240,
+                    "distancia_m": 62000,
+                    "desnivel_m": 500,
+                    "superficie": "mixta",
+                    "esfuerzo": 3,
+                    "clima": "despejado",
+                    "acompanado": false,
+                    "estado": "hecha",
+                    "motivo": null,
+                    "modificado_en": "2026-11-21T12:30:00-06:00",
+                    "persona_id": "e0000000-0000-4000-8000-000000000001",
+                    "hogar_id": "b0000000-0000-4000-8000-000000000001"
+                  }
+                ]
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/SinSesion"
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "Base de datos · Hábitos · Bicicleta"
+        ],
+        "operationId": "agregarBiciSalidas",
+        "summary": "Agregar una salida",
+        "description": "El `id` es un UUID v5 de la persona, la fecha y el número del día: dos equipos que registran la misma salida convergen. Es única por día y número: otro `id` para el mismo día y número es 409 (23505), también con upsert. `bicicleta_id`, si se manda, es una bicicleta tuya y `bloque_id` un bloque de la agenda tuyo (23503 si no: la cola reintenta; al borrarlos queda nulo). `motivo` solo acompaña a una salida `omitida`; en las demás es nulo (400, 23514). `n` de 1 a 3, `duracion_min` de 1 a 1 440, `distancia_m` de 0 a 1 000 000, `desnivel_m` de 0 a 20 000 y `esfuerzo` de 1 a 5, o 400 (23514). **Ninguna ruta, coordenada, enlace de ruta, domicilio ni contacto:** una clave así no existe (sin permiso de columna, 42501). No mandes `persona_id`, `hogar_id` ni `actualizado_en`: los pone el servidor (sin permiso de columna, 42501). El último cambio gana por `modificado_en`. Para subir desde la cola sin conexión usa `Prefer: resolution=merge-duplicates` con `on_conflict=persona_id,id` (el último cambio gana: un reenvío con `modificado_en` más viejo no cambia nada) o `resolution=ignore-duplicates` (un reenvío idéntico no hace nada). Sin `resolution`, un duplicado propio es 409 (23505). Al pasar el tope de filas de la persona (1 500), 500 (54000).",
+        "x-roles": [
+          "dueno",
+          "coadministrador",
+          "familiar"
+        ],
+        "x-escribe": true,
+        "x-solo-local": true,
+        "x-fase": 8,
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/alConflictoPersonaId"
+          },
+          {
+            "$ref": "#/components/parameters/preferirUpsertEnt"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "allOf": [
+                  {
+                    "$ref": "#/components/schemas/HabBiciSalida"
+                  },
+                  {
+                    "required": [
+                      "id",
+                      "fecha",
+                      "estado",
+                      "modificado_en"
+                    ]
+                  }
+                ]
+              },
+              "example": {
+                "id": "f8700000-0000-5000-8000-000000000001",
+                "fecha": "2026-11-21",
+                "n": 1,
+                "bloque_id": null,
+                "bicicleta_id": "f8500000-0000-4000-8000-000000000001",
+                "inicio": "08:00:00",
+                "duracion_min": 240,
+                "distancia_m": 62000,
+                "desnivel_m": 500,
+                "superficie": "mixta",
+                "esfuerzo": 3,
+                "clima": "despejado",
+                "acompanado": false,
+                "estado": "hecha",
+                "motivo": null,
+                "modificado_en": "2026-11-21T12:30:00-06:00"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "$ref": "#/components/responses/Agregado"
+          },
+          "400": {
+            "$ref": "#/components/responses/ReglaBicicleta"
+          },
+          "403": {
+            "$ref": "#/components/responses/Prohibido"
+          },
+          "409": {
+            "$ref": "#/components/responses/ConflictoBicicleta"
+          },
+          "500": {
+            "$ref": "#/components/responses/TopeBicicleta"
+          }
+        }
+      },
+      "patch": {
+        "tags": [
+          "Base de datos · Hábitos · Bicicleta"
+        ],
+        "operationId": "cambiarBiciSalidas",
+        "summary": "Corregir una salida",
+        "description": "No mandes `persona_id`, `hogar_id` ni `actualizado_en`: los pone el servidor (sin permiso de columna, 42501). El último cambio gana por `modificado_en`. Con `?id=eq.<uuid>` ajeno no cambia nada (RLS).",
+        "x-roles": [
+          "dueno",
+          "coadministrador",
+          "familiar"
+        ],
+        "x-escribe": true,
+        "x-solo-local": true,
+        "x-fase": 8,
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/filtroIdObligatorio"
+          },
+          {
+            "$ref": "#/components/parameters/preferir"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "allOf": [
+                  {
+                    "$ref": "#/components/schemas/HabBiciSalida"
+                  },
+                  {
+                    "minProperties": 1
+                  }
+                ]
+              },
+              "example": {
+                "esfuerzo": 4,
+                "distancia_m": 60000,
+                "modificado_en": "2026-11-21T12:35:00-06:00"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "$ref": "#/components/responses/Actualizado"
+          },
+          "204": {
+            "description": "Actualizado (sin cuerpo)."
+          },
+          "400": {
+            "$ref": "#/components/responses/ReglaBicicleta"
+          },
+          "403": {
+            "$ref": "#/components/responses/Prohibido"
+          },
+          "409": {
+            "$ref": "#/components/responses/ConflictoBicicleta"
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "Base de datos · Hábitos · Bicicleta"
+        ],
+        "operationId": "borrarBiciSalidas",
+        "summary": "Borrar una salida",
+        "description": "Borra una salida tuya (el historial, el promedio y el odómetro se recalculan). Solo lo tuyo (RLS): quien no tiene Hábitos en el hogar (la cuenta maestra, el cuidador, la cuenta Hogar) no lee ni escribe nada, y el dueño tampoco ve lo de su pareja.",
+        "x-roles": [
+          "dueno",
+          "coadministrador",
+          "familiar"
+        ],
+        "x-escribe": true,
+        "x-solo-local": true,
+        "x-fase": 8,
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/filtroIdObligatorio"
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Borrado."
+          },
+          "403": {
+            "$ref": "#/components/responses/Prohibido"
+          }
+        }
+      }
+    },
+    "/rest/v1/hab_musica_listas": {
+      "get": {
+        "tags": [
+          "Base de datos · Hábitos · Bicicleta"
+        ],
+        "operationId": "leerMusicaListas",
+        "summary": "Leer mis enlaces de música",
+        "description": "Los enlaces `https` a listas de música de la persona, por actividad (`bicicleta`, `fuerza`, `regenerativo`, `traslado` o `devocional`) y app (`spotify`, `amazon_music` u `otra`). **Compartida** con el gimnasio («Abrir mi lista»); no es de un solo módulo. Solo el enlace: nada de lo que suena ni de cuentas. Hasta 100 filas por persona. Solo lo tuyo (RLS): quien no tiene Hábitos en el hogar (la cuenta maestra, el cuidador, la cuenta Hogar) no lee ni escribe nada, y el dueño tampoco ve lo de su pareja.",
+        "x-roles": [
+          "dueno",
+          "coadministrador",
+          "familiar"
+        ],
+        "x-escribe": false,
+        "x-solo-local": true,
+        "x-fase": 8,
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/select"
+          },
+          {
+            "$ref": "#/components/parameters/filtroId"
+          },
+          {
+            "$ref": "#/components/parameters/filtroActividadMusica"
+          },
+          {
+            "$ref": "#/components/parameters/orden"
+          },
+          {
+            "$ref": "#/components/parameters/limite"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Filas tuyas.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/HabMusicaLista"
+                  }
+                },
+                "example": [
+                  {
+                    "id": "f8800000-0000-4000-8000-000000000001",
+                    "nombre": "Lista de ejemplo",
+                    "actividad": "bicicleta",
+                    "app": "otra",
+                    "enlace": "https://musica.ejemplo.test/lista/1",
+                    "orden": 1,
+                    "modificado_en": "2026-11-23T20:00:00-06:00",
+                    "persona_id": "e0000000-0000-4000-8000-000000000001",
+                    "hogar_id": "b0000000-0000-4000-8000-000000000001"
+                  }
+                ]
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/SinSesion"
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "Base de datos · Hábitos · Bicicleta"
+        ],
+        "operationId": "agregarMusicaListas",
+        "summary": "Agregar un enlace de música",
+        "description": "El `id` es un UUID v4 que genera el dispositivo. `enlace` de 10 a 300 caracteres que **empieza por `https://`** y no lleva espacios ni saltos de línea: el dominio no se restringe, el esquema sí (`http:`, `javascript:`, `intent:`, `file:`, `content:`, `tel:`, `sms:` y `geo:` son 400, 23514). `orden` de 1 a 20. No mandes `persona_id`, `hogar_id` ni `actualizado_en`: los pone el servidor (sin permiso de columna, 42501). El último cambio gana por `modificado_en`. Para subir desde la cola sin conexión usa `Prefer: resolution=merge-duplicates` con `on_conflict=persona_id,id` (el último cambio gana: un reenvío con `modificado_en` más viejo no cambia nada) o `resolution=ignore-duplicates` (un reenvío idéntico no hace nada). Sin `resolution`, un duplicado propio es 409 (23505). Al pasar el tope de filas de la persona (100), 500 (54000).",
+        "x-roles": [
+          "dueno",
+          "coadministrador",
+          "familiar"
+        ],
+        "x-escribe": true,
+        "x-solo-local": true,
+        "x-fase": 8,
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/alConflictoPersonaId"
+          },
+          {
+            "$ref": "#/components/parameters/preferirUpsertEnt"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "allOf": [
+                  {
+                    "$ref": "#/components/schemas/HabMusicaLista"
+                  },
+                  {
+                    "required": [
+                      "id",
+                      "nombre",
+                      "actividad",
+                      "app",
+                      "enlace",
+                      "orden",
+                      "modificado_en"
+                    ]
+                  }
+                ]
+              },
+              "example": {
+                "id": "f8800000-0000-4000-8000-000000000001",
+                "nombre": "Lista de ejemplo",
+                "actividad": "bicicleta",
+                "app": "otra",
+                "enlace": "https://musica.ejemplo.test/lista/1",
+                "orden": 1,
+                "modificado_en": "2026-11-23T20:00:00-06:00"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "$ref": "#/components/responses/Agregado"
+          },
+          "400": {
+            "$ref": "#/components/responses/ReglaBicicleta"
+          },
+          "403": {
+            "$ref": "#/components/responses/Prohibido"
+          },
+          "409": {
+            "$ref": "#/components/responses/ConflictoBicicleta"
+          },
+          "500": {
+            "$ref": "#/components/responses/TopeBicicleta"
+          }
+        }
+      },
+      "patch": {
+        "tags": [
+          "Base de datos · Hábitos · Bicicleta"
+        ],
+        "operationId": "cambiarMusicaListas",
+        "summary": "Cambiar un enlace de música",
+        "description": "No mandes `persona_id`, `hogar_id` ni `actualizado_en`: los pone el servidor (sin permiso de columna, 42501). El último cambio gana por `modificado_en`. Con `?id=eq.<uuid>` ajeno no cambia nada (RLS).",
+        "x-roles": [
+          "dueno",
+          "coadministrador",
+          "familiar"
+        ],
+        "x-escribe": true,
+        "x-solo-local": true,
+        "x-fase": 8,
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/filtroIdObligatorio"
+          },
+          {
+            "$ref": "#/components/parameters/preferir"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "allOf": [
+                  {
+                    "$ref": "#/components/schemas/HabMusicaLista"
+                  },
+                  {
+                    "minProperties": 1
+                  }
+                ]
+              },
+              "example": {
+                "orden": 2,
+                "modificado_en": "2026-11-24T08:00:00-06:00"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "$ref": "#/components/responses/Actualizado"
+          },
+          "204": {
+            "description": "Actualizado (sin cuerpo)."
+          },
+          "400": {
+            "$ref": "#/components/responses/ReglaBicicleta"
+          },
+          "403": {
+            "$ref": "#/components/responses/Prohibido"
+          },
+          "409": {
+            "$ref": "#/components/responses/ConflictoBicicleta"
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "Base de datos · Hábitos · Bicicleta"
+        ],
+        "operationId": "borrarMusicaListas",
+        "summary": "Borrar un enlace de música",
+        "description": "Borra un enlace tuyo. `habBorrarMisDatos` con el alcance `bicicleta` **no** los borra (la música será un módulo propio): solo `todo` o este `DELETE`. Solo lo tuyo (RLS): quien no tiene Hábitos en el hogar (la cuenta maestra, el cuidador, la cuenta Hogar) no lee ni escribe nada, y el dueño tampoco ve lo de su pareja.",
         "x-roles": [
           "dueno",
           "coadministrador",
@@ -23252,6 +24478,47 @@ window.ESPECIFICACION_GRAVITY = {
           ]
         }
       },
+      "alConflictoPersonaId": {
+        "name": "on_conflict",
+        "in": "query",
+        "description": "Llave que identifica un reenvío de la cola sin conexión en las tablas de Hábitos con llave primaria por persona (`20261154` y `20261155`): `persona_id,id`. La app **no manda** `persona_id`: lo pone el servidor antes de buscar el conflicto. Con `Prefer: resolution=merge-duplicates` es un upsert; con `resolution=ignore-duplicates` equivale a `INSERT … ON CONFLICT (persona_id, id) DO NOTHING`. Un `on_conflict=id` solo ya no tiene llave única que lo respalde (42P10).",
+        "schema": {
+          "type": "string",
+          "enum": [
+            "persona_id,id"
+          ]
+        }
+      },
+      "alConflictoPersonaSemana": {
+        "name": "on_conflict",
+        "in": "query",
+        "description": "Llave de la revisión semanal (una por persona y semana): `persona_id,semana`. La app no manda `persona_id`. También vale `persona_id,id` (llave primaria, `20261155`); `on_conflict=id` solo da 42P10.",
+        "schema": {
+          "type": "string",
+          "enum": [
+            "persona_id,semana",
+            "persona_id,id"
+          ]
+        }
+      },
+      "filtroBicicletaBici": {
+        "name": "bicicleta_id",
+        "in": "query",
+        "description": "Filtro por bicicleta, p. ej. `eq.<uuid>`.",
+        "schema": {
+          "type": "string"
+        },
+        "example": "eq.f8500000-0000-4000-8000-000000000001"
+      },
+      "filtroActividadMusica": {
+        "name": "actividad",
+        "in": "query",
+        "description": "Filtro por actividad de la lista de música, p. ej. `eq.bicicleta`.",
+        "schema": {
+          "type": "string"
+        },
+        "example": "eq.bicicleta"
+      },
       "filtroDiaSemanaEnt": {
         "name": "dia_semana",
         "in": "query",
@@ -23586,6 +24853,54 @@ window.ESPECIFICACION_GRAVITY = {
             "example": {
               "code": "54000",
               "message": "Se llegó al tope de 3000 filas en hab_ent_sesiones.",
+              "details": null,
+              "hint": "Archiva o borra lo que ya no uses."
+            }
+          }
+        }
+      },
+      "ReglaBicicleta": {
+        "description": "No cumple una regla de la tabla (23514): un rango o una lista (`esfuerzo` de 1 a 5, `distancia_m` de 0 a 1 000 000, `duracion_min` de 1 a 1 440, `n` de 1 a 3, `odometro_m` de 0 a 200 000 000, `superficie`, `clima`, `estado`, `motivo` o `tarea` fuera de su lista), una `lectura_odometro` sin `odometro_m`, un `motivo` en una salida que no está `omitida`, un `enlace` que no empieza por `https://`, la forma de la `preparacion` de un perfil (una clave de más, más de 10 puntos propios) o de los `intervalos` de una bicicleta (otra tarea, un 0).",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/ErrorPostgrest"
+            },
+            "example": {
+              "code": "23514",
+              "message": "Un punto propio solo admite texto y activo.",
+              "details": null,
+              "hint": null
+            }
+          }
+        }
+      },
+      "ConflictoBicicleta": {
+        "description": "23503: falta algo de lo que depende (la bicicleta de un mantenimiento o de una salida, la bicicleta activa de un perfil, un bloque de la agenda que no es tuyo o aún no se sube; la cola reintenta). 23505: duplicado (el mismo `id` propio sin `resolution`, otra salida del mismo día y número con otro `id`, el mismo mantenimiento con otro `id`).",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/ErrorPostgrest"
+            },
+            "example": {
+              "code": "23505",
+              "message": "duplicate key value violates unique constraint \"hab_bici_salidas_dia_n\"",
+              "details": null,
+              "hint": null
+            }
+          }
+        }
+      },
+      "TopeBicicleta": {
+        "description": "Pasó el tope de filas por persona (código 54000, `program_limit_exceeded`): salidas 1 500, mantenimientos 2 000, bicicletas 20, listas de música 100, perfil 1. La sentencia entera se deshace; actualizar o borrar nunca lo dispara. No es de las clases que la cola reintenta: lo rechazado queda en \"requiere atención\".",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/ErrorPostgrest"
+            },
+            "example": {
+              "code": "54000",
+              "message": "Se llegó al tope de 1500 filas en hab_bici_salidas.",
               "details": null,
               "hint": "Archiva o borra lo que ya no uses."
             }
@@ -30008,6 +31323,539 @@ window.ESPECIFICACION_GRAVITY = {
           }
         }
       },
+      "HabBiciPuntoCatalogo": {
+        "type": "object",
+        "description": "Un punto de la lista de preparación que viene del catálogo de la app (su ficha y si está activo).",
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "activo"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9_]{0,39}$",
+            "description": "Ficha corta del catálogo, en minúsculas, dígitos y `_` (23514 si no)."
+          },
+          "activo": {
+            "type": "boolean"
+          }
+        }
+      },
+      "HabBiciPuntoPropio": {
+        "type": "object",
+        "description": "Un punto propio de la lista de preparación (hasta 10): un texto de 1 a 60 caracteres sin caracteres de control. Solo estas dos claves (23514 si hay otra; una `ruta`, por ejemplo, no entra).",
+        "additionalProperties": false,
+        "required": [
+          "texto"
+        ],
+        "properties": {
+          "texto": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 60,
+            "pattern": "^[^\\u0000-\\u001f\\u007f]+$"
+          },
+          "activo": {
+            "type": "boolean"
+          }
+        }
+      },
+      "HabBiciIntervalo": {
+        "type": "object",
+        "description": "Intervalo de mantenimiento de una tarea: cada cuántos kilómetros (de 1 a 100 000) o cuántas semanas (de 1 a 520). Un valor nulo desactiva esa parte de la tarea; un 0 se rechaza (23514).",
+        "additionalProperties": false,
+        "properties": {
+          "km": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "minimum": 1,
+            "maximum": 100000
+          },
+          "semanas": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "minimum": 1,
+            "maximum": 520
+          }
+        }
+      },
+      "HabBiciIntervalos": {
+        "type": "object",
+        "description": "`{tarea: {km, semanas}}` solo de las cuatro tareas con intervalo (de hasta 1 KB). Una tarea ausente usa el valor inicial; otra tarea (`lectura_odometro` incluida) o cualquier otra clave se rechaza (23514).",
+        "additionalProperties": false,
+        "properties": {
+          "lubricar_cadena": {
+            "$ref": "#/components/schemas/HabBiciIntervalo"
+          },
+          "limpiar_transmision": {
+            "$ref": "#/components/schemas/HabBiciIntervalo"
+          },
+          "revisar_frenos_llantas": {
+            "$ref": "#/components/schemas/HabBiciIntervalo"
+          },
+          "revision_general": {
+            "$ref": "#/components/schemas/HabBiciIntervalo"
+          }
+        }
+      },
+      "HabBiciPerfil": {
+        "type": "object",
+        "description": "Perfil de bicicleta de una persona (una fila; la llave es `persona_id`). Valores de las reglas y lista de preparación; sin ningún dato de ubicación, de ruta ni de salud.",
+        "properties": {
+          "persona_id": {
+            "$ref": "#/components/schemas/Uuid",
+            "readOnly": true,
+            "description": "Llave primaria. La pone el servidor: es tu persona."
+          },
+          "hogar_id": {
+            "$ref": "#/components/schemas/Uuid",
+            "readOnly": true,
+            "description": "Lo pone el servidor."
+          },
+          "bicicleta_activa_id": {
+            "$ref": "#/components/schemas/UuidONulo",
+            "description": "Bicicleta tuya (23503 si no). Si se borra la bicicleta, queda nulo."
+          },
+          "duracion_prevista_min": {
+            "type": "integer",
+            "minimum": 30,
+            "maximum": 720,
+            "default": 240
+          },
+          "margen_revision_min": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 240,
+            "default": 90,
+            "description": "Margen entre el regreso y la revisión semanal."
+          },
+          "carga_piernas": {
+            "type": "string",
+            "enum": [
+              "normal",
+              "ligera",
+              "por_esfuerzo"
+            ],
+            "default": "normal"
+          },
+          "tope_aumento_pct": {
+            "type": "integer",
+            "minimum": 5,
+            "maximum": 50,
+            "default": 20,
+            "description": "Tope de aumento de la progresión (solo informa)."
+          },
+          "preparacion": {
+            "type": "array",
+            "maxItems": 40,
+            "default": [],
+            "description": "Lista de preparación de la noche anterior, hasta 4 KB: puntos del catálogo `{id, activo}` y hasta 10 puntos propios `{texto}`. Una lista de más de 40 puntos, un punto con otra clave o más de 10 propios se rechaza (23514).",
+            "items": {
+              "oneOf": [
+                {
+                  "$ref": "#/components/schemas/HabBiciPuntoCatalogo"
+                },
+                {
+                  "$ref": "#/components/schemas/HabBiciPuntoPropio"
+                }
+              ]
+            }
+          },
+          "intervalo_agua_min": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "minimum": 10,
+            "maximum": 120,
+            "description": "Solo V2. Nulo: la app no sugiere un valor."
+          },
+          "intervalo_comida_min": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "minimum": 10,
+            "maximum": 120,
+            "description": "Solo V2. Nulo: la app no sugiere un valor."
+          },
+          "aviso_visto_en": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "Cuándo tocó «Entendido» en el aviso de la primera vez."
+          },
+          "modificado_en": {
+            "type": "string",
+            "format": "date-time",
+            "description": "Último cambio gana: un UPDATE con modificado_en más viejo se ignora sin error; uno a más de 5 minutos en el futuro se ajusta a la hora del servidor."
+          },
+          "actualizado_en": {
+            "type": "string",
+            "format": "date-time",
+            "readOnly": true,
+            "description": "Lo pone el servidor."
+          }
+        }
+      },
+      "HabBiciBicicleta": {
+        "type": "object",
+        "description": "Una bicicleta de la persona. El odómetro se calcula; no se guarda.",
+        "properties": {
+          "id": {
+            "$ref": "#/components/schemas/Uuid",
+            "description": "UUID v4 que genera el dispositivo."
+          },
+          "persona_id": {
+            "$ref": "#/components/schemas/Uuid",
+            "readOnly": true,
+            "description": "La pone el servidor: es tu persona."
+          },
+          "hogar_id": {
+            "$ref": "#/components/schemas/Uuid",
+            "readOnly": true,
+            "description": "Lo pone el servidor."
+          },
+          "nombre": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 40,
+            "description": "Lo escribe la persona; sin lugares."
+          },
+          "tipo": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "enum": [
+              "montana",
+              "ruta",
+              "gravel",
+              "urbana",
+              "otra",
+              null
+            ],
+            "description": "Nulo: no se supone ninguno."
+          },
+          "odometro_inicial_m": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 200000000,
+            "default": 0,
+            "description": "Lo que ya marcaba al registrarla, en metros."
+          },
+          "intervalos": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/HabBiciIntervalos"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Intervalos de mantenimiento propios, hasta 1 KB. Nulo: los valores iniciales."
+          },
+          "activa": {
+            "type": "boolean",
+            "default": true
+          },
+          "modificado_en": {
+            "type": "string",
+            "format": "date-time",
+            "description": "Último cambio gana: un UPDATE con modificado_en más viejo se ignora sin error; uno a más de 5 minutos en el futuro se ajusta a la hora del servidor."
+          },
+          "actualizado_en": {
+            "type": "string",
+            "format": "date-time",
+            "readOnly": true,
+            "description": "Lo pone el servidor."
+          }
+        }
+      },
+      "HabBiciMantenimiento": {
+        "type": "object",
+        "description": "Un mantenimiento hecho o una lectura del odómetro (`lectura_odometro`, con `odometro_m` obligatorio: 23514 si falta). Único por bicicleta, tarea y fecha.",
+        "properties": {
+          "id": {
+            "$ref": "#/components/schemas/Uuid",
+            "description": "UUID v5 de la persona, la bicicleta, la tarea y la fecha."
+          },
+          "persona_id": {
+            "$ref": "#/components/schemas/Uuid",
+            "readOnly": true,
+            "description": "La pone el servidor: es tu persona."
+          },
+          "hogar_id": {
+            "$ref": "#/components/schemas/Uuid",
+            "readOnly": true,
+            "description": "Lo pone el servidor."
+          },
+          "bicicleta_id": {
+            "$ref": "#/components/schemas/Uuid",
+            "description": "Bicicleta tuya (23503 si no). Al borrarla se borran sus mantenimientos."
+          },
+          "tarea": {
+            "type": "string",
+            "enum": [
+              "lubricar_cadena",
+              "limpiar_transmision",
+              "revisar_frenos_llantas",
+              "revision_general",
+              "lectura_odometro",
+              "otra"
+            ]
+          },
+          "fecha": {
+            "type": "string",
+            "format": "date"
+          },
+          "odometro_m": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "minimum": 0,
+            "maximum": 200000000,
+            "description": "Metros. Obligatorio en `lectura_odometro`."
+          },
+          "nota": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "maxLength": 120,
+            "description": "Texto libre corto; sin lugares ni nombres de talleres (el servidor no lo puede validar)."
+          },
+          "modificado_en": {
+            "type": "string",
+            "format": "date-time",
+            "description": "Último cambio gana: un UPDATE con modificado_en más viejo se ignora sin error; uno a más de 5 minutos en el futuro se ajusta a la hora del servidor."
+          },
+          "actualizado_en": {
+            "type": "string",
+            "format": "date-time",
+            "readOnly": true,
+            "description": "Lo pone el servidor."
+          }
+        }
+      },
+      "HabBiciSalida": {
+        "type": "object",
+        "description": "Una salida en bicicleta por día y número (única por persona, fecha y número). Solo números sin lugar: no existe ninguna columna de ruta, trazo, coordenadas, enlace de ruta, domicilio, contacto ni teléfono, y no se enlaza con ninguna ruta.",
+        "properties": {
+          "id": {
+            "$ref": "#/components/schemas/Uuid",
+            "description": "UUID v5 de la persona",
+            "la fecha y el número del día.": null
+          },
+          "persona_id": {
+            "$ref": "#/components/schemas/Uuid",
+            "readOnly": true,
+            "description": "La pone el servidor: es tu persona."
+          },
+          "hogar_id": {
+            "$ref": "#/components/schemas/Uuid",
+            "readOnly": true,
+            "description": "Lo pone el servidor."
+          },
+          "fecha": {
+            "type": "string",
+            "format": "date"
+          },
+          "n": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 3,
+            "default": 1,
+            "description": "Número de la salida del día."
+          },
+          "bloque_id": {
+            "$ref": "#/components/schemas/UuidONulo",
+            "description": "Bloque de la agenda de Hábitos, tuyo (23503 si no). Si se borra el bloque, queda nulo."
+          },
+          "bicicleta_id": {
+            "$ref": "#/components/schemas/UuidONulo",
+            "description": "Bicicleta tuya (23503 si no). Si se borra la bicicleta, queda nulo y la salida no suma a ningún odómetro."
+          },
+          "inicio": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "pattern": "^[0-9]{2}:[0-9]{2}(:[0-9]{2})?$",
+            "description": "Hora de inicio."
+          },
+          "duracion_min": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "minimum": 1,
+            "maximum": 1440
+          },
+          "distancia_m": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "minimum": 0,
+            "maximum": 1000000,
+            "description": "Metros; la escribe la persona."
+          },
+          "desnivel_m": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "minimum": 0,
+            "maximum": 20000
+          },
+          "superficie": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "enum": [
+              "calle",
+              "terreno",
+              "mixta",
+              null
+            ]
+          },
+          "esfuerzo": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "minimum": 1,
+            "maximum": 5
+          },
+          "clima": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "enum": [
+              "despejado",
+              "nublado",
+              "lluvia",
+              "calor",
+              "frio",
+              null
+            ]
+          },
+          "acompanado": {
+            "type": "boolean",
+            "default": false,
+            "description": "Sin identificar a nadie."
+          },
+          "estado": {
+            "type": "string",
+            "enum": [
+              "hecha",
+              "parcial",
+              "omitida"
+            ]
+          },
+          "motivo": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "enum": [
+              "clima",
+              "seguridad",
+              "otra",
+              null
+            ],
+            "description": "Solo con `omitida`; en las demás es nulo (23514)."
+          },
+          "modificado_en": {
+            "type": "string",
+            "format": "date-time",
+            "description": "Último cambio gana: un UPDATE con modificado_en más viejo se ignora sin error; uno a más de 5 minutos en el futuro se ajusta a la hora del servidor."
+          },
+          "actualizado_en": {
+            "type": "string",
+            "format": "date-time",
+            "readOnly": true,
+            "description": "Lo pone el servidor."
+          }
+        }
+      },
+      "HabMusicaLista": {
+        "type": "object",
+        "description": "Un enlace `https` a una lista de música, por actividad. Compartida entre el gimnasio y la bicicleta. Solo el enlace: nada de lo que suena ni de cuentas.",
+        "properties": {
+          "id": {
+            "$ref": "#/components/schemas/Uuid",
+            "description": "UUID v4 que genera el dispositivo."
+          },
+          "persona_id": {
+            "$ref": "#/components/schemas/Uuid",
+            "readOnly": true,
+            "description": "La pone el servidor: es tu persona."
+          },
+          "hogar_id": {
+            "$ref": "#/components/schemas/Uuid",
+            "readOnly": true,
+            "description": "Lo pone el servidor."
+          },
+          "nombre": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 60
+          },
+          "actividad": {
+            "type": "string",
+            "enum": [
+              "bicicleta",
+              "fuerza",
+              "regenerativo",
+              "traslado",
+              "devocional"
+            ]
+          },
+          "app": {
+            "type": "string",
+            "enum": [
+              "spotify",
+              "amazon_music",
+              "otra"
+            ]
+          },
+          "enlace": {
+            "type": "string",
+            "minLength": 10,
+            "maxLength": 300,
+            "pattern": "^https://[^\\s\\u0000-\\u001f\\u007f]+$",
+            "description": "Empieza por `https://` (en minúsculas), sin espacios ni saltos de línea (23514). El dominio no se restringe."
+          },
+          "orden": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 20
+          },
+          "modificado_en": {
+            "type": "string",
+            "format": "date-time",
+            "description": "Último cambio gana: un UPDATE con modificado_en más viejo se ignora sin error; uno a más de 5 minutos en el futuro se ajusta a la hora del servidor."
+          },
+          "actualizado_en": {
+            "type": "string",
+            "format": "date-time",
+            "readOnly": true,
+            "description": "Lo pone el servidor."
+          }
+        }
+      },
       "HabSobre": {
         "type": "object",
         "description": "Sobre cifrado (AES-256-GCM hecho en el teléfono). El servidor solo ve el tipo, la revisión y el tamaño.",
@@ -30975,4 +32823,4 @@ window.ESPECIFICACION_GRAVITY = {
     }
   }
 };
-window.HUELLA_ESPECIFICACION_GRAVITY = 'fnv1a32:382d5773';
+window.HUELLA_ESPECIFICACION_GRAVITY = 'fnv1a32:0f3e689a';

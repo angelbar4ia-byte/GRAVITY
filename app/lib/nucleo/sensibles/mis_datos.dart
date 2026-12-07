@@ -143,8 +143,8 @@ abstract final class RespaldoLocal {
 
 /// Aviso que se muestra antes de compartir un archivo con datos sensibles.
 const avisoDeArchivoSensible =
-    'Este archivo contiene datos de salud y de oración; guárdalo en un lugar '
-    'seguro y no lo envíes por mensajería.';
+    'Este archivo contiene datos de salud, de oración y de ubicación; guárdalo '
+    'en un lugar seguro y no lo envíes por mensajería.';
 
 /// Lo que Hábitos entrega para exportar. Lo implementa el módulo de Hábitos
 /// (descifra en memoria; esta capa nunca ve la forma de los datos).
@@ -222,6 +222,12 @@ enum AlcanceDeBorrado {
   /// este equipo, las molestias (`salud_local`) y la copia local del
   /// entrenamiento. No toca sobres ni modos de la nube.
   entrenamiento('entrenamiento'),
+
+  /// Fase 8, «Bicicleta»: las cuatro tablas `hab_bici_*` del servidor y, en este
+  /// equipo, las rutas y el contacto (`ubicacion_local`) y la copia local de la
+  /// bicicleta. **No toca los enlaces de música** (decisión del dueño del
+  /// 25/nov/2026: serán un módulo propio); solo `todo` los borra.
+  bicicleta('bicicleta'),
   todo('todo');
 
   const AlcanceDeBorrado(this.valor);
@@ -233,11 +239,19 @@ enum AlcanceDeBorrado {
     diario => {TipoSensible.diarioOracion},
     // Las molestias solo existen en el equipo: se borran de aquí.
     entrenamiento => {TipoSensible.saludLocal},
+    // Las rutas y el contacto solo existen en el equipo: se borran de aquí.
+    bicicleta => {TipoSensible.ubicacionLocal},
     todo => TipoSensible.values.toSet(),
   };
 
   /// ¿Incluye lo del entrenamiento (tablas del servidor y copia local)?
   bool get incluyeEntrenamiento => this == entrenamiento || this == todo;
+
+  /// ¿Incluye lo de la bicicleta (cuatro tablas del servidor y copia local)?
+  bool get incluyeBicicleta => this == bicicleta || this == todo;
+
+  /// ¿Incluye los enlaces de música? **Solo `todo`**.
+  bool get incluyeMusica => this == todo;
 }
 
 /// Palabra que hay que escribir para confirmar el borrado.
@@ -262,6 +276,7 @@ class BorradoDeMisDatos {
     this.nube,
     this.cola,
     this.alBorrarEntrenamiento,
+    this.alBorrarBicicleta,
   });
 
   final AlmacenDeSobres sobres;
@@ -278,6 +293,13 @@ class BorradoDeMisDatos {
   /// que de eso espera en la cola). Se llama con `entrenamiento` y con `todo`.
   final Future<void> Function(String persona)? alBorrarEntrenamiento;
 
+  /// Borra la copia local de la bicicleta de la persona (tablas locales y lo que
+  /// de eso espera en la cola). Se llama con `bicicleta` y con `todo`;
+  /// [incluirMusica] es verdadero **solo con `todo`**: con `bicicleta` los
+  /// enlaces de música se quedan.
+  final Future<void> Function(String persona, {required bool incluirMusica})?
+  alBorrarBicicleta;
+
   /// ¿La persona escribió la palabra de confirmación?
   static bool confirma(String texto) => texto.trim() == palabraDeConfirmacion;
 
@@ -292,6 +314,12 @@ class BorradoDeMisDatos {
     }
     if (alcance.incluyeEntrenamiento) {
       await alBorrarEntrenamiento?.call(persona);
+    }
+    if (alcance.incluyeBicicleta) {
+      await alBorrarBicicleta?.call(
+        persona,
+        incluirMusica: alcance.incluyeMusica,
+      );
     }
     if (alcance == AlcanceDeBorrado.todo) {
       await llaves.borrar(persona);

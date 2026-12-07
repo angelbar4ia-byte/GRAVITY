@@ -235,9 +235,10 @@ void main() {
         'hab_ent_perfil': 'persona_id',
         'hab_ent_plan_dias': 'persona_id,dia_semana',
         'hab_ent_inventario': 'persona_id,item_id',
-        'hab_ent_bandas': 'id',
-        'hab_ent_sesiones': 'id',
-        'hab_ent_series': 'id',
+        // Llave primaria (persona_id, id) desde la migración 20261154.
+        'hab_ent_bandas': 'persona_id,id',
+        'hab_ent_sesiones': 'persona_id,id',
+        'hab_ent_series': 'persona_id,id',
       };
       for (final e in esperadas.entries) {
         final p = posts(e.key).single;

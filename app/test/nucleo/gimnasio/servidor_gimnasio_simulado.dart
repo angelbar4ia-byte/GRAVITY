@@ -5,7 +5,8 @@
 /// Aplica lo que importa a la cola:
 ///
 /// - `POST /rest/v1/<tabla>?on_conflict=<llave>` con `Prefer:
-///   resolution=merge-duplicates` (upsert): la llave debe ser la de la tabla;
+///   resolution=merge-duplicates` (upsert): la llave debe ser la de la tabla
+///   (bandas, sesiones y series: `persona_id,id`, migración 20261154);
 ///   **último gana** por `modificado_en` (uno más viejo se ignora sin error);
 ///   columnas que pone el servidor (`persona_id`, `hogar_id`, `actualizado_en`)
 ///   → 42501.
@@ -182,9 +183,11 @@ class ServidorGimnasioSimulado {
     'hab_ent_perfil': ['persona_id'],
     'hab_ent_plan_dias': ['persona_id', 'dia_semana'],
     'hab_ent_inventario': ['persona_id', 'item_id'],
-    'hab_ent_bandas': ['id'],
-    'hab_ent_sesiones': ['id'],
-    'hab_ent_series': ['id'],
+    // Llave primaria (persona_id, id) desde 20261154000000: un `on_conflict=id`
+    // solo ya no tiene llave única que lo respalde (42P10).
+    'hab_ent_bandas': ['persona_id', 'id'],
+    'hab_ent_sesiones': ['persona_id', 'id'],
+    'hab_ent_series': ['persona_id', 'id'],
   };
 
   (int, Object?) _upsert(PeticionGim p) {

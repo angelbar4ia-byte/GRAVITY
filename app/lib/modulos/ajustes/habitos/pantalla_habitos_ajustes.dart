@@ -40,6 +40,8 @@ String nombreDelTipo(TipoSensible tipo) => switch (tipo) {
   TipoSensible.habitosSensibles => 'Hábitos a eliminar y consumo',
   TipoSensible.diarioOracion => 'Diario y oración',
   TipoSensible.saludLocal => 'Molestias del gimnasio (solo en este equipo)',
+  TipoSensible.ubicacionLocal =>
+    'Rutas y contacto de la bicicleta (solo en este equipo)',
 };
 
 class PantallaHabitosAjustes extends ConsumerWidget {

@@ -32,8 +32,8 @@ import '../../../nucleo/contratos/dispositivo.dart';
 import '../../../nucleo/contratos/roles.dart';
 import '../../../nucleo/contratos/rutas.dart';
 import '../../../nucleo/herramientas/herramientas.dart';
+import 'catalogo_ordenes.dart';
 import 'interprete_ordenes.dart';
-import 'orden_entrenamiento.dart';
 
 /// Barra de órdenes de navegación. Va dentro de un `ProviderScope`.
 class BarraOrdenes extends ConsumerStatefulWidget {
@@ -103,7 +103,8 @@ IconData iconoDestino(HerramientaNavegacion destino) {
 typedef _Fila = ({HerramientaNavegacion destino, String? palabra});
 
 class _BarraOrdenesState extends ConsumerState<BarraOrdenes> {
-  // Con «abre el entrenamiento» (orden_entrenamiento.dart): solo navega.
+  // Con «abre el entrenamiento» y «abre la bici» (catalogo_ordenes.dart): solo
+  // navegan.
   static final RegistroHerramientas _registro = registroDeOrdenes();
 
   final TextEditingController _control = TextEditingController();

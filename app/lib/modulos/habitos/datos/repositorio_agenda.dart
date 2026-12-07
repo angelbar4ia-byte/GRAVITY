@@ -4,6 +4,7 @@ library;
 import 'package:habitos_dominio/habitos_dominio.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
+import '../../../nucleo/cola/contrato_habitos.dart' show onConflictDeHabitos;
 import 'modelos_agenda.dart';
 
 /// Un plan de lectura con sus días materializados (regla 81).
@@ -150,7 +151,9 @@ class RepositorioAgendaSupabase implements RepositorioAgenda {
 
   @override
   Future<void> guardarBloque(BloqueHab b) async =>
-      _cliente().from('hab_bloques').upsert(b.aFila());
+      _cliente()
+          .from('hab_bloques')
+          .upsert(b.aFila(), onConflict: onConflictDeHabitos['hab_bloques']);
 
   @override
   Future<AjustesHab> ajustes() async {
@@ -195,7 +198,7 @@ class RepositorioAgendaSupabase implements RepositorioAgenda {
   @override
   Future<void> guardarRevision(RevisionHab r) async => _cliente()
       .from('hab_revisiones')
-      .upsert(r.aFila(), onConflict: 'persona_id,semana');
+      .upsert(r.aFila(), onConflict: onConflictDeHabitos['hab_revisiones']);
 
   @override
   Future<List<PlanGuardado>> planes() async {
@@ -275,7 +278,12 @@ class RepositorioAgendaSupabase implements RepositorioAgenda {
 
   @override
   Future<void> guardarMarca(MarcaBiblia m) async =>
-      _cliente().from('hab_marcas_biblia').upsert(m.aFila());
+      _cliente()
+          .from('hab_marcas_biblia')
+          .upsert(
+            m.aFila(),
+            onConflict: onConflictDeHabitos['hab_marcas_biblia'],
+          );
 
   @override
   Future<void> quitarMarca(String id) async =>

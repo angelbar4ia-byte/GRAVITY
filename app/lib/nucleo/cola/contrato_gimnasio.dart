@@ -27,6 +27,12 @@
 /// migración y falla si cualquiera de estas tablas deja de coincidir con ella.
 library;
 
+import 'contrato_bici.dart'
+    show
+        borradosBici,
+        columnasQuePoneElServidorBici,
+        destinosUpsertBici,
+        nivelesDeSubidaBici;
 import 'contrato_habitos.dart'
     show destinosUpsertHabitos, nivelesDeSubidaHabitos;
 import 'contrato_servidor.dart';
@@ -53,6 +59,10 @@ abstract final class TipoColaGimnasio {
   static const prefijo = 'habitos.gim_';
 }
 
+/// `on_conflict` de las tablas por persona con `id` (llave primaria
+/// `(persona_id, id)`, migraciones 20261154 y 20261155).
+const llavePorPersonaConId = 'persona_id,id';
+
 /// A qué tabla sube un tipo y por qué llave resuelve el conflicto.
 class DestinoUpsert {
   const DestinoUpsert(this.tabla, this.onConflict, {this.llevaId = false});
@@ -63,7 +73,8 @@ class DestinoUpsert {
   final String onConflict;
 
   /// `true` si la fila lleva su propio `id` (v4 de la banda; v5 de la sesión y
-  /// de la serie): el de la carga, no el de la petición de la cola.
+  /// de la serie): el de la carga, no el de la petición de la cola. La llave
+  /// es entonces `id` o `persona_id,id`.
   final bool llevaId;
 }
 
@@ -78,13 +89,25 @@ const Map<String, DestinoUpsert> destinosUpsertGimnasio = {
     'hab_ent_inventario',
     'persona_id,item_id',
   ),
-  TipoColaGimnasio.banda: DestinoUpsert('hab_ent_bandas', 'id', llevaId: true),
-  TipoColaGimnasio.sesion: DestinoUpsert(
-    'hab_ent_sesiones',
-    'id',
+  // Llave primaria (persona_id, id) desde `20261154000000_habitos_llaves_por_persona`:
+  // un `on_conflict=id` solo ya no tiene llave única que lo respalde (42P10).
+  // La app no manda `persona_id`: el trigger `hab_a_propio` lo pone antes de
+  // buscar el conflicto.
+  TipoColaGimnasio.banda: DestinoUpsert(
+    'hab_ent_bandas',
+    llavePorPersonaConId,
     llevaId: true,
   ),
-  TipoColaGimnasio.serie: DestinoUpsert('hab_ent_series', 'id', llevaId: true),
+  TipoColaGimnasio.sesion: DestinoUpsert(
+    'hab_ent_sesiones',
+    llavePorPersonaConId,
+    llevaId: true,
+  ),
+  TipoColaGimnasio.serie: DestinoUpsert(
+    'hab_ent_series',
+    llavePorPersonaConId,
+    llevaId: true,
+  ),
 };
 
 /// Tipo → tabla de los borrados por `id` (idempotentes: 0 filas no es error).
@@ -213,31 +236,44 @@ const List<String> raicesProhibidasEnCarga = [
   'diagn',
 ];
 
-/// Niveles de subida de **toda** la app (Finanzas y «Mi gimnasio»): lo que usa
-/// el enviador por omisión.
+/// Niveles de subida de **toda** la app (Finanzas, «Mi gimnasio» y la
+/// bicicleta): lo que usa el enviador por omisión.
 const Map<String, int> nivelesDeSubidaDeLaApp = {
   ...nivelesDeSubidaFinanzas,
   ...nivelesDeSubidaGimnasio,
   ...nivelesDeSubidaHabitos,
+  ...nivelesDeSubidaBici,
 };
 
-/// Todo lo que sube por upsert: «Mi gimnasio» y los registros de Hábitos que
-/// escribe al terminar una sesión (`contrato_habitos.dart`).
+/// Todo lo que sube por upsert: «Mi gimnasio», la bicicleta y la música, y los
+/// registros de Hábitos que escribe al terminar una sesión
+/// (`contrato_habitos.dart`).
 const Map<String, DestinoUpsert> destinosUpsertDeLaApp = {
   ...destinosUpsertGimnasio,
   ...destinosUpsertHabitos,
+  ...destinosUpsertBici,
+};
+
+/// Todos los borrados por `id` que sube la cola («Mi gimnasio», la bicicleta y
+/// los enlaces de música).
+const Map<String, String> borradosDeLaApp = {
+  ...borradosGimnasio,
+  ...borradosBici,
 };
 
 /// Columnas que pone el servidor en **todas** las tablas que sube la cola.
 const Map<String, Set<String>> columnasQuePoneElServidorDeLaApp = {
   ...columnasQuePoneElServidor,
   ...columnasQuePoneElServidorGimnasio,
+  ...columnasQuePoneElServidorBici,
 };
 
-/// Tipos de sobre que **nunca** salen del equipo (PG-03): las molestias. El
-/// servidor tampoco los admite; esto es la segunda cerradura, del lado de la
-/// app.
-const Set<String> tiposDeSobreSoloLocales = {'salud_local'};
+/// Tipos de sobre que **nunca** salen del equipo: las molestias (PG-03,
+/// `salud_local`) y las rutas y el contacto de la bicicleta (decisión D-B,
+/// `ubicacion_local`). El servidor tampoco los admite; esto es la segunda
+/// cerradura, del lado de la app. Debe coincidir con
+/// `TipoSensible.soloEnEquipo` (una prueba lo vigila).
+const Set<String> tiposDeSobreSoloLocales = {'salud_local', 'ubicacion_local'};
 
 /// `true` si la carga de una llamada a una función (`p_sobres`) lleva un sobre
 /// que solo debe vivir en el equipo. No mira el contenido (va cifrado): solo

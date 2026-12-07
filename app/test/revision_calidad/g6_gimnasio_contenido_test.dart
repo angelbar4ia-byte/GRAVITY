@@ -5,7 +5,7 @@
 // primera vez que se use el banco («revisa la capacidad y la estabilidad del
 // banco») y que la persona lo confirme. El código no lo tiene: solo hay una
 // línea suelta dentro de la explicación de dos ejercicios. La prueba queda
-// etiquetada `hallazgo` y falla hasta que se corrija.
+// corregida el 7/dic/2026: el aviso vive en MensajesGimnasio.avisoBanco.
 //
 // Para excluir solo los hallazgos que fallan hasta que se corrijan:
 //   flutter test --exclude-tags hallazgo
@@ -38,7 +38,7 @@ void main() {
             'lo usan); hoy solo dice «Revisa que el banco esté firme» dentro '
             'de la explicación de dos ejercicios',
       );
-    }, tags: 'hallazgo');
+    });
 
     test('control: los ejercicios que suben al banco dicen que esté firme', () {
       final c = catalogoGimnasio;
