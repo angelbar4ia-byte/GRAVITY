@@ -301,6 +301,24 @@ select pruebas.igual((select string_agg(column_name, ',' order by column_name co
   where table_schema = 'public' and table_name = 'hab_pareja_consentimientos'),
   'con_persona_id,concedido_en,hogar_id,permiso,persona_id,revocado_en', 'hab_pareja_consentimientos: solo quién, a quién, qué permiso y las dos fechas');
 
+-- ---------------------------------------------------------------- las dos filas deben ser del mismo hogar
+select pruebas.como('ana@ejemplo.test');
+select public.hab_pareja_conceder('bici_salida', pruebas.id_persona('alex@ejemplo.test'));
+select pruebas.como('alex@ejemplo.test');
+select public.hab_pareja_conceder('bici_salida', pruebas.id_persona('ana@ejemplo.test'));
+select pruebas.ok(public.hab_pareja_actual('bici_salida') is not null, 'Ana y Alex vuelven a ser pareja vigente (control)');
+select pruebas.como_postgres();
+insert into public.membresias (hogar_id, persona_id, rol)
+  select 'b0000000-0000-4000-8000-000000000002', pruebas.id_persona(c), 'coadministrador' from unnest(array['ana@ejemplo.test', 'alex@ejemplo.test']) c;
+update public.hab_pareja_consentimientos set hogar_id = 'b0000000-0000-4000-8000-000000000002' where persona_id = pruebas.id_persona('alex@ejemplo.test');
+select pruebas.como('ana@ejemplo.test');
+select pruebas.ok(public.hab_pareja_actual('bici_salida') is null,
+  'Si las dos filas dicen hogares distintos (aunque las dos personas estén en ambos), no hay vínculo vigente');
+select pruebas.como_postgres();
+update public.hab_pareja_consentimientos set hogar_id = 'b0000000-0000-4000-8000-000000000001' where persona_id = pruebas.id_persona('alex@ejemplo.test');
+select pruebas.como('ana@ejemplo.test');
+select public.hab_pareja_revocar('bici_salida');
+
 -- ---------------------------------------------------------------- constancias sin contenido, solo para quien las hizo
 select pruebas.igual((select count(*)::int from public.bitacora where accion in ('habitos.pareja_conceder', 'habitos.pareja_revocar')
   and persona_id = pruebas.id_persona('ana@ejemplo.test')), 2, 'Ana dejó sus constancias (conceder y revocar; una por acción y minuto)');
