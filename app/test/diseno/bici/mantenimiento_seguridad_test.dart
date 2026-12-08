@@ -109,7 +109,7 @@ void main() {
       final handle = tester.ensureSemantics();
       await montarBici(
         tester,
-        const TarjetaMantenimiento(
+        TarjetaMantenimiento(
           bicicletaTexto: 'MI BICI',
           odometroTexto: '470 km',
           tareas: [_tareas[0], _tareaSeguridad, _tareas[2]],

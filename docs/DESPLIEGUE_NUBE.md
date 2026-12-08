@@ -1,4 +1,4 @@
-# Aplicar la versión nueva a tu nube (migraciones 20261146 a 20261155 y la app)
+# Aplicar la versión nueva a tu nube (migraciones 20261146 a 20261156 y la app)
 
 > Guía para el dueño, 7/dic/2026. **Hazla en una sola sesión, sin dejar la app vieja y la base nueva (o al revés) por horas.** Nada de esto se probó contra tu Supabase real: es lo que hay que comprobar al aplicar.
 
@@ -19,7 +19,7 @@ Desde la migración `20261154` y `20261155`, las tablas de gimnasio, bicicleta, 
    ```
    supabase migration list --linked
    ```
-   Las pendientes esperadas son de `20261146000000` a `20261155000000` (Finanzas: fugas, dispersión, Realtime, cambiar reparto, pagos al corte, ingreso anulado; Hábitos: gimnasio, bicicleta, llaves por persona 1 y 2).
+   Las pendientes esperadas son de `20261146000000` a `20261156000000` (Finanzas: fugas, dispersión, Realtime, cambiar reparto, pagos al corte, ingreso anulado; Hábitos: gimnasio, bicicleta, llaves por persona 1 y 2, y solo servicios de música en las listas).
 
 ## 1. Construir e instalar la app nueva (ANTES de aplicar las migraciones)
 
@@ -44,7 +44,7 @@ Compila e instala en el teléfono y en la laptop, pero **todavía no apliques la
 ## 2. Aplicar las migraciones (en los siguientes minutos)
 
 ```
-supabase db push --dry-run     # debe listar solo 20261146 … 20261155; si lista más o menos, detente
+supabase db push --dry-run     # debe listar solo 20261146 … 20261156; si lista más o menos, detente
 supabase db push               # sin --include-seed
 ```
 
@@ -60,7 +60,7 @@ select public.fin_realtime_instalar_politica();   -- debe devolver «instalada»
 
 ## 3. Funciones Edge (solo si cambiaron)
 
-Cuando el agente del filtro D3 de la bici termine, la función del asistente cambia:
+La función del asistente cambió (filtro D3 de la bici y de la ubicación, `filtro_d3_privado.ts`); redespliégala:
 
 ```
 supabase functions deploy gravity-asistente

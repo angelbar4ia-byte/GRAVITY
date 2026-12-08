@@ -972,3 +972,8 @@ La revisión de calidad (`docs/revisiones/fase-8-bicicleta.md`) encontró 1 hall
 - **Aviso de salida sin agenda (B7-M7).** Cambiar la hora de salida sin agenda reprograma los avisos. Falta que el respaldo de los avisos lea esa hora (pedido a plataforma).
 - **Seguridad (B7-B5).** Frenos y llantas no dice «Al día» a secas: agrega «Revísalo antes de salir».
 - **Lluvia (contenido de seguridad).** El texto ya no sugiere salir en calle; sigue `borrador` hasta que lo revise una persona de seguridad vial.
+
+
+## 20. B7 cerrado en lo técnico (8/dic/2026)
+
+La revisión de calidad (`docs/revisiones/fase-8-bicicleta.md`) encontró 1 alto, 7 medios y 7 bajos; con las decisiones del dueño del 7/dic/2026 (la bici y el entrenamiento no cuentan para la racha global, Planear y Ajustes protegidas contra capturas, «Borrar bicicleta» borra también el objetivo, los registros y los bloques de la bici, y las listas de música solo aceptan servicios de música) se corrigieron A1/A2, M1, M3, M4, M5 (dominio + servidor, migración `20261156`), M6, M7, M8, B1, B2, B5 y B6. Quedan **sin cambio a propósito**: B7-B7 (`ultimaSesionDePiernas` no se conecta: el gimnasio no tiene regla de cansancio acumulado), B3 (lista corta de claves del filtro D3 solo en español) y B4 (cinco campos de texto libre que el servidor no puede vigilar). Verificado por el arquitecto: app **5218 pruebas en verde** (0 rojas), `habitos_dominio` 507, SQL 5865 afirmaciones, función del asistente 58; sin paquetes ni permisos nuevos. **Nada probado en aparato ni contra un Supabase real.** Falta la revisión del contenido de seguridad y mantenimiento (`borrador`) por un mecánico y una persona de seguridad vial, y confirmar el 911.
