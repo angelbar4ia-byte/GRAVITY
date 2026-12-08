@@ -15,6 +15,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../../diseno/diseno.dart';
+import '../../../../nucleo/papa/modo_papa.dart';
 import '../../datos/demostracion.dart' show IdsDemostracion;
 import '../../datos/transferencias.dart';
 import '../../estado/proveedores.dart';
@@ -51,6 +52,9 @@ class CuerpoAportacionCasa extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final periodo = ref.watch(periodoAportacionProvider);
     final transferencias = ref.watch(transferenciasProvider).value ?? [];
+    // Sin el módulo de Papá y Cuidados, la fila de Papá no se muestra (las
+    // referencias del dueño y la pareja no cambian).
+    final papa = ref.watch(modoPapaConectadoProvider);
     final casa = contexto.libros
         .where((l) => l.tipo == dom.TipoLibro.compartido)
         .firstOrNull;
@@ -90,6 +94,7 @@ class CuerpoAportacionCasa extends ConsumerWidget {
               DatoConMonto('Gastos de la casa en el periodo', total),
               const Divider(),
               for (final f in filas)
+                if (papa || f.clave != 'papa')
                 ListTile(
                   key: ValueKey('aporte-${f.clave}'),
                   contentPadding: EdgeInsets.zero,
@@ -188,6 +193,7 @@ class ReferenciaPorSubcuenta extends ConsumerWidget {
     final subs = ref.watch(subcuentasCasaProvider).value ?? const [];
     final esDueno =
         ref.watch(parteTransferenciaProvider) == ParteTransferencia.dueno;
+    final papa = ref.watch(modoPapaConectadoProvider);
     final repo = ref.watch(repositorioTransferenciasProvider);
     return Column(
       key: const ValueKey('aporte-por-subcuenta'),
@@ -204,13 +210,13 @@ class ReferenciaPorSubcuenta extends ConsumerWidget {
                 contentPadding: EdgeInsets.zero,
                 title: Text(s.nombre),
                 subtitle: Text(
-                  'Papá ${pct(r.papaPb)} · Dueño ${pct(r.duenoPb)} · '
-                  'Pareja ${pct(r.parejaPb)}',
+                  '${papa ? 'Papá ${pct(r.papaPb)} · ' : ''}'
+                  'Dueño ${pct(r.duenoPb)} · Pareja ${pct(r.parejaPb)}',
                 ),
                 trailing: esDueno
                     ? TextButton(
                         key: ValueKey('aporte-editar-${s.id}'),
-                        onPressed: () => _editar(context, repo, s, r),
+                        onPressed: () => _editar(context, repo, s, r, papa),
                         child: const Text('Cambiar reparto'),
                       )
                     : null,
@@ -226,6 +232,7 @@ class ReferenciaPorSubcuenta extends ConsumerWidget {
     RepositorioTransferencias repo,
     SubcuentaCasa s,
     ReparteReferencia actual,
+    bool papa,
   ) async {
     final c = {
       for (final p in ParteReferencia.values)
@@ -239,6 +246,7 @@ class ReferenciaPorSubcuenta extends ConsumerWidget {
           mainAxisSize: MainAxisSize.min,
           children: [
             for (final p in ParteReferencia.values)
+              if (papa || p != ParteReferencia.papa)
               TextField(
                 controller: c[p],
                 keyboardType: TextInputType.number,
