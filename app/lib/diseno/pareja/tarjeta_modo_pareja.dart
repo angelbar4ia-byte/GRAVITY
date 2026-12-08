@@ -12,6 +12,7 @@ library;
 import 'package:flutter/material.dart';
 
 import '../componentes/tarjeta_modulo.dart';
+import '../superficies.dart';
 import '../valores_diseno.dart';
 import 'piezas_pareja.dart';
 import 'textos_pareja.dart';
@@ -156,7 +157,10 @@ class _EstadoTarjetaModoPareja extends State<TarjetaModoPareja> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         mainAxisSize: MainAxisSize.min,
-        children: [SizedBox(height: e * 0.5), cuerpo],
+        children: [
+          SizedBox(height: e * 0.5),
+          cuerpo,
+        ],
       ),
     );
   }
@@ -175,11 +179,7 @@ class _EstadoTarjetaModoPareja extends State<TarjetaModoPareja> {
     onChanged: alCambiar,
     title: Text(
       TextosPareja.interruptor,
-      style: v.lectura(
-        tamano: 16,
-        peso: FontWeight.w700,
-        color: v.textoFuerte,
-      ),
+      style: v.lectura(tamano: 16, peso: FontWeight.w700, color: v.textoFuerte),
     ),
     subtitle: Text(estadoTexto, style: v.lectura(tamano: 14, color: v.texto)),
   );
@@ -485,7 +485,10 @@ class _OfertaVista extends StatelessWidget {
                     key: ValueKey('pareja-aceptar-${oferta.id}'),
                     onPressed: puedeAceptar ? alAceptar : null,
                     style: FilledButton.styleFrom(
-                      minimumSize: const Size(zonaTactilPareja, altoAccionPareja),
+                      minimumSize: const Size(
+                        zonaTactilPareja,
+                        altoAccionPareja,
+                      ),
                     ),
                     icon: const Icon(Icons.check, size: 20),
                     label: const Text(TextosPareja.aceptar),
@@ -501,7 +504,10 @@ class _OfertaVista extends StatelessWidget {
                     key: ValueKey('pareja-rechazar-${oferta.id}'),
                     onPressed: alRechazar,
                     style: OutlinedButton.styleFrom(
-                      minimumSize: const Size(zonaTactilPareja, altoAccionPareja),
+                      minimumSize: const Size(
+                        zonaTactilPareja,
+                        altoAccionPareja,
+                      ),
                     ),
                     icon: const Icon(Icons.close, size: 20),
                     label: const Text(TextosPareja.rechazar),

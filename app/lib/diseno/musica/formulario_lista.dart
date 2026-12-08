@@ -14,6 +14,7 @@ library;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import '../superficies.dart';
 import '../valores_diseno.dart';
 import 'piezas_musica.dart';
 import 'textos_musica.dart';
@@ -41,6 +42,7 @@ class FormularioListaMusica extends StatefulWidget {
     this.errorAlGuardar,
     this.guardando = false,
     this.sinConexion = false,
+    this.validarDesdeElInicio = false,
     this.alGuardar,
     this.alCancelar,
   });
@@ -73,6 +75,10 @@ class FormularioListaMusica extends StatefulWidget {
   /// Sin señal: avisa que se guarda en este equipo y se sube después.
   final bool sinConexion;
 
+  /// Muestra desde el primer cuadro lo que falta (nombre, enlace, actividades),
+  /// como al volver a editar una lista que ya tenía un problema.
+  final bool validarDesdeElInicio;
+
   /// La persona tocó *Guardar* y todo es válido.
   final ValueChanged<DatosListaMusica>? alGuardar;
   final VoidCallback? alCancelar;
@@ -86,7 +92,7 @@ class _EstadoFormularioListaMusica extends State<FormularioListaMusica> {
   late final TextEditingController _enlace;
   late List<ActividadMusicaVista> _actividades;
   late bool _enlaceTocado;
-  bool _intentoGuardar = false;
+  late bool _intentoGuardar;
 
   @override
   void initState() {
@@ -95,6 +101,7 @@ class _EstadoFormularioListaMusica extends State<FormularioListaMusica> {
     _enlace = TextEditingController(text: widget.enlaceInicial);
     _actividades = _sinRepetidas(widget.actividadesIniciales);
     _enlaceTocado = widget.enlaceInicial.isNotEmpty;
+    _intentoGuardar = widget.validarDesdeElInicio;
   }
 
   @override
@@ -104,8 +111,7 @@ class _EstadoFormularioListaMusica extends State<FormularioListaMusica> {
     super.dispose();
   }
 
-  String? get _errorNombre =>
-      _intentoGuardar && _nombre.text.trim().isEmpty
+  String? get _errorNombre => _intentoGuardar && _nombre.text.trim().isEmpty
       ? TextosMusica.errorNombreVacio
       : null;
 
@@ -118,7 +124,9 @@ class _EstadoFormularioListaMusica extends State<FormularioListaMusica> {
     final validar = widget.validarEnlace;
     if (validar != null) return validar(t);
     final parece =
-        t.startsWith('https://') && !t.contains(RegExp(r'\s')) && t.length >= 10;
+        t.startsWith('https://') &&
+        !t.contains(RegExp(r'\s')) &&
+        t.length >= 10;
     return parece ? null : TextosMusica.soloListasDeMusica;
   }
 
@@ -175,7 +183,9 @@ class _EstadoFormularioListaMusica extends State<FormularioListaMusica> {
           textCapitalization: TextCapitalization.sentences,
           inputFormatters: [LengthLimitingTextInputFormatter(60)],
           onChanged: (_) => setState(() {}),
-          decoration: const InputDecoration(labelText: TextosMusica.campoNombre),
+          decoration: const InputDecoration(
+            labelText: TextosMusica.campoNombre,
+          ),
         ),
         if (errorNombre != null)
           MensajeErrorMusica(texto: errorNombre)
@@ -240,7 +250,8 @@ class _EstadoFormularioListaMusica extends State<FormularioListaMusica> {
           habilitado: !w.guardando,
           alCambiar: (l) => setState(() => _actividades = l),
         ),
-        if (errorActividades != null) MensajeErrorMusica(texto: errorActividades),
+        if (errorActividades != null)
+          MensajeErrorMusica(texto: errorActividades),
         if (w.errorAlGuardar != null) ...[
           SizedBox(height: e * 1.5),
           MensajeErrorMusica(texto: w.errorAlGuardar!),

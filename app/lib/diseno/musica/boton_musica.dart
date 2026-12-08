@@ -207,7 +207,6 @@ class BotonMusica extends StatelessWidget {
           mainAxisSize: MainAxisSize.min,
           children: [
             Row(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
                 Expanded(child: principal),
                 if (hayMasListas) ...[SizedBox(width: e), flecha],

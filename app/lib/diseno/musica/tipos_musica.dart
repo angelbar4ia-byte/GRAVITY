@@ -4,13 +4,17 @@
 /// tipos simples. Cada actividad lleva **icono y palabra**, nunca solo color.
 library;
 
-import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
 /// Las diez actividades del dueño (4.1 de la especificación). `id` es el valor
 /// que guarda el servidor; `devocional` conserva su id para «Orar».
 enum ActividadMusicaVista {
-  bicicleta('bicicleta', 'Bicicleta', 'para la bicicleta', Icons.directions_bike),
+  bicicleta(
+    'bicicleta',
+    'Bicicleta',
+    'para la bicicleta',
+    Icons.directions_bike,
+  ),
   fuerza(
     'fuerza',
     'Gimnasio · fuerza',
@@ -92,7 +96,7 @@ class ListaMusicaVista {
     required this.nombre,
     required this.servicioTexto,
     required this.actividades,
-  }) : assert(actividades.length > 0, 'Una lista sirve a una actividad o más');
+  });
 
   final String id;
 
@@ -103,7 +107,8 @@ class ListaMusicaVista {
   /// muestra: GRAVITY no inicia sesión en ninguno.
   final String servicioTexto;
 
-  /// Las actividades de la lista; la **primera** es la principal.
+  /// Las actividades de la lista (una o más; nunca vacía); la **primera** es la
+  /// principal.
   final List<ActividadMusicaVista> actividades;
 
   ActividadMusicaVista get principal => actividades.first;

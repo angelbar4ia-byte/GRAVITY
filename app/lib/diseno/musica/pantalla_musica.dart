@@ -287,10 +287,7 @@ class _GrupoVacio extends StatelessWidget {
                   key: ValueKey('musica-agregar-${actividad.id}'),
                   onPressed: alAgregar,
                   style: TextButton.styleFrom(
-                    minimumSize: const Size(
-                      zonaTactilMusica,
-                      zonaTactilMusica,
-                    ),
+                    minimumSize: const Size(zonaTactilMusica, zonaTactilMusica),
                   ),
                   icon: const Icon(Icons.add, size: 18),
                   label: const Text(TextosMusica.agregarUnaLista),

@@ -48,6 +48,8 @@ export 'gadgets/teclado_monto.dart';
 export 'gadgets/uso_presupuesto.dart';
 export 'bici/bici.dart';
 export 'gimnasio/gimnasio.dart';
+export 'musica/musica.dart';
+export 'pareja/pareja.dart';
 export 'habitos/eliminar.dart';
 export 'habitos/espiritual.dart';
 export 'habitos/hoy.dart';

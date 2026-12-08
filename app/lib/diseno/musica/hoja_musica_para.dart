@@ -6,6 +6,7 @@ library;
 
 import 'package:flutter/material.dart';
 
+import '../superficies.dart';
 import '../valores_diseno.dart';
 import 'piezas_musica.dart';
 import 'textos_musica.dart';

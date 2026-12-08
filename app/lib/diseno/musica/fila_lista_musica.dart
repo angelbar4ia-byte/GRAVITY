@@ -118,10 +118,7 @@ class FilaListaMusica extends StatelessWidget {
                           SizedBox(height: e * 0.25),
                           Text(
                             lista.servicioTexto,
-                            style: v.lectura(
-                              tamano: 13.5,
-                              color: v.textoTenue,
-                            ),
+                            style: v.lectura(tamano: 13.5, color: v.textoTenue),
                           ),
                           SizedBox(height: e),
                           Wrap(
