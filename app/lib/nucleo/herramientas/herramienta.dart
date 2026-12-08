@@ -186,6 +186,7 @@ final class ContextoHerramienta {
     this.confirmado = false,
     this.esMaestra = false,
     this.modulosActivos,
+    this.papaConectado = true,
     this.navegar,
     this.abrirHoja,
     this.consultaLocal,
@@ -208,6 +209,12 @@ final class ContextoHerramienta {
   /// Módulos activos en esta instalación; `null` significa todos.
   final Set<Modulo>? modulosActivos;
 
+  /// Interruptor «Módulo de Papá y Cuidados» (`nucleo/papa/modo_papa.dart`).
+  /// Desconectado (`false`): las herramientas de Cuidados y la bandeja de
+  /// solicitudes de la cuidadora no existen para GRAVITY (no se reconocen).
+  /// Sin el parámetro vale lo de siempre.
+  final bool papaConectado;
+
   /// Abre una ruta de la app (las de `Rutas`). `null` si no hay pantalla.
   final void Function(String ruta)? navegar;
 
@@ -227,6 +234,7 @@ final class ContextoHerramienta {
     confirmado: true,
     esMaestra: esMaestra,
     modulosActivos: modulosActivos,
+    papaConectado: papaConectado,
     navegar: navegar,
     abrirHoja: abrirHoja,
     consultaLocal: consultaLocal,

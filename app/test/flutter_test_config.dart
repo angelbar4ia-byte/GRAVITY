@@ -7,9 +7,15 @@
 // `HashPin.iteracionesActuales`.
 import 'dart:async';
 
+import 'package:gravity/nucleo/papa/modo_papa.dart';
 import 'package:gravity/nucleo/seguridad/pin.dart';
 
 Future<void> testExecutable(FutureOr<void> Function() testMain) async {
   HashPin.iteracionesPorDefecto = 50;
+  // Las pruebas anteriores al interruptor «Módulo de Papá y Cuidados» (9/dic/2026)
+  // esperan el módulo conectado: se enciende por omisión en el arnés. La app
+  // real parte desconectada; las pruebas del interruptor apagado lo piden con
+  // `AlmacenModoPapaMemoria(conectado: false)` (ver test/app/modo_papa_test.dart).
+  AlmacenModoPapaMemoria.conectadoPorOmision = true;
   await testMain();
 }

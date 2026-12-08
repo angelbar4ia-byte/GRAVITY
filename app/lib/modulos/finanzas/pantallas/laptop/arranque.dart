@@ -11,6 +11,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../../../diseno/diseno.dart';
+import '../../../../nucleo/papa/modo_papa.dart';
 import '../../estado/proveedores.dart';
 import '../comunes.dart';
 import 'cuentas.dart';
@@ -138,7 +139,11 @@ class _AsistenteState extends ConsumerState<_Asistente> {
                 TextButton(
                   key: const ValueKey('arranque-libros'),
                   onPressed: () => context.go(SeccionFinanzas.ajustes.ruta),
-                  child: const Text('Libros compartidos y de papá (albaceas)'),
+                  child: Text(
+                    ref.watch(modoPapaConectadoProvider)
+                        ? 'Libros compartidos y de papá (albaceas)'
+                        : 'Libros compartidos',
+                  ),
                 ),
               ],
             ),

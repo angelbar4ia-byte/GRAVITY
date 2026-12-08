@@ -261,7 +261,8 @@ class ResumenGravity {
     bool conConsentimientoCuidados = false,
     bool papaConectado = true,
   }) {
-    VistaResumen vista(Modulo modulo) => !papaConectado && modulo == Modulo.cuidados
+    VistaResumen vista(Modulo modulo) =>
+        !papaConectado && modulo == Modulo.cuidados
         ? VistaResumen.nada
         : vistaResumen(
             rol,
@@ -388,7 +389,8 @@ final resumenGravityProvider = Provider<ResumenGravity>(
 ///
 /// Con el módulo de Papá y Cuidados desconectado ([papaConectado] `false`) no
 /// va Cuidados.
-List<Modulo> modulosDeLaBarra(Rol? rol, {bool papaConectado = true}) => rol == null
+List<Modulo> modulosDeLaBarra(Rol? rol, {bool papaConectado = true}) =>
+    rol == null
     ? const []
     : [
         ...modulosNavegables(rol, papaConectado: papaConectado),

@@ -126,7 +126,10 @@ class PantallaModoCasa extends ConsumerWidget {
                       contexto: contexto,
                       papa: papa,
                     );
-                    final personas = _SelectorPersona(estado: estado, papa: papa);
+                    final personas = _SelectorPersona(
+                      estado: estado,
+                      papa: papa,
+                    );
                     return horizontal
                         ? Row(
                             crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -193,13 +196,13 @@ class _SelectorContexto extends ConsumerWidget {
       for (final contexto in contextosCasa)
         if (papa || contexto.id != 'cuidados')
           ChoiceChip(
-          avatar: Icon(iconoDeContexto(contexto.id)),
-          label: Text(contexto.nombre),
-          selected: contexto.id == actual,
-          onSelected: (_) => ref
-              .read(controladorTabletProvider.notifier)
-              .elegirContexto(contexto.id),
-        ),
+            avatar: Icon(iconoDeContexto(contexto.id)),
+            label: Text(contexto.nombre),
+            selected: contexto.id == actual,
+            onSelected: (_) => ref
+                .read(controladorTabletProvider.notifier)
+                .elegirContexto(contexto.id),
+          ),
     ],
   );
 }
@@ -220,12 +223,12 @@ class _ContenidoContexto extends StatelessWidget {
           // «Turno de cuidados» no se muestra con el módulo desconectado.
           if (papa || titulo != tarjetaTurnoDeCuidados)
             Card(
-            child: ListTile(
-              title: Text(titulo),
-              subtitle: Text(detalle),
-              minTileHeight: 64,
+              child: ListTile(
+                title: Text(titulo),
+                subtitle: Text(detalle),
+                minTileHeight: 64,
+              ),
             ),
-          ),
       ],
     );
   }
@@ -269,16 +272,16 @@ class _SelectorPersona extends ConsumerWidget {
                         for (final usuario in estado.usuarios)
                           if (papa || !rolInactivoSinPapa(usuario.rol))
                             ListTile(
-                            leading: CircleAvatar(
-                              child: Text(
-                                usuario.nombre.characters.first.toUpperCase(),
+                              leading: CircleAvatar(
+                                child: Text(
+                                  usuario.nombre.characters.first.toUpperCase(),
+                                ),
                               ),
+                              title: Text(usuario.nombre),
+                              subtitle: Text(nombreRol(usuario.rol)),
+                              minTileHeight: 56,
+                              onTap: () => mostrarDialogoPin(context, usuario),
                             ),
-                            title: Text(usuario.nombre),
-                            subtitle: Text(nombreRol(usuario.rol)),
-                            minTileHeight: 56,
-                            onTap: () => mostrarDialogoPin(context, usuario),
-                          ),
                       ],
                     ),
             ),

@@ -165,8 +165,7 @@ Future<void> reprogramarCuidadosDeEsteEquipo(WidgetRef ref) async {
 
 /// Ruta a la que lleva tocar un aviso del servidor según su [tipo]: la toma de
 /// Cuidados abre Medicamentos; todo lo demás, la bandeja.
-String rutaAlAbrirAvisoDeTipo(String? tipo) =>
-    tipo == 'recordatorio_toma'
+String rutaAlAbrirAvisoDeTipo(String? tipo) => tipo == 'recordatorio_toma'
     ? RutasApp.cuidadosMedicamentos
     : RutasApp.avisos;
 
@@ -324,6 +323,8 @@ class _ConAvisosState extends ConsumerState<ConAvisos> {
     // recordatorios ya programados o los vuelve a programar.
     ref.listen(modoPapaConectadoProvider, (_, _) {
       unawaited(reprogramarCuidadosDeEsteEquipo(ref));
+      // También los recordatorios de pagos del libro de Papá (Finanzas).
+      unawaited(ref.read(servicioAvisosProvider).reprogramarRecordatorios());
     });
     return widget.child;
   }

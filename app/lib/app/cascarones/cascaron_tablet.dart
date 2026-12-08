@@ -79,7 +79,8 @@ class CascaronTablet extends ConsumerWidget {
     // tablet espera 10 minutos desde el último toque en vez de 2.
     final enSesionDeGimnasio = ref.watch(
       sesionGimnasioEnCursoProvider.select(
-        (persona) => persona != null && persona == estado.usuarioActivo?.personaId,
+        (persona) =>
+            persona != null && persona == estado.usuarioActivo?.personaId,
       ),
     );
 

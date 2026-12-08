@@ -17,6 +17,7 @@ import 'package:gravity/nucleo/base_local/base_local.dart';
 import 'package:gravity/nucleo/cola/proveedores_cola.dart';
 import 'package:gravity/nucleo/contratos/dispositivo.dart';
 import 'package:gravity/nucleo/contratos/roles.dart';
+import 'package:gravity/nucleo/papa/modo_papa.dart';
 import 'package:gravity/nucleo/seguridad/almacen_seguro.dart';
 import 'package:gravity/nucleo/seguridad/biometria.dart';
 import 'package:gravity/nucleo/seguridad/cifrado.dart';
@@ -44,6 +45,16 @@ Future<void> montarApp(
   ServicioBiometria? biometria,
   BaseLocal? base,
   Reloj? reloj,
+
+  /// Interruptor «Módulo de Papá y Cuidados» (9/dic/2026). Las pruebas que
+  /// montan la app lo piden **conectado** por omisión (override explícito: el
+  /// resto de las expectativas no cambia); las del interruptor apagado pasan
+  /// `papaConectado: false`, que es la configuración real de la app.
+  bool papaConectado = true,
+
+  /// Almacén del interruptor, para las pruebas que miran si se recuerda. Por
+  /// omisión, uno en memoria con [papaConectado].
+  AlmacenModoPapa? almacenPapa,
   List<Override> extras = const [],
 }) async {
   final baseUsada = base ?? BaseLocal.enMemoria();
@@ -69,6 +80,9 @@ Future<void> montarApp(
           biometria ?? const BiometriaNoDisponible(),
         ),
         baseLocalProvider.overrideWithValue(baseUsada),
+        almacenModoPapaProvider.overrideWithValue(
+          almacenPapa ?? AlmacenModoPapaMemoria(conectado: papaConectado),
+        ),
         // Hora fija (de día): las pantallas no dependen de la hora real.
         relojProvider.overrideWithValue(reloj ?? relojDePrueba),
         ...extras,

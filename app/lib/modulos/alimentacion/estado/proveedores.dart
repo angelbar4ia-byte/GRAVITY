@@ -1,6 +1,7 @@
 library;
 
-import 'package:flutter/foundation.dart' show TargetPlatform, defaultTargetPlatform;
+import 'package:flutter/foundation.dart'
+    show TargetPlatform, defaultTargetPlatform;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_riverpod/legacy.dart' show StateProvider;
 
@@ -83,11 +84,12 @@ final tiendasProvider = FutureProvider<List<Tienda>>((ref) {
 });
 
 /// Platillos contra la despensa de la cuenta que pide.
-final platillosConDespensaProvider =
-    FutureProvider<List<PlatilloConDespensa>>((ref) {
-      ref.watch(versionAlimentacionProvider);
-      return ref.watch(servicioAlimentacionProvider).platillosConLaDespensa();
-    });
+final platillosConDespensaProvider = FutureProvider<List<PlatilloConDespensa>>((
+  ref,
+) {
+  ref.watch(versionAlimentacionProvider);
+  return ref.watch(servicioAlimentacionProvider).platillosConLaDespensa();
+});
 
 /// Plataforma en uso; inyectable en pruebas.
 final plataformaLectorProvider = Provider<TargetPlatform>(
@@ -269,7 +271,9 @@ final gastosRechazadosProvider = FutureProvider<List<GastoRechazado>>((ref) {
 });
 
 /// Mis compras de Papá rechazadas que todavía puedo reenviar (v1.4).
-final solicitudesRechazadasMiasProvider = FutureProvider<List<SolicitudPago>>((ref) {
+final solicitudesRechazadasMiasProvider = FutureProvider<List<SolicitudPago>>((
+  ref,
+) {
   ref.watch(versionAlimentacionProvider);
   return ref.watch(servicioAlimentacionProvider).solicitudesRechazadasMias();
 });

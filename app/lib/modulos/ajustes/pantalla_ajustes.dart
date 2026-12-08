@@ -89,7 +89,6 @@ class PantallaAjustes extends ConsumerWidget {
               onTap: () => context.go(rutaSeccion(seccion)),
             ),
           SeccionGoogleAjustes(rol: sesion.rol, esMaestra: sesion.esMaestra),
-          OpcionModoPapa(rol: sesion.rol, esMaestra: sesion.esMaestra),
           const Divider(),
           if (esTablet) ...[
             ListTile(
@@ -116,6 +115,8 @@ class PantallaAjustes extends ConsumerWidget {
               title: const Text('Salir'),
               onTap: () => ref.read(servicioSesionProvider).salir(),
             ),
+          // Al final de la lista: no desplaza lo de siempre.
+          OpcionModoPapa(rol: sesion.rol, esMaestra: sesion.esMaestra),
         ],
       ),
     );

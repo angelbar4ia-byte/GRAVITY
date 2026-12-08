@@ -80,14 +80,11 @@ final routerProvider = Provider<GoRouter>((ref) {
     ),
     routes: rutasDeGravity(
       finanzas: ref.read(rutasFinanzasProvider),
-      habitos: _conSubmodulos(
-        ref.read(rutasHabitosProvider),
-        [
-          ...ref.read(rutasGimnasioProvider),
-          ...ref.read(rutasBicicletaProvider),
-          ...ref.read(rutasMusicaProvider),
-        ],
-      ),
+      habitos: _conSubmodulos(ref.read(rutasHabitosProvider), [
+        ...ref.read(rutasGimnasioProvider),
+        ...ref.read(rutasBicicletaProvider),
+        ...ref.read(rutasMusicaProvider),
+      ]),
     ),
     errorBuilder: (context, estado) => const _PantallaNoEncontrada(),
   );

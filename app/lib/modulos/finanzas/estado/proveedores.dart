@@ -470,20 +470,23 @@ class ContextoFinanzas {
   }
 }
 
-/// La misma carga sin el libro de Papá (el representado). Lo demás no se toca.
-CargaFinanzas _sinLibrosDePapa(CargaFinanzas carga) {
-  if (!carga.datos.libros.any((l) => l.tipo == TipoLibro.representado)) {
-    return carga;
-  }
-  return carga.copiar(
-    datos: carga.datos.copiar(
-      libros: [
-        for (final l in carga.datos.libros)
-          if (l.tipo != TipoLibro.representado) l,
-      ],
-    ),
+/// Los mismos datos sin el libro de Papá (el representado). Lo demás no se
+/// toca; el servidor tampoco.
+DatosFinanzas datosSinLibroDePapa(DatosFinanzas datos) {
+  if (!datos.libros.any((l) => l.tipo == TipoLibro.representado)) return datos;
+  return datos.copiar(
+    libros: [
+      for (final l in datos.libros)
+        if (l.tipo != TipoLibro.representado) l,
+    ],
   );
 }
+
+/// La misma carga sin el libro de Papá (el representado).
+CargaFinanzas _sinLibrosDePapa(CargaFinanzas carga) =>
+    carga.datos.libros.any((l) => l.tipo == TipoLibro.representado)
+    ? carga.copiar(datos: datosSinLibroDePapa(carga.datos))
+    : carga;
 
 /// `true` si la persona es la cuenta maestra (por la sesión o por el
 /// servidor).

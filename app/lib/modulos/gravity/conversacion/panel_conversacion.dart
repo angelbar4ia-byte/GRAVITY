@@ -108,7 +108,7 @@ class _PanelConversacionState extends ConsumerState<PanelConversacion> {
         esMaestra: _esMaestra(),
         // Con el módulo de Papá y Cuidados desconectado, sus herramientas no
         // existen para GRAVITY.
-        modulosActivos: ref.read(modulosActivosHerramientasProvider),
+        papaConectado: ref.read(modoPapaConectadoProvider),
         navegar: (ruta) {
           final propia = widget.navegar;
           if (propia != null) {

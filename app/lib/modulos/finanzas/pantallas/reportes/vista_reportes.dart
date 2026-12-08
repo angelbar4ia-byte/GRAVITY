@@ -19,6 +19,7 @@ import '../../../../app/pantallas/marco_pantalla.dart';
 import '../../../../diseno/diseno.dart';
 import '../../../../nucleo/contratos/roles.dart';
 import '../../../../nucleo/contratos/rutas.dart';
+import '../../../../nucleo/papa/modo_papa.dart';
 import '../../casos_uso/reportes.dart';
 import '../../datos/demostracion.dart' show IdsDemostracion;
 import '../../datos/patrimonio.dart';
@@ -257,6 +258,8 @@ class _TarjetaAportacion extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final c = contexto;
+    // Sin el módulo de Papá y Cuidados no se muestra la parte de Papá.
+    final papa = ref.watch(modoPapaConectadoProvider);
     // Solo si la persona ve el libro de la casa (D19).
     final casa = c.libros
         .where((l) => l.tipo == dom.TipoLibro.compartido)
@@ -289,21 +292,22 @@ class _TarjetaAportacion extends ConsumerWidget {
           DatoConMonto('Gastos de la casa en el periodo', r.totalGastoCasa),
           const Divider(),
           for (final f in r.personas)
-            ListTile(
-              key: ValueKey('reporte-aporte-${f.clave}'),
-              dense: true,
-              contentPadding: EdgeInsets.zero,
-              title: Text(f.nombre),
-              subtitle: Wrap(
-                spacing: 12,
-                children: [
-                  const Text('Referencia'),
-                  Monto(f.referencia),
-                  const Text('· Aportado'),
-                  Monto(f.aportado),
-                ],
+            if (papa || f.clave != 'papa')
+              ListTile(
+                key: ValueKey('reporte-aporte-${f.clave}'),
+                dense: true,
+                contentPadding: EdgeInsets.zero,
+                title: Text(f.nombre),
+                subtitle: Wrap(
+                  spacing: 12,
+                  children: [
+                    const Text('Referencia'),
+                    Monto(f.referencia),
+                    const Text('· Aportado'),
+                    Monto(f.aportado),
+                  ],
+                ),
               ),
-            ),
           for (final s in r.subcuentas)
             ListTile(
               key: ValueKey('reporte-sub-${s.subcuentaId}'),
@@ -311,8 +315,9 @@ class _TarjetaAportacion extends ConsumerWidget {
               contentPadding: EdgeInsets.zero,
               title: Text(s.nombre),
               subtitle: Text(
-                'Referencia: Papá ${pct(s.reparto.papaPb)} · Dueño '
-                '${pct(s.reparto.duenoPb)} · Pareja ${pct(s.reparto.parejaPb)}',
+                'Referencia: ${papa ? 'Papá ${pct(s.reparto.papaPb)} · ' : ''}'
+                'Dueño ${pct(s.reparto.duenoPb)} · '
+                'Pareja ${pct(s.reparto.parejaPb)}',
               ),
               trailing: Monto(s.aportadoTotal),
             ),

@@ -13,6 +13,7 @@ import '../../../nucleo/avisos/aviso.dart';
 import '../../../nucleo/avisos/proveedores_avisos.dart';
 import '../../../nucleo/avisos/recordatorios.dart' as av;
 import '../../../nucleo/conectividad/conectividad.dart' show hayRedProvider;
+import '../../../nucleo/papa/modo_papa.dart';
 import '../casos_uso/servicio_fase2.dart';
 import '../../../diseno/proveedores.dart' show montosOcultosProvider;
 import '../datos/ids.dart';
@@ -107,9 +108,13 @@ class FuenteVencimientosFinanzas implements av.FuenteDeVencimientos {
 /// detalle de la bandeja. El arranque los suma a los `overrides` de Riverpod.
 final List<Override> sobrescriturasAvisosFinanzas = [
   fuenteDeVencimientosProvider.overrideWith(
-    (ref) => FuenteVencimientosFinanzas(
-      () => ref.read(repositorioFinanzasProvider).actual?.datos,
-    ),
+    (ref) => FuenteVencimientosFinanzas(() {
+      final datos = ref.read(repositorioFinanzasProvider).actual?.datos;
+      // Con el módulo de Papá y Cuidados desconectado no se programan
+      // recordatorios de los pagos del libro de Papá.
+      if (datos == null || ref.read(modoPapaConectadoProvider)) return datos;
+      return datosSinLibroDePapa(datos);
+    }),
   ),
   detalleDeAvisoProvider.overrideWithValue(
     (BuildContext context, Object aviso) =>

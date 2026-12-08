@@ -161,13 +161,26 @@ final class RegistroHerramientas {
   /// Con [esMaestra] (la cuenta maestra, D19) no aparece ninguna que escriba
   /// o administre lo ajeno y, si no es la dueña, tampoco ninguna que escriba
   /// ni abra una hoja de registro (solo lectura total, [esSoloLectura]).
+  ///
+  /// Con [papaConectado] `false` (módulo de Papá y Cuidados desconectado,
+  /// `nucleo/papa/modo_papa.dart`) no aparece ninguna de Cuidados ni la bandeja
+  /// de solicitudes de la cuidadora.
   List<Herramienta> disponibles({
     required Rol rol,
     Set<Modulo>? modulosActivos,
     bool esMaestra = false,
+    bool papaConectado = true,
   }) => List.unmodifiable(
     _porNombre.values.where(
-      (h) => _motivo(h, rol, modulosActivos, esMaestra: esMaestra) == null,
+      (h) =>
+          _motivo(
+            h,
+            rol,
+            modulosActivos,
+            esMaestra: esMaestra,
+            papaConectado: papaConectado,
+          ) ==
+          null,
     ),
   );
 
@@ -177,10 +190,18 @@ final class RegistroHerramientas {
     required Rol rol,
     Set<Modulo>? modulosActivos,
     bool esMaestra = false,
+    bool papaConectado = true,
   }) {
     final h = _porNombre[nombre];
     if (h == null ||
-        _motivo(h, rol, modulosActivos, esMaestra: esMaestra) != null) {
+        _motivo(
+              h,
+              rol,
+              modulosActivos,
+              esMaestra: esMaestra,
+              papaConectado: papaConectado,
+            ) !=
+            null) {
       return null;
     }
     return h;
@@ -210,6 +231,7 @@ final class RegistroHerramientas {
       ctx.rol,
       ctx.modulosActivos,
       esMaestra: ctx.esMaestra,
+      papaConectado: ctx.papaConectado,
     );
     if (motivo != null) throw HerramientaNoDisponible(nombre, motivo);
 
@@ -238,6 +260,7 @@ final class RegistroHerramientas {
     Rol rol,
     Set<Modulo>? modulosActivos, {
     required bool esMaestra,
+    bool papaConectado = true,
   }) {
     if (!h.roles.contains(rol)) return MotivoNoDisponible.rolSinPermiso;
     // La matriz ya se revisó al registrar; se vuelve a mirar por si cambia.
@@ -251,11 +274,12 @@ final class RegistroHerramientas {
         !modulosActivos.contains(h.modulo)) {
       return MotivoNoDisponible.moduloInactivo;
     }
-    // La bandeja de solicitudes y recordatorios es de la cuidadora: vive y
-    // muere con Cuidados (módulo de Papá y Cuidados desconectado).
-    if (modulosActivos != null &&
-        h.ambito == AmbitoHerramienta.solicitudes &&
-        !modulosActivos.contains(Modulo.cuidados)) {
+    // Módulo de Papá y Cuidados desconectado: las herramientas de Cuidados y la
+    // bandeja de solicitudes de la cuidadora (que vive y muere con Cuidados)
+    // dejan de reconocerse.
+    if (!papaConectado &&
+        (h.modulo == Modulo.cuidados ||
+            h.ambito == AmbitoHerramienta.solicitudes)) {
       return MotivoNoDisponible.moduloInactivo;
     }
     return null;

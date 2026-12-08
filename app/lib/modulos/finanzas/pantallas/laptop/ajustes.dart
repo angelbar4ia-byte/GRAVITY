@@ -23,6 +23,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../../diseno/diseno.dart';
 import '../../../../nucleo/contratos/roles.dart';
+import '../../../../nucleo/papa/modo_papa.dart';
 import '../../datos/repositorio.dart';
 import '../../estado/proveedores.dart';
 import '../comunes.dart';
@@ -466,23 +467,27 @@ class _Libros extends ConsumerWidget {
     // Crear libros: adultos con Finanzas en lo suyo (la maestra no escribe en
     // lo ajeno). El de papá, solo el dueño (fin_crear_libro_representado).
     final creaLibros = c.administraHogar && !c.permiso.comoMaestra;
+    // Sin el módulo de Papá y Cuidados no hay libro de Papá, ni albaceas ni
+    // botón para crearlo.
+    final papa = ref.watch(modoPapaConectadoProvider);
     final creaRepresentado =
-        creaLibros && c.rol == Rol.dueno && !tieneRepresentado;
+        papa && creaLibros && c.rol == Rol.dueno && !tieneRepresentado;
     return TarjetaModulo(
       key: const ValueKey('ajustes-libros'),
-      titulo: 'Libros y albaceas',
+      titulo: papa ? 'Libros y albaceas' : 'Libros',
       icono: Icons.menu_book_outlined,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          const Text(
+          Text(
             'Cada adulto lleva su libro personal (lo crea el servidor al darle '
             'su rol). Un libro compartido se crea con 2 o más miembros: quien lo '
             'crea es su administrador (agrega y saca miembros, lo hace pública '
             'o privada y lo archiva) y cualquiera puede salirse, menos el '
             'último; si quedan menos de 2, el presupuesto pasa a privado para '
-            'quien se queda. El libro de papá lo llevan 1 albacea y, si '
-            'quieres, 1 suplente, que escribe solo si no hay albacea vigente.',
+            'quien se queda.'
+            '${papa ? ' El libro de papá lo llevan 1 albacea y, si quieres, 1 '
+                      'suplente, que escribe solo si no hay albacea vigente.' : ''}',
           ),
           const SizedBox(height: 8),
           for (final l in c.libros) _FilaLibro(contexto: c, libro: l),

@@ -248,14 +248,14 @@ List<Destino> destinosDe(
   for (final destino in pestanasPorRol[rol] ?? const <Destino>[])
     if (papaConectado || !_esDePapa(destino))
       if (destino.esRegistrar
-        ? opcionesRegistrar(rol, esMaestra: esMaestra).isNotEmpty
-        : (destino.modulo == null || puedeAbrir(rol, destino.modulo!)) &&
-              // La cuenta maestra no tiene Hábitos (hab_activa).
-              (destino.modulo != Modulo.habitos ||
-                  puedeUsarHabitos(rol, esMaestra: esMaestra)) &&
-              (destino.requiereLeer == null ||
-                  puede(rol, destino.requiereLeer!, Accion.leer)))
-      destino,
+          ? opcionesRegistrar(rol, esMaestra: esMaestra).isNotEmpty
+          : (destino.modulo == null || puedeAbrir(rol, destino.modulo!)) &&
+                // La cuenta maestra no tiene Hábitos (hab_activa).
+                (destino.modulo != Modulo.habitos ||
+                    puedeUsarHabitos(rol, esMaestra: esMaestra)) &&
+                (destino.requiereLeer == null ||
+                    puede(rol, destino.requiereLeer!, Accion.leer)))
+        destino,
 ];
 
 /// `true` si la pestaña es de Cuidados o de la bandeja de la cuidadora.
@@ -521,16 +521,16 @@ String? calcularRedireccion({
     }
     // La tablet pública (y la laptop) no tienen molestias aunque alguien haya
     // entrado solo para una acción.
-    if (gimnasio != null && enAccionDeTabletCasa && esRutaDeMolestias(ubicacion)) {
+    if (gimnasio != null &&
+        enAccionDeTabletCasa &&
+        esRutaDeMolestias(ubicacion)) {
       return RutasGimnasio.hoy;
     }
     // Bicicleta (Fase 8): planear, registrar y ajustar no están en la tablet
     // pública; las rutas, tampoco en la laptop; el contacto, solo donde se
     // escribió. Lo que ese equipo no tiene vuelve a la entrada de la bicicleta.
     final bici = destinoBiciDeRuta(ubicacion);
-    if (bici != null &&
-        equipo != null &&
-        !biciDisponibleEn(bici, equipo)) {
+    if (bici != null && equipo != null && !biciDisponibleEn(bici, equipo)) {
       return RutasBicicleta.hoy;
     }
     // Nunca rutas ni contacto con una acción de la tablet de la casa, aunque

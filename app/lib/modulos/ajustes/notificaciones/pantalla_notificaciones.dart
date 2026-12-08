@@ -241,20 +241,22 @@ class _Preferencias extends ConsumerWidget {
             title: const Text('Tipos de aviso'),
             children: [
               for (final tipo in tiposSilenciables)
-                SwitchListTile(
-                  key: ValueKey('avisos-tipo-${tipo.key}'),
-                  title: Text(tipo.value),
-                  subtitle: Text(textoSeveridadAviso(severidadDe(tipo.key))),
-                  value: !p.tiposSilenciados.contains(tipo.key),
-                  onChanged: (activo) => _guardar(
-                    ref,
-                    p.copiarCon(
-                      tiposSilenciados: activo
-                          ? ({...p.tiposSilenciados}..remove(tipo.key))
-                          : {...p.tiposSilenciados, tipo.key},
+                // Sin el módulo de Papá y Cuidados no se ofrecen sus tipos.
+                if (contexto.papaConectado || !avisosDePapa.contains(tipo.key))
+                  SwitchListTile(
+                    key: ValueKey('avisos-tipo-${tipo.key}'),
+                    title: Text(tipo.value),
+                    subtitle: Text(textoSeveridadAviso(severidadDe(tipo.key))),
+                    value: !p.tiposSilenciados.contains(tipo.key),
+                    onChanged: (activo) => _guardar(
+                      ref,
+                      p.copiarCon(
+                        tiposSilenciados: activo
+                            ? ({...p.tiposSilenciados}..remove(tipo.key))
+                            : {...p.tiposSilenciados, tipo.key},
+                      ),
                     ),
                   ),
-                ),
             ],
           ),
         ),

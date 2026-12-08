@@ -95,20 +95,20 @@ class CuerpoAportacionCasa extends ConsumerWidget {
               const Divider(),
               for (final f in filas)
                 if (papa || f.clave != 'papa')
-                ListTile(
-                  key: ValueKey('aporte-${f.clave}'),
-                  contentPadding: EdgeInsets.zero,
-                  title: Text(f.nombre),
-                  subtitle: Wrap(
-                    spacing: 12,
-                    children: [
-                      const Text('Referencia'),
-                      Monto(f.referencia),
-                      const Text('· Aportado'),
-                      Monto(f.aportado),
-                    ],
+                  ListTile(
+                    key: ValueKey('aporte-${f.clave}'),
+                    contentPadding: EdgeInsets.zero,
+                    title: Text(f.nombre),
+                    subtitle: Wrap(
+                      spacing: 12,
+                      children: [
+                        const Text('Referencia'),
+                        Monto(f.referencia),
+                        const Text('· Aportado'),
+                        Monto(f.aportado),
+                      ],
+                    ),
                   ),
-                ),
               const SizedBox(height: 8),
               const ReferenciaPorSubcuenta(),
               const SizedBox(height: 8),
@@ -247,11 +247,11 @@ class ReferenciaPorSubcuenta extends ConsumerWidget {
           children: [
             for (final p in ParteReferencia.values)
               if (papa || p != ParteReferencia.papa)
-              TextField(
-                controller: c[p],
-                keyboardType: TextInputType.number,
-                decoration: InputDecoration(labelText: '${p.name} (%)'),
-              ),
+                TextField(
+                  controller: c[p],
+                  keyboardType: TextInputType.number,
+                  decoration: InputDecoration(labelText: '${p.name} (%)'),
+                ),
           ],
         ),
         actions: [

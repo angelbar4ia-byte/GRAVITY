@@ -24,7 +24,7 @@
 /// de esos tipos, y lo que «Hoy» diría de Papá.
 library;
 
-import 'package:flutter/foundation.dart' show debugPrint;
+import 'package:flutter/foundation.dart' show debugPrint, visibleForTesting;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -42,15 +42,24 @@ abstract interface class AlmacenModoPapa {
 /// Almacén en memoria: el de las pruebas y el que usa la app mientras no se
 /// conecte el persistente.
 class AlmacenModoPapaMemoria implements AlmacenModoPapa {
-  AlmacenModoPapaMemoria({bool conectado = false}) : _conectado = conectado;
+  AlmacenModoPapaMemoria({bool? conectado})
+    : conectado = conectado ?? conectadoPorOmision;
 
-  bool _conectado;
+  /// Valor con el que nace un almacén en memoria sin valor explícito: la app
+  /// real parte **desconectada**. El arnés de pruebas (`test/flutter_test_config.dart`)
+  /// lo enciende para las pruebas anteriores al interruptor; las pruebas nuevas
+  /// con el interruptor apagado piden `conectado: false` de forma explícita.
+  @visibleForTesting
+  static bool conectadoPorOmision = false;
+
+  /// Lo último guardado.
+  bool conectado;
 
   @override
-  bool leer() => _conectado;
+  bool leer() => conectado;
 
   @override
-  void guardar(bool conectado) => _conectado = conectado;
+  void guardar(bool conectado) => this.conectado = conectado;
 }
 
 /// Almacén persistente por equipo, con `shared_preferences`. Lee de una copia
@@ -129,20 +138,3 @@ const String textoCuentaNoActiva = 'Esta cuenta no está activa por ahora';
 /// la cuidadora. Su cuenta ve la pantalla neutra [textoCuentaNoActiva] y no
 /// aparece con PIN en la tablet.
 bool rolInactivoSinPapa(Rol rol) => rol == Rol.cuidador;
-
-/// Módulos activos que se pasan a las herramientas de GRAVITY
-/// (`ContextoHerramienta.modulosActivos`, `RegistroHerramientas`,
-/// `InterpreteOrdenes`): `null` (todos) con el módulo conectado; sin Cuidados
-/// con el módulo desconectado. Así las herramientas y órdenes de Cuidados (y la
-/// bandeja de solicitudes de la cuidadora) dejan de reconocerse.
-Set<Modulo>? modulosActivosSegunPapa(bool papaConectado) => papaConectado
-    ? null
-    : {
-        for (final modulo in Modulo.values)
-          if (modulo != Modulo.cuidados) modulo,
-      };
-
-/// [modulosActivosSegunPapa] con el interruptor del equipo.
-final modulosActivosHerramientasProvider = Provider<Set<Modulo>?>(
-  (ref) => modulosActivosSegunPapa(ref.watch(modoPapaConectadoProvider)),
-);
