@@ -251,6 +251,11 @@ void main() {
         'https://a',
         'https://${'a' * 300}.test',
         'https://musica.ejemplo.test/a b',
+        // https, pero no es un servicio de música de la lista cerrada: el
+        // servidor lo rechazaría con 23514 (migración 20261156).
+        'https://musica.ejemplo.test/lista',
+        'https://spotify.com.malo.test/playlist/abc',
+        'https://open.spotify.com.malo.test/playlist/abc',
         // Un enlace con coordenadas es una ruta: va solo al equipo.
         'https://mapas.ejemplo.test/?q=19.432608,-99.133208',
       ]) {
@@ -323,6 +328,34 @@ void main() {
           reason: k,
         );
       }
+    });
+
+    test('un https que no es de un servicio de música no entra a la cola', () {
+      Map<String, Object?> fila(String enlace) => {
+        'id': IdsBici.bicicleta(),
+        'nombre': 'Lista',
+        'actividad': 'bicicleta',
+        'app': 'spotify',
+        'enlace': enlace,
+        'orden': 1,
+        'modificado_en': '2026-11-28T10:00:00Z',
+      };
+      expect(
+        () => validarFilaBici(
+          'hab_musica_listas',
+          fila('https://cualquier-sitio.ejemplo.test/lista/abc'),
+        ),
+        throwsA(isA<FilaBiciInvalida>()),
+      );
+      // Los servicios de la lista sí pasan.
+      validarFilaBici(
+        'hab_musica_listas',
+        fila('https://open.spotify.com/playlist/abc123'),
+      );
+      validarFilaBici(
+        'hab_musica_listas',
+        fila('https://music.apple.com/mx/playlist/abc'),
+      );
     });
 
     test('el error nombra el campo y nunca el valor', () {

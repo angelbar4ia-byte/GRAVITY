@@ -3,7 +3,8 @@
 /// bici con su estado.
 ///
 /// Una tarea sin ningún registro dice **«Sin registro»**, nunca «vencida»; una
-/// que toca dice «Toca» y no bloquea nada. Los intervalos son un punto de
+/// que toca dice «Toca» y no bloquea nada. Una tarea de seguridad (frenos y
+/// llantas) al día dice **«Revísalo»**, nunca «Al día» a secas (B7-B5). Los intervalos son un punto de
 /// partida marcado «Borrador» y la tarjeta pide confirmarlos con el manual o
 /// el taller. Cada estado lleva icono y palabra.
 library;
@@ -46,7 +47,7 @@ class TareaMantenimientoVista {
   /// Lo que lee el lector de pantalla.
   String get anuncio => [
     nombre,
-    estado.texto.toLowerCase(),
+    estado.anuncio,
     ?intervaloTexto,
     ?ultimaVezTexto,
     ?faltaTexto,
@@ -200,6 +201,7 @@ class _FilaTarea extends StatelessWidget {
     final e = v.espacio;
     final color = switch (tarea.estado) {
       EstadoTarea.alDia => v.exito,
+      EstadoTarea.revisalo => v.acento,
       EstadoTarea.toca => v.alerta,
       EstadoTarea.sinRegistro => v.textoTenue,
     };
@@ -240,8 +242,22 @@ class _FilaTarea extends StatelessWidget {
                     texto: tarea.estado.texto,
                     icono: tarea.estado.icono,
                     color: color,
-                    enfasis: tarea.estado == EstadoTarea.toca,
+                    enfasis:
+                        tarea.estado == EstadoTarea.toca ||
+                        tarea.estado == EstadoTarea.revisalo,
                   ),
+                  if (tarea.estado == EstadoTarea.revisalo)
+                    Padding(
+                      padding: EdgeInsets.only(top: e),
+                      child: Text(
+                        TextosBici.revisaloAntesDeSalir,
+                        style: v.lectura(
+                          tamano: 14,
+                          peso: FontWeight.w600,
+                          color: v.texto,
+                        ),
+                      ),
+                    ),
                   if (tarea.ultimaVezTexto != null || tarea.faltaTexto != null)
                     Padding(
                       padding: EdgeInsets.only(top: e),

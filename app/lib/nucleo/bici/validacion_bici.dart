@@ -10,14 +10,15 @@
 /// - Ninguna clave de una fila habla de ubicación, rutas ni contacto
 ///   ([claveHablaDeUbicacion], CA-B-18 y CA-B-25).
 /// - Un **enlace de música con coordenadas** se rechaza: es una ruta y vive
-///   solo en el equipo (`enlaceLlevaUbicacion` del dominio).
+///   solo en el equipo (`enlaceLlevaUbicacion` del dominio). Y el enlace debe
+///   ser de un servicio de música de la lista cerrada (`esEnlaceDeMusica`).
 ///
 /// Los errores dicen **qué campo** falló, nunca su valor (R6).
 library;
 
 import 'dart:convert';
 
-import 'package:habitos_dominio/habitos_dominio.dart' show enlaceLlevaUbicacion;
+import 'package:habitos_dominio/habitos_dominio.dart' show enlaceLlevaUbicacion, esEnlaceDeMusica;
 
 import '../cola/contrato_bici.dart';
 
@@ -215,6 +216,9 @@ void validarFilaBici(String tabla, Map<String, Object?> fila) {
       }
       // Un enlace con coordenadas es una ruta: va solo al equipo (PB-15).
       if (enlaceLlevaUbicacion(enlace)) mal('enlace');
+      // Solo servicios de música: la misma lista exacta de 27 anfitriones que
+      // el servidor (migración 20261156); si no, daría 23514 y no entra.
+      if (!esEnlaceDeMusica(enlace)) mal('enlace');
       entero('orden', 1, 20);
     default:
       mal('tabla');

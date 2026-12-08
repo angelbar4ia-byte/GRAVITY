@@ -8,6 +8,7 @@ import 'dart:convert';
 import 'dart:io' show SocketException;
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:gravity/diseno/diseno.dart' as ui show EstadoTarea;
 import 'package:gravity/modulos/habitos/bicicleta/casos_uso/servicio_bicicleta.dart';
 import 'package:gravity/modulos/habitos/bicicleta/pantallas/vistas_bici.dart';
 import 'package:gravity/modulos/habitos/casos_uso/objetivos_propios.dart';
@@ -344,14 +345,39 @@ void main() {
       for (final v in vistas) {
         final esFrenos = v.id == TareaMantenimiento.revisarFrenosLlantas.id;
         expect(
-          v.faltaTexto ?? '',
-          esFrenos
-              ? contains(MensajesBici.revisalo)
-              : isNot(contains(MensajesBici.revisalo)),
+          v.estado,
+          esFrenos ? ui.EstadoTarea.revisalo : ui.EstadoTarea.alDia,
           reason: v.id,
         );
-        expect(v.anuncio, esFrenos ? contains('Revísalo') : isNot(contains('Revísalo')));
+        expect(
+          v.anuncio,
+          esFrenos
+              ? contains(MensajesBici.revisalo)
+              : isNot(contains('Revísalo')),
+          reason: v.id,
+        );
+        expect(MensajesBici.revisalo, ui.EstadoTarea.revisalo.anuncio);
       }
+    });
+    test('«Toca» y «Sin registro» no cambian, ni en frenos y llantas', () {
+      for (final e in [EstadoTarea.toca, EstadoTarea.sinRegistro]) {
+        expect(
+          estadoTareaVista(e, esDeSeguridad: true),
+          estadoTareaVista(e),
+          reason: '$e',
+        );
+      }
+      expect(estadoTareaVista(EstadoTarea.toca), ui.EstadoTarea.toca);
+      expect(
+        estadoTareaVista(EstadoTarea.sinRegistro),
+        ui.EstadoTarea.sinRegistro,
+      );
+      expect(estadoTareaVista(EstadoTarea.desactivada), isNull);
+      expect(
+        estadoTareaVista(EstadoTarea.alDia, esDeSeguridad: true),
+        ui.EstadoTarea.revisalo,
+      );
+      expect(estadoTareaVista(EstadoTarea.alDia), ui.EstadoTarea.alDia);
     });
     test('solo frenos y llantas es de seguridad', () {
       expect(

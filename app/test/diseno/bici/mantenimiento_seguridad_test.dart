@@ -34,6 +34,16 @@ const _tareas = [
   ),
 ];
 
+/// Frenos y llantas (de seguridad) «al día»: dice «Revísalo», no «Al día».
+const _tareaSeguridad = TareaMantenimientoVista(
+  id: 'revisar_frenos_llantas',
+  nombre: 'Revisar frenos y llantas',
+  estado: EstadoTarea.revisalo,
+  intervaloTexto: 'Cada 300 km o 8 semanas',
+  ultimaVezTexto: 'Hecha el 28 sep',
+  faltaTexto: 'faltan 3 sem.',
+);
+
 const _consejos = [
   ConsejoSeguridadVista(
     titulo: 'En calle',
@@ -91,6 +101,65 @@ void main() {
       expect(todo.contains('vencid'), isFalse);
       expect(todo.contains('atrasad'), isFalse);
       expect(find.text(TextosBici.sinRegistroNota), findsOneWidget);
+    });
+
+    testWidgets('una tarea de seguridad al día dice «Revísalo» con icono y '
+        'frase completa, y nunca «Al día»; la que no es de seguridad sigue '
+        'diciendo «Al día»', (tester) async {
+      final handle = tester.ensureSemantics();
+      await montarBici(
+        tester,
+        const TarjetaMantenimiento(
+          bicicletaTexto: 'MI BICI',
+          odometroTexto: '470 km',
+          tareas: [_tareas[0], _tareaSeguridad, _tareas[2]],
+        ),
+      );
+      expect(find.text('Revísalo'), findsOneWidget);
+      expect(find.byIcon(EstadoTarea.revisalo.icono), findsWidgets);
+      expect(find.text(TextosBici.revisaloAntesDeSalir), findsOneWidget);
+      // «Al día» aparece una sola vez: la de lubricar la cadena.
+      expect(find.text('Al día'), findsOneWidget);
+      expect(find.text('Sin registro'), findsOneWidget);
+      final etiquetas = etiquetasAccesibles(tester);
+      expect(
+        etiquetas.any(
+          (e) =>
+              e.startsWith('Revisar frenos y llantas, Revísalo antes de salir') &&
+              !e.toLowerCase().contains('al día'),
+        ),
+        isTrue,
+        reason: '$etiquetas',
+      );
+      final todo = textosVisibles(tester).join(' ').toLowerCase();
+      expect(todo.contains('vencid'), isFalse);
+      expect(todo.contains('racha'), isFalse);
+      handle.dispose();
+    });
+
+    testWidgets('el estado «Revísalo» cabe con letra al 200 % en 360 y 900 dp '
+        'y su botón mide 48 dp', (tester) async {
+      for (final ancho in [360.0, 900.0]) {
+        final desbordes = await recolectarDesbordes(() async {
+          await montarBici(
+            tester,
+            TarjetaMantenimiento(
+              bicicletaTexto: 'MI BICI CON UN NOMBRE MUY LARGO',
+              odometroTexto: '12 470 km',
+              tareas: const [_tareaSeguridad],
+              alHecho: (_) {},
+            ),
+            ancho: ancho,
+            letra: 2.0,
+          );
+        });
+        expect(desbordes, isEmpty, reason: '$ancho dp');
+        final boton = find.widgetWithText(
+          OutlinedButton,
+          'Hecho: Revisar frenos y llantas',
+        );
+        expect(tester.getSize(boton).height, greaterThanOrEqualTo(48));
+      }
     });
 
     testWidgets('*Hecho* entrega el id de la tarea y mide 48 dp', (

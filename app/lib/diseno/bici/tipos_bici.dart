@@ -120,8 +120,13 @@ enum EncajeRevision {
 
 /// Estado de una tarea de mantenimiento (4.8). **Nunca «vencida»**: sin
 /// ningún registro es «sin registro», y «toca» no bloquea nada.
+///
+/// «Revísalo» (B7-B5) es el «al día» de una tarea **de seguridad** (frenos y
+/// llantas): como no se puede saber por los kilómetros si de verdad está bien,
+/// nunca dice «Al día» a secas; invita a mirarla antes de salir. No bloquea.
 enum EstadoTarea {
   alDia('Al día', Icons.check_circle_outline),
+  revisalo('Revísalo', Icons.visibility_outlined),
   toca('Toca', Icons.build_outlined),
   sinRegistro('Sin registro', Icons.help_outline);
 
@@ -129,6 +134,10 @@ enum EstadoTarea {
 
   final String texto;
   final IconData icono;
+
+  /// Lo que dice el lector de pantalla (más claro que la etiqueta corta).
+  String get anuncio =>
+      this == revisalo ? 'Revísalo antes de salir' : texto.toLowerCase();
 }
 
 /// A qué app externa apunta un enlace (3.1 y 3.12).

@@ -91,7 +91,7 @@ ListaMusica lista({
   String nombre = 'Para pedalear (ejemplo)',
   ActividadMusica actividad = ActividadMusica.bicicleta,
   AppMusica app = AppMusica.spotify,
-  String enlace = 'https://musica.ejemplo.test/lista/abc123',
+  String enlace = 'https://open.spotify.com/playlist/abc123',
   int orden = 1,
 }) => ListaMusica(
   id: id ?? IdsBici.listaMusica(),

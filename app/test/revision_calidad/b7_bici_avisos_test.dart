@@ -18,6 +18,7 @@ void main() {
   Future<List<RecordatorioHabito>> proximos() => FuenteDeRecordatoriosBici(
     () => m.repo,
     persona: () => persona,
+    horaSalidaMin: () => m.local.horaSalidaMin(),
   ).proximos(desde: DateTime(2026, 11, 25, 12), dias: 6);
 
   test('control: con los valores de fábrica avisa el viernes 19:30 y el sábado 7:15', () async {
@@ -52,7 +53,6 @@ void main() {
         reason: 'el aviso sigue en ${sab.cuando}: avisa DESPUÉS de la hora de salida',
       );
     },
-    tags: 'hallazgo',
   );
 
   test(

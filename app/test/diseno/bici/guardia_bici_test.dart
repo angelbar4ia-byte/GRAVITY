@@ -181,7 +181,12 @@ void main() {
     test('los estados de mantenimiento nunca dicen «vencida»', () {
       for (final e in EstadoTarea.values) {
         expect(e.texto.toLowerCase(), isNot(contains('venc')));
+        expect(e.anuncio.toLowerCase(), isNot(contains('venc')));
+        expect(e.texto.toLowerCase(), isNot(contains('racha')));
       }
+      expect(EstadoTarea.revisalo.texto, 'Revísalo');
+      expect(EstadoTarea.revisalo.anuncio, 'Revísalo antes de salir');
+      expect(EstadoTarea.alDia.anuncio, 'al día');
       expect(EstadoTarea.sinRegistro.texto, 'Sin registro');
     });
   });

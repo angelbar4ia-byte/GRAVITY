@@ -923,16 +923,18 @@ class _B7MiBici extends StatelessWidget {
           TareaMantenimientoVista(
             id: 'revisar_frenos_llantas',
             nombre: 'Revisar frenos y llantas',
-            estado: EstadoTarea.toca,
+            estado: EstadoTarea.revisalo,
             intervaloTexto: 'Cada 300 km o 8 semanas',
             ultimaVezTexto: 'Hecha el 28 sep',
-            faltaTexto: 'Ya pasaron 8 semanas',
+            faltaTexto: 'Faltan 2 semanas',
           ),
           TareaMantenimientoVista(
             id: 'limpiar_transmision',
             nombre: 'Limpiar la transmisión',
-            estado: EstadoTarea.sinRegistro,
+            estado: EstadoTarea.toca,
             intervaloTexto: 'Cada 400 km o 12 semanas',
+            ultimaVezTexto: 'Hecha el 2 ago',
+            faltaTexto: 'Ya pasaron 14 semanas',
           ),
           TareaMantenimientoVista(
             id: 'revision_general',

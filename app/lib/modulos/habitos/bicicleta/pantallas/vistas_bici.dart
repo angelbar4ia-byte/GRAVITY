@@ -160,8 +160,15 @@ dom.ClimaSalida? climaDominio(ui.ClimaBici? c) => switch (c) {
 String? respuestaClimaTexto(dom.ClimaSalida? c) =>
     c == null ? null : dom.respuestaClima(c).texto;
 
-ui.EstadoTarea? estadoTareaVista(dom.EstadoTarea e) => switch (e) {
-  dom.EstadoTarea.alDia => ui.EstadoTarea.alDia,
+/// Una tarea **de seguridad** (frenos y llantas) «al día» se muestra como
+/// «Revísalo», nunca «Al día» a secas (B7-B5). «Sin registro» y «Toca» no
+/// cambian.
+ui.EstadoTarea? estadoTareaVista(
+  dom.EstadoTarea e, {
+  bool esDeSeguridad = false,
+}) => switch (e) {
+  dom.EstadoTarea.alDia =>
+    esDeSeguridad ? ui.EstadoTarea.revisalo : ui.EstadoTarea.alDia,
   dom.EstadoTarea.toca => ui.EstadoTarea.toca,
   dom.EstadoTarea.sinRegistro => ui.EstadoTarea.sinRegistro,
   // Una tarea desactivada no se muestra.
@@ -215,7 +222,10 @@ List<ui.TareaMantenimientoVista> tareasVista(
 ) {
   final r = <ui.TareaMantenimientoVista>[];
   for (final e in estados) {
-    final est = estadoTareaVista(e.estado);
+    final est = estadoTareaVista(
+      e.estado,
+      esDeSeguridad: e.tarea.esDeSeguridad,
+    );
     if (est == null) continue;
     dom.RegistroMantenimiento? ultimo;
     for (final m in registros) {
@@ -223,9 +233,8 @@ List<ui.TareaMantenimientoVista> tareasVista(
       if (ultimo == null || !m.fecha.isBefore(ultimo.fecha)) ultimo = m;
     }
     final falta = <String>[
-      // Frenos y llantas es de seguridad: sin «Al día» a secas (B7-B5).
-      if (e.estado == dom.EstadoTarea.alDia && e.tarea.esDeSeguridad)
-        dom.MensajesBici.revisalo,
+      // Frenos y llantas (de seguridad) lleva el estado «Revísalo», que ya
+      // dice «Revísalo antes de salir» (B7-B5).
       if (e.estado == dom.EstadoTarea.alDia && e.kmFaltanM != null)
         'faltan ${(e.kmFaltanM! / 1000).ceil()} km',
       if (e.estado == dom.EstadoTarea.alDia && e.semanasFaltan != null)

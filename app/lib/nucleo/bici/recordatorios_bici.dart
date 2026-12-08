@@ -87,6 +87,7 @@ class FuenteDeRecordatoriosBici implements FuenteDeRecordatoriosHabitos {
     this._repo, {
     required this.persona,
     this.hayBloquesDeBici,
+    this.horaSalidaMin,
   });
 
   /// El repositorio **al usarlo** (no al construir la fuente): así una app sin
@@ -101,6 +102,12 @@ class FuenteDeRecordatoriosBici implements FuenteDeRecordatoriosHabitos {
   /// no.
   final Future<bool> Function()? hayBloquesDeBici;
 
+  /// La hora de salida que la persona eligió **sin agenda** (minutos desde la
+  /// medianoche; copia local de la app). Si no es `null`, manda sobre la del
+  /// perfil o la de fábrica para el aviso del sábado (B7-M7: con salida a las
+  /// 6:00 el aviso no puede llegar a las 7:15). `null`: se queda lo del perfil.
+  final Future<int?> Function()? horaSalidaMin;
+
   @override
   Future<List<RecordatorioHabito>> proximos({
     required DateTime desde,
@@ -111,10 +118,12 @@ class FuenteDeRecordatoriosBici implements FuenteDeRecordatoriosHabitos {
     final fila = await _repo().perfil(p);
     if (fila == null) return const [];
     if (hayBloquesDeBici != null && await hayBloquesDeBici!()) return const [];
+    final hora = await horaSalidaMin?.call();
+    final reglas = fila.aPerfil().reglas;
     return recordatoriosDeBici(
       desde: desde,
       dias: dias,
-      reglas: fila.aPerfil().reglas,
+      reglas: hora == null ? reglas : reglas.copiaCon(salidaInicioMin: hora),
     );
   }
 }

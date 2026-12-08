@@ -52,6 +52,7 @@ abstract final class TextosBici {
   static const hecho = 'Hecho';
   static const registrarLectura = 'Anotar lo que marca mi bici';
   static const odometroCalculado = 'Se calcula con tus salidas';
+  static const revisaloAntesDeSalir = 'Revísalo antes de salir';
   static const sinRegistroNota = 'Sin registro. Cuando la hagas, márcala.';
 
   // --- Rutas y contacto: solo en el teléfono (7.1) --------------------------

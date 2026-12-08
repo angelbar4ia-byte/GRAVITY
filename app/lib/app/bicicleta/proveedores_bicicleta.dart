@@ -5,6 +5,7 @@ library;
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../modulos/habitos/bicicleta/casos_uso/copia_local_bici.dart';
 import '../../nucleo/avisos/recordatorios_habitos.dart'
     show FuenteDeRecordatoriosHabitos;
 import '../../nucleo/avisos/repositorio_avisos.dart' show TipoEquipoAvisos;
@@ -13,6 +14,8 @@ import '../../nucleo/bici/recordatorios_bici.dart';
 import '../../nucleo/bici/repositorio_bici.dart';
 import '../../nucleo/bici/ubicacion_local.dart';
 import '../../nucleo/cola/proveedores_cola.dart';
+import '../../nucleo/seguridad/proveedores_seguridad.dart'
+    show almacenSeguroProvider;
 import '../avisos/con_avisos.dart';
 import '../sensibles/sensibles.dart';
 import '../sesion_efectiva.dart';
@@ -90,5 +93,14 @@ final fuenteDeRecordatoriosBiciProvider =
         () => ref.read(repositorioBiciProvider),
         persona: () => ref.read(sesionEfectivaProvider)?.persona.id,
         hayBloquesDeBici: ref.watch(hayBloquesDeBiciProvider),
+        // La hora que la persona eligió sin agenda (copia local de este equipo).
+        horaSalidaMin: () async {
+          final persona = ref.read(sesionEfectivaProvider)?.persona.id;
+          if (persona == null) return null;
+          return CopiaLocalBici(
+            ref.read(almacenSeguroProvider),
+            persona,
+          ).horaSalidaMin();
+        },
       ),
     );
