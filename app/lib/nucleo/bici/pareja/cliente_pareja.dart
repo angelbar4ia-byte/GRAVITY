@@ -65,9 +65,7 @@ class ClienteParejaSupabase implements ClientePareja {
   Future<List<PersonaPareja>> candidatas() async {
     final r = await _rpc('hab_pareja_candidatas');
     if (r is! List) return const [];
-    return [
-      for (final f in r) ?PersonaPareja.desdeJson(f),
-    ];
+    return [for (final f in r) ?PersonaPareja.desdeJson(f)];
   }
 
   @override

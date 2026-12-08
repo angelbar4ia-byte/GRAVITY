@@ -15,6 +15,7 @@ library;
 
 import '../../avisos/repositorio_avisos.dart' show TipoEquipoAvisos;
 import '../ubicacion_local.dart' show equipoAdmiteUbicacion, equipoBiciDe;
+
 import 'package:habitos_dominio/habitos_dominio.dart' show visibilidadBici;
 
 class AccesoPareja {

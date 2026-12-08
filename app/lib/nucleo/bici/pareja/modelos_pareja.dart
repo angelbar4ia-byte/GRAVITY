@@ -105,7 +105,9 @@ class EstadoPareja {
       for (final o in lista) {
         final p = PersonaPareja.desdeJson(o);
         if (p != null) {
-          ofertas.add(OfertaPareja(persona: p, desde: fecha((o as Map)['desde'])));
+          ofertas.add(
+            OfertaPareja(persona: p, desde: fecha((o as Map)['desde'])),
+          );
         }
       }
     }

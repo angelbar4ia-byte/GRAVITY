@@ -166,11 +166,12 @@ final salidasDeMiParejaProvider =
 
 /// La salida planeada **más cercana** de mi pareja, o `null` (sin vínculo, sin
 /// salidas o sin conexión).
-final salidaDeMiParejaProvider =
-    FutureProvider.autoDispose<SalidaDeLaPareja?>((ref) async {
-      final todas = await ref.watch(salidasDeMiParejaProvider.future);
-      return todas == null || todas.isEmpty ? null : todas.first;
-    });
+final salidaDeMiParejaProvider = FutureProvider.autoDispose<SalidaDeLaPareja?>((
+  ref,
+) async {
+  final todas = await ref.watch(salidasDeMiParejaProvider.future);
+  return todas == null || todas.isEmpty ? null : todas.first;
+});
 
 /// Lo que yo comparto (o espero compartir cuando haya señal).
 final misSalidasCompartidasProvider =

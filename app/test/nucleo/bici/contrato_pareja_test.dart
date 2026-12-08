@@ -61,11 +61,10 @@ void main() {
   ).firstMatch(sql)![1]!;
   final columnas = _columnasDeTabla(cuerpo);
   final grant = {
-    for (final c
-        in RegExp(
-          r'grant insert \(([^)]*)\)[^;]*?on public\.hab_bici_salida_compartida to authenticated',
-          dotAll: true,
-        ).firstMatch(sql)![1]!.split(','))
+    for (final c in RegExp(
+      r'grant insert \(([^)]*)\)[^;]*?on public\.hab_bici_salida_compartida to authenticated',
+      dotAll: true,
+    ).firstMatch(sql)![1]!.split(','))
       c.trim(),
   };
 
@@ -85,7 +84,12 @@ void main() {
 
     test('lo que se manda = el grant insert (cuatro columnas)', () {
       expect(columnasQueSeMandanPareja[tablaSalidaCompartida], grant);
-      expect(grant, {'fecha', 'inicio', 'duracion_prevista_min', 'modificado_en'});
+      expect(grant, {
+        'fecha',
+        'inicio',
+        'duracion_prevista_min',
+        'modificado_en',
+      });
     });
 
     test('lo que pone el servidor = las demás columnas', () {
@@ -93,10 +97,12 @@ void main() {
         columnasQuePoneElServidorPareja[tablaSalidaCompartida],
         columnas.toSet().difference(grant),
       );
-      expect(
-        columnasQuePoneElServidorPareja[tablaSalidaCompartida],
-        {'persona_id', 'hogar_id', 'pareja_persona_id', 'actualizado_en'},
-      );
+      expect(columnasQuePoneElServidorPareja[tablaSalidaCompartida], {
+        'persona_id',
+        'hogar_id',
+        'pareja_persona_id',
+        'actualizado_en',
+      });
     });
 
     test('lo que se manda y lo que pone el servidor no se mezclan', () {
@@ -125,42 +131,66 @@ void main() {
       );
     });
 
-    test('la duración es de 30 a 720 y el servidor pone la pareja con un trigger', () {
-      expect(sql, contains('duracion_prevista_min between 30 and 720'));
-      expect(sql, contains("errcode = '55000'"));
-    });
+    test(
+      'la duración es de 30 a 720 y el servidor pone la pareja con un trigger',
+      () {
+        expect(sql, contains('duracion_prevista_min between 30 and 720'));
+        expect(sql, contains("errcode = '55000'"));
+      },
+    );
 
-    test('ninguna columna habla de ruta, lugar, distancia, bicicleta ni contacto', () {
-      for (final c in columnas) {
-        expect(claveHablaDeUbicacion(c), isFalse, reason: c);
-        expect(claveProhibidaEnSalidaCompartida(c), isFalse, reason: c);
-      }
-      expect(
-        sql.contains(RegExp(r'references public\.hab_bici_(salidas|bicicletas)')),
-        isFalse,
-        reason: 'sin llave a las salidas hechas ni a las bicicletas',
-      );
-    });
+    test(
+      'ninguna columna habla de ruta, lugar, distancia, bicicleta ni contacto',
+      () {
+        for (final c in columnas) {
+          expect(claveHablaDeUbicacion(c), isFalse, reason: c);
+          expect(claveProhibidaEnSalidaCompartida(c), isFalse, reason: c);
+        }
+        expect(
+          sql.contains(
+            RegExp(r'references public\.hab_bici_(salidas|bicicletas)'),
+          ),
+          isFalse,
+          reason: 'sin llave a las salidas hechas ni a las bicicletas',
+        );
+      },
+    );
 
     test('el consentimiento solo se escribe con funciones (sin grant de escritura)', () {
       expect(
         sql,
-        contains('grant select on public.hab_pareja_consentimientos to authenticated'),
+        contains(
+          'grant select on public.hab_pareja_consentimientos to authenticated',
+        ),
       );
       expect(
         RegExp(r'grant (insert|update|delete)[^;]*hab_pareja_consentimientos')
             .hasMatch(sql),
         isFalse,
       );
-      expect(sql, contains("permiso        text not null check (permiso in ('bici_salida'))"));
+      expect(
+        sql,
+        contains(
+          "permiso        text not null check (permiso in ('bici_salida'))",
+        ),
+      );
       expect(permisoBiciSalida, 'bici_salida');
     });
 
     test('los parámetros de las funciones son los que la app manda', () {
-      expect(sql, contains('hab_pareja_conceder(p_permiso text, p_con_persona uuid)'));
+      expect(
+        sql,
+        contains('hab_pareja_conceder(p_permiso text, p_con_persona uuid)'),
+      );
       expect(sql, contains('hab_pareja_revocar(p_permiso text)'));
-      expect(sql, contains('hab_pareja_rechazar(p_permiso text, p_de_persona uuid)'));
-      expect(sql, contains("hab_pareja_estado(p_permiso text default 'bici_salida')"));
+      expect(
+        sql,
+        contains('hab_pareja_rechazar(p_permiso text, p_de_persona uuid)'),
+      );
+      expect(
+        sql,
+        contains("hab_pareja_estado(p_permiso text default 'bici_salida')"),
+      );
       expect(sql, contains('hab_pareja_candidatas()'));
       expect(cargaDeRevocar, {'p_permiso': 'bici_salida'});
       expect(funcionesPareja[TipoColaPareja.revocar], 'hab_pareja_revocar');
@@ -192,7 +222,10 @@ void main() {
 
     test('los borrados suben al final: después de las altas, los de la bici y el rastro', () {
       final borrado = nivelesDeSubidaPareja['$tablaSalidaCompartida#borrar']!;
-      expect(borrado, greaterThan(nivelesDeSubidaPareja[tablaSalidaCompartida]!));
+      expect(
+        borrado,
+        greaterThan(nivelesDeSubidaPareja[tablaSalidaCompartida]!),
+      );
       for (final e in [
         ...nivelesDeSubidaBici.entries,
         ...nivelesDeSubidaRastroBici.entries,

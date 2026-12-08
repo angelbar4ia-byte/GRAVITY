@@ -13,8 +13,9 @@
 /// 1. Solo teléfono y tablet personal ([AccesoPareja.puedeCompartir]).
 /// 2. Si el equipo ya tiene una **revocación esperando** en la cola, no se sube
 ///    nada.
-/// 3. Se pregunta a `hab_pareja_estado` (en **caché de 60 segundos**; el estado
-///    nunca se supone):
+/// 3. Se pregunta a `hab_pareja_estado` (un «sí hay vínculo» vale **60
+///    segundos** en caché; un «no hay» se vuelve a preguntar; el estado nunca se
+///    supone):
 ///    - **vínculo vigente:** se guarda en el equipo y se **encola** la subida
 ///      (`habitos.bici_salida_compartida`);
 ///    - **sin vínculo:** no se guarda ni se sube nada (se queda para la persona);
@@ -145,18 +146,111 @@ class RepositorioSalidaCompartida {
       await _purgarLocalYSubidas(persona);
       return;
     }
-    if (!acceso.puedeCompartir) return;
     if (await hayRevocacionPendiente(persona)) return;
-    final porCompartir = await (_base.select(
-      _base.biciSalidaCompartida,
-    )..where((t) => t.personaId.equals(persona) & t.porCompartir)).get();
-    for (final f in porCompartir) {
-      await _encolarSubida(persona, f.fecha, f.inicio, f.duracionPrevistaMin, f.modificadoEn);
-      await (_base.update(_base.biciSalidaCompartida)..where(
-            (t) => t.personaId.equals(persona) & t.fecha.equals(f.fecha),
-          ))
-          .write(const BiciSalidaCompartidaCompanion(porCompartir: Value(false)));
+    if (acceso.puedeCompartir) {
+      final porCompartir = await (_base.select(
+        _base.biciSalidaCompartida,
+      )..where((t) => t.personaId.equals(persona) & t.porCompartir)).get();
+      for (final f in porCompartir) {
+        await _encolarSubida(
+          persona,
+          f.fecha,
+          f.inicio,
+          f.duracionPrevistaMin,
+          f.modificadoEn,
+        );
+        await (_base.update(_base.biciSalidaCompartida)..where(
+              (t) => t.personaId.equals(persona) & t.fecha.equals(f.fecha),
+            ))
+            .write(
+              const BiciSalidaCompartidaCompanion(porCompartir: Value(false)),
+            );
+      }
     }
+    await _traerLoMioDelServidor(persona);
+  }
+
+  /// Con el vínculo vigente, trae de vuelta **lo que yo ya compartí** (mi propia
+  /// salida en el servidor), para que lo que muestra este equipo no dependa de
+  /// haberlo planeado aquí (otro equipo, o tras salir y volver a entrar). Solo
+  /// lectura; el último gana por `modificado_en`; no resucita lo que espera su
+  /// borrado en la cola. Sin señal no hace nada.
+  Future<void> _traerLoMioDelServidor(String persona) async {
+    final filas = await _lector.leer(
+      parejaId: persona,
+      desde: fechaIsoPareja(_reloj()),
+    );
+    if (filas == null) return;
+    final borrados = await _borradosPendientes(persona);
+    for (final f in filas) {
+      if (f['persona_id'] != persona) continue;
+      final fila = _filaValida(f);
+      if (fila == null) continue;
+      if (borrados.contains('todas') || borrados.contains(fila.dia)) continue;
+      final modificado = DateTime.tryParse('${f['modificado_en']}');
+      if (modificado == null) continue;
+      final local =
+          await (_base.select(_base.biciSalidaCompartida)..where(
+                (t) => t.personaId.equals(persona) & t.fecha.equals(fila.dia),
+              ))
+              .getSingleOrNull();
+      final remoto = _aSegundos(modificado.toUtc());
+      if (local != null && !remoto.isAfter(local.modificadoEn)) continue;
+      await _base
+          .into(_base.biciSalidaCompartida)
+          .insertOnConflictUpdate(
+            BiciSalidaCompartidaCompanion(
+              personaId: Value(persona),
+              fecha: Value(fila.dia),
+              inicio: Value(formatoHora(fila.inicioMin)),
+              duracionPrevistaMin: Value(fila.duracionMin),
+              porCompartir: const Value(false),
+              modificadoEn: Value(remoto),
+            ),
+          );
+    }
+  }
+
+  /// Los días (`AAAA-MM-DD`) cuyo borrado espera en la cola, y `todas` si espera
+  /// el de todo lo compartido.
+  Future<Set<String>> _borradosPendientes(String persona) async {
+    final filas =
+        await (_base.select(_base.pendientes)..where(
+              (t) =>
+                  t.personaId.equals(persona) &
+                  t.tipo.equals(TipoColaPareja.salidaCompartidaBorrar) &
+                  (t.estado.equalsValue(EstadoPendiente.pendiente) |
+                      t.estado.equalsValue(EstadoPendiente.rechazado)),
+            ))
+            .get();
+    final salida = <String>{};
+    for (final f in filas) {
+      try {
+        final carga = jsonDecode(f.carga) as Map;
+        if (carga['todas'] == true) salida.add('todas');
+        if (carga['fecha'] is String) salida.add(carga['fecha'] as String);
+      } catch (_) {
+        // Una carga ilegible no impide traer lo demás.
+      }
+    }
+    return salida;
+  }
+
+  /// Una fila del servidor con las reglas de la tabla; `null` si no las cumple.
+  ({String dia, int inicioMin, int duracionMin})? _filaValida(
+    Map<String, Object?> f,
+  ) {
+    final fecha = f['fecha'];
+    final inicio = minutosDeHora(f['inicio']);
+    final dur = f['duracion_prevista_min'];
+    final dia =
+        fecha is String && RegExp(r'^\d{4}-\d{2}-\d{2}$').hasMatch(fecha)
+        ? DateTime.tryParse(fecha)
+        : null;
+    if (dia == null || inicio == null || dur is! int || dur < 30 || dur > 720) {
+      return null;
+    }
+    return (dia: fecha! as String, inicioMin: inicio, duracionMin: dur);
   }
 
   // --------------------------------------------------------- mi salida (subir)
@@ -185,10 +279,23 @@ class RepositorioSalidaCompartida {
     if (await hayRevocacionPendiente(persona)) {
       return DestinoDeMiSalida.revocacionPendiente;
     }
-    final e = await estado(persona);
+    // Solo una respuesta **de que sí hay vínculo** se toma de la caché (si
+    // estuviera vieja, el servidor la niega con 55000 y no sale nada); un «no hay
+    // vínculo» se vuelve a preguntar, para no negarle el modo pareja a quien
+    // acaba de ser aceptada.
+    final c = _cache[persona];
+    final e = c != null && c.hasta.isAfter(_reloj()) && c.estado.vigente
+        ? c.estado
+        : await estado(persona, forzar: true);
     if (e == null) {
       // No se pudo saber: se guarda, no se sube y no se cree que hay vínculo.
-      await _escribirLocal(persona, dia, inicio, duracionMin, porCompartir: true);
+      await _escribirLocal(
+        persona,
+        dia,
+        inicio,
+        duracionMin,
+        porCompartir: true,
+      );
       return DestinoDeMiSalida.sinSenal;
     }
     if (!e.vigente) return DestinoDeMiSalida.sinVinculo;
@@ -204,7 +311,9 @@ class RepositorioSalidaCompartida {
   }
 
   /// Lo que yo comparto (o espero compartir), del día más cercano al más lejano.
-  Future<List<SalidaCompartidaMia>> misSalidasCompartidas(String persona) async {
+  Future<List<SalidaCompartidaMia>> misSalidasCompartidas(
+    String persona,
+  ) async {
     final filas =
         await (_base.select(_base.biciSalidaCompartida)
               ..where((t) => t.personaId.equals(persona))
@@ -226,15 +335,13 @@ class RepositorioSalidaCompartida {
   Future<void> quitarMiSalida(String persona, DateTime fecha) async {
     final dia = fechaIsoPareja(fecha);
     final actual =
-        await (_base.select(_base.biciSalidaCompartida)..where(
-              (t) => t.personaId.equals(persona) & t.fecha.equals(dia),
-            ))
+        await (_base.select(_base.biciSalidaCompartida)
+              ..where((t) => t.personaId.equals(persona) & t.fecha.equals(dia)))
             .getSingleOrNull();
     await _quitarSubidasPendientes(persona, dia);
-    await (_base.delete(_base.biciSalidaCompartida)..where(
-          (t) => t.personaId.equals(persona) & t.fecha.equals(dia),
-        ))
-        .go();
+    await (_base.delete(
+      _base.biciSalidaCompartida,
+    )..where((t) => t.personaId.equals(persona) & t.fecha.equals(dia))).go();
     if (actual != null && !actual.porCompartir) {
       await _encolarBorrado(persona, {'fecha': dia}, dia);
     }
@@ -263,20 +370,13 @@ class RepositorioSalidaCompartida {
     for (final f in filas) {
       // Defensa: solo lo de mi pareja vigente, nunca otra fila.
       if (f['persona_id'] != pareja.id) continue;
-      final fecha = f['fecha'];
-      final inicio = minutosDeHora(f['inicio']);
-      final dur = f['duracion_prevista_min'];
-      final dia = fecha is String && RegExp(r'^\d{4}-\d{2}-\d{2}$').hasMatch(fecha)
-          ? DateTime.tryParse(fecha)
-          : null;
-      if (dia == null || inicio == null || dur is! int || dur < 30 || dur > 720) {
-        continue;
-      }
+      final fila = _filaValida(f);
+      if (fila == null) continue;
       salida.add(
         SalidaDeLaPareja(
-          fecha: dia,
-          inicioMin: inicio,
-          duracionMin: dur,
+          fecha: DateTime.parse(fila.dia),
+          inicioMin: fila.inicioMin,
+          duracionMin: fila.duracionMin,
           nombreDeLaPareja: pareja.nombre,
         ),
       );
@@ -360,9 +460,8 @@ class RepositorioSalidaCompartida {
     required bool porCompartir,
   }) async {
     final anterior =
-        await (_base.select(_base.biciSalidaCompartida)..where(
-              (t) => t.personaId.equals(persona) & t.fecha.equals(dia),
-            ))
+        await (_base.select(_base.biciSalidaCompartida)
+              ..where((t) => t.personaId.equals(persona) & t.fecha.equals(dia)))
             .getSingleOrNull();
     final ahora = _aSegundos(_reloj());
     final sello = anterior != null && anterior.modificadoEn.isAfter(ahora)
@@ -440,18 +539,23 @@ class RepositorioSalidaCompartida {
     );
   }
 
+  /// Borra de [base] la copia local de lo que [persona] compartió, **sin tocar la
+  /// cola**: lo hacen salir, una baja o quitar a la persona de la tablet (lo que
+  /// ya está en el servidor se vuelve a traer al abrir).
+  static Future<void> borrarCopiaLocal(BaseLocal base, String persona) =>
+      (base.delete(
+        base.biciSalidaCompartida,
+      )..where((t) => t.personaId.equals(persona))).go();
+
   Future<void> _purgarLocalYSubidas(String persona) async {
-    await (_base.delete(
-      _base.biciSalidaCompartida,
-    )..where((t) => t.personaId.equals(persona))).go();
+    await borrarCopiaLocal(_base, persona);
     await _borrarPendientes(persona, {TipoColaPareja.salidaCompartida});
   }
 
   Future<void> _borrarPendientes(String persona, Set<String> tipos) =>
-      (_base.delete(_base.pendientes)..where(
-            (t) => t.personaId.equals(persona) & t.tipo.isIn(tipos),
-          ))
-          .go();
+      (_base.delete(
+        _base.pendientes,
+      )..where((t) => t.personaId.equals(persona) & t.tipo.isIn(tipos))).go();
 
   Future<void> _quitarSubidasPendientes(String persona, String dia) async {
     final filas =
@@ -467,7 +571,9 @@ class RepositorioSalidaCompartida {
       } catch (_) {
         continue;
       }
-      await (_base.delete(_base.pendientes)..where((t) => t.id.equals(f.id))).go();
+      await (_base.delete(
+        _base.pendientes,
+      )..where((t) => t.id.equals(f.id))).go();
     }
   }
 }

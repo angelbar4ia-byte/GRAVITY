@@ -234,7 +234,9 @@ enum AlcanceDeBorrado {
   /// del viernes y salida del sábado), en el servidor y en el equipo
   /// ([borraRastroEnAgenda]). **No toca los enlaces de música** (decisión del
   /// dueño del 25/nov/2026: serán un módulo propio) **ni el gimnasio**; solo
-  /// `todo` borra la música.
+  /// `todo` borra la música. **También lo que la persona compartió con su
+  /// pareja** (la salida planeada, modo pareja o equipo, D31) en el servidor, el
+  /// equipo y la cola, pero **no su consentimiento** (solo `todo` lo revoca).
   bicicleta('bicicleta'),
   todo('todo');
 

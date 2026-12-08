@@ -40,9 +40,9 @@ class ErrorParejaSimulado implements Exception {
 }
 
 class _Consentimiento {
-  _Consentimiento(this.con, {this.revocado = false});
+  _Consentimiento(this.con);
   String con;
-  bool revocado;
+  bool revocado = false;
   DateTime desde = DateTime.utc(2026, 12, 8, 9);
 }
 
@@ -130,7 +130,11 @@ class ParejaSimulada {
 
   // ------------------------------------------------------------------- RPC
 
-  RespuestaParejaSimulada rpc(String funcion, String yo, Map<String, Object?> p) {
+  RespuestaParejaSimulada rpc(
+    String funcion,
+    String yo,
+    Map<String, Object?> p,
+  ) {
     switch (funcion) {
       case 'hab_pareja_candidatas':
         _exigirHabitos(yo);
@@ -207,6 +211,21 @@ class ParejaSimulada {
         final de = p['p_de_persona'];
         if (de is String && de != yo) _cerrar(yo, de);
         return (HttpStatus.noContent, null);
+      case 'hab_borrar_mis_datos':
+        // Solo lo del modo pareja (`hab_borrar_datos_de`): `bicicleta` borra lo
+        // que la persona compartió y deja su consentimiento; `todo` además borra
+        // sus consentimientos, los que le concedieron y lo que otros compartieron
+        // con ella.
+        _exigirHabitos(yo);
+        final alcance = p['p_alcance'];
+        if (alcance == 'bicicleta' || alcance == 'todo') {
+          salidas.removeWhere((_, f) => f['persona_id'] == yo);
+        }
+        if (alcance == 'todo') {
+          salidas.removeWhere((_, f) => f['pareja_persona_id'] == yo);
+          _consentimientos.removeWhere((k, v) => k == yo || v.con == yo);
+        }
+        return (HttpStatus.noContent, null);
       case 'hab_pareja_actual':
         return (HttpStatus.ok, parejaDe(yo));
       default:
@@ -275,7 +294,12 @@ class ParejaSimulada {
         estado: 409,
       );
     }
-    for (final c in ['fecha', 'inicio', 'duracion_prevista_min', 'modificado_en']) {
+    for (final c in [
+      'fecha',
+      'inicio',
+      'duracion_prevista_min',
+      'modificado_en',
+    ]) {
       if (fila[c] == null) {
         throw ErrorParejaSimulado(
           '23502',
@@ -353,7 +377,9 @@ class ParejaSimulada {
     });
     filas.sort((a, b) => '${a['fecha']}'.compareTo('${b['fecha']}'));
     final limite = int.tryParse(consulta['limit'] ?? '');
-    if (limite != null && filas.length > limite) filas = filas.sublist(0, limite);
+    if (limite != null && filas.length > limite) {
+      filas = filas.sublist(0, limite);
+    }
     final columnas = consulta['select']?.split(',');
     return (
       HttpStatus.ok,
@@ -377,15 +403,14 @@ class ParejaSimulada {
         if (e.key == 'fecha' || e.key == 'persona_id') e.key: e.value,
     };
     if (filtros.isEmpty) {
-      throw ErrorParejaSimulado(
-        '21000',
-        'DELETE requires a WHERE clause',
-      );
+      throw ErrorParejaSimulado('21000', 'DELETE requires a WHERE clause');
     }
     salidas.removeWhere((_, f) {
       if (f['persona_id'] != yo) return false; // la política de borrado
       return filtros.entries.every((e) {
-        final valor = e.value.startsWith('eq.') ? e.value.substring(3) : e.value;
+        final valor = e.value.startsWith('eq.')
+            ? e.value.substring(3)
+            : e.value;
         return '${f[e.key]}' == valor;
       });
     });

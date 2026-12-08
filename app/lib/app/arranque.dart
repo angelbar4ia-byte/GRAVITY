@@ -39,8 +39,7 @@ import '../modulos/gravity/conversacion/conversacion.dart'
     show clienteAsistenteProvider;
 import '../modulos/gravity/conversacion/voz.dart' show vozSalidaProvider;
 import '../modulos/gravity/voz/modelos/catalogo.dart' show CatalogoDeVoces;
-import '../modulos/gravity/voz/modelos/lector_catalogo.dart'
-    show leerCatalogo;
+import '../modulos/gravity/voz/modelos/lector_catalogo.dart' show leerCatalogo;
 import '../modulos/gravity/voz/preferencias.dart';
 import '../modulos/gravity/voz/proveedores.dart'
     show catalogoDeVocesProvider, motorVozProvider;
@@ -79,8 +78,11 @@ import 'avisos/con_avisos.dart'
     show fuentesExtraDeRecordatoriosProvider, tipoEquipoAvisosProvider;
 import 'dispositivo.dart';
 import '../nucleo/sensibles/nube_habitos.dart';
+import '../nucleo/bici/pareja/repositorio_salida_compartida.dart'
+    show RepositorioSalidaCompartida;
 import '../nucleo/bici/repositorio_bici.dart';
-import 'bicicleta/proveedores_pareja.dart' show repositorioSalidaCompartidaProvider;
+import 'bicicleta/proveedores_pareja.dart'
+    show repositorioSalidaCompartidaProvider;
 import 'bicicleta/proveedores_bicicleta.dart'
     show
         AbridorUrlLauncher,
@@ -140,7 +142,8 @@ List<Override> conexionesDeLaApp() => [
   // gimnasio y lo suyo que esperaba en la cola.
   alBorrarEntrenamientoProvider.overrideWith(
     (ref) =>
-        (persona) => ref.read(repositorioGimnasioProvider).borrarTodoDe(persona),
+        (persona) =>
+            ref.read(repositorioGimnasioProvider).borrarTodoDe(persona),
   ),
   // «Borrar mis datos» (bicicleta o todo): también la copia local de la
   // bicicleta y lo suyo que esperaba en la cola. Los enlaces de música solo con
@@ -235,7 +238,9 @@ Future<List<Override>> prepararArranque({
   // no pasa la validación no entra ningún modelo y la app sigue sin ellos.
   final vocesLista = m.medir('catalogo_de_voces', () async {
     try {
-      return leerCatalogo(await rootBundle.loadString('assets/voces/catalogo.json'));
+      return leerCatalogo(
+        await rootBundle.loadString('assets/voces/catalogo.json'),
+      );
     } catch (error) {
       debugPrint('Catálogo de voces no disponible (${error.runtimeType})');
       return CatalogoDeVoces.vacio;
@@ -358,18 +363,23 @@ Future<List<Override>> prepararArranque({
   // el equipo, como los demás datos sensibles que no están en la nube.
   final baseLocal = sesion.esDemostracion ? BaseLocal.enMemoria() : abrirBase();
   limpieza.registrar(
-    (persona) => RepositorioGimnasio(baseLocal).borrarTodoDe(
-      persona,
-      incluirCola: false,
-    ),
+    (persona) =>
+        RepositorioGimnasio(baseLocal)
+            .borrarTodoDe(persona, incluirCola: false),
   );
   // Igual con la bicicleta y la música (copia del servidor). Las rutas y el
   // contacto no se tocan: viven solo en el equipo, como las molestias.
   limpieza.registrar(
-    (persona) => RepositorioBici(baseLocal).borrarTodoDe(
-      persona,
-      incluirCola: false,
-    ),
+    (persona) =>
+        RepositorioBici(baseLocal).borrarTodoDe(persona, incluirCola: false),
+  );
+
+  // Y con lo que la persona compartió con su pareja (la salida planeada, modo
+  // pareja o equipo): la copia local se borra; lo que aún espera en la cola sigue
+  // y lo ya subido se vuelve a traer del servidor al abrir.
+  limpieza.registrar(
+    (persona) =>
+        RepositorioSalidaCompartida.borrarCopiaLocal(baseLocal, persona),
   );
 
   return [
