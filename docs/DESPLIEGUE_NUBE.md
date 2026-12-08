@@ -8,16 +8,18 @@ Desde la migración `20261154` y `20261155`, las tablas de gimnasio, bicicleta, 
 
 ## 0. Antes de empezar (10 minutos)
 
-1. En tu laptop, dentro del repositorio: `git pull` (rama `claude/zen-pasteur-b0jblz`).
-2. **Respaldo** de tu base (por si hay que volver atrás; la CLI guarda el esquema y los datos):
-   ```
-   supabase db dump --linked -f respaldo-antes-1146.sql
-   supabase db dump --linked --data-only -f respaldo-datos-antes-1146.sql
-   ```
-   (Si tu versión de la CLI no entiende `--linked`, prueba `--remote` o `--db-url "<cadena de conexión>"`.) **No subas esos archivos a git:** llevan tus datos.
+1. En tu laptop, dentro del repositorio: `git fetch` y luego `git checkout claude/zen-pasteur-b0jblz` (si dice que no existe: `git checkout -b claude/zen-pasteur-b0jblz origin/claude/zen-pasteur-b0jblz`) y `git pull`. Un simple `git pull` en `main` dice «Already up to date» porque el trabajo está en esa rama.
+2. **Respaldo** de tu base (por si hay que volver atrás). **`supabase db dump` necesita Docker Desktop**, que en Windows normalmente no tienes. Elige una:
+   - **Recomendada, sin Docker:** instala solo las herramientas de línea de comandos de PostgreSQL (en el instalador de PostgreSQL para Windows marca *Command Line Tools* y desmarca el servidor) y ejecuta, con la cadena de conexión *Session pooler* de *Project Settings › Database* (la contraseña la escribes tú en tu terminal, **nunca en el chat**):
+     ```
+     pg_dump "<cadena de conexión>" --schema=public --no-owner -f respaldo-antes-1146.sql
+     ```
+   - **Con Docker Desktop instalado y abierto:** `supabase db dump --remote -f respaldo-antes-1146.sql` y `supabase db dump --remote --data-only -f respaldo-datos-antes-1146.sql`.
+   - **Mínima, a mano:** en el panel (*Table Editor*) exporta a CSV las tablas con tus datos reales (las `fin_*` y las `hab_*`).
+   **No subas esos archivos a git:** llevan tus datos. (Las migraciones solo cambian estructura y cada una corre en su transacción, pero conviene tener el respaldo antes de tocar llaves primarias.)
 3. Revisa qué migraciones ya tiene tu nube y cuáles faltan:
    ```
-   supabase migration list --linked
+   supabase migration list --remote
    ```
    Las pendientes esperadas son de `20261146000000` a `20261156000000` (Finanzas: fugas, dispersión, Realtime, cambiar reparto, pagos al corte, ingreso anulado; Hábitos: gimnasio, bicicleta, llaves por persona 1 y 2, y solo servicios de música en las listas).
 
@@ -48,7 +50,7 @@ supabase db push --dry-run     # debe listar solo 20261146 … 20261156; si list
 supabase db push               # sin --include-seed
 ```
 
-(Si dice que apunta a la base local, agrega `--linked` —o `--remote` según tu versión— y repite el `--dry-run`.) Cada migración corre en su transacción: si una falla, esa se revierte y las anteriores quedan aplicadas; **copia el mensaje** y no sigas.
+**Antes de aplicar nada, mira la línea `Target:` o `Selected project:` y comprueba que dice `mbrscjdozqeucwzcncux`** (el proyecto que usa la app). Si la CLI te muestra una lista de proyectos, elige ese con las flechas y no el que aparece marcado por omisión. La opción `--linked` está obsoleta; usa `--remote`: `supabase db push --remote --dry-run` y luego `supabase db push --remote`. Si ya enlazaste el proyecto con `supabase link --project-ref mbrscjdozqeucwzcncux`, no vuelve a preguntar. Cada migración corre en su transacción: si una falla, esa se revierte y las anteriores quedan aplicadas; **copia el mensaje** y no sigas.
 
 Después, en el editor SQL del panel, como dueño:
 
