@@ -79,6 +79,7 @@ class ServicioAlimentacion {
     this.esMaestra = false,
     DateTime Function()? ahora,
     SugeridorRecetas? sugeridor,
+    this.papaConectado = true,
   }) : _ahora = ahora ?? DateTime.now,
        _sugeridor = sugeridor ?? const SugeridorNoDisponible();
   final DateTime Function() _ahora;
@@ -86,6 +87,13 @@ class ServicioAlimentacion {
   final RepositorioAlimentacion _repo;
   final Rol rol;
   final bool esMaestra;
+
+  /// Interruptor «Módulo de Papá y Cuidados» (`nucleo/papa/modo_papa.dart`).
+  /// Desconectado (`false`): el menú de Papá, su lista de compras, sus pagos
+  /// pendientes y su menú del día no se ofrecen; el menú por omisión es el del
+  /// dueño y la pareja. Los datos del servidor no cambian. Sin el parámetro
+  /// vale lo de siempre.
+  final bool papaConectado;
 
   bool get puedeVerPresupuesto =>
       puedeVerHayPresupuesto(rol, esMaestra: esMaestra);
@@ -105,11 +113,15 @@ class ServicioAlimentacion {
   bool get puedeEditar => puedeEditarAlimentacion(rol, esMaestra: esMaestra);
   List<MenuId> get menusVisibles => [
     for (final m in MenuId.values)
-      if (puedeVerMenu(rol, m, esMaestra: esMaestra)) m,
+      if ((papaConectado || m != MenuId.papa) &&
+          puedeVerMenu(rol, m, esMaestra: esMaestra))
+        m,
   ];
   List<MenuId> get menusConCompras => [
     for (final m in MenuId.values)
-      if (puedeVerCompras(rol, m, esMaestra: esMaestra)) m,
+      if ((papaConectado || m != MenuId.papa) &&
+          puedeVerCompras(rol, m, esMaestra: esMaestra))
+        m,
   ];
 
   bool puedeEditarMenuDe(MenuId m) =>
@@ -633,6 +645,8 @@ class ServicioAlimentacion {
   /// Menú del día de Papá. Lo ve quien ve el menú de Papá y la cuenta Casa
   /// (D28), y solo con los nombres de los platillos del día.
   Future<List<ComidaDelDia>> menuDelDiaPapa(DateTime hoy) async {
+    // Con el módulo de Papá y Cuidados desconectado no hay menú de Papá.
+    if (!papaConectado) return const [];
     final puede =
         rol == Rol.casa || puedeVerMenu(rol, MenuId.papa, esMaestra: esMaestra);
     if (!puede) throw const PermisoDenegado();

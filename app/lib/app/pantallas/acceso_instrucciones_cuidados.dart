@@ -9,6 +9,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../nucleo/papa/modo_papa.dart';
 import '../navegacion.dart';
 import '../sesion_efectiva.dart';
 
@@ -18,7 +19,10 @@ class AccesosInstruccionesCuidados extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final rol = ref.watch(rolEfectivoProvider);
-    if (rol == null) return const SizedBox.shrink();
+    // Con el módulo de Papá y Cuidados desconectado no hay accesos.
+    if (rol == null || !ref.watch(modoPapaConectadoProvider)) {
+      return const SizedBox.shrink();
+    }
     final esMaestra = ref.watch(esCuentaMaestraProvider);
     final instrucciones = veAccesoInstrucciones(rol, esMaestra: esMaestra);
     final consentimientos = veAccesoConsentimientos(rol, esMaestra: esMaestra);

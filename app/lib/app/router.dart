@@ -10,6 +10,7 @@ import '../modulos/ajustes/pantalla_ajustes.dart';
 import '../modulos/ajustes/secciones_ajustes.dart';
 import '../nucleo/contratos/roles.dart';
 import '../nucleo/contratos/rutas.dart';
+import '../nucleo/papa/modo_papa.dart';
 import '../nucleo/permisos/permisos.dart';
 import 'avisos/con_avisos.dart' show tipoEquipoAvisosProvider;
 import 'bicicleta/rutas_bicicleta.dart';
@@ -20,6 +21,7 @@ import 'musica/rutas_musica.dart';
 import 'navegacion.dart';
 import 'pantalla_segura.dart';
 import 'avisos/pantalla_bandeja_avisos.dart';
+import 'pantallas/pantalla_cuenta_inactiva.dart';
 import 'pantallas/pantalla_entrar.dart';
 import 'pantallas/pantalla_invitacion.dart';
 import 'pantallas/pantalla_inicio.dart';
@@ -61,6 +63,8 @@ final routerProvider = Provider<GoRouter>((ref) {
   final aviso = ValueNotifier<int>(0);
   ref.listen(rolEfectivoProvider, (_, _) => aviso.value++);
   ref.listen(esCuentaMaestraProvider, (_, _) => aviso.value++);
+  // El interruptor de Papá y Cuidados también vuelve a evaluarlas.
+  ref.listen(modoPapaConectadoProvider, (_, _) => aviso.value++);
   final router = GoRouter(
     initialLocation: Rutas.inicio,
     refreshListenable: aviso,
@@ -72,6 +76,7 @@ final routerProvider = Provider<GoRouter>((ref) {
       esMaestra: ref.read(esCuentaMaestraProvider),
       enAccionDeTabletCasa: ref.read(enAccionDeTabletCasaProvider),
       equipo: ref.read(tipoEquipoAvisosProvider),
+      papaConectado: ref.read(modoPapaConectadoProvider),
     ),
     routes: rutasDeGravity(
       finanzas: ref.read(rutasFinanzasProvider),
@@ -200,6 +205,12 @@ List<RouteBase> rutasDeGravity({
   GoRoute(
     path: RutasApp.invitacion,
     builder: (context, estado) => const PantallaInvitacion(),
+  ),
+  // Con el módulo de Papá y Cuidados desconectado, la cuenta de la cuidadora
+  // no tiene nada que ver: pantalla neutra, sin datos (fuera del cascarón).
+  GoRoute(
+    path: RutasApp.cuentaInactiva,
+    builder: (context, estado) => const PantallaCuentaInactiva(),
   ),
   ShellRoute(
     navigatorKey: navegadorCascaronKey,

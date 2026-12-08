@@ -6,6 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../app/sesion_efectiva.dart';
 import '../../../diseno/proveedores.dart' show relojProvider;
 import '../../../nucleo/contratos/roles.dart';
+import '../../../nucleo/papa/modo_papa.dart';
 import '../../../nucleo/sesion/proveedores_sesion.dart';
 import '../../../nucleo/sesion/servicio_sesion_supabase.dart';
 import '../datos/demostracion.dart';
@@ -55,15 +56,27 @@ class TransferenciasNotifier extends AsyncNotifier<List<Transferencia>> {
   RepositorioTransferencias get _repo =>
       ref.read(repositorioTransferenciasProvider);
 
+  /// Con el módulo de Papá y Cuidados desconectado no se muestran los
+  /// reembolsos de Papá (`Papá → persona`); siguen en el servidor.
+  Future<List<Transferencia>> _lista() async {
+    final todas = await _repo.listar();
+    if (ref.read(modoPapaConectadoProvider)) return todas;
+    return [
+      for (final t in todas)
+        if (t.ruta != RutaTransferencia.papaAPersona) t,
+    ];
+  }
+
   @override
   Future<List<Transferencia>> build() {
     ref.watch(repositorioTransferenciasProvider);
-    return _repo.listar();
+    ref.watch(modoPapaConectadoProvider);
+    return _lista();
   }
 
   Future<void> refrescar() async {
     try {
-      state = AsyncData(await _repo.listar());
+      state = AsyncData(await _lista());
     } catch (e, st) {
       if (!state.hasValue) state = AsyncError(e, st);
     }

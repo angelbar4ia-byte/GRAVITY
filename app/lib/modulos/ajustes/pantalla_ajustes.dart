@@ -21,6 +21,7 @@ import 'dispositivos/pantalla_dispositivos.dart';
 import 'google/tarjeta_google.dart';
 import 'habitos/pantalla_habitos_ajustes.dart';
 import 'notificaciones/pantalla_notificaciones.dart';
+import 'papa/opcion_modo_papa.dart';
 import 'personas/pantalla_personas.dart';
 import 'privacidad/pantalla_privacidad.dart';
 import 'secciones_ajustes.dart';
@@ -88,6 +89,7 @@ class PantallaAjustes extends ConsumerWidget {
               onTap: () => context.go(rutaSeccion(seccion)),
             ),
           SeccionGoogleAjustes(rol: sesion.rol, esMaestra: sesion.esMaestra),
+          OpcionModoPapa(rol: sesion.rol, esMaestra: sesion.esMaestra),
           const Divider(),
           if (esTablet) ...[
             ListTile(

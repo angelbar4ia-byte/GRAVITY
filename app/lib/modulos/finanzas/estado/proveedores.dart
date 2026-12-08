@@ -13,6 +13,7 @@ import '../../../diseno/proveedores.dart'
     show horaActualProvider, relojProvider;
 import '../../../nucleo/cola/proveedores_cola.dart';
 import '../../../nucleo/contratos/roles.dart';
+import '../../../nucleo/papa/modo_papa.dart';
 import '../../../nucleo/permisos/permisos.dart' as permisos;
 import '../../../nucleo/seguridad/proveedores_seguridad.dart';
 import '../../../nucleo/sesion/proveedores_sesion.dart';
@@ -419,6 +420,11 @@ class ContextoFinanzas {
     );
   }
 
+  /// [papaConectado] es el interruptor «Módulo de Papá y Cuidados»
+  /// (`nucleo/papa/modo_papa.dart`). Desconectado, el libro de Papá (el
+  /// representado, con sus albaceas y cuentas) no se muestra: no está en
+  /// [libros] ni en `datos.libros`. Los datos siguen en el servidor y el dinero
+  /// de la persona no cambia. Sin el parámetro vale lo de siempre.
   static ContextoFinanzas armar({
     required CargaFinanzas carga,
     required String personaId,
@@ -426,7 +432,9 @@ class ContextoFinanzas {
     required Fecha hoy,
     required bool esMaestra,
     String? elegido,
+    bool papaConectado = true,
   }) {
+    if (!papaConectado) carga = _sinLibrosDePapa(carga);
     final visibles = librosVisibles(
       carga.datos.libros,
       personaId,
@@ -462,6 +470,21 @@ class ContextoFinanzas {
   }
 }
 
+/// La misma carga sin el libro de Papá (el representado). Lo demás no se toca.
+CargaFinanzas _sinLibrosDePapa(CargaFinanzas carga) {
+  if (!carga.datos.libros.any((l) => l.tipo == TipoLibro.representado)) {
+    return carga;
+  }
+  return carga.copiar(
+    datos: carga.datos.copiar(
+      libros: [
+        for (final l in carga.datos.libros)
+          if (l.tipo != TipoLibro.representado) l,
+      ],
+    ),
+  );
+}
+
 /// `true` si la persona es la cuenta maestra (por la sesión o por el
 /// servidor).
 final esMaestraFinanzasProvider = Provider<bool>(
@@ -479,6 +502,7 @@ final contextoFinanzasProvider = Provider<AsyncValue<ContextoFinanzas>>((ref) {
     final hoy = ref.watch(hoyFinanzasProvider);
     final elegido = ref.watch(libroElegidoProvider);
     final maestra = ref.watch(esMaestraFinanzasProvider);
+    final papa = ref.watch(modoPapaConectadoProvider);
     if (sesion == null) {
       return AsyncError(
         const ErrorFinanzas('Nadie ha entrado.'),
@@ -493,6 +517,7 @@ final contextoFinanzasProvider = Provider<AsyncValue<ContextoFinanzas>>((ref) {
         hoy: hoy,
         esMaestra: maestra,
         elegido: elegido,
+        papaConectado: papa,
       ),
     );
   } on ProviderException catch (_, pila) {

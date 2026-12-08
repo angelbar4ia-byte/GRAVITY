@@ -9,6 +9,7 @@ import 'package:go_router/go_router.dart';
 import '../../nucleo/contratos/dispositivo.dart';
 import '../../nucleo/contratos/roles.dart';
 import '../../nucleo/contratos/rutas.dart';
+import '../../nucleo/papa/modo_papa.dart';
 import '../../nucleo/permisos/permisos.dart';
 import '../../nucleo/sesion/proveedores_sesion.dart';
 import '../../nucleo/tablet/controlador_tablet.dart';
@@ -26,13 +27,14 @@ class PantallaMas extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final rol = ref.watch(rolEfectivoProvider);
     if (rol == null) return const SizedBox.shrink();
+    final papa = ref.watch(modoPapaConectadoProvider);
     final esTablet =
         ref.watch(tipoDispositivoProvider) == TipoDispositivo.tablet;
     return MarcoPantalla(
       titulo: 'Más',
       cuerpo: ListView(
         children: [
-          for (final modulo in modulosEnMas(rol))
+          for (final modulo in modulosEnMas(rol, papaConectado: papa))
             ListTile(
               leading: Icon(iconoDeModulo(modulo)),
               title: Text(nombreModulo(modulo)),

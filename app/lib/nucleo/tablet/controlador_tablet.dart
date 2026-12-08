@@ -25,6 +25,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../cola/bandeja_salida.dart';
 import '../contratos/roles.dart';
+import '../papa/modo_papa.dart';
 import '../seguridad/cifrado.dart';
 import '../seguridad/intentos.dart';
 import '../seguridad/pin.dart';
@@ -299,6 +300,12 @@ class ControladorTablet extends Notifier<EstadoTablet> {
     final usuario = _buscar(personaId);
     if (usuario == null) return ResultadoDesbloqueo.noExiste;
     if (!puedeEntrarEnTablet(usuario, state.configuracion)) {
+      return ResultadoDesbloqueo.noPermitida;
+    }
+    // Con el módulo de Papá y Cuidados desconectado la cuidadora no entra con
+    // PIN en la tablet (su cuenta está inactiva por ahora).
+    if (rolInactivoSinPapa(usuario.rol) &&
+        !ref.read(modoPapaConectadoProvider)) {
       return ResultadoDesbloqueo.noPermitida;
     }
     if (_intentos.bloqueado(personaId)) return ResultadoDesbloqueo.bloqueado;

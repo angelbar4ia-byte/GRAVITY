@@ -11,6 +11,7 @@ import '../../../app/sesion_efectiva.dart';
 import '../../../app/sesion_real.dart';
 import '../../../diseno/proveedores.dart' show relojProvider;
 import '../../../nucleo/contratos/roles.dart';
+import '../../../nucleo/papa/modo_papa.dart';
 import '../casos_uso/lectura_voz.dart';
 import '../casos_uso/plan_familiar.dart';
 import '../casos_uso/servicio_alimentacion.dart';
@@ -62,6 +63,9 @@ final servicioAlimentacionProvider = Provider<ServicioAlimentacion>((ref) {
     esMaestra: s?.esMaestra ?? false,
     ahora: ref.read(relojProvider).ahora,
     sugeridor: ref.watch(sugeridorRecetasProvider),
+    // Sin el módulo de Papá y Cuidados no hay menú de Papá (ni su lista, ni
+    // sus pagos pendientes).
+    papaConectado: ref.watch(modoPapaConectadoProvider),
   );
 });
 
@@ -155,7 +159,12 @@ final semanaAlimentacionProvider = StateProvider<DateTime>(
 );
 
 /// Menú elegido en el selector (se corrige a uno permitido con [menuEfectivo]).
-final menuElegidoProvider = StateProvider<MenuId>((_) => MenuId.papa);
+///
+/// Por omisión, el de Papá; con el módulo de Papá y Cuidados desconectado, el
+/// del dueño y la pareja.
+final menuElegidoProvider = StateProvider<MenuId>(
+  (ref) => ref.watch(modoPapaConectadoProvider) ? MenuId.papa : MenuId.pareja,
+);
 
 /// El menú elegido si está en [permitidos]; si no, el primero.
 MenuId? menuEfectivo(MenuId elegido, List<MenuId> permitidos) =>

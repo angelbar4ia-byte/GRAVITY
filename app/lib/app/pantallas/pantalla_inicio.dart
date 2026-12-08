@@ -8,6 +8,7 @@ import 'package:go_router/go_router.dart';
 
 import '../../nucleo/contratos/dispositivo.dart';
 import '../../nucleo/contratos/roles.dart';
+import '../../nucleo/papa/modo_papa.dart';
 import '../../nucleo/tablet/controlador_tablet.dart';
 import '../dispositivo.dart';
 import '../pantallas_externas.dart';
@@ -55,7 +56,7 @@ class PantallaInicio extends ConsumerWidget {
 /// D24: solo el dueño ve la tarjeta de solicitudes de vista (autoriza,
 /// rechaza o cancela). El acceso del familiar vive en "Más" y, en la laptop
 /// (que no tiene "Más"), en una franja al pie de GRAVITY.
-class _ConAccesosVistaPapa extends StatelessWidget {
+class _ConAccesosVistaPapa extends ConsumerWidget {
   const _ConAccesosVistaPapa({
     required this.rol,
     required this.hijo,
@@ -67,7 +68,10 @@ class _ConAccesosVistaPapa extends StatelessWidget {
   final bool enLaptop;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
+    // Con el módulo de Papá y Cuidados desconectado, sin tarjeta ni accesos
+    // (solo el contenido de GRAVITY).
+    if (!ref.watch(modoPapaConectadoProvider)) return hijo;
     if (rol == Rol.dueno) {
       return Column(
         children: [

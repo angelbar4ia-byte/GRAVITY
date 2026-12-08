@@ -251,6 +251,13 @@ final class RegistroHerramientas {
         !modulosActivos.contains(h.modulo)) {
       return MotivoNoDisponible.moduloInactivo;
     }
+    // La bandeja de solicitudes y recordatorios es de la cuidadora: vive y
+    // muere con Cuidados (módulo de Papá y Cuidados desconectado).
+    if (modulosActivos != null &&
+        h.ambito == AmbitoHerramienta.solicitudes &&
+        !modulosActivos.contains(Modulo.cuidados)) {
+      return MotivoNoDisponible.moduloInactivo;
+    }
     return null;
   }
 

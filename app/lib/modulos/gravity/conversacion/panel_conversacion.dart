@@ -22,6 +22,7 @@ import '../../../app/sesion_efectiva.dart';
 import '../../../diseno/diseno.dart';
 import '../../../nucleo/contratos/roles.dart';
 import '../../../nucleo/herramientas/herramientas.dart';
+import '../../../nucleo/papa/modo_papa.dart';
 import '../voz/motor.dart' show MotorVoz;
 import '../voz/tipos.dart' show UsoVoz;
 import 'acciones_google.dart';
@@ -105,6 +106,9 @@ class _PanelConversacionState extends ConsumerState<PanelConversacion> {
       ContextoHerramienta(
         rol: rol,
         esMaestra: _esMaestra(),
+        // Con el módulo de Papá y Cuidados desconectado, sus herramientas no
+        // existen para GRAVITY.
+        modulosActivos: ref.read(modulosActivosHerramientasProvider),
         navegar: (ruta) {
           final propia = widget.navegar;
           if (propia != null) {

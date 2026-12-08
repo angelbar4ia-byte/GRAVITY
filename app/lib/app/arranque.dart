@@ -60,6 +60,7 @@ import '../nucleo/sensibles/mis_datos.dart'
 import '../nucleo/sensibles/subida_diferida.dart'
     show funcionSubirSobres, tipoColaSobres;
 import '../nucleo/apariencia/almacen_apariencia_persistente.dart';
+import '../nucleo/papa/modo_papa.dart';
 import '../nucleo/conectividad/conectividad.dart';
 import '../nucleo/conectividad/conectividad_plus.dart';
 import '../nucleo/conectividad/tipo_de_red.dart' show fuenteTipoDeRedProvider;
@@ -240,6 +241,9 @@ Future<List<Override>> prepararArranque({
     'apariencia',
     AlmacenAparienciaPersistente.abrir,
   );
+  // Interruptor «Módulo de Papá y Cuidados» (desconectado por omisión): local
+  // por equipo, como las demás preferencias.
+  final papaLista = m.medir('modo_papa', AlmacenModoPapaPersistente.abrir);
   // Preferencias de voz de cada persona (velocidad y voz elegidas).
   final vozLista = m.medir('voz', AlmacenVozPersistente.abrir);
   // Catálogo de voces descargables (fuente B): un archivo dentro de la app. Si
@@ -419,6 +423,8 @@ Future<List<Override>> prepararArranque({
     biometriaProvider.overrideWithValue(biometria),
     // La apariencia de cada persona sobrevive al reinicio (P3).
     almacenAparienciaProvider.overrideWithValue(await aparienciaLista),
+    // El interruptor «Módulo de Papá y Cuidados» sobrevive al reinicio.
+    almacenModoPapaProvider.overrideWithValue(await papaLista),
     // Motor de voz de GRAVITY (Fase 8): la lectura en voz alta de la
     // conversación usa la voz del dispositivo y las preferencias de cada
     // persona. Sin voz en el equipo, el motor no hace nada.

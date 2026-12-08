@@ -9,6 +9,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../diseno/diseno.dart';
 import '../../../nucleo/contratos/roles.dart';
+import '../../../nucleo/papa/modo_papa.dart';
 import '../casos_uso/servicio_alimentacion.dart';
 import '../datos/modelos.dart';
 import '../estado/proveedores.dart';
@@ -309,6 +310,8 @@ class _ReenviosRechazados extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    // Compras de Papá: nada con el módulo de Papá y Cuidados desconectado.
+    if (!ref.watch(modoPapaConectadoProvider)) return const SizedBox.shrink();
     final v = ValoresDiseno.de(context);
     final reenviables = ref
         .watch(solicitudesRechazadasMiasProvider)

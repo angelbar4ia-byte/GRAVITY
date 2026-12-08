@@ -19,6 +19,11 @@ import 'musica/acceso_musica.dart';
 abstract final class RutasApp {
   static const mas = '/mas';
 
+  /// Pantalla neutra («Esta cuenta no está activa por ahora») que ve quien solo
+  /// tenía Cuidados (la cuidadora) mientras el módulo de Papá y Cuidados está
+  /// desconectado (`nucleo/papa/modo_papa.dart`). No lleva datos.
+  static const cuentaInactiva = '/cuenta-inactiva';
+
   /// D24: el familiar pide ver las finanzas de Papá. Única ruta de Finanzas
   /// que el router deja abrir al familiar, y solo la pantalla de pedir.
   static const vistaPapa = '${Rutas.finanzas}/vista-papa';
@@ -77,6 +82,18 @@ bool esRutaReservadaDeHabitos(String ubicacion) {
   final primero = ubicacion.substring(base.length).split('/').first;
   return segmentosReservadosDeHabitos.contains(primero);
 }
+
+/// `true` si [ubicacion] es de Cuidados, de su bandeja de solicitudes, de la
+/// vista de Papá en Finanzas (D24) o de un módulo que [rol] solo usaba para lo
+/// de Papá (Alimentación del familiar).
+bool _esRutaDePapa(String ubicacion, Rol rol) =>
+    switch (moduloDeRuta(ubicacion)) {
+      final Modulo modulo => moduloOcultoSinPapa(rol, modulo),
+      null => false,
+    } ||
+    ubicacion == RutasApp.vistaPapa ||
+    ubicacion == RutasApp.solicitudes ||
+    ubicacion.startsWith('${RutasApp.solicitudes}/');
 
 /// Quién abre `/cuidados/instrucciones` (8f). El guardia no conoce el perfil de
 /// Cuidados (lo dice el servidor, `cui_perfil`): deja pasar a los **roles** que
@@ -219,9 +236,18 @@ const Map<Rol, List<Destino>> pestanasPorRol = {
 
 /// Pestañas de [rol], ya filtradas con el espejo de permisos. La cuenta
 /// maestra que no es la dueña ([esMaestra]) no tiene el botón (+).
-List<Destino> destinosDe(Rol rol, {bool esMaestra = false}) => [
+///
+/// Con el módulo de Papá y Cuidados desconectado ([papaConectado] `false`) no
+/// hay pestañas de Cuidados ni «Solicitudes» (la bandeja de la cuidadora): la
+/// cuidadora se queda sin pestañas. Sin el parámetro vale lo de siempre.
+List<Destino> destinosDe(
+  Rol rol, {
+  bool esMaestra = false,
+  bool papaConectado = true,
+}) => [
   for (final destino in pestanasPorRol[rol] ?? const <Destino>[])
-    if (destino.esRegistrar
+    if (papaConectado || !_esDePapa(destino))
+      if (destino.esRegistrar
         ? opcionesRegistrar(rol, esMaestra: esMaestra).isNotEmpty
         : (destino.modulo == null || puedeAbrir(rol, destino.modulo!)) &&
               // La cuenta maestra no tiene Hábitos (hab_activa).
@@ -231,6 +257,10 @@ List<Destino> destinosDe(Rol rol, {bool esMaestra = false}) => [
                   puede(rol, destino.requiereLeer!, Accion.leer)))
       destino,
 ];
+
+/// `true` si la pestaña es de Cuidados o de la bandeja de la cuidadora.
+bool _esDePapa(Destino destino) =>
+    destino.modulo == Modulo.cuidados || destino.ruta == RutasApp.solicitudes;
 
 /// Índice de la pestaña que corresponde a [ubicacion] (la ruta más larga que
 /// coincide). Lo que no está en una pestaña cae en "Más", si existe.
@@ -326,13 +356,13 @@ List<OpcionRegistrar> opcionesRegistrar(Rol rol, {bool esMaestra = false}) => [
 ];
 
 /// Módulos que van en "Más": los navegables que no tienen pestaña propia.
-List<Modulo> modulosEnMas(Rol rol) {
+List<Modulo> modulosEnMas(Rol rol, {bool papaConectado = true}) {
   final conPestana = {
-    for (final d in destinosDe(rol))
+    for (final d in destinosDe(rol, papaConectado: papaConectado))
       if (d.modulo != null) d.modulo!,
   };
   return [
-    for (final modulo in modulosNavegables(rol))
+    for (final modulo in modulosNavegables(rol, papaConectado: papaConectado))
       if (!conPestana.contains(modulo)) modulo,
   ];
 }
@@ -371,9 +401,21 @@ Modulo? moduloDeRuta(String ubicacion) {
 }
 
 /// Pantalla de inicio de [rol]: la cuidadora entra directo a "Mi turno".
-String inicioDe(Rol rol) => puedeAbrir(rol, Modulo.gravity)
-    ? Rutas.inicio
-    : rutaDeModulo(modulosNavegables(rol).firstOrNull ?? Modulo.ajustes);
+///
+/// Con el módulo de Papá y Cuidados desconectado ([papaConectado] `false`), a
+/// quien solo tenía Cuidados (la cuidadora) le toca la pantalla neutra
+/// [RutasApp.cuentaInactiva].
+String inicioDe(Rol rol, {bool papaConectado = true}) {
+  if (puedeAbrir(rol, Modulo.gravity)) return Rutas.inicio;
+  final modulo = modulosNavegables(
+    rol,
+    papaConectado: papaConectado,
+  ).firstOrNull;
+  if (modulo == null && !papaConectado && rol == Rol.cuidador) {
+    return RutasApp.cuentaInactiva;
+  }
+  return rutaDeModulo(modulo ?? Modulo.ajustes);
+}
 
 /// Redirección del router (función pura). `null` = se queda donde está.
 ///
@@ -385,6 +427,11 @@ String inicioDe(Rol rol) => puedeAbrir(rol, Modulo.gravity)
 /// sigue en el modo Casa. [equipo] es la clase de equipo: «Mi gimnasio» no
 /// tiene todas sus pantallas en todos (molestias nunca en la laptop ni en la
 /// tablet pública, `gimnasioDisponibleEn`).
+///
+/// [papaConectado] es el interruptor «Módulo de Papá y Cuidados»
+/// (`nucleo/papa/modo_papa.dart`). Desconectado: ninguna ruta de Cuidados ni
+/// de Papá se abre (vuelven al inicio) y la cuidadora solo ve la pantalla
+/// neutra [RutasApp.cuentaInactiva]. Sin el parámetro vale lo de siempre.
 String? calcularRedireccion({
   required String ubicacion,
   required Rol? rol,
@@ -393,15 +440,27 @@ String? calcularRedireccion({
   bool esMaestra = false,
   bool enAccionDeTabletCasa = false,
   TipoEquipoAvisos? equipo,
+  bool papaConectado = true,
 }) {
   if (rol == null) {
     return ubicacion == Rutas.entrar || ubicacion == RutasApp.invitacion
         ? null
         : Rutas.entrar;
   }
-  final inicio = inicioDe(rol);
+  final inicio = inicioDe(rol, papaConectado: papaConectado);
   if (ubicacion == Rutas.entrar || ubicacion == RutasApp.invitacion) {
     return inicio;
+  }
+  if (ubicacion == RutasApp.cuentaInactiva) {
+    // Solo la ve quien no tiene otra cosa que ver con el módulo apagado.
+    return inicio == RutasApp.cuentaInactiva ? null : inicio;
+  }
+  if (!papaConectado) {
+    // Cuidados, su bandeja de solicitudes y la vista de Papá no existen: quien
+    // llegue por un enlace, un aviso viejo o la barra de direcciones vuelve a
+    // su inicio (la cuidadora, a la pantalla neutra).
+    if (inicio == RutasApp.cuentaInactiva) return inicio;
+    if (_esRutaDePapa(ubicacion, rol)) return inicio;
   }
   if (ubicacion == Rutas.inicio) {
     if (enAccionDeTabletCasa) return null;

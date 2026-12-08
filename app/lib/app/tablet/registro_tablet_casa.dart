@@ -19,6 +19,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../nucleo/base_local/base_local.dart';
 import '../../nucleo/cola/proveedores_cola.dart';
 import '../../nucleo/contratos/roles.dart';
+import '../../nucleo/papa/modo_papa.dart';
 import '../../nucleo/permisos/permisos.dart';
 import '../../nucleo/tablet/controlador_tablet.dart';
 import '../../nucleo/tablet/usuarios_tablet.dart';
@@ -316,6 +317,7 @@ class HojaRegistrarTabletCasa extends ConsumerWidget {
     final usuarios = ref.watch(
       controladorTabletProvider.select((e) => e.usuarios),
     );
+    final papa = ref.watch(modoPapaConectadoProvider);
     final personales = [
       for (final opcion in opcionesDeRegistro)
         // La sección reservada de Hábitos (consumo y SOS) no se ofrece aquí.
@@ -380,7 +382,8 @@ class HojaRegistrarTabletCasa extends ConsumerWidget {
                 ),
               ),
           ],
-          if (puedeRegistrarAlgo(usuarios, Modulo.cuidados))
+          // «Algo de Cuidados» solo con el módulo de Papá y Cuidados conectado.
+          if (papa && puedeRegistrarAlgo(usuarios, Modulo.cuidados))
             ListTile(
               key: const ValueKey('casa-personal-cuidados'),
               leading: const Icon(Icons.volunteer_activism_outlined),

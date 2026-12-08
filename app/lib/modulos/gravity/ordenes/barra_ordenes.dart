@@ -32,6 +32,7 @@ import '../../../nucleo/contratos/dispositivo.dart';
 import '../../../nucleo/contratos/roles.dart';
 import '../../../nucleo/contratos/rutas.dart';
 import '../../../nucleo/herramientas/herramientas.dart';
+import '../../../nucleo/papa/modo_papa.dart';
 import 'catalogo_ordenes.dart';
 import 'interprete_ordenes.dart';
 
@@ -122,6 +123,10 @@ class _BarraOrdenesState extends ConsumerState<BarraOrdenes> {
   /// Si la sesión es la cuenta maestra (D19), como se armó [_interprete].
   late bool _esMaestra;
 
+  /// Módulos activos (sin Cuidados con el módulo de Papá desconectado), como
+  /// se armó [_interprete].
+  Set<Modulo>? _modulosActivos;
+
   /// "¿Quisiste decir…?" o "No entendí": se muestra en lugar de sugerencias.
   ResultadoOrden? _aviso;
   int _resaltada = -1;
@@ -130,6 +135,7 @@ class _BarraOrdenesState extends ConsumerState<BarraOrdenes> {
   void initState() {
     super.initState();
     _esMaestra = widget.esMaestra ?? ref.read(esCuentaMaestraProvider);
+    _modulosActivos = ref.read(modulosActivosHerramientasProvider);
     _interprete = _nuevoInterprete();
     _foco.addListener(_alCambiarFoco);
     HardwareKeyboard.instance.addHandler(_atajoGlobal);
@@ -139,6 +145,7 @@ class _BarraOrdenesState extends ConsumerState<BarraOrdenes> {
     rol: widget.rol,
     dispositivo: widget.dispositivo,
     esMaestra: _esMaestra,
+    modulosActivos: _modulosActivos,
     catalogo: catalogoDeOrdenes(),
   );
 
@@ -314,6 +321,7 @@ class _BarraOrdenesState extends ConsumerState<BarraOrdenes> {
         ContextoHerramienta(
           rol: widget.rol,
           esMaestra: _esMaestra,
+          modulosActivos: _modulosActivos,
           navegar: widget.onNavegar,
           abrirHoja: _abrirHoja,
           // Cada módulo entrega el contenido de sus consultas, en local.
@@ -333,6 +341,9 @@ class _BarraOrdenesState extends ConsumerState<BarraOrdenes> {
     if (mounted) _limpiar();
   }
 
+  static bool _mismosModulos(Set<Modulo>? a, Set<Modulo>? b) =>
+      a == null || b == null ? a == b : a.length == b.length && a.containsAll(b);
+
   bool get _esEscritorio => switch (defaultTargetPlatform) {
     TargetPlatform.windows ||
     TargetPlatform.linux ||
@@ -342,6 +353,13 @@ class _BarraOrdenesState extends ConsumerState<BarraOrdenes> {
 
   @override
   Widget build(BuildContext context) {
+    // Cambia el interruptor de Papá y Cuidados: las órdenes de Cuidados se
+    // reconocen o dejan de reconocerse.
+    final activos = ref.watch(modulosActivosHerramientasProvider);
+    if (!_mismosModulos(activos, _modulosActivos)) {
+      _modulosActivos = activos;
+      _rearmar();
+    }
     if (widget.esMaestra == null) {
       final esMaestra = ref.watch(esCuentaMaestraProvider);
       if (esMaestra != _esMaestra) {

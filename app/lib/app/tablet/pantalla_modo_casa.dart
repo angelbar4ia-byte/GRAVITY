@@ -8,6 +8,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../nucleo/contratos/roles.dart';
+import '../../nucleo/papa/modo_papa.dart';
 import '../../nucleo/permisos/permisos.dart';
 import '../../nucleo/sesion/proveedores_sesion.dart';
 import '../../nucleo/tablet/controlador_tablet.dart';
@@ -20,11 +21,15 @@ import 'registro_tablet_casa.dart';
 /// Tarjetas de cada contexto. Lo que la cuenta Casa todavía no puede mostrar
 /// (D3, D23: sin dinero, sin datos clínicos, sin Alimentación) lo dice así, sin
 /// prometer una fase. Hábitos es personal: se abre con nombre y PIN.
+/// Título de la tarjeta de Cuidados del contexto general (se oculta con el
+/// módulo de Papá y Cuidados desconectado).
+const String tarjetaTurnoDeCuidados = 'Turno de cuidados';
+
 const Map<String, List<(String, String)>> tarjetasPorContexto = {
   'general': [
     ('Hoy en la casa', 'Aún no hay nada del día de la casa por mostrar.'),
     ('Avisos', 'Sin avisos por ahora.'),
-    ('Turno de cuidados', 'Entra con tu PIN para ver tu turno.'),
+    (tarjetaTurnoDeCuidados, 'Entra con tu PIN para ver tu turno.'),
   ],
   'cocina': [
     (
@@ -72,8 +77,13 @@ class PantallaModoCasa extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final estado = ref.watch(controladorTabletProvider);
+    final papa = ref.watch(modoPapaConectadoProvider);
     final tema = Theme.of(context);
-    final contexto = estado.configuracion.contexto;
+    // Con el módulo de Papá y Cuidados desconectado no hay contexto de
+    // Cuidados: si era el elegido, se muestra el general.
+    final contexto = !papa && estado.configuracion.contexto == 'cuidados'
+        ? 'general'
+        : estado.configuracion.contexto;
     return Scaffold(
       body: SafeArea(
         child: Padding(
@@ -91,7 +101,10 @@ class PantallaModoCasa extends ConsumerWidget {
                     child: Wrap(
                       alignment: WrapAlignment.end,
                       children: [
-                        for (final modulo in modulosNavegables(Rol.casa))
+                        for (final modulo in modulosNavegables(
+                          Rol.casa,
+                          papaConectado: papa,
+                        ))
                           TextButton.icon(
                             onPressed: () => context.go(rutaDeModulo(modulo)),
                             icon: Icon(iconoDeModulo(modulo)),
@@ -103,14 +116,17 @@ class PantallaModoCasa extends ConsumerWidget {
                 ],
               ),
               const SizedBox(height: 16),
-              _SelectorContexto(actual: contexto),
+              _SelectorContexto(actual: contexto, papa: papa),
               const SizedBox(height: 16),
               Expanded(
                 child: LayoutBuilder(
                   builder: (context, limites) {
                     final horizontal = limites.maxWidth > limites.maxHeight;
-                    final contenido = _ContenidoContexto(contexto: contexto);
-                    final personas = _SelectorPersona(estado: estado);
+                    final contenido = _ContenidoContexto(
+                      contexto: contexto,
+                      papa: papa,
+                    );
+                    final personas = _SelectorPersona(estado: estado, papa: papa);
                     return horizontal
                         ? Row(
                             crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -164,9 +180,10 @@ class PantallaModoCasa extends ConsumerWidget {
 }
 
 class _SelectorContexto extends ConsumerWidget {
-  const _SelectorContexto({required this.actual});
+  const _SelectorContexto({required this.actual, required this.papa});
 
   final String actual;
+  final bool papa;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) => Wrap(
@@ -174,7 +191,8 @@ class _SelectorContexto extends ConsumerWidget {
     runSpacing: 8,
     children: [
       for (final contexto in contextosCasa)
-        ChoiceChip(
+        if (papa || contexto.id != 'cuidados')
+          ChoiceChip(
           avatar: Icon(iconoDeContexto(contexto.id)),
           label: Text(contexto.nombre),
           selected: contexto.id == actual,
@@ -187,9 +205,10 @@ class _SelectorContexto extends ConsumerWidget {
 }
 
 class _ContenidoContexto extends StatelessWidget {
-  const _ContenidoContexto({required this.contexto});
+  const _ContenidoContexto({required this.contexto, required this.papa});
 
   final String contexto;
+  final bool papa;
 
   @override
   Widget build(BuildContext context) {
@@ -198,7 +217,9 @@ class _ContenidoContexto extends StatelessWidget {
     return ListView(
       children: [
         for (final (titulo, detalle) in tarjetas)
-          Card(
+          // «Turno de cuidados» no se muestra con el módulo desconectado.
+          if (papa || titulo != tarjetaTurnoDeCuidados)
+            Card(
             child: ListTile(
               title: Text(titulo),
               subtitle: Text(detalle),
@@ -211,9 +232,10 @@ class _ContenidoContexto extends StatelessWidget {
 }
 
 class _SelectorPersona extends ConsumerWidget {
-  const _SelectorPersona({required this.estado});
+  const _SelectorPersona({required this.estado, required this.papa});
 
   final EstadoTablet estado;
+  final bool papa;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -245,7 +267,8 @@ class _SelectorPersona extends ConsumerWidget {
                   : ListView(
                       children: [
                         for (final usuario in estado.usuarios)
-                          ListTile(
+                          if (papa || !rolInactivoSinPapa(usuario.rol))
+                            ListTile(
                             leading: CircleAvatar(
                               child: Text(
                                 usuario.nombre.characters.first.toUpperCase(),

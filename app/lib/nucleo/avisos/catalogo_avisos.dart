@@ -154,6 +154,18 @@ const Set<String> avisosDeCuidados = {
   'cambio_urgente_cuidados',
 };
 
+/// Tipos de aviso que tienen que ver con Papá o con Cuidados: los de Cuidados,
+/// la compra de Papá en Alimentación, la solicitud de vista de sus finanzas
+/// (D24) y las salidas de su libro. Con el módulo de Papá y Cuidados
+/// desconectado (`nucleo/papa/modo_papa.dart`) el cliente los ignora: no se
+/// muestran, ni salen en la bandeja. El servidor no cambia: siguen existiendo.
+const Set<String> avisosDePapa = {
+  ...avisosDeCuidados,
+  'compra_papa_albacea',
+  'solicitud_vista',
+  'salida_libro_representado',
+};
+
 /// Tipos de Alimentación: los recibe también quien no ve dinero (familiar).
 /// Usan los canales generales por severidad (no hay canales propios).
 const Set<String> avisosDeAlimentacion = {

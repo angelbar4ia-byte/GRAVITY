@@ -29,6 +29,7 @@ import '../../nucleo/avisos/servicio_avisos.dart';
 import '../../nucleo/contratos/dispositivo.dart';
 import '../../nucleo/contratos/roles.dart';
 import '../../nucleo/contratos/rutas.dart';
+import '../../nucleo/papa/modo_papa.dart';
 import '../../nucleo/permisos/permisos.dart' show puedeUsarHabitos;
 import '../../nucleo/seguridad/pin.dart' show rolVeDinero;
 import '../../nucleo/seguridad/proveedores_seguridad.dart';
@@ -61,6 +62,7 @@ final tipoEquipoAvisosProvider = Provider<TipoEquipoAvisos>((ref) {
 final contextoAvisosProvider = Provider<ContextoAvisos>((ref) {
   final sesion = ref.watch(sesionEfectivaProvider);
   final rol = sesion?.rol;
+  final papa = ref.watch(modoPapaConectadoProvider);
   return ContextoAvisos(
     tipo: ref.watch(tipoEquipoAvisosProvider),
     personaId: rol == null || rol == Rol.casa ? null : sesion!.persona.id,
@@ -69,7 +71,10 @@ final contextoAvisosProvider = Provider<ContextoAvisos>((ref) {
     usaHabitos:
         rol != null &&
         puedeUsarHabitos(rol, esMaestra: sesion?.esMaestra ?? false),
-    recibeCuidados: rol == Rol.cuidador || rol == Rol.dueno,
+    // Con el módulo de Papá y Cuidados desconectado, nadie recibe avisos de
+    // Cuidados ni de Papá (la cuidadora, ninguno).
+    recibeCuidados: papa && (rol == Rol.cuidador || rol == Rol.dueno),
+    papaConectado: papa,
   );
 });
 
@@ -126,10 +131,13 @@ final servicioAvisoDescansoProvider = Provider<ServicioAvisoDescanso>(
 );
 
 /// Reprograma los recordatorios de Cuidados (tomas y comidas) de quien está
-/// de turno en este equipo. Sin sesión, solo cancela lo anterior.
+/// de turno en este equipo. Sin sesión, solo cancela lo anterior. Con el módulo
+/// de Papá y Cuidados desconectado **no programa nada** y cancela lo que había
+/// (vuelve a programarlos al reconectarlo).
 Future<void> reprogramarCuidadosDeEsteEquipo(WidgetRef ref) async {
   try {
-    final sesion = ref.read(sesionEfectivaProvider);
+    final papa = ref.read(modoPapaConectadoProvider);
+    final sesion = papa ? ref.read(sesionEfectivaProvider) : null;
     PreferenciasAvisos prefs;
     try {
       prefs =
@@ -142,7 +150,7 @@ Future<void> reprogramarCuidadosDeEsteEquipo(WidgetRef ref) async {
       repositorio: ref.read(repositorioCuidadosProvider),
       notificador: ref.read(notificadorProvider),
       almacen: ref.read(almacenSeguroProvider),
-      rol: sesion?.rol,
+      rol: sesion?.rol, // sin sesión (o con el módulo apagado): solo cancela
       personaId: sesion?.persona.id,
       esMaestra: sesion?.esMaestra ?? false,
       ahora: ref.read(relojProvider).ahora(),
@@ -207,7 +215,10 @@ final servicioAvisosProvider = Provider<ServicioAvisos>((ref) {
       // Cuidados: el aviso de toma (local o del servidor) abre Medicamentos;
       // no escribe nada ni marca la toma desde el aviso.
       if (carga != null && carga.startsWith('cui:recordatorio_toma:')) {
-        ref.read(routerProvider).go(RutasApp.cuidadosMedicamentos);
+        // Con el módulo de Papá y Cuidados desconectado no hay a dónde ir.
+        if (ref.read(modoPapaConectadoProvider)) {
+          ref.read(routerProvider).go(RutasApp.cuidadosMedicamentos);
+        }
         return;
       }
       unawaited(_abrirAvisoDelServidor(ref, carga));
@@ -215,6 +226,8 @@ final servicioAvisosProvider = Provider<ServicioAvisos>((ref) {
     alAccion: (carga, accion) {
       // Cuidados: *Posponer al siguiente turno* llama a cui_posponer_toma.
       if (accion == AccionDeNotificacion.posponerTurno) {
+        // Con el módulo de Papá y Cuidados desconectado no se atiende.
+        if (!ref.read(modoPapaConectadoProvider)) return;
         unawaited(
           posponerTomaDesdeAviso(
             carga: carga,
@@ -305,6 +318,11 @@ class _ConAvisosState extends ConsumerState<ConAvisos> {
     // Cambia el turno o las tomas del día (se marcó, se pospuso, se guardó un
     // turno): se vuelve a programar.
     ref.listen(versionCuidadosProvider, (_, _) {
+      unawaited(reprogramarCuidadosDeEsteEquipo(ref));
+    });
+    // Se apaga o se enciende el módulo de Papá y Cuidados: cancela los
+    // recordatorios ya programados o los vuelve a programar.
+    ref.listen(modoPapaConectadoProvider, (_, _) {
       unawaited(reprogramarCuidadosDeEsteEquipo(ref));
     });
     return widget.child;
