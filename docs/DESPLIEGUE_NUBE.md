@@ -1,4 +1,4 @@
-# Aplicar la versión nueva a tu nube (migraciones 20261146 a 20261156 y la app)
+# Aplicar la versión nueva a tu nube (migraciones 20261146 a 20261158 y la app)
 
 > Guía para el dueño, 7/dic/2026. **Hazla en una sola sesión, sin dejar la app vieja y la base nueva (o al revés) por horas.** Nada de esto se probó contra tu Supabase real: es lo que hay que comprobar al aplicar.
 
@@ -21,7 +21,7 @@ Desde la migración `20261154` y `20261155`, las tablas de gimnasio, bicicleta, 
    ```
    supabase migration list --remote
    ```
-   Las pendientes esperadas son de `20261146000000` a `20261156000000` (Finanzas: fugas, dispersión, Realtime, cambiar reparto, pagos al corte, ingreso anulado; Hábitos: gimnasio, bicicleta, llaves por persona 1 y 2, y solo servicios de música en las listas).
+   Las pendientes esperadas son de `20261146000000` a `20261158000000` (Finanzas: fugas, dispersión, Realtime, cambiar reparto, pagos al corte, ingreso anulado; Hábitos: gimnasio, bicicleta, llaves por persona 1 y 2, solo servicios de música, modo pareja de la bici y música para varias actividades).
 
 ## 1. Construir e instalar la app nueva (ANTES de aplicar las migraciones)
 
@@ -46,7 +46,7 @@ Compila e instala en el teléfono y en la laptop, pero **todavía no apliques la
 ## 2. Aplicar las migraciones (en los siguientes minutos)
 
 ```
-supabase db push --dry-run     # debe listar solo 20261146 … 20261156; si lista más o menos, detente
+supabase db push --dry-run     # debe listar solo 20261146 … 20261158; si lista más o menos, detente
 supabase db push               # sin --include-seed
 ```
 
@@ -84,3 +84,9 @@ supabase functions deploy gravity-asistente
 - **Falla una migración:** no sigas; guarda el mensaje. Las ya aplicadas quedan. El respaldo del paso 0 permite reconstruir.
 - **La app nueva da errores al subir después de aplicar:** casi seguro es la app vieja en otro dispositivo (tablet, laptop) que aún sube con `on_conflict=id`. Actualízala.
 - **No hay «deshacer» automático** de una migración. Para volver atrás habría que restaurar el respaldo en un proyecto aparte y revisar qué cambió; avísame antes de intentarlo.
+
+## Notas de esta versión
+
+- **Papá y Cuidados quedan desconectados** (D32): al abrir la app nueva no verás Cuidados, ni lo de Papá en Alimentación y Finanzas. Es un interruptor local en *Ajustes › Módulo de Papá y Cuidados* (apagado). No borra nada.
+- **Modo pareja de la bici:** apagado hasta que tú y tu pareja lo activen (cada quien en su cuenta); nunca se comparte ruta ni ubicación.
+- **Música:** nueva entrada y botones por módulo; solo se aceptan enlaces de servicios de música.

@@ -608,3 +608,13 @@ Fuentes: `docs/specs/fase-8-habitos-gimnasio.md`, `fase-8-habitos-bicicleta.md`,
 
 **Siguen sin aprobar:** paquetes de V2 de la bici (GPS, mapa, Spotify, Bluetooth, Health Connect con ruta), foco de audio y controles de música, y la lista de música de la casa. La revisión del contenido de ejercicio, seguridad y mantenimiento por profesionales sigue pendiente (`docs/revisiones/contenido-para-profesionales.md`).
 
+---
+
+## D32. Papá y Cuidados desconectados de la app — confirmada (9/dic/2026)
+
+El papá del dueño falleció (7/dic/2026). El dueño decidió **dejar todo lo de Papá pendiente y fuera del trabajo** (7/dic) y **desconectarlo de la app** (9/dic). **No se borra nada:** código, tablas, migraciones, permisos del servidor, pruebas y especificaciones se conservan.
+
+**Cómo:** un interruptor **local por equipo**, «Módulo de Papá y Cuidados» (Ajustes, solo lo ve el dueño), **desconectado por omisión** (`app/lib/nucleo/papa/modo_papa.dart`). Apagado: Cuidados sin entrada ni rutas (la cuenta cuidadora ve «Esta cuenta no está activa por ahora»); Alimentación sin menú, compras, perfil clínico ni solicitudes de Papá (el menú por omisión pasa al del dueño y la pareja; el familiar pierde Alimentación mientras tanto); Finanzas sin el libro de Papá, sus cuentas, albaceas ni la fila «Papá» de la aportación a la casa; sin recordatorios ni push de Cuidados ni de Papá; GRAVITY no reconoce herramientas ni órdenes de Cuidados; la tablet de la casa sin «Algo de Cuidados» ni PIN de la cuidadora. Los datos quedan en el servidor y reactivar el interruptor los devuelve.
+
+**Pendiente menor:** «Personalidad por módulo» y «Personas y roles» siguen nombrando Cuidados; el control de la laptop conserva «cuidados» en su lista cerrada; la documentación generada de la API sigue describiendo las funciones de Papá; el interruptor no está sincronizado por el servidor (reactivar en el teléfono de la cuidadora exige hacerlo desde un equipo con el dueño). Especificaciones relacionadas en pausa: `docs/specs/fase-8-cuidados-ejercicio-en-cama.md`.
+
