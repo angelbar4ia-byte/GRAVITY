@@ -47,7 +47,8 @@ select pruebas.igual((select string_agg(column_name, ',' order by column_name co
   'hab_bici_salidas: solo las de 5.2 (sin ruta, sin lugar)');
 select pruebas.igual((select string_agg(column_name, ',' order by column_name collate "C") from information_schema.columns
   where table_schema = 'public' and table_name = 'hab_musica_listas'),
-  'actividad,actualizado_en,app,enlace,hogar_id,id,modificado_en,nombre,orden,persona_id', 'hab_musica_listas: solo las de 5.2');
+  'actividad,actividades,actualizado_en,app,enlace,hogar_id,id,modificado_en,nombre,orden,persona_id',
+  'hab_musica_listas: solo las de 5.2 y, desde 20261158, actividades (varias actividades por lista)');
 -- La quinta, hab_bici_salida_compartida (20261157, modo pareja o equipo), solo lleva día, hora y duración prevista: sus
 -- columnas exactas y sus llaves se vigilan en 140_hab_bici_salida_compartida.sql.
 select pruebas.igual((select string_agg(column_name, ',' order by column_name collate "C") from information_schema.columns

@@ -193,4 +193,15 @@ select pruebas.igual(pruebas.afecta(format($q$insert into public.hab_musica_list
 select pruebas.falla(format($q$insert into public.hab_musica_listas (id, nombre, actividad, app, enlace, orden, modificado_en)
   values (gen_random_uuid(), 'Larga', 'bicicleta', 'spotify', %L, 1, now())$q$, 'https://open.spotify.com/' || repeat('a', 276)), '301 caracteres con un anfitrión permitido se rechaza', '23514');
 
+-- ---------------------------------------------------------------- con la columna actividades (20261158) la regla del enlace sigue igual
+select pruebas.igual(pruebas.afecta($$insert into public.hab_musica_listas (id, nombre, actividades, app, enlace, orden, modificado_en)
+  values (gen_random_uuid(), 'Varias', array['cocinar', 'leer'], 'spotify', 'https://open.spotify.com/playlist/varias', 1, now())$$), 1,
+  'Una lista de Spotify para varias actividades entra');
+select pruebas.falla($$insert into public.hab_musica_listas (id, nombre, actividades, app, enlace, orden, modificado_en)
+  values (gen_random_uuid(), 'Varias', array['cocinar', 'leer'], 'otra', 'https://www.strava.com/routes/3456789012', 1, now())$$,
+  'Una ruta de Strava para varias actividades se rechaza (la restricción de los 27 anfitriones sigue)', '23514');
+select pruebas.ok((select convalidated from pg_constraint
+  where conrelid = 'public.hab_musica_listas'::regclass and conname = 'hab_musica_listas_enlace_servicio'),
+  'La restricción de los 27 anfitriones sigue validada tras 20261158');
+
 rollback;

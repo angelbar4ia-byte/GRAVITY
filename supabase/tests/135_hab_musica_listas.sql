@@ -64,7 +64,15 @@ select pruebas.falla($$insert into public.hab_musica_listas (id, nombre, activid
   values (gen_random_uuid(), 'X', 'yoga', 'otra', 'https://open.spotify.com/x', 7, now())$$, 'actividad fuera de la lista', '23514');
 select pruebas.igual(pruebas.afecta($$insert into public.hab_musica_listas (id, nombre, actividad, app, enlace, orden, modificado_en)
   select gen_random_uuid(), 'A ' || a, a, 'otra', 'https://open.spotify.com/' || a, 7, now()
-  from unnest(array['bicicleta', 'fuerza', 'regenerativo', 'traslado', 'devocional']) a$$), 5, 'Las cinco actividades entran');
+  from unnest(array['bicicleta', 'fuerza', 'regenerativo', 'traslado', 'devocional',
+                    'cocinar', 'leer', 'trabajar', 'descansar', 'otra']) a$$), 10,
+  'Las diez actividades entran por la columna actividad (las cinco de antes y, desde 20261158, cocinar, leer, trabajar, descansar y otra)');
+select pruebas.falla($$insert into public.hab_musica_listas (id, nombre, actividad, app, enlace, orden, modificado_en)
+  values (gen_random_uuid(), 'X', 'Cocinar', 'otra', 'https://open.spotify.com/x', 7, now())$$, 'actividad con mayúscula', '23514');
+select pruebas.falla($$insert into public.hab_musica_listas (id, nombre, actividad, app, enlace, orden, modificado_en)
+  values (gen_random_uuid(), 'X', 'spotify', 'otra', 'https://open.spotify.com/x', 7, now())$$, 'actividad que es un servicio', '23514');
+select pruebas.falla($$insert into public.hab_musica_listas (id, nombre, actividad, app, enlace, orden, modificado_en)
+  values (gen_random_uuid(), 'X', '', 'otra', 'https://open.spotify.com/x', 7, now())$$, 'actividad vacía', '23514');
 select pruebas.falla($$insert into public.hab_musica_listas (id, nombre, actividad, app, enlace, orden, modificado_en)
   values (gen_random_uuid(), 'X', 'bicicleta', 'youtube', 'https://open.spotify.com/x', 8, now())$$, 'app fuera de spotify, amazon_music y otra', '23514');
 select pruebas.falla($$insert into public.hab_musica_listas (id, nombre, actividad, app, enlace, orden, modificado_en)
@@ -84,7 +92,7 @@ select pruebas.igual(pruebas.cuenta($$select * from public.hab_musica_listas whe
   'La consulta que haría el gimnasio (actividad fuerza) ve sus listas…');
 select pruebas.igual(pruebas.cuenta($$select * from public.hab_musica_listas where actividad = 'bicicleta'$$), 6,
   '… la que haría la bicicleta (actividad bicicleta) ve las suyas…');
-select pruebas.igual(pruebas.cuenta($$select * from public.hab_musica_listas$$), 12, '… y cualquiera de las dos puede leer todas (12 en total)');
+select pruebas.igual(pruebas.cuenta($$select * from public.hab_musica_listas$$), 17, '… y cualquiera de las dos puede leer todas (17 en total)');
 
 -- ---------------------------------------------------------------- cada persona ve solo las suyas
 select pruebas.como('alex@ejemplo.test');
@@ -107,15 +115,15 @@ select pruebas.falla($$select * from public.hab_musica_listas$$, 'ni anon', '425
 select pruebas.como('alex@ejemplo.test');
 select pruebas.igual(pruebas.cuenta($$select * from public.hab_musica_listas$$), 1, 'Alex tiene su lista (para comprobar que nadie la toca)');
 select pruebas.como('ana@ejemplo.test');
-select pruebas.igual(pruebas.cuenta($$select * from public.hab_musica_listas$$), 12, 'Ana parte de sus 12 listas');
+select pruebas.igual(pruebas.cuenta($$select * from public.hab_musica_listas$$), 17, 'Ana parte de sus 17 listas');
 select public.hab_borrar_mis_datos('bicicleta');
-select pruebas.igual(pruebas.cuenta($$select * from public.hab_musica_listas$$), 12,
+select pruebas.igual(pruebas.cuenta($$select * from public.hab_musica_listas$$), 17,
   'hab_borrar_mis_datos(bicicleta) NO borra las listas de música (el módulo de música es aparte)');
 select public.hab_borrar_mis_datos('entrenamiento');
-select pruebas.igual(pruebas.cuenta($$select * from public.hab_musica_listas$$), 12, '… ni entrenamiento');
+select pruebas.igual(pruebas.cuenta($$select * from public.hab_musica_listas$$), 17, '… ni entrenamiento');
 select public.hab_borrar_mis_datos('sensibles');
 select public.hab_borrar_mis_datos('diario');
-select pruebas.igual(pruebas.cuenta($$select * from public.hab_musica_listas$$), 12, '… ni sensibles ni diario');
+select pruebas.igual(pruebas.cuenta($$select * from public.hab_musica_listas$$), 17, '… ni sensibles ni diario');
 select public.hab_borrar_mis_datos('todo');
 select pruebas.igual(pruebas.cuenta($$select * from public.hab_musica_listas$$), 0, 'hab_borrar_mis_datos(todo) SÍ las borra');
 select pruebas.como('alex@ejemplo.test');
