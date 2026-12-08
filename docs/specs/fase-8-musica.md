@@ -632,3 +632,11 @@ Este archivo contiene **solo el módulo de música** de la Fase 8; la bicicleta 
 | Versión | Fecha | Cambio |
 |---|---|---|
 | **0.1** | 8/dic/2026 | Primera versión (agente `habitos`). Cumple la decisión del dueño del 25/nov/2026 (la música como módulo propio: cocinar, leer, bici, gimnasio, orar y quizá trabajar). Verificado contra `20261153`, `20261155` y `20261156`, `enlaces.dart`, el código de bicicleta y gimnasio, `pubspec.yaml`, el manifiesto, la tablet, las especificaciones de bicicleta, gimnasio y motor de voz, el diseño v1.18 y `DECISIONES.md` (16 hallazgos HM-01 a HM-16 y 10 conflictos C-M1 a C-M10). 12 propuestas PM-01 a PM-12, 27 criterios CA-M y 8 preguntas al dueño. **No se consultó pub.dev ni documentación de terceros hoy**: lo de paquetes (V2) cita las especificaciones anteriores con su fecha |
+
+
+## Decisiones del dueño del 8/dic/2026
+
+1. **Dentro de Hábitos** (con su entrada y pantalla), no módulo de primer nivel.
+2. **Una lista para varias actividades «como una playlist de Spotify»:** una sola fila que puede servir a varias actividades (el arquitecto lo lee como la opción de la columna, no copiar filas: una columna `actividades` con varios ids en `hab_musica_listas`, con su migración y su check; la actividad de menor orden sigue siendo la sugerida). **Lectura del arquitecto, por confirmar con una pregunta abierta si el diseño del agente de backend la contradice.**
+3. **Las diez actividades son las del dueño y «leer» incluye libros.**
+4. **Recibir un enlace compartido desde la app de música:** V1.1, más adelante (no se construye ahora; el dueño lo aprueba cuando llegue).

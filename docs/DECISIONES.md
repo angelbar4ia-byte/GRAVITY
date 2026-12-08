@@ -591,3 +591,20 @@ Fuente: `docs/specs/fase-8-fugas-y-deudas.md` (v0.2) y `docs/revisiones/finanzas
 **Siguen como propuesta (sin confirmar):** reglas locales sin IA, una fuga principal por cobro con la prioridad fantasma, zombi, vampiro, hormiga, y todos los umbrales marcados **[Propuesta]**. Pregunta 5 (esperar la conciliación en PDF o empezar con lo capturado): sin respuesta clara; se asume empezar con lo capturado.
 
 **Actualización (20/nov/2026).** El dueño confirmó H-04: una hormiga mide su hábito con todas las compras chicas pero su total y su conteo mostrados excluyen el gasto que ya sostiene otra fuga (un gasto, una sola fuga). Con la construcción del bloque 6 (ver `docs/ROADMAP.md`, 11.4) las reglas locales sin IA quedan implementadas; los umbrales siguen marcados **[Propuesta]** y son editables por libro. Pregunta 5 (conciliación en PDF): se empezó con lo capturado.
+
+---
+
+## D31. Mi gimnasio, bicicleta, música y modo pareja de la bici — confirmada (23/nov a 8/dic/2026)
+
+Fuentes: `docs/specs/fase-8-habitos-gimnasio.md`, `fase-8-habitos-bicicleta.md`, `fase-8-musica.md` y las revisiones `docs/revisiones/fase-8-gimnasio.md` y `fase-8-bicicleta.md`.
+
+**Confirmadas por el dueño:**
+- **Gimnasio propio sin IA** (reglas y contenido fijo, inventario con Marcy, banco, caminadora y bandas), semana por omisión reordenada (A lunes, C martes, B miércoles, bici el sábado, R1 el viernes), molestias **solo en el dispositivo** (tercer tipo local `salud_local`, extiende D21), pantalla encendida por canal nativo (también en tablets Android), «Hecho» sin series no cuenta para el objetivo, el foco no sube al servidor (se sube `carga`), la tablet pública no ve el historial.
+- **Bicicleta V1 sin paquetes ni permisos de ubicación** (decisión D-B: rutas, enlaces de ruta, contacto de emergencia y domicilio solo en el dispositivo, cuarto tipo local `ubicacion_local`), meta mensual en lugar de racha, el gimnasio y la bici no cuentan para la racha global, «Borrar bicicleta» borra también el objetivo, los registros y los bloques de la agenda de la bici (la música no se toca). **Mapa, GPS, Spotify, Bluetooth y Health Connect con ruta: no aprobados** (V2).
+- **Llaves primarias por persona** `(persona_id, id)` en las tablas de Hábitos con ids calculables (migraciones `20261154` y `20261155`); la app sube con `on_conflict=persona_id,id`.
+- **Música:** módulo propio dentro de Hábitos (no de primer nivel), listas solo de servicios de música permitidos (27 anfitriones exactos, servidor y app, migración `20261156`), sin historial de escucha, cuenta ni token; una lista puede servir a varias actividades «como una playlist de Spotify»; recibir un enlace compartido desde la app de música queda para más adelante.
+- **Excepción a la regla 109 de la Fase 3 y a D21 (8/dic/2026): modo pareja o equipo de la bici.** Si el dueño sale con su pareja, la **salida planeada (día, hora y duración prevista)** se comparte con **consentimiento de las dos personas, revocable**; si sale solo, se queda para él. **Nunca** ruta, ubicación, distancia, bicicleta ni contacto. Revocar cierra el vínculo para las dos y borra lo compartido de ambas. «Borrar bicicleta» borra lo compartido pero no el consentimiento (solo «Borrar todo»). La baja de una persona o un cambio de rol suspenden el vínculo (el rol de cuidador ya no se usa). Servidor: migración `20261157`.
+- **Papá/Cuidados (7/dic/2026):** todo lo de Papá queda pendiente y fuera del trabajo actual; no se borra nada.
+
+**Siguen sin aprobar:** paquetes de V2 de la bici (GPS, mapa, Spotify, Bluetooth, Health Connect con ruta), foco de audio y controles de música, y la lista de música de la casa. La revisión del contenido de ejercicio, seguridad y mantenimiento por profesionales sigue pendiente (`docs/revisiones/contenido-para-profesionales.md`).
+
