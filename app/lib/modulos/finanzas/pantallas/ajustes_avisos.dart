@@ -268,8 +268,9 @@ class _SeccionAvisosFinanzasState extends ConsumerState<SeccionAvisosFinanzas> {
               onChanged: _guardando
                   ? null
                   : (d) {
-                      if (d != null)
+                      if (d != null) {
                         _guardar(p.copiarCon(recordatorioCierreDia: d));
+                      }
                     },
             ),
             const SizedBox(height: 12),

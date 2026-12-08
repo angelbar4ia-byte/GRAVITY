@@ -479,13 +479,16 @@ class _FilaGasto extends ConsumerWidget {
     try {
       if (opcion == 'transferir') {
         await servicio.autorizarReembolso(gasto.compraId, cuentaPapaId: elegida!);
+        if (!context.mounted) return;
         _mensaje(context, 'Transferencia propuesta. Quien compró la confirma.');
       } else {
         await servicio.reclasificarGasto(gasto.compraId, cuentaPapaId: elegida!);
+        if (!context.mounted) return;
         _mensaje(context, 'Gasto reclasificado. Quien compró debe anular el suyo.');
       }
       _listo(ref);
     } catch (e) {
+      if (!context.mounted) return;
       _mensaje(context, '$e');
     }
   }
@@ -530,6 +533,7 @@ class _FilaGasto extends ConsumerWidget {
       await servicio.registrarGastoRechazado(gasto.compraId, cuentaId: elegida!);
       _listo(ref);
     } catch (e) {
+      if (!context.mounted) return;
       _mensaje(context, '$e');
     }
   }
