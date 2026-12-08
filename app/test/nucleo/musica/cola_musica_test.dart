@@ -273,6 +273,25 @@ void main() {
         ],
       );
       expect((await e.repo.listas()).single.actividades, [leer, cocinar]);
+      // La bici no la ve como suya: su dominio solo conoce cinco actividades.
+      expect(await repoBici.listasMusica(persona), isEmpty);
+    });
+
+    test('caso malo: las listas de las actividades nuevas NO aparecen como listas de la bicicleta', () async {
+      final repoBici = RepositorioBici(e.base, cola: e.cola, reloj: () => e.ahora);
+      await e.repo.guardar(nombre: 'Cocina', enlace: spotify, actividades: [cocinar]);
+      await e.repo.guardar(nombre: 'Leer', enlace: amazon, actividades: [leer]);
+      await e.repo.guardar(nombre: 'Trabajo', enlace: amazon, actividades: [ActividadDeMusica.trabajar]);
+      await e.repo.guardar(nombre: 'Calma', enlace: amazon, actividades: [ActividadDeMusica.descansar]);
+      await e.repo.guardar(nombre: 'Mis cosas', enlace: amazon, actividades: [ActividadDeMusica.otra]);
+      final deBici = await e.repo.guardar(nombre: 'Pedalear', enlace: spotify, actividades: [ActividadDeMusica.bicicleta]);
+      expect(await e.repo.listas(), hasLength(6));
+      // La bici solo ve la suya (y las de las cinco de antes).
+      expect((await repoBici.listasMusica(persona)).map((f) => f.id), [deBici.id]);
+      expect(
+        (await repoBici.listasMusica(persona, actividad: 'cocinar')),
+        isEmpty,
+      );
     });
   });
 

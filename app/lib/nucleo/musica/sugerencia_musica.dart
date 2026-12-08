@@ -87,6 +87,24 @@ int siguienteOrdenDeMusica(
   return siguiente > ordenMaximoDeMusica ? ordenMaximoDeMusica : siguiente;
 }
 
+/// El `orden` que toma una lista **nueva** que sirve a [actividades]: queda
+/// **al final en cada una** (el mayor de [siguienteOrdenDeMusica] de cada
+/// actividad), para que agregar una lista de varias actividades no pase por
+/// delante de la primera de ninguna de las otras (el servidor guarda un solo
+/// `orden` por fila). Con 20 listas ya en alguna de las actividades lanza
+/// [MusicaActividadLlena].
+int siguienteOrdenParaActividades(
+  Iterable<ListaDeMusica> listas,
+  Iterable<ActividadDeMusica> actividades,
+) {
+  var siguiente = ordenMinimoDeMusica;
+  for (final a in actividades) {
+    final o = siguienteOrdenDeMusica(listas, a);
+    if (o > siguiente) siguiente = o;
+  }
+  return siguiente;
+}
+
 /// «Poner primero»: el `orden` que toma cada lista de [actividad] cuando [id]
 /// pasa al lugar 1; las demás se recorren en su orden actual (2, 3…, sin pasar
 /// de 20). Devuelve solo las que **cambian** (id → nuevo orden). Vacío si [id]

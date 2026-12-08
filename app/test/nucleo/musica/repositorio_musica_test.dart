@@ -86,6 +86,18 @@ void main() {
       expect(await repo.sugerida(bici), isNull);
     });
 
+    test('una lista nueva de varias actividades no pasa por delante de la primera de las otras', () async {
+      final soloLeer = await repo.guardar(nombre: 'Solo leer', enlace: spotify, actividades: [leer]);
+      final soloCocinar = await repo.guardar(nombre: 'Solo cocinar', enlace: spotify, actividades: [cocinar]);
+      final mezcla = await repo.guardar(nombre: 'Aaa mezcla', enlace: amazon, actividades: [cocinar, leer]);
+      expect(mezcla.orden, 2);
+      expect((await repo.sugerida(leer))!.id, soloLeer.id);
+      expect((await repo.sugerida(cocinar))!.id, soloCocinar.id);
+      // Pero sigue sirviendo a las dos: «poner primero» la sube en cada una.
+      await repo.ponerPrimero(mezcla.id, actividad: cocinar);
+      expect((await repo.sugerida(cocinar))!.id, mezcla.id);
+    });
+
     test('el servicio de cada enlace: spotify, amazon_music u otra', () async {
       final a = await repo.guardar(nombre: 'A', enlace: spotify, actividades: [cocinar]);
       final b = await repo.guardar(nombre: 'B', enlace: amazon, actividades: [cocinar]);

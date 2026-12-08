@@ -161,6 +161,32 @@ void main() {
       expect(siguienteOrdenDeMusica(veinte, leer), 1);
     });
 
+    test('una lista nueva de varias actividades queda al final en cada una', () {
+      final listas = [
+        l('a', 'A', [cocinar], orden: 1),
+        l('b', 'B', [leer], orden: 1),
+        l('c', 'C', [leer], orden: 2),
+      ];
+      expect(siguienteOrdenParaActividades(listas, [cocinar, leer]), 3);
+      expect(siguienteOrdenParaActividades(listas, [leer, cocinar]), 3);
+      expect(siguienteOrdenParaActividades(listas, [cocinar]), 2);
+      expect(siguienteOrdenParaActividades(listas, [bici]), 1);
+      // La lista nueva no desplaza a la primera de ninguna de sus actividades.
+      final nueva = l('n', 'Aaa', [cocinar, leer], orden: 3);
+      expect(listaSugeridaPara([...listas, nueva], cocinar)!.id, 'a');
+      expect(listaSugeridaPara([...listas, nueva], leer)!.id, 'b');
+    });
+
+    test('caso malo: si alguna de sus actividades ya tiene 20 listas, se rechaza', () {
+      final veinte = [
+        for (var i = 1; i <= 20; i++) l('id$i', 'L$i', [cocinar], orden: i),
+      ];
+      expect(
+        () => siguienteOrdenParaActividades(veinte, [leer, cocinar]),
+        throwsA(isA<MusicaActividadLlena>()),
+      );
+    });
+
     test('con huecos, el orden no pasa de 20', () {
       final listas = [l('a', 'A', [cocinar], orden: 20)];
       expect(siguienteOrdenDeMusica(listas, cocinar), 20);

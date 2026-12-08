@@ -8,7 +8,6 @@
 // - un cuidador (o la tablet pública) que abre /habitos/musica es redirigido;
 // - el contrato neutral: el proveedor da el repositorio de quien está en pantalla,
 //   la lista sugerida de una actividad (sin caer en otra) y «abrir» con un toque.
-import 'dart:async';
 
 import 'package:drift/drift.dart'
     show

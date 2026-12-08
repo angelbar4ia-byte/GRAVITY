@@ -255,9 +255,9 @@ class RepositorioMusicaLocal implements RepositorioMusica {
     final principal = actividades.first;
     final orden = actual != null && actual.principal == principal
         ? actual.orden
-        : siguienteOrdenDeMusica(
+        : siguienteOrdenParaActividades(
             todas.where((l) => l.id != idFinal),
-            principal,
+            actividades,
           );
 
     return _escribir(

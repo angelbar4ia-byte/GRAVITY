@@ -251,6 +251,12 @@ DateTime _aSegundos(DateTime t) => DateTime.fromMillisecondsSinceEpoch(
   t.millisecondsSinceEpoch ~/ 1000 * 1000,
 );
 
+/// Los ids de `ActividadMusica` del dominio de la bicicleta (las cinco de antes
+/// de Música).
+final List<String> _actividadesQueConoceLaBici = [
+  for (final a in ActividadMusica.values) a.id,
+];
+
 String _fechaIso(DateTime f) =>
     '${f.year.toString().padLeft(4, '0')}-'
     '${f.month.toString().padLeft(2, '0')}-'
@@ -489,6 +495,11 @@ class RepositorioBici {
 
   // ----------------------------------------------------------------- música
 
+  /// Las listas que la **bicicleta** conoce: las de las cinco actividades de
+  /// antes. Las de las actividades nuevas de Música (cocinar, leer, trabajar,
+  /// descansar y otras) **no se devuelven**: el dominio de la bici solo tiene
+  /// cinco y las confundiría con listas de la bicicleta. Las ve la música
+  /// (`RepositorioMusicaLocal`, `nucleo/musica/`).
   Future<List<MusicaListaFila>> listasMusica(
     String persona, {
     String? actividad,
@@ -497,6 +508,7 @@ class RepositorioBici {
             ..where(
               (t) =>
                   t.personaId.equals(persona) &
+                  t.actividad.isIn(_actividadesQueConoceLaBici) &
                   (actividad == null
                       ? const Constant(true)
                       : t.actividad.equals(actividad)),

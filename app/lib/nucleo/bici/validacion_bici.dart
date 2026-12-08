@@ -21,6 +21,7 @@ import 'dart:convert';
 import 'package:habitos_dominio/habitos_dominio.dart' show enlaceLlevaUbicacion, esEnlaceDeMusica;
 
 import '../cola/contrato_bici.dart';
+import '../musica/actividades_musica.dart';
 
 /// Una fila no cumple las reglas de su tabla. El mensaje nombra la tabla y el
 /// campo, no el valor.
@@ -199,13 +200,9 @@ void validarFilaBici(String tabla, Map<String, Object?> fila) {
     case 'hab_musica_listas':
       patron('id', _uuid);
       textoRecortado('nombre', 60);
-      unoDe('actividad', {
-        'bicicleta',
-        'fuerza',
-        'regenerativo',
-        'traslado',
-        'devocional',
-      });
+      // Las diez actividades de la música (spec `fase-8-musica.md` 4.1; migración
+      // 20261158): `actividad` es la principal de la lista.
+      unoDe('actividad', {...ActividadDeMusica.ids});
       unoDe('app', {'spotify', 'amazon_music', 'otra'});
       final enlace = fila['enlace'];
       if (enlace is! String ||
