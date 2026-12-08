@@ -67,6 +67,11 @@ const _rpcDeLectura = {
   'avisosPorcentajeBase',
   'habActiva',
   'habHogarDe',
+  // Fase 8, modo pareja de la bici (migración 20261157): las tres RPC que solo
+  // contestan por la propia sesión (candidatas, estado, pareja vigente).
+  'habParejaCandidatas',
+  'habParejaEstado',
+  'habParejaActual',
   // Migración 20261138: análisis del historial de compra (solo lectura).
   'aliHistorialCompras',
   'aliResumenHistorial',
@@ -1676,7 +1681,7 @@ void main() {
       expect(
         doc,
         contains(
-          'p_alcance: {type: string, enum: [sensibles, diario, entrenamiento, bicicleta, todo]}',
+          'p_alcance: {type: string, enum: [sensibles, diario, entrenamiento, bicicleta, musica, todo]}',
         ),
       );
       expect(doc, contains('las seis tablas `hab_ent_*`'));
@@ -1741,8 +1746,24 @@ void main() {
           MetodoHttp.delete,
         }, reason: t);
       }
+      // Desde 20261157 el grupo suma las dos tablas del modo pareja y sus seis
+      // RPC (su propio grupo de pruebas, más abajo, las vigila una por una).
+      final pareja = leer('20261157000000_habitos_bici_pareja.sql');
       expect(grupo.operaciones.map((o) => o.ruta).toSet(), {
         for (final t in tablas) '/rest/v1/$t',
+        for (final t in RegExp(
+          r'create table public\.(hab_\w+)',
+        ).allMatches(pareja).map((m) => m.group(1)!))
+          '/rest/v1/$t',
+        for (final f in [
+          'hab_pareja_candidatas',
+          'hab_pareja_estado',
+          'hab_pareja_conceder',
+          'hab_pareja_revocar',
+          'hab_pareja_rechazar',
+          'hab_pareja_actual',
+        ])
+          '/rest/v1/rpc/$f',
       }, reason: 'openapi.yaml documenta una tabla que la migración no crea');
     });
 
@@ -1754,11 +1775,12 @@ void main() {
             '${leer('20261105000000_habitos.sql')}'
             '${leer('20261106000000_habitos_sensibles.sql')}'
             '${leer('20261152000000_habitos_gimnasio.sql')}'
-            '$migracion',
+            '$migracion'
+            '${leer('20261157000000_habitos_bici_pareja.sql')}',
           )
           .map((m) => m.group(1)!)
           .toSet();
-      expect(todas, hasLength(24));
+      expect(todas, hasLength(26));
       for (final t in todas) {
         expect(rutas, contains('/rest/v1/$t'), reason: t);
       }
@@ -1774,7 +1796,12 @@ void main() {
         }, reason: o.id);
         expect(o.soloLocal, isTrue, reason: o.id);
         expect(o.fase, 8, reason: o.id);
-        expect(o.escribe, o.metodo != MetodoHttp.get, reason: o.id);
+        // Las tres RPC de lectura del modo pareja son POST pero no escriben.
+        expect(
+          o.escribe,
+          o.metodo != MetodoHttp.get && !_rpcDeLectura.contains(o.id),
+          reason: o.id,
+        );
       }
     });
 
@@ -2040,56 +2067,49 @@ void main() {
       expect(llaves1, contains('(`ON CONFLICT (persona_id, id)`'));
     });
 
-    test('habBorrarMisDatos suma el alcance bicicleta (las cuatro hab_bici_*, '
-        'sin la música) y su texto de error', () {
+    test('habBorrarMisDatos suma el alcance bicicleta (sin la música ni el '
+        'consentimiento; 20261155 y su versión vigente 20261158)', () {
       final doc = _plano(_bloque(yaml, '/rest/v1/rpc/hab_borrar_mis_datos'));
-      expect(doc, contains('`bicicleta` (las **cuatro** tablas `hab_bici_*`'));
+      expect(doc, contains('`bicicleta` (las **cinco** tablas `hab_bici_*`'));
       expect(
         doc,
         contains('**no** borra los enlaces de música `hab_musica_listas`'),
       );
-      expect(
-        doc,
-        contains(
-          'El alcance es sensibles, diario, entrenamiento, bicicleta o todo.',
-        ),
-      );
-      expect(
-        llaves2,
-        contains(
-          "'El alcance es sensibles, diario, entrenamiento, bicicleta o todo.'",
-        ),
-      );
-      expect(
-        llaves2,
-        contains(
-          "p_alcance not in ('sensibles', 'diario', 'entrenamiento', 'bicicleta', 'todo')",
-        ),
-      );
-      // El bloque «bicicleta» de la función borra cuatro tablas y no la música;
-      // «todo» sí la borra.
-      final bloque = RegExp(
-        r"if p_alcance in \('bicicleta', 'todo'\) then(.*?)end if;",
-        dotAll: true,
-      ).firstMatch(llaves2)!.group(1)!;
-      expect(
-        RegExp(r'delete from public\.(hab_\w+)')
+      expect(doc, contains('**no** borra el consentimiento de pareja'));
+      // La versión de 20261155 (historial) y la vigente de 20261158 comparten el
+      // bloque «bicicleta»: nunca toca la música.
+      final vigente = leer('20261158000000_habitos_musica_actividades.sql');
+      for (final (nombre, sql) in [
+        ('20261155', llaves2),
+        ('20261158', vigente),
+      ]) {
+        final bloque = RegExp(
+          r"if p_alcance in \('bicicleta', 'todo'\) then(.*?)end if;",
+          dotAll: true,
+        ).firstMatch(sql)!.group(1)!;
+        final tablasBorradas = RegExp(r'delete from public\.(hab_\w+)')
             .allMatches(bloque)
             .map((m) => m.group(1)!)
-            .toSet(),
-        {
+            .toSet();
+        expect(tablasBorradas, {
           'hab_bici_mantenimientos',
           'hab_bici_salidas',
           'hab_bici_perfil',
           'hab_bici_bicicletas',
-        },
-      );
-      expect(bloque, isNot(contains('hab_musica_listas')));
-      final todo = RegExp(
-        r"if p_alcance = 'todo' then(.*?)end if;",
-        dotAll: true,
-      ).firstMatch(llaves2)!.group(1)!;
-      expect(todo, contains('delete from public.hab_musica_listas'));
+          if (nombre == '20261158') 'hab_bici_salida_compartida',
+        }, reason: nombre);
+        expect(bloque, isNot(contains('hab_musica_listas')), reason: nombre);
+        expect(
+          bloque,
+          isNot(contains('hab_pareja_consentimientos')),
+          reason: nombre,
+        );
+        final todo = RegExp(
+          r"if p_alcance = 'todo' then(.*?)end if;",
+          dotAll: true,
+        ).firstMatch(sql)!.group(1)!;
+        expect(todo, contains('delete from public.hab_musica_listas'));
+      }
     });
 
     test('la herramienta habitos.abrir_bicicleta solo navega y no está en el '
@@ -2108,6 +2128,746 @@ void main() {
         '${raiz.path}/supabase/functions/gravity-asistente/catalogo.json',
       ).readAsStringSync();
       expect(catalogo, isNot(contains('habitos.abrir_bicicleta')));
+    });
+  });
+
+  group('Fase 8: Hábitos · modo pareja o equipo de la bici (20261157)', () {
+    String leer(String n) =>
+        File('${raiz.path}/supabase/migrations/$n').readAsStringSync();
+    final migracion = leer('20261157000000_habitos_bici_pareja.sql');
+    final grupo = gruposOperaciones.firstWhere(
+      (g) => g.nombre == 'Base de datos · Hábitos · Bicicleta',
+    );
+    const sinUbicacion = {
+      'ruta',
+      'rutas',
+      'lat',
+      'lon',
+      'latitud',
+      'longitud',
+      'traza',
+      'domicilio',
+      'contacto',
+      'telefono',
+      'enlace_ruta',
+      'ubicacion',
+      'lugar',
+      'distancia',
+      'distancia_m',
+      'desnivel',
+      'desnivel_m',
+      'bicicleta',
+      'bicicleta_id',
+      'salida_id',
+    };
+    const rpcDeEscritura = {
+      'hab_pareja_conceder',
+      'hab_pareja_revocar',
+      'hab_pareja_rechazar',
+    };
+    const rpcDeLectura = {
+      'hab_pareja_candidatas',
+      'hab_pareja_estado',
+      'hab_pareja_actual',
+    };
+
+    String esquema(String nombre) =>
+        RegExp('\n    $nombre:\n(?:      .*\n|\n)*')
+            .firstMatch(yaml)!
+            .group(0)!;
+    Set<String> propiedades(String bloque) => RegExp(
+      r'^        ([a-z_]+):',
+      multiLine: true,
+    ).allMatches(bloque).map((m) => m.group(1)!).toSet();
+    List<OperacionApi> deLaRuta(String ruta) =>
+        grupo.operaciones.where((o) => o.ruta == ruta).toList();
+
+    test('hab_pareja_consentimientos solo se lee: nadie la escribe directo '
+        '(42501)', () {
+      expect(
+        deLaRuta('/rest/v1/hab_pareja_consentimientos').map((o) => o.metodo),
+        [MetodoHttp.get],
+      );
+      // La migración confirma por qué: solo select, sin política de escritura.
+      expect(
+        migracion,
+        contains(
+          'grant select on public.hab_pareja_consentimientos to authenticated, service_role;',
+        ),
+      );
+      expect(
+        RegExp(
+          r'create policy \w+ on public\.hab_pareja_consentimientos for (insert|update|delete)',
+        ).hasMatch(migracion),
+        isFalse,
+      );
+      final doc = _plano(_bloque(yaml, '/rest/v1/hab_pareja_consentimientos'));
+      expect(doc, contains('Nadie escribe esta tabla directo'));
+      expect(doc, contains('42501'));
+      expect(doc, contains('Solo lees la tuya'));
+      // Solo existe la lectura: ni `post:`, ni `patch:`, ni `delete:`.
+      final bloque = _bloque(yaml, '/rest/v1/hab_pareja_consentimientos');
+      for (final m in ['post', 'patch', 'delete']) {
+        expect(bloque, isNot(contains('\n    $m:\n')), reason: m);
+      }
+      // Su esquema: las seis columnas, todas de solo lectura y ninguna de
+      // ubicación.
+      final b = esquema('HabParejaConsentimiento');
+      expect(propiedades(b), {
+        'persona_id',
+        'permiso',
+        'hogar_id',
+        'con_persona_id',
+        'concedido_en',
+        'revocado_en',
+      });
+      expect(RegExp('readOnly: true').allMatches(b), hasLength(6));
+      expect(propiedades(b).intersection(sinUbicacion), isEmpty);
+      expect(migracion, contains("check (permiso in ('bici_salida'))"));
+      expect(b, contains('enum: [bici_salida]'));
+    });
+
+    test('hab_bici_salida_compartida: GET, POST, PATCH y DELETE, solo '
+        'dueño/coadministrador/familiar, solo local y de la fase 8', () {
+      final metodos = deLaRuta('/rest/v1/hab_bici_salida_compartida')
+          .map((o) => o.metodo)
+          .toSet();
+      expect(metodos, {
+        MetodoHttp.get,
+        MetodoHttp.post,
+        MetodoHttp.patch,
+        MetodoHttp.delete,
+      });
+      for (final o in deLaRuta('/rest/v1/hab_bici_salida_compartida')) {
+        expect(o.roles, {
+          Rol.dueno,
+          Rol.coadministrador,
+          Rol.familiar,
+        }, reason: o.id);
+        expect(o.soloLocal, isTrue, reason: o.id);
+        expect(o.fase, 8, reason: o.id);
+        expect(o.escribe, o.metodo != MetodoHttp.get, reason: o.id);
+      }
+      // anon, la cuenta maestra, el cuidador y Hogar no están entre los roles.
+      for (final o in deLaRuta('/rest/v1/hab_bici_salida_compartida')) {
+        for (final r in [Rol.casa, Rol.cuidador]) {
+          expect(o.roles, isNot(contains(r)), reason: '${o.id}: $r');
+        }
+      }
+    });
+
+    test('la salida compartida solo lleva día, hora y duración prevista: la '
+        'app manda cuatro columnas y el servidor pone el resto', () {
+      final b = esquema('HabBiciSalidaCompartida');
+      // Columnas exactas: una columna nueva rompe la prueba y obliga a revisar
+      // que no sea de ruta, lugar, distancia, desnivel, bicicleta ni contacto.
+      expect(propiedades(b), {
+        'persona_id',
+        'hogar_id',
+        'fecha',
+        'inicio',
+        'duracion_prevista_min',
+        'pareja_persona_id',
+        'modificado_en',
+        'actualizado_en',
+      });
+      expect(propiedades(b).intersection(sinUbicacion), isEmpty);
+      // Lo que pone el servidor es de solo lectura; lo que manda la app no.
+      final soloLectura = {
+        for (final l in b.split('\n'))
+          if (l.contains('readOnly: true'))
+            RegExp(r'^        ([a-z_]+):').firstMatch(l)!.group(1)!,
+      };
+      expect(soloLectura, {
+        'persona_id',
+        'hogar_id',
+        'pareja_persona_id',
+        'actualizado_en',
+      });
+      // Los privilegios de la migración: justo esas cuatro columnas.
+      final grant = RegExp(
+        r'grant insert \(([^)]*)\),\s*update \(([^)]*)\)\s*on public\.hab_bici_salida_compartida to authenticated',
+      ).firstMatch(migracion)!;
+      final manda = grant.group(1)!.split(',').map((c) => c.trim()).toSet();
+      expect(manda, {
+        'fecha',
+        'inicio',
+        'duracion_prevista_min',
+        'modificado_en',
+      });
+      expect(grant.group(2)!.split(',').map((c) => c.trim()).toSet(), manda);
+      expect(manda.intersection(soloLectura), isEmpty);
+      for (final c in manda) {
+        expect(b, contains('        $c:'), reason: c);
+      }
+      // El ejemplo del POST solo manda esas cuatro.
+      final post = _bloque(yaml, '/rest/v1/hab_bici_salida_compartida');
+      final ejemplo = RegExp(r'\n            example: (\{.*\})\n')
+          .firstMatch(post.substring(post.indexOf('\n    post:\n')))!
+          .group(1)!;
+      expect((jsonDecode(ejemplo) as Map).keys.toSet(), manda);
+      // Rango y llave, como en la migración.
+      expect(migracion, contains('duracion_prevista_min between 30 and 720'));
+      expect(b, contains('minimum: 30, maximum: 720'));
+      expect(migracion, contains('primary key (persona_id, fecha)'));
+      // Las claves de ubicación no existen: se documentan como inexistentes.
+      final doc = _plano(post);
+      expect(
+        doc,
+        contains(
+          'no existe ninguna columna de ruta, lugar, distancia, desnivel, bicicleta ni contacto',
+        ),
+      );
+      expect(doc, contains('(42703)'));
+      // Caso malo: ninguna llave a las salidas, bicicletas ni la agenda.
+      expect(
+        RegExp(
+          r'references public\.(hab_bici_salidas|hab_bici_bicicletas|hab_bloques)',
+        ).hasMatch(migracion),
+        isFalse,
+      );
+    });
+
+    test('la cola sube con on_conflict=persona_id,fecha y mandar columnas del '
+        'servidor da 42501; on_conflict=fecha da 42P10', () {
+      final post = _plano(_bloque(yaml, '/rest/v1/hab_bici_salida_compartida'));
+      expect(post, contains('**`on_conflict=persona_id,fecha`**'));
+      expect(post, contains('`on_conflict=fecha` solo da 42P10'));
+      expect(post, contains('resolution=merge-duplicates'));
+      expect(
+        post,
+        contains(
+          '`persona_id`, `hogar_id`, `pareja_persona_id` y `actualizado_en`',
+        ),
+      );
+      expect(post, contains('42501 (sin permiso de columna)'));
+      expect(post, contains('55000'));
+      expect(post, contains('no es 42501'));
+      expect(post, contains('54000'));
+      expect(post, contains('#/components/parameters/alConflictoPersonaFecha'));
+      // El viejo on_conflict=id y el de persona,id no valen aquí.
+      expect(post, isNot(contains('#/components/parameters/alConflicto\'')));
+      expect(
+        post,
+        isNot(contains('#/components/parameters/alConflictoPersonaId')),
+      );
+      expect(
+        RegExp(
+          r"    alConflictoPersonaFecha:\n(?:      .*\n)*?        enum: \['persona_id,fecha'\]",
+        ).hasMatch(yaml),
+        isTrue,
+      );
+      // La migración respalda el 55000 y el tope de 400.
+      expect(migracion, contains("errcode = '55000'"));
+      expect(migracion, contains("when 'hab_bici_salida_compartida' then 400"));
+      expect(migracion, contains("errcode = '54000'"));
+      // Las respuestas compartidas existen y las usa el POST.
+      final bloque = _bloque(yaml, '/rest/v1/hab_bici_salida_compartida');
+      expect(bloque, contains('#/components/responses/ReglaPareja'));
+      expect(
+        bloque,
+        contains('#/components/responses/FaltaConsentimientoPareja'),
+      );
+      for (final r in ['ReglaPareja', 'FaltaConsentimientoPareja']) {
+        expect(yaml, contains('\n    $r:\n'), reason: r);
+      }
+    });
+
+    test('leer a la pareja: persona_id=eq.<pareja>&fecha=gte.<hoy>; sin vínculo '
+        'la lista es vacía; el DELETE siempre lleva filtro', () {
+      final bloque = _bloque(yaml, '/rest/v1/hab_bici_salida_compartida');
+      final get = bloque.substring(
+        bloque.indexOf('\n    get:\n'),
+        bloque.indexOf('\n    post:\n'),
+      );
+      expect(get, contains('#/components/parameters/filtroPersonaId'));
+      expect(get, contains('#/components/parameters/filtroFecha'));
+      final doc = _plano(get);
+      expect(doc, contains('?persona_id=eq.<pareja>&fecha=gte.<hoy>'));
+      expect(doc, contains('**Sin vínculo la lista es vacía**'));
+      expect(doc, contains('`pareja.persona_id` de `habParejaEstado`'));
+      expect(doc, contains('tope de 400 por persona'));
+      expect(doc, contains('30 días de pasada la fecha'));
+      // Retención en la migración.
+      expect(
+        migracion,
+        contains("s.fecha < (p_ahora at time zone 'UTC')::date - 30"),
+      );
+      // El DELETE y el PATCH exigen el filtro; el GET no.
+      final delete = bloque.substring(bloque.indexOf('\n    delete:\n'));
+      expect(
+        delete,
+        contains('#/components/parameters/filtroFechaObligatorio'),
+      );
+      expect(
+        bloque.substring(bloque.indexOf('\n    patch:\n')),
+        contains('#/components/parameters/filtroFechaObligatorio'),
+      );
+      expect(get, isNot(contains('filtroFechaObligatorio')));
+      expect(_plano(delete), contains('**Siempre con filtro**'));
+      expect(_plano(delete), contains('sin filtro lo niega el servidor'));
+      expect(
+        RegExp(
+          r'    filtroFechaObligatorio:\n(?:      .*\n)*?      required: true',
+        ).hasMatch(yaml),
+        isTrue,
+      );
+      // La lectura de la pareja solo se abre con las dos filas apuntándose.
+      expect(migracion, contains('public.hab_pareja_actual(\'bici_salida\')'));
+    });
+
+    test('las seis RPC hab_pareja_* son POST de authenticated, solo locales; '
+        'tres escriben y tres solo leen; las internas no tienen operación', () {
+      final llamables = <String>{
+        for (final m in RegExp(
+          r'grant execute on function([^;]*?)\bto authenticated',
+          dotAll: true,
+        ).allMatches(migracion))
+          for (final f in RegExp(
+            r'public\.(hab_\w+)\(',
+          ).allMatches(m.group(1)!))
+            f.group(1)!,
+      };
+      expect(llamables, {...rpcDeEscritura, ...rpcDeLectura});
+      for (final f in llamables) {
+        final ops = deLaRuta('/rest/v1/rpc/$f');
+        expect(ops, hasLength(1), reason: f);
+        final o = ops.single;
+        expect(o.metodo, MetodoHttp.post, reason: f);
+        expect(o.roles, {
+          Rol.dueno,
+          Rol.coadministrador,
+          Rol.familiar,
+        }, reason: f);
+        expect(o.soloLocal, isTrue, reason: f);
+        expect(o.fase, 8, reason: f);
+        expect(o.escribe, rpcDeEscritura.contains(f), reason: f);
+        expect(
+          _rpcDeLectura.contains(o.id),
+          rpcDeLectura.contains(f),
+          reason: f,
+        );
+      }
+      // Las ayudantes y los triggers no son llamables: no tienen operación.
+      final rutas = operaciones.map((o) => o.ruta).toSet();
+      for (final f in [
+        'hab_pareja_de',
+        'hab_pareja_cerrar',
+        'hab_bici_salida_compartida_pareja',
+        'hab_borrar_datos_de',
+        'hab_limpiar',
+        'hab_cuota_filas',
+      ]) {
+        expect(llamables, isNot(contains(f)), reason: f);
+        expect(rutas, isNot(contains('/rest/v1/rpc/$f')), reason: f);
+      }
+      // Constancias sin contenido: solo estas dos acciones y están dichas.
+      final acciones = RegExp(r"'(habitos\.pareja_[a-z]+)'")
+          .allMatches(leer('20261157000000_habitos_bici_pareja.sql'))
+          .map((m) => m.group(1)!)
+          .toSet();
+      expect(acciones, {'habitos.pareja_conceder', 'habitos.pareja_revocar'});
+      final plano = _plano(yaml);
+      for (final a in acciones) {
+        expect(plano, contains('`$a`'), reason: a);
+      }
+    });
+
+    test('los argumentos, las respuestas jsonb y los errores de las RPC '
+        'coinciden con la migración', () {
+      // Firmas.
+      for (final firma in [
+        'hab_pareja_conceder(p_permiso text, p_con_persona uuid)',
+        'hab_pareja_revocar(p_permiso text)',
+        'hab_pareja_rechazar(p_permiso text, p_de_persona uuid)',
+        "hab_pareja_estado(p_permiso text default 'bici_salida')",
+        'hab_pareja_actual(p_permiso text)',
+        'hab_pareja_candidatas()',
+      ]) {
+        expect(
+          migracion,
+          contains('create function public.$firma'),
+          reason: firma,
+        );
+      }
+      String rpc(String f) => _bloque(yaml, '/rest/v1/rpc/$f');
+      expect(
+        rpc('hab_pareja_conceder'),
+        contains('required: [p_permiso, p_con_persona]'),
+      );
+      expect(
+        rpc('hab_pareja_rechazar'),
+        contains('required: [p_permiso, p_de_persona]'),
+      );
+      expect(rpc('hab_pareja_revocar'), contains('required: [p_permiso]'));
+      expect(rpc('hab_pareja_actual'), contains('required: [p_permiso]'));
+      // El estado trae justo las cinco claves de la migración, y ninguna
+      // información de terceros.
+      final claves = RegExp(r"'(permiso|vigente|pareja|mi_concesion|ofertas)',")
+          .allMatches(
+            migracion.substring(
+              migracion.indexOf('create function public.hab_pareja_estado'),
+            ),
+          )
+          .map((m) => m.group(1)!)
+          .toSet();
+      expect(claves, {
+        'permiso',
+        'vigente',
+        'pareja',
+        'mi_concesion',
+        'ofertas',
+      });
+      expect(propiedades(esquema('HabParejaEstado')), claves);
+      final estado = _plano(rpc('hab_pareja_estado'));
+      expect(estado, contains('nunca nada de terceros'));
+      expect(estado, contains('El permiso es bici_salida.'));
+      expect(
+        propiedades(
+          RegExp('\n    HabParejaOferta:\n(?:      .*\n)*')
+              .firstMatch(yaml)!
+              .group(0)!,
+        ),
+        {'persona_id', 'nombre', 'desde'},
+      );
+      // Las candidatas devuelven persona y nombre, igual que la migración.
+      expect(
+        migracion,
+        contains('returns table (persona_id uuid, nombre text)'),
+      );
+      expect(
+        rpc('hab_pareja_candidatas'),
+        contains('required: [persona_id, nombre]'),
+      );
+      // Los mensajes exactos y los códigos de cada error.
+      expect(migracion, contains("message = 'El permiso es bici_salida.'"));
+      expect(
+        migracion,
+        contains("message = 'Esa persona no puede ser tu pareja en Hábitos.'"),
+      );
+      final conceder = _plano(rpc('hab_pareja_conceder'));
+      expect(conceder, contains('«El permiso es bici_salida.»'));
+      expect(
+        conceder,
+        contains('«Esa persona no puede ser tu pareja en Hábitos.»'),
+      );
+      expect(conceder, contains('**el mismo mensaje en todos los casos**'));
+      expect(
+        conceder,
+        contains('**Solo abre algo cuando ella también me lo concede**'),
+      );
+      expect(conceder, contains('el sí de una sola parte no abre nada'));
+      for (final codigo in [
+        '22023',
+        '42501',
+        '55000',
+        '23514',
+        '23502',
+        '54000',
+        '42703',
+        '42P10',
+      ]) {
+        expect(_plano(yaml), contains(codigo), reason: codigo);
+      }
+      // La respuesta de errores de la tabla nombra cada código.
+      final reglas = _plano(
+        RegExp('\n    ReglaPareja:\n(?:      .*\n)*')
+            .firstMatch(yaml)!
+            .group(0)!,
+      );
+      for (final c in ['22023', '23514', '23502', '42703', '42P10']) {
+        expect(reglas, contains(c), reason: c);
+      }
+      final falta = _plano(
+        RegExp('\n    FaltaConsentimientoPareja:\n(?:      .*\n)*')
+            .firstMatch(yaml)!
+            .group(0)!,
+      );
+      expect(falta, contains('55000'));
+      expect(falta, contains('54000'));
+      // Revocar y rechazar son idempotentes y el vínculo se cierra para las dos.
+      expect(
+        _plano(rpc('hab_pareja_revocar')),
+        contains('**para las dos personas**'),
+      );
+      expect(
+        _plano(rpc('hab_pareja_revocar')),
+        contains('**se borra lo compartido de las dos**'),
+      );
+      expect(_plano(rpc('hab_pareja_rechazar')), contains('**No sondea**'));
+      // hab_pareja_actual no acepta una persona.
+      expect(
+        _plano(rpc('hab_pareja_actual')),
+        contains('**No acepta una persona**'),
+      );
+      expect(rpc('hab_pareja_actual'), isNot(contains('p_persona')));
+    });
+
+    test('la única excepción a «Hábitos es de una sola persona» está dicha y '
+        'las demás tablas siguen siendo solo de la persona', () {
+      final tag = _plano(yaml);
+      expect(tag, contains('**La única excepción** es la salida planeada'));
+      expect(tag, contains('la **única excepción**'));
+      expect(tag, contains('regla 109'));
+      for (final t in [
+        'hab_bici_salidas',
+        'hab_bici_bicicletas',
+        'hab_bici_perfil',
+        'hab_bici_mantenimientos',
+        'hab_musica_listas',
+      ]) {
+        expect(
+          _plano(_bloque(yaml, '/rest/v1/$t')),
+          contains('el dueño tampoco ve lo de su pareja'),
+          reason: t,
+        );
+      }
+    });
+  });
+
+  group('Fase 8: Hábitos · música para varias actividades (20261158)', () {
+    String leer(String n) =>
+        File('${raiz.path}/supabase/migrations/$n').readAsStringSync();
+    final migracion = leer('20261158000000_habitos_musica_actividades.sql');
+    const diez = {
+      'bicicleta',
+      'fuerza',
+      'regenerativo',
+      'traslado',
+      'devocional',
+      'cocinar',
+      'leer',
+      'trabajar',
+      'descansar',
+      'otra',
+    };
+    final esquema = RegExp('\n    HabMusicaLista:\n(?:      .*\n|\n)*')
+        .firstMatch(yaml)!
+        .group(0)!;
+    Set<String> ids(String lista) =>
+        RegExp(r"'?([a-z_]+)'?")
+            .allMatches(lista)
+            .map((m) => m.group(1)!)
+            .toSet();
+
+    test('las diez actividades son las mismas en la migración, en actividad y '
+        'en cada elemento de actividades', () {
+      final sql = RegExp(
+        r'hab_musica_listas_actividad_check check \(actividad in \(([^)]*)\)',
+        dotAll: true,
+      ).firstMatch(migracion)!.group(1)!;
+      expect(ids(sql), diez);
+      final enActividad = RegExp(
+        r'\n        actividad:\n(?:          .*\n)*?          enum: \[([^\]]*)\]',
+      ).firstMatch(esquema)!.group(1)!;
+      final enActividades = RegExp(
+        r'\n        actividades:\n(?:          .*\n)*?            enum: \[([^\]]*)\]',
+      ).firstMatch(esquema)!.group(1)!;
+      expect(ids(enActividad.replaceAll(',', ' ')), diez);
+      expect(ids(enActividades.replaceAll(',', ' ')), diez);
+      // Caso malo: el id de «orar» es devocional; `orar` no existe como id.
+      expect(ids(enActividad.replaceAll(',', ' ')), isNot(contains('orar')));
+      expect(ids(enActividades.replaceAll(',', ' ')), isNot(contains('orar')));
+      // El arreglo de la lista de «actividades válidas» de la restricción.
+      final validas = RegExp(
+        r'actividades <@ array\[([^\]]*)\]',
+        dotAll: true,
+      ).firstMatch(migracion)!.group(1)!;
+      expect(ids(validas), diez);
+    });
+
+    test('actividades: de 1 a 10 ids sin repetir, un solo nivel; actividad es '
+        'siempre actividades[1]', () {
+      expect(esquema, contains('        actividades:\n'));
+      final bloque = RegExp(r'\n        actividades:\n(?:          .*\n)+')
+          .firstMatch(esquema)!
+          .group(0)!;
+      expect(bloque, contains('type: array'));
+      expect(bloque, contains('minItems: 1'));
+      expect(bloque, contains('maxItems: 10'));
+      expect(bloque, contains('uniqueItems: true'));
+      // Las restricciones de la migración que respaldan lo documentado.
+      expect(migracion, contains('cardinality(actividades) between 1 and 10'));
+      expect(migracion, contains('array_ndims(actividades) = 1'));
+      expect(migracion, contains('check (actividad = actividades[1])'));
+      expect(migracion, contains('hab_musica_listas_actividades_sin_repetir'));
+      final doc = _plano(esquema);
+      expect(doc, contains('Vacía, repetida, de más de 10'));
+      expect(doc, contains('23514'));
+      expect(doc, contains('23502'));
+      expect(doc, contains('siempre igual a `actividades[1]`'));
+      // Compatibilidad con la app que solo manda `actividad`.
+      expect(
+        doc,
+        contains('sola en un alta, `actividades` queda como `{actividad}`'),
+      );
+      expect(doc, contains('las demás se retiran'));
+      expect(doc, contains('Reenviar la misma principal no borra las demás'));
+      expect(
+        doc,
+        contains('Si se manda también `actividad`, debe ser la primera'),
+      );
+      // Una contradicción entre las dos es 23514 también en el POST.
+      final post = _plano(_bloque(yaml, '/rest/v1/hab_musica_listas'));
+      expect(
+        post,
+        contains('las dos que no coinciden, 400 (23514), no se adivina'),
+      );
+      expect(post, contains('ninguna de las dos, 400 (23502)'));
+      expect(
+        post,
+        contains(
+          'cambiar solo `actividad` deja la lista solo para esa actividad',
+        ),
+      );
+      expect(migracion, contains("errcode = '23514'"));
+      expect(migracion, contains('new.actividades := array[new.actividad]'));
+      expect(migracion, contains('new.actividad := new.actividades[1]'));
+      // Con una de las dos basta: el POST no exige `actividad`.
+      final cuerpo = _bloque(yaml, '/rest/v1/hab_musica_listas');
+      expect(
+        cuerpo,
+        contains('- required: [id, nombre, app, enlace, orden, modificado_en]'),
+      );
+      expect(cuerpo, contains('- required: [actividades]'));
+      expect(cuerpo, contains('- required: [actividad]'));
+      expect(cuerpo, isNot(contains('required: [id, nombre, actividad,')));
+      // Las dos columnas se pueden mandar: tienen permiso de columna.
+      expect(
+        migracion,
+        contains(
+          'grant insert (actividades), update (actividades) on public.hab_musica_listas to authenticated;',
+        ),
+      );
+      // El ejemplo del POST pone la principal primera.
+      final ejemplo = RegExp(r'\n            example: (\{.*\})\n')
+          .firstMatch(cuerpo.substring(cuerpo.indexOf('\n    post:\n')))!
+          .group(1)!;
+      final lista = jsonDecode(ejemplo) as Map<String, dynamic>;
+      expect((lista['actividades'] as List).first, lista['actividad']);
+      expect(
+        (lista['actividades'] as List).toSet().length,
+        (lista['actividades'] as List).length,
+      );
+      expect(lista.keys, isNot(contains('persona_id')));
+    });
+
+    test('la lista sugerida se pide con actividades=cs.{…} y el orden '
+        'orden.asc,nombre.asc; actividad=eq solo ve la principal', () {
+      final bloque = _bloque(yaml, '/rest/v1/hab_musica_listas');
+      final get = bloque.substring(
+        bloque.indexOf('\n    get:\n'),
+        bloque.indexOf('\n    post:\n'),
+      );
+      expect(get, contains('#/components/parameters/filtroActividadesMusica'));
+      expect(get, contains('#/components/parameters/filtroActividadMusica'));
+      final doc = _plano(get);
+      expect(
+        doc,
+        contains('?actividades=cs.{cocinar}&order=orden.asc,nombre.asc'),
+      );
+      expect(doc, contains('`?actividad=eq.…` solo ve la principal'));
+      expect(doc, contains('sin ninguna no hay sugerida'));
+      expect(
+        RegExp(
+          r"    filtroActividadesMusica:\n(?:      .*\n)*?      example: 'cs\.\{cocinar\}'",
+        ).hasMatch(yaml),
+        isTrue,
+      );
+      final principal = RegExp(
+        r'    filtroActividadMusica:\n(?:      .*\n)*?      example: eq\.bicicleta',
+      ).firstMatch(yaml)!.group(0)!;
+      expect(_plano(principal), contains('Solo ve la principal'));
+      // La cola sigue con persona_id,id (no cambió la llave).
+      final post = bloque.substring(bloque.indexOf('\n    post:\n'));
+      expect(post, contains("#/components/parameters/alConflictoPersonaId'"));
+      expect(post, isNot(contains("#/components/parameters/alConflicto'")));
+      expect(_plano(post), contains('un solo valor por fila'));
+      // `orden` no cambió en el servidor.
+      expect(
+        migracion,
+        isNot(
+          contains('alter table public.hab_musica_listas add column orden'),
+        ),
+      );
+      expect(
+        esquema,
+        contains('orden: {type: integer, minimum: 1, maximum: 20}'),
+      );
+    });
+
+    test('habBorrarMisDatos suma el alcance musica con su texto de error '
+        'exacto y dice qué borra cada alcance', () {
+      const mensaje =
+          'El alcance es sensibles, diario, entrenamiento, bicicleta, musica o todo.';
+      expect(migracion, contains("'$mensaje'"));
+      expect(
+        migracion,
+        contains(
+          "p_alcance not in ('sensibles', 'diario', 'entrenamiento', 'bicicleta', 'musica', 'todo')",
+        ),
+      );
+      final doc = _plano(_bloque(yaml, '/rest/v1/rpc/hab_borrar_mis_datos'));
+      expect(doc, contains('«$mensaje»'));
+      expect(
+        doc,
+        contains(
+          'p_alcance: {type: string, enum: [sensibles, diario, entrenamiento, bicicleta, musica, todo]}',
+        ),
+      );
+      // Caso malo: el mensaje viejo (sin musica) ya no está en la especificación.
+      expect(doc, isNot(contains('bicicleta o todo.')));
+      expect(
+        doc,
+        contains('`musica` (**solo** las listas `hab_musica_listas`'),
+      );
+      expect(doc, contains('las **cinco** tablas `hab_bici_*`'));
+      expect(doc, contains('`hab_bici_salida_compartida`'));
+      expect(doc, contains('**no** borra el consentimiento de pareja'));
+      expect(doc, contains('**los consentimientos de pareja**'));
+      // Lo que borra cada alcance según la función vigente.
+      Set<String> borra(String patron) =>
+          RegExp(r'delete from public\.(hab_\w+)')
+              .allMatches(
+                RegExp(patron, dotAll: true).firstMatch(migracion)!.group(1)!,
+              )
+              .map((m) => m.group(1)!)
+              .toSet();
+      expect(borra(r"if p_alcance = 'musica' then(.*?)end if;"), {
+        'hab_musica_listas',
+      });
+      final bici = borra(
+        r"if p_alcance in \('bicicleta', 'todo'\) then(.*?)end if;",
+      );
+      expect(bici, {
+        'hab_bici_salida_compartida',
+        'hab_bici_mantenimientos',
+        'hab_bici_salidas',
+        'hab_bici_perfil',
+        'hab_bici_bicicletas',
+      });
+      expect(bici, isNot(contains('hab_pareja_consentimientos')));
+      expect(bici, isNot(contains('hab_musica_listas')));
+      final todo = borra(r"if p_alcance = 'todo' then(.*?)end if;");
+      expect(todo, contains('hab_pareja_consentimientos'));
+      expect(todo, contains('hab_musica_listas'));
+      expect(todo, contains('hab_bici_salida_compartida'));
+      // musica no sube la época de la nube (no hay nada cifrado).
+      expect(
+        migracion,
+        contains("p_alcance not in ('entrenamiento', 'bicicleta', 'musica')"),
+      );
+      // Las funciones nuevas son de triggers: sin operación y sin EXECUTE.
+      expect(
+        migracion,
+        contains(
+          'revoke execute on function public.hab_musica_actividades() from public, anon, authenticated, service_role;',
+        ),
+      );
+      expect(
+        operaciones.map((o) => o.ruta),
+        isNot(contains('/rest/v1/rpc/hab_musica_actividades')),
+      );
     });
   });
 }

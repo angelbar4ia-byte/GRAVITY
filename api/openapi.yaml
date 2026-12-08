@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: GRAVITY · APIs del sistema
-  version: 0.9.0
+  version: 0.10.0
   summary: Herramientas de GRAVITY, base de datos, funciones del servidor y puente de casa (D16).
   description: |
     Especificación de las APIs de GRAVITY (decisión D16). Se consulta en la laptop, en
@@ -52,6 +52,18 @@ info:
     23505: crea la fila propia sin tocar la ajena. Todo es solo local (D3): ni las salidas, kilómetros ni
     mantenimientos llegan a la IA en la nube ni a las bocinas (D6), y las rutas, las coordenadas, los enlaces
     de ruta y el contacto de emergencia **no existen en el servidor**: viven solo en el dispositivo.
+
+    Fase 8 (Hábitos, modo pareja o equipo de la bicicleta y música para varias actividades; versión
+    0.10.0): la **única excepción** a «lo de Hábitos es de una sola persona» (regla 109 de la Fase 3,
+    migración `20261157`) es la **salida planeada** de la bicicleta (día, hora y duración prevista),
+    que dos personas del mismo hogar comparten solo si **las dos** lo aceptan y que cualquiera puede
+    cerrar. Son la tabla `hab_pareja_consentimientos` (solo lectura propia), la tabla
+    `hab_bici_salida_compartida` y las seis RPC `hab_pareja_candidatas`, `hab_pareja_estado`,
+    `hab_pareja_conceder`, `hab_pareja_revocar`, `hab_pareja_rechazar` y `hab_pareja_actual`; nunca viaja
+    ruta, lugar, distancia, desnivel, bicicleta ni contacto. La migración `20261158` da a
+    `hab_musica_listas` la columna `actividades` (una lista para varias de las diez actividades; la
+    primera es la principal y es igual a `actividad`) y suma el alcance `musica` (y recoge el
+    alcance `bicicleta` con lo compartido) a `habBorrarMisDatos`. Sigue siendo todo solo local (D3).
 
     Las llaves (Supabase, Home Assistant) entran por `--dart-define` o archivos ignorados
     por git; nunca se escriben aquí.
@@ -333,14 +345,20 @@ tags:
       `supabase/migrations/20261153000000_habitos_bicicleta.sql`,
       `supabase/migrations/20261154000000_habitos_llaves_por_persona.sql`,
       `supabase/migrations/20261155000000_habitos_musica_aparte_y_llaves_por_persona_2.sql`,
-      `docs/specs/fase-8-habitos-bicicleta.md` (5.2, 7 y 9) y `supabase/README.md`. Cinco tablas **en claro, de una
-      sola persona**: `hab_bici_perfil`, `hab_bici_bicicletas`, `hab_bici_mantenimientos`, `hab_bici_salidas` y
-      `hab_musica_listas` (esta última compartida con el gimnasio). Nada de esto va a la IA en la nube ni a las
-      bocinas (D3, D6).
+      `supabase/migrations/20261157000000_habitos_bici_pareja.sql`,
+      `supabase/migrations/20261158000000_habitos_musica_actividades.sql`,
+      `docs/specs/fase-8-habitos-bicicleta.md` (5.2, 7 y 9), `docs/specs/fase-8-musica.md` y `supabase/README.md`
+      («Modo pareja o equipo de la bicicleta» y «Música: una lista para varias actividades»). Cinco tablas **en claro,
+      de una sola persona**: `hab_bici_perfil`, `hab_bici_bicicletas`, `hab_bici_mantenimientos`, `hab_bici_salidas` y
+      `hab_musica_listas` (esta última compartida con el gimnasio y la bicicleta; desde `20261158` sirve a varias de las
+      diez actividades). Desde la versión 0.10.0 el grupo suma el **modo pareja o equipo** (`20261157`): la tabla
+      `hab_pareja_consentimientos`, la tabla `hab_bici_salida_compartida` y las seis RPC `hab_pareja_*` (ver el punto
+      «Modo pareja o equipo»). Nada de esto va a la IA en la nube ni a las bocinas (D3, D6).
 
       - **Quién:** dueño, coadministrador y familiar, y **solo lo propio** (RLS por persona y `hab_activa`): ni el
-        dueño ve lo de su pareja. La cuenta maestra, el cuidador, la cuenta Hogar (tablet pública), otro hogar y
-        `anon` no leen ni escriben nada (insertar es 42501, 403).
+        dueño ve lo de su pareja. **La única excepción** es la salida planeada de `hab_bici_salida_compartida` entre dos
+        personas que las dos lo aceptaron (punto «Modo pareja o equipo»). La cuenta maestra, el cuidador, la cuenta
+        Hogar (tablet pública), otro hogar y `anon` no leen ni escriben nada (insertar es 42501, 403).
       - **Sin ubicación, nunca:** no existe ninguna columna ni tabla de ruta, trazo, latitud, longitud, enlace de
         ruta, domicilio, contacto de emergencia ni teléfono, y la salida no se enlaza con ninguna ruta. Las rutas y
         el contacto viven solo en el almacén local cifrado del dispositivo (tipo `ubicacion_local`); un sobre de
@@ -362,13 +380,35 @@ tags:
         cada uno `{id, activo}` del catálogo o, hasta 10, `{texto}` propio de 1 a 60 caracteres) y los intervalos de
         una bicicleta (`intervalos`: `{tarea: {km, semanas}}` de las cuatro tareas con intervalo, hasta 1 KB). Una
         clave de más (una `ruta`, por ejemplo) es 400 (23514).
-      - **Borrar:** `habBorrarMisDatos` con el alcance `bicicleta` borra las cuatro tablas `hab_bici_*` y **no** los
-        enlaces de música (la música será un módulo propio: decisión del 25/nov/2026); solo `todo` los borra.
+      - **Modo pareja o equipo** (`20261157`, regla 109 de la Fase 3 actualizada; decisión del dueño del 25/nov/2026,
+        confirmada el 8/dic/2026). Si sale en bicicleta con su pareja, **la salida planeada** (día, hora de inicio y
+        duración prevista de 30 a 720 minutos) se comparte **solo** entre dos personas del mismo hogar que **las dos**
+        lo aceptaron; si sale solo, se queda para él. **No existe ninguna columna** de ruta, lugar, distancia,
+        desnivel, bicicleta ni contacto, ni llave a `hab_bici_salidas`, `hab_bici_bicicletas` ni a la agenda. El
+        consentimiento es de cada quien, explícito y revocable: **nadie lo escribe directo** (42501), solo
+        `habParejaConceder`, `habParejaRevocar` y `habParejaRechazar`; cada quien lee solo su fila de
+        `hab_pareja_consentimientos` y las ofertas ajenas llegan por `habParejaEstado`. El vínculo **vigente** exige
+        las dos filas apuntándose, ninguna revocada y las dos personas con Hábitos en el mismo hogar (si una se da de
+        baja o pasa a cuidador, deja de ser vigente al instante). Sin vínculo, escribir la salida da 55000 (500) y
+        leerla da **lista vacía**, no error. Revocar, rechazar o cambiar de pareja cierra el vínculo para las dos y
+        **borra lo compartido** de las dos; volver a compartir exige que las dos acepten otra vez. El servidor solo ve
+        que dos personas del hogar están emparejadas y los días y horas planeados.
+      - **Música para varias actividades** (`20261158`): una lista sirve a varias actividades en **una sola fila**
+        (sin copias); `actividades` (de 1 a 10 ids) y `actividad` (la principal, siempre igual a `actividades[1]`) no
+        se contradicen. La sugerida de una actividad sale de `?actividades=cs.{cocinar}&order=orden.asc,nombre.asc`.
+      - **Borrar:** `habBorrarMisDatos` con el alcance `bicicleta` borra las cinco tablas `hab_bici_*` (las cuatro de
+        siempre y `hab_bici_salida_compartida`, lo que esa persona compartió con su pareja) y **no** el consentimiento
+        ni los enlaces de música; `musica` borra solo `hab_musica_listas`; `todo` borra además los consentimientos
+        de y hacia la persona y lo que otros compartieron con ella (la música también).
       - **Tope por persona** (54000, 500): salidas 1 500, mantenimientos 2 000, bicicletas 20, listas de música 100
-        y perfil 1. Sin trigger de bitácora (el prefijo `hab_` la oculta).
+        y perfil 1; salida planeada compartida 400 (se limpia sola a los 30 días de pasada la fecha). Sin trigger de
+        bitácora (el prefijo `hab_` la oculta); las RPC del modo pareja dejan constancias `habitos.pareja_conceder` y
+        `habitos.pareja_revocar` sin contenido (ni con quién).
       - **Errores:** `23514` rango, lista o forma de un jsonb → 400; `23503` y `23505` → 409; `42501` sin Hábitos en
-        el hogar o columna que no se manda → 403; `54000` tope → 500; `42P10` un `on_conflict` sin llave única que lo
-        respalde (se corrige la llamada, no los datos).
+        el hogar o columna que no se manda → 403; `54000` tope → 500; `55000` falta el consentimiento de los dos → 500;
+        `22023` permiso o pareja inválidos; `23502` columna obligatoria que falta; `42703` una columna que no existe
+        (ruta, lugar, distancia…); `42P10` un `on_conflict` sin llave única que lo respalde (se corrige la llamada,
+        no los datos).
   - name: Base de datos · Cuidados
     description: |
       Tablas `cui_*` y funciones de Cuidados (Fase 5), según `supabase/migrations/20261113000000_cuidados_avisos.sql`,
@@ -3579,14 +3619,23 @@ paths:
       operationId: habBorrarMisDatos
       summary: Borrar mis datos de Hábitos
       description: >-
-        Borrado físico de lo propio: `sensibles`, `diario`, `entrenamiento` (las seis tablas
-        `hab_ent_*` de Mi gimnasio, desde la Fase 8; no toca sobres, modos ni la época de la nube),
-        `bicicleta` (las **cuatro** tablas `hab_bici_*`: perfil, bicicletas, mantenimientos y salidas, desde la
-        Fase 8; **no** borra los enlaces de música `hab_musica_listas`, que serán un módulo propio, y tampoco toca
-        sobres, modos ni la época de la nube) o `todo` (con `todo`, también la llave y las tablas en claro, las de
-        entrenamiento y bicicleta incluidas y **también la música**; deja `hab_ajustes`). Las molestias, las
-        rutas y el contacto de emergencia no están en el servidor: se borran del dispositivo.
-        Alcance desconocido, 400 (22023): «El alcance es sensibles, diario, entrenamiento, bicicleta o todo.»
+        Borrado físico de lo propio, por alcance (`p_alcance`):
+        `sensibles` (los sobres de tipo `habitos_sensibles`), `diario` (los de `diario_oracion`),
+        `entrenamiento` (las seis tablas `hab_ent_*` de Mi gimnasio, desde la Fase 8; no toca sobres, modos ni la
+        época de la nube),
+        `bicicleta` (las **cinco** tablas `hab_bici_*`: perfil, bicicletas, mantenimientos y salidas, más
+        `hab_bici_salida_compartida`, **lo que esa persona compartió con su pareja**, desde `20261157`; **no** borra
+        el consentimiento de pareja `hab_pareja_consentimientos` (se retira con `habParejaRevocar`), **no** borra los
+        enlaces de música `hab_musica_listas` y tampoco toca sobres, modos ni la época de la nube),
+        `musica` (**solo** las listas `hab_musica_listas` de esa persona, desde `20261158`; no toca sobres, modos,
+        llave, la época de la nube, la bicicleta, el gimnasio, el consentimiento ni lo compartido con la pareja, y no
+        falla si no hay listas) o `todo` (con `todo`, también la llave y las tablas en claro, las de entrenamiento y
+        bicicleta incluidas, **la música**, **los consentimientos de pareja** de la persona y los que otras personas le
+        concedieron, y lo que otras personas compartieron con ella; deja `hab_ajustes`). La baja con borrado a los 90
+        días (D21) hace lo de `todo`. Las molestias, las rutas y el contacto de emergencia no están en el servidor: se
+        borran del dispositivo.
+        Alcance desconocido (también `Musica`, `música` o con espacios), 400 (22023):
+        «El alcance es sensibles, diario, entrenamiento, bicicleta, musica o todo.»
         Deja la constancia `habitos.borrar_datos` sin contenido. No es un libro contable: se
         puede borrar. Exige Hábitos en el hogar: a la cuenta maestra, al cuidador, a la
         cuenta Hogar y a quien no tiene sesión, 403 (42501).
@@ -3602,7 +3651,7 @@ paths:
               type: object
               required: [p_alcance]
               properties:
-                p_alcance: {type: string, enum: [sensibles, diario, entrenamiento, bicicleta, todo]}
+                p_alcance: {type: string, enum: [sensibles, diario, entrenamiento, bicicleta, musica, todo]}
             example:
               p_alcance: entrenamiento
       responses:
@@ -4987,10 +5036,13 @@ paths:
       operationId: leerMusicaListas
       summary: 'Leer mis enlaces de música'
       description: >-
-        Los enlaces `https` a listas de música de la persona, por actividad (`bicicleta`, `fuerza`, `regenerativo`,
-        `traslado` o `devocional`) y app (`spotify`, `amazon_music` u `otra`). **Compartida** con el gimnasio («Abrir
-        mi lista»); no es de un solo módulo. Solo el enlace: nada de lo que suena ni de cuentas. Hasta 100 filas por
-        persona. Solo lo tuyo (RLS): quien no tiene Hábitos en el hogar (la cuenta maestra, el cuidador, la cuenta
+        Los enlaces `https` a listas de música de la persona, cada uno para **una o varias** de las diez actividades
+        (`actividades`; `actividad` es la principal, siempre igual a `actividades[1]`) y app (`spotify`,
+        `amazon_music` u `otra`). **Compartida** con el gimnasio («Abrir mi lista») y la bicicleta; no es de un solo
+        módulo. Solo el enlace: nada de lo que suena ni de cuentas. Hasta 100 filas por persona. **Lista sugerida de una
+        actividad:** `?actividades=cs.{cocinar}&order=orden.asc,nombre.asc` (la lista **contiene** esa actividad, sea la
+        principal o no; la sugerida es la primera del resultado, y sin ninguna no hay sugerida). `?actividad=eq.…` solo
+        ve la principal. Solo lo tuyo (RLS): quien no tiene Hábitos en el hogar (la cuenta maestra, el cuidador, la cuenta
         Hogar) no lee ni escribe nada, y el dueño tampoco ve lo de su pareja.
       x-roles: [dueno, coadministrador, familiar]
       x-escribe: false
@@ -5000,6 +5052,7 @@ paths:
         - $ref: '#/components/parameters/select'
         - $ref: '#/components/parameters/filtroId'
         - $ref: '#/components/parameters/filtroActividadMusica'
+        - $ref: '#/components/parameters/filtroActividadesMusica'
         - $ref: '#/components/parameters/orden'
         - $ref: '#/components/parameters/limite'
       responses:
@@ -5011,7 +5064,7 @@ paths:
                 type: array
                 items:
                   $ref: '#/components/schemas/HabMusicaLista'
-              example: [{"id":"f8800000-0000-4000-8000-000000000001","nombre":"Lista de ejemplo","actividad":"bicicleta","app":"otra","enlace":"https://musica.ejemplo.test/lista/1","orden":1,"modificado_en":"2026-11-23T20:00:00-06:00","persona_id":"e0000000-0000-4000-8000-000000000001","hogar_id":"b0000000-0000-4000-8000-000000000001"}]
+              example: [{"id":"f8800000-0000-4000-8000-000000000001","nombre":"Lista de ejemplo","actividad":"bicicleta","actividades":["bicicleta","cocinar"],"app":"otra","enlace":"https://musica.ejemplo.test/lista/1","orden":1,"modificado_en":"2026-11-23T20:00:00-06:00","persona_id":"e0000000-0000-4000-8000-000000000001","hogar_id":"b0000000-0000-4000-8000-000000000001"}]
         '401':
           $ref: '#/components/responses/SinSesion'
     post:
@@ -5021,8 +5074,14 @@ paths:
       description: >-
         El `id` es un UUID v4 que genera el dispositivo. `enlace` de 10 a 300 caracteres que **empieza por
         `https://`** y no lleva espacios ni saltos de línea: el dominio no se restringe, el esquema sí (`http:`,
-        `javascript:`, `intent:`, `file:`, `content:`, `tel:`, `sms:` y `geo:` son 400, 23514). `orden` de 1 a 20. No
-        mandes `persona_id`, `hogar_id` ni `actualizado_en`: los pone el servidor (sin permiso de columna, 42501). El
+        `javascript:`, `intent:`, `file:`, `content:`, `tel:`, `sms:` y `geo:` son 400, 23514). `orden` de 1 a 20, un
+        solo valor por fila. **Actividades:** manda `actividades` (de 1 a 10 de los diez ids, sin repetir; la primera es
+        la principal) y, si quieres, `actividad`, que debe ser la primera. Solo `actividad` (la app anterior) es lo
+        mismo que `actividades: [actividad]`; solo `actividades`, y `actividad` queda como la primera; las dos que no
+        coinciden, 400 (23514), no se adivina; ninguna de las dos, 400 (23502). En un cambio (también un upsert con
+        `merge-duplicates`): cambiar solo `actividades` mueve `actividad` a la primera; cambiar solo `actividad` deja la
+        lista solo para esa actividad y retira las demás; cambiar las dos exige que coincidan (23514). No mandes
+        `persona_id`, `hogar_id` ni `actualizado_en`: los pone el servidor (sin permiso de columna, 42501). El
         último cambio gana por `modificado_en`. Para subir desde la cola sin conexión usa `Prefer:
         resolution=merge-duplicates` con `on_conflict=persona_id,id` (el último cambio gana: un reenvío con
         `modificado_en` más viejo no cambia nada) o `resolution=ignore-duplicates` (un reenvío idéntico no hace
@@ -5042,8 +5101,11 @@ paths:
             schema:
               allOf:
                 - $ref: '#/components/schemas/HabMusicaLista'
-                - required: [id, nombre, actividad, app, enlace, orden, modificado_en]
-            example: {"id":"f8800000-0000-4000-8000-000000000001","nombre":"Lista de ejemplo","actividad":"bicicleta","app":"otra","enlace":"https://musica.ejemplo.test/lista/1","orden":1,"modificado_en":"2026-11-23T20:00:00-06:00"}
+                - required: [id, nombre, app, enlace, orden, modificado_en]
+                  anyOf:
+                    - required: [actividades]
+                    - required: [actividad]
+            example: {"id":"f8800000-0000-4000-8000-000000000001","nombre":"Lista de ejemplo","actividad":"bicicleta","actividades":["bicicleta","cocinar"],"app":"otra","enlace":"https://musica.ejemplo.test/lista/1","orden":1,"modificado_en":"2026-11-23T20:00:00-06:00"}
       responses:
         '201':
           $ref: '#/components/responses/Agregado'
@@ -5094,8 +5156,9 @@ paths:
       operationId: borrarMusicaListas
       summary: 'Borrar un enlace de música'
       description: >-
-        Borra un enlace tuyo. `habBorrarMisDatos` con el alcance `bicicleta` **no** los borra (la música será un módulo
-        propio): solo `todo` o este `DELETE`. Solo lo tuyo (RLS): quien no tiene Hábitos en el hogar (la cuenta
+        Borra un enlace tuyo. `habBorrarMisDatos` con el alcance `bicicleta` o `entrenamiento` **no** los borra (la
+        música es un módulo propio dentro de Hábitos): los borran el alcance `musica` (solo ellos), `todo` o este
+        `DELETE`. Solo lo tuyo (RLS): quien no tiene Hábitos en el hogar (la cuenta
         maestra, el cuidador, la cuenta Hogar) no lee ni escribe nada, y el dueño tampoco ve lo de su pareja.
       x-roles: [dueno, coadministrador, familiar]
       x-escribe: true
@@ -5106,6 +5169,419 @@ paths:
       responses:
         '204':
           description: Borrado.
+        '403':
+          $ref: '#/components/responses/Prohibido'
+  /rest/v1/hab_pareja_consentimientos:
+    get:
+      tags: [Base de datos · Hábitos · Bicicleta]
+      operationId: leerParejaConsentimientos
+      summary: 'Leer mi consentimiento de pareja'
+      description: >-
+        Tu propia fila de consentimiento del modo pareja o equipo de la bicicleta (hoy solo el permiso `bici_salida`):
+        a quién se lo concediste (`con_persona_id`), cuándo y, si lo retiraste, `revocado_en`. **Solo lees la tuya**:
+        la oferta de otra persona hacia ti no se lee aquí, llega por `habParejaEstado`. **Nadie escribe esta tabla
+        directo** (ni `POST`, ni `PATCH`, ni `DELETE`: 42501, 403, sin permiso de tabla): se cambia solo con
+        `habParejaConceder`, `habParejaRevocar` y `habParejaRechazar`. El vínculo es vigente solo si las dos personas se
+        concedieron una a la otra, ninguna revocó y las dos tienen Hábitos en el mismo hogar. Quien no tiene Hábitos en
+        el hogar (la cuenta maestra, el cuidador, la cuenta Hogar) no lee nada, y `anon` recibe 42501.
+      x-roles: [dueno, coadministrador, familiar]
+      x-escribe: false
+      x-solo-local: true
+      x-fase: 8
+      parameters:
+        - $ref: '#/components/parameters/select'
+        - $ref: '#/components/parameters/limite'
+      responses:
+        '200':
+          description: Tu fila (o una lista vacía si nunca has concedido).
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/HabParejaConsentimiento'
+              example: [{"persona_id":"e0000000-0000-4000-8000-000000000001","permiso":"bici_salida","hogar_id":"b0000000-0000-4000-8000-000000000001","con_persona_id":"e0000000-0000-4000-8000-000000000002","concedido_en":"2026-12-08T09:00:00-06:00","revocado_en":null}]
+        '401':
+          $ref: '#/components/responses/SinSesion'
+        '403':
+          $ref: '#/components/responses/Prohibido'
+  /rest/v1/hab_bici_salida_compartida:
+    get:
+      tags: [Base de datos · Hábitos · Bicicleta]
+      operationId: leerBiciSalidaCompartida
+      summary: 'Leer las salidas planeadas compartidas'
+      description: >-
+        Las salidas planeadas **que tú compartes** y **las que tu pareja comparte contigo**, en la misma consulta: la
+        única tabla de Hábitos cuya lectura incluye a otra persona, y solo a tu pareja con vínculo vigente (las dos
+        aceptaron, ninguna revocó, las dos con Hábitos en el mismo hogar). Para la de tu pareja usa
+        `?persona_id=eq.<pareja>&fecha=gte.<hoy>` con `pareja.persona_id` de `habParejaEstado`. **Sin vínculo la lista
+        es vacía**, no un error (también cuando la pareja se dio de baja, cambió de rol o de pareja: nadie lee lo que
+        quedó). Cada fila es **solo** `fecha`, `inicio` y `duracion_prevista_min` (más `persona_id`, `hogar_id`,
+        `pareja_persona_id` y las horas del servidor): **no existe ninguna columna de ruta, lugar, distancia, desnivel,
+        bicicleta ni contacto**. Nadie más la lee: ni otra persona del hogar, ni el dueño si no es la pareja, ni la
+        cuenta maestra, el cuidador o Hogar, ni otro hogar; `anon` recibe 42501. Se limpia sola a los 30 días de pasada
+        la fecha y tiene tope de 400 por persona.
+      x-roles: [dueno, coadministrador, familiar]
+      x-escribe: false
+      x-solo-local: true
+      x-fase: 8
+      parameters:
+        - $ref: '#/components/parameters/select'
+        - $ref: '#/components/parameters/filtroPersonaId'
+        - $ref: '#/components/parameters/filtroFecha'
+        - $ref: '#/components/parameters/orden'
+        - $ref: '#/components/parameters/limite'
+      responses:
+        '200':
+          description: Salidas planeadas compartidas, tuyas y de tu pareja (vacía sin vínculo vigente).
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/HabBiciSalidaCompartida'
+              example: [{"persona_id":"e0000000-0000-4000-8000-000000000002","hogar_id":"b0000000-0000-4000-8000-000000000001","fecha":"2026-12-12","inicio":"08:00:00","duracion_prevista_min":240,"pareja_persona_id":"e0000000-0000-4000-8000-000000000001","modificado_en":"2026-12-08T09:30:00-06:00","actualizado_en":"2026-12-08T15:30:01Z"}]
+        '401':
+          $ref: '#/components/responses/SinSesion'
+        '403':
+          $ref: '#/components/responses/Prohibido'
+    post:
+      tags: [Base de datos · Hábitos · Bicicleta]
+      operationId: agregarBiciSalidaCompartida
+      summary: 'Compartir una salida planeada'
+      description: >-
+        Comparte con tu pareja **tu** salida planeada de un día. Manda **solo** `fecha`, `inicio`,
+        `duracion_prevista_min` (de 30 a 720, 23514 fuera de rango) y `modificado_en`: `persona_id`, `hogar_id`,
+        `pareja_persona_id` y `actualizado_en` los pone el servidor y mandarlos da 42501 (sin permiso de columna); una
+        clave de ruta, lugar, distancia, desnivel, bicicleta o contacto no existe (42703). Falta cualquiera de las
+        cuatro obligatorias: 23502. **Sin vínculo vigente** (nadie lo ha aceptado, lo aceptó una sola parte, ya se
+        cerró o la pareja se dio de baja) **da 55000** (500) y no se guarda nada: no es 42501, así la app dice «activa el
+        modo pareja». Para subir desde la cola sin conexión usa `Prefer: resolution=merge-duplicates` con
+        **`on_conflict=persona_id,fecha`** (la llave es persona y día: una por día; un `on_conflict=fecha` solo da
+        42P10): es idempotente y el último `modificado_en` gana (un reenvío más viejo no cambia nada, sin error). El
+        mismo día de dos personas no choca. Al pasar el tope de 400 filas de la persona, 500 (54000). Quien no tiene
+        Hábitos en el hogar o no tiene hogar, 403 (42501).
+      x-roles: [dueno, coadministrador, familiar]
+      x-escribe: true
+      x-solo-local: true
+      x-fase: 8
+      parameters:
+        - $ref: '#/components/parameters/alConflictoPersonaFecha'
+        - $ref: '#/components/parameters/preferirUpsertEnt'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: '#/components/schemas/HabBiciSalidaCompartida'
+                - required: [fecha, inicio, duracion_prevista_min, modificado_en]
+            example: {"fecha":"2026-12-12","inicio":"08:00:00","duracion_prevista_min":240,"modificado_en":"2026-12-08T09:30:00-06:00"}
+      responses:
+        '201':
+          $ref: '#/components/responses/Agregado'
+        '400':
+          $ref: '#/components/responses/ReglaPareja'
+        '403':
+          $ref: '#/components/responses/Prohibido'
+        '409':
+          $ref: '#/components/responses/ConflictoBicicleta'
+        '500':
+          $ref: '#/components/responses/FaltaConsentimientoPareja'
+    patch:
+      tags: [Base de datos · Hábitos · Bicicleta]
+      operationId: cambiarBiciSalidaCompartida
+      summary: 'Corregir una salida planeada compartida'
+      description: >-
+        Cambia `inicio`, `duracion_prevista_min` (de 30 a 720) o `fecha` de **tu** salida del día indicado con
+        `?fecha=eq.<AAAA-MM-DD>` (obligatorio). Solo esas columnas y `modificado_en`: `persona_id`, `hogar_id`,
+        `pareja_persona_id` o `actualizado_en` dan 42501. Solo la dueña de la fila y solo con vínculo vigente: sin él, o
+        si es de otra persona (también tu pareja), **no cambia nada** (0 filas, sin error; el 55000 es de escribir con
+        `POST`). El último cambio gana por `modificado_en`. Mover la salida a un día en que ya tienes otra es 409
+        (23505: la llave es persona y día).
+      x-roles: [dueno, coadministrador, familiar]
+      x-escribe: true
+      x-solo-local: true
+      x-fase: 8
+      parameters:
+        - $ref: '#/components/parameters/filtroFechaObligatorio'
+        - $ref: '#/components/parameters/preferir'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: '#/components/schemas/HabBiciSalidaCompartida'
+                - minProperties: 1
+            example: {"inicio":"07:30:00","duracion_prevista_min":300,"modificado_en":"2026-12-09T08:00:00-06:00"}
+      responses:
+        '200':
+          $ref: '#/components/responses/Actualizado'
+        '204':
+          description: Actualizado (sin cuerpo).
+        '400':
+          $ref: '#/components/responses/ReglaPareja'
+        '403':
+          $ref: '#/components/responses/Prohibido'
+        '409':
+          $ref: '#/components/responses/ConflictoBicicleta'
+    delete:
+      tags: [Base de datos · Hábitos · Bicicleta]
+      operationId: borrarBiciSalidaCompartida
+      summary: 'Dejar de compartir una salida planeada'
+      description: >-
+        Borra **tu** salida planeada compartida de un día, con `?fecha=eq.<AAAA-MM-DD>`. **Siempre con filtro**: un
+        `DELETE` sin filtro lo niega el servidor y no se borra nada. Retirar lo tuyo **no depende del vínculo**: se
+        puede borrar aunque ya no sea vigente. Solo borras lo tuyo: tu pareja no borra lo que tú compartiste ni al
+        revés (0 filas). Revocar o rechazar con `habParejaRevocar` y `habParejaRechazar` borra lo compartido de las dos
+        personas de una vez; `habBorrarMisDatos` con `bicicleta` o `todo` también borra lo que tú compartiste.
+      x-roles: [dueno, coadministrador, familiar]
+      x-escribe: true
+      x-solo-local: true
+      x-fase: 8
+      parameters:
+        - $ref: '#/components/parameters/filtroFechaObligatorio'
+      responses:
+        '204':
+          description: Borrado.
+        '403':
+          $ref: '#/components/responses/Prohibido'
+  /rest/v1/rpc/hab_pareja_candidatas:
+    post:
+      tags: [Base de datos · Hábitos · Bicicleta]
+      operationId: habParejaCandidatas
+      summary: 'Quiénes pueden ser mi pareja'
+      description: >-
+        Las **demás** personas del hogar que tienen Hábitos (dueño, coadministrador y familiar con membresía vigente),
+        con su nombre visible, ordenadas por nombre: las candidatas a ser tu pareja en el modo pareja o equipo. No
+        incluye a la cuenta maestra, al cuidador ni a Hogar, ni a ti. No lleva argumentos (cuerpo vacío o `{}`). Exige
+        Hábitos en el hogar: a la cuenta maestra, al cuidador, a la cuenta Hogar, a quien aún no tiene hogar y a
+        `anon`, 403 (42501).
+      x-roles: [dueno, coadministrador, familiar]
+      x-escribe: false
+      x-solo-local: true
+      x-fase: 8
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+            example: {}
+      responses:
+        '200':
+          description: Candidatas (una lista vacía si eres la única persona con Hábitos en el hogar).
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  type: object
+                  required: [persona_id, nombre]
+                  properties:
+                    persona_id: {$ref: '#/components/schemas/Uuid'}
+                    nombre: {type: string}
+              example: [{"persona_id":"e0000000-0000-4000-8000-000000000002","nombre":"Alex Ejemplo"},{"persona_id":"e0000000-0000-4000-8000-000000000003","nombre":"Carla Ejemplo"}]
+        '401':
+          $ref: '#/components/responses/SinSesion'
+        '403':
+          $ref: '#/components/responses/Prohibido'
+  /rest/v1/rpc/hab_pareja_estado:
+    post:
+      tags: [Base de datos · Hábitos · Bicicleta]
+      operationId: habParejaEstado
+      summary: 'Mi estado del modo pareja'
+      description: >-
+        Mi estado del permiso, para las pantallas: `vigente` (las dos aceptaron y siguen con Hábitos), `pareja`
+        (`{persona_id, nombre}`, solo si vigente, si no `null`), `mi_concesion` (`{persona_id, nombre, desde}` a quién
+        se lo concedí, vigente o esperando que acepte; `null` si no he concedido o revoqué) y `ofertas` (quienes me lo
+        concedieron y aún no son mi pareja, `[{persona_id, nombre, desde}]`). **Solo lo mío y lo que me ofrecieron:
+        nunca nada de terceros.** `p_permiso` es opcional (por omisión `bici_salida`, el único); otro valor, 400
+        (22023, «El permiso es bici_salida.»). Exige Hábitos en el hogar: la cuenta maestra, el cuidador, Hogar, quien no
+        tiene hogar y `anon`, 403 (42501).
+      x-roles: [dueno, coadministrador, familiar]
+      x-escribe: false
+      x-solo-local: true
+      x-fase: 8
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                p_permiso: {type: string, enum: [bici_salida], default: bici_salida}
+            example:
+              p_permiso: bici_salida
+      responses:
+        '200':
+          description: Mi estado.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HabParejaEstado'
+              example:
+                permiso: bici_salida
+                vigente: true
+                pareja: {persona_id: e0000000-0000-4000-8000-000000000002, nombre: Alex Ejemplo}
+                mi_concesion: {persona_id: e0000000-0000-4000-8000-000000000002, nombre: Alex Ejemplo, desde: '2026-12-08T09:00:00-06:00'}
+                ofertas: []
+        '400':
+          $ref: '#/components/responses/ReglaPareja'
+        '401':
+          $ref: '#/components/responses/SinSesion'
+        '403':
+          $ref: '#/components/responses/Prohibido'
+  /rest/v1/rpc/hab_pareja_conceder:
+    post:
+      tags: [Base de datos · Hábitos · Bicicleta]
+      operationId: habParejaConceder
+      summary: 'Conceder el modo pareja a una persona'
+      description: >-
+        Concedo mi permiso a **una** persona del hogar con Hábitos. **Solo abre algo cuando ella también me lo
+        concede**: el sí de una sola parte no abre nada. Repetir lo mismo no cambia nada (idempotente); conceder a
+        **otra** persona cierra el vínculo anterior (las dos filas) y borra lo compartido, y un consentimiento nuevo
+        siempre parte de cero (nada de una oferta vieja se activa sola). 22023 (400, «El permiso es bici_salida.» o
+        «Esa persona no puede ser tu pareja en Hábitos.»): un permiso que no existe o una pareja que no puede serlo (tú
+        mismo, nulo, la cuenta maestra, el cuidador, Hogar, otra persona de otro hogar o un id que no existe: **el
+        mismo mensaje en todos los casos**, no se sondea quién existe). 403 (42501): quien no tiene Hábitos en el hogar
+        (la cuenta maestra, el cuidador, Hogar, quien no tiene hogar, `anon`). Deja la constancia
+        `habitos.pareja_conceder` sin contenido (ni con quién).
+      x-roles: [dueno, coadministrador, familiar]
+      x-escribe: true
+      x-solo-local: true
+      x-fase: 8
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [p_permiso, p_con_persona]
+              properties:
+                p_permiso: {type: string, enum: [bici_salida]}
+                p_con_persona: {$ref: '#/components/schemas/Uuid'}
+            example:
+              p_permiso: bici_salida
+              p_con_persona: e0000000-0000-4000-8000-000000000002
+      responses:
+        '204':
+          description: Hecho (también si ya lo habías concedido a esa persona).
+        '400':
+          $ref: '#/components/responses/ReglaPareja'
+        '401':
+          $ref: '#/components/responses/SinSesion'
+        '403':
+          $ref: '#/components/responses/Prohibido'
+  /rest/v1/rpc/hab_pareja_revocar:
+    post:
+      tags: [Base de datos · Hábitos · Bicicleta]
+      operationId: habParejaRevocar
+      summary: 'Retirar mi consentimiento de pareja'
+      description: >-
+        Retiro mi consentimiento: el vínculo se acaba **para las dos personas** (las dos filas quedan con
+        `revocado_en`) y **se borra lo compartido de las dos**. Sin consentimiento previo no hace nada y no falla
+        (idempotente). Volver a compartir exige que **las dos** acepten otra vez: nada se reactiva solo. Permiso
+        desconocido, 400 (22023). Exige Hábitos en el hogar (403, 42501). Deja la constancia `habitos.pareja_revocar`
+        sin contenido.
+      x-roles: [dueno, coadministrador, familiar]
+      x-escribe: true
+      x-solo-local: true
+      x-fase: 8
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [p_permiso]
+              properties:
+                p_permiso: {type: string, enum: [bici_salida]}
+            example:
+              p_permiso: bici_salida
+      responses:
+        '204':
+          description: Hecho.
+        '400':
+          $ref: '#/components/responses/ReglaPareja'
+        '401':
+          $ref: '#/components/responses/SinSesion'
+        '403':
+          $ref: '#/components/responses/Prohibido'
+  /rest/v1/rpc/hab_pareja_rechazar:
+    post:
+      tags: [Base de datos · Hábitos · Bicicleta]
+      operationId: habParejaRechazar
+      summary: 'Rechazar la oferta de una persona'
+      description: >-
+        Rechazo la oferta de otra persona (ella me concedió y yo no quiero), o corto el vínculo con ella: se cierra
+        para las dos y se borra lo compartido. **No sondea**: sin oferta, con una persona nula, con uno mismo o con
+        alguien que no existe no hace nada y no falla. Permiso desconocido, 400 (22023). Exige Hábitos en el hogar (403,
+        42501). Deja la constancia `habitos.pareja_revocar` sin contenido.
+      x-roles: [dueno, coadministrador, familiar]
+      x-escribe: true
+      x-solo-local: true
+      x-fase: 8
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [p_permiso, p_de_persona]
+              properties:
+                p_permiso: {type: string, enum: [bici_salida]}
+                p_de_persona: {$ref: '#/components/schemas/UuidONulo'}
+            example:
+              p_permiso: bici_salida
+              p_de_persona: e0000000-0000-4000-8000-000000000003
+      responses:
+        '204':
+          description: Hecho.
+        '400':
+          $ref: '#/components/responses/ReglaPareja'
+        '401':
+          $ref: '#/components/responses/SinSesion'
+        '403':
+          $ref: '#/components/responses/Prohibido'
+  /rest/v1/rpc/hab_pareja_actual:
+    post:
+      tags: [Base de datos · Hábitos · Bicicleta]
+      operationId: habParejaActual
+      summary: 'Mi pareja vigente'
+      description: >-
+        El `persona_id` de **mi** pareja vigente para el permiso (las dos aceptaron y siguen con Hábitos en el mismo
+        hogar), o `null`. **No acepta una persona**: solo contesta por la propia sesión, así que no sirve para
+        sondear a nadie; es la que usan las reglas de `hab_bici_salida_compartida`. Quien no tiene Hábitos (la cuenta
+        maestra, el cuidador, Hogar) recibe `null`, no un error; `anon`, 403 (42501). Las ayudantes `hab_pareja_de`
+        y `hab_pareja_cerrar` y el trigger de la tabla no son llamables desde la API y no tienen operación.
+      x-roles: [dueno, coadministrador, familiar]
+      x-escribe: false
+      x-solo-local: true
+      x-fase: 8
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [p_permiso]
+              properties:
+                p_permiso: {type: string, enum: [bici_salida]}
+            example:
+              p_permiso: bici_salida
+      responses:
+        '200':
+          description: Mi pareja vigente o nulo.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UuidONulo'
+              example: e0000000-0000-4000-8000-000000000002
+        '401':
+          $ref: '#/components/responses/SinSesion'
         '403':
           $ref: '#/components/responses/Prohibido'
   /rest/v1/bitacora:
@@ -15165,6 +15641,17 @@ components:
       schema:
         type: string
         enum: ['persona_id,id']
+    alConflictoPersonaFecha:
+      name: on_conflict
+      in: query
+      description: >-
+        Llave de la salida planeada compartida (una por persona y día): `persona_id,fecha`. La app **no manda**
+        `persona_id`: lo pone el servidor antes de buscar el conflicto. Con `Prefer: resolution=merge-duplicates` es
+        un upsert (el último `modificado_en` gana; uno más viejo no cambia nada, sin error). Un `on_conflict=fecha`
+        solo no tiene llave única que lo respalde (42P10). El mismo día de dos personas no choca.
+      schema:
+        type: string
+        enum: ['persona_id,fecha']
     alConflictoPersonaSemana:
       name: on_conflict
       in: query
@@ -15184,10 +15671,43 @@ components:
     filtroActividadMusica:
       name: actividad
       in: query
-      description: 'Filtro por actividad de la lista de música, p. ej. `eq.bicicleta`.'
+      description: >-
+        Filtro por la actividad **principal** de la lista de música, p. ej. `eq.bicicleta`. Solo ve la principal
+        (`actividades[1]`): para saber qué lista sirve a una actividad, sea principal o no, usa `actividades=cs.{…}`.
       schema:
         type: string
       example: eq.bicicleta
+    filtroActividadesMusica:
+      name: actividades
+      in: query
+      description: >-
+        La lista **contiene** esa actividad, sea la principal o una adicional (PostgREST traduce `cs` a `@>`), p. ej.
+        `cs.{cocinar}`. La lista sugerida de una actividad es la primera de `actividades=cs.{cocinar}&order=orden.asc,nombre.asc`;
+        sin ninguna no hay sugerida y no se cae en otra actividad.
+      schema:
+        type: string
+        pattern: '^cs\.\{[a-z]+(,[a-z]+)*\}$'
+      example: 'cs.{cocinar}'
+    filtroPersonaId:
+      name: persona_id
+      in: query
+      description: >-
+        Filtro por persona, p. ej. `eq.<uuid>`. Para leer la salida compartida de tu pareja usa su `persona_id` de
+        `habParejaEstado` (`pareja.persona_id`); sin vínculo vigente la respuesta es una lista vacía, no un error.
+      schema:
+        type: string
+      example: eq.e0000000-0000-4000-8000-000000000002
+    filtroFechaObligatorio:
+      name: fecha
+      in: query
+      required: true
+      description: >-
+        Día de la salida compartida a cambiar o borrar: `eq.<AAAA-MM-DD>`. Obligatorio: sin filtro el servidor lo
+        niega y no se toca nada.
+      schema:
+        type: string
+        pattern: '^eq\.[0-9]{4}-[0-9]{2}-[0-9]{2}$'
+      example: eq.2026-12-12
     filtroDiaSemanaEnt:
       name: dia_semana
       in: query
@@ -15490,6 +16010,36 @@ components:
             message: duplicate key value violates unique constraint "hab_bici_salidas_dia_n"
             details: null
             hint: null
+    ReglaPareja:
+      description: >-
+        No cumple una regla. 22023: un permiso que no existe (el único es `bici_salida`) o una pareja que no puede
+        serlo (uno mismo, la cuenta maestra, el cuidador, Hogar, otro hogar o alguien que no existe: **el mismo
+        mensaje en todos los casos**, no se sondea). 23514: `duracion_prevista_min` fuera de 30 a 720. 23502: falta
+        `fecha`, `inicio`, `duracion_prevista_min` o `modificado_en`. 42703: una columna que no existe (ruta, lugar,
+        distancia, desnivel, bicicleta, contacto…). 42P10: un `on_conflict` sin llave única (se corrige la llamada).
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorPostgrest'
+          example:
+            code: '22023'
+            message: Esa persona no puede ser tu pareja en Hábitos.
+            details: null
+            hint: null
+    FaltaConsentimientoPareja:
+      description: >-
+        500. 55000: no hay vínculo vigente (falta el consentimiento de los dos): no es un problema de rol (42501), la
+        app dice «activa el modo pareja». 54000: pasó el tope de 400 salidas compartidas por persona; la sentencia
+        entera se deshace y no es de las clases que la cola reintenta.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorPostgrest'
+          example:
+            code: '55000'
+            message: Falta el consentimiento de los dos para compartir tu salida con tu pareja.
+            details: null
+            hint: Cada quien lo acepta por separado y cualquiera lo puede retirar.
     TopeBicicleta:
       description: >-
         Pasó el tope de filas por persona (código 54000, `program_limit_exceeded`): salidas 1 500, mantenimientos
@@ -18947,19 +19497,107 @@ components:
     HabMusicaLista:
       type: object
       description: >-
-        Un enlace `https` a una lista de música, por actividad. Compartida entre el gimnasio y la bicicleta. Solo el
-        enlace: nada de lo que suena ni de cuentas.
+        Un enlace `https` a una lista de música para una o varias actividades (**una sola fila, sin copias**).
+        Compartida entre el gimnasio, la bicicleta y los demás usos de la música. Solo el enlace: nada de lo que suena
+        ni de cuentas. `actividades` (de 1 a 10 ids sin repetir; la primera es la principal) y `actividad` (la
+        principal) nunca se contradicen: `actividad` es siempre `actividades[1]`.
       properties:
         id: {$ref: '#/components/schemas/Uuid', description: UUID v4 que genera el dispositivo.}
         persona_id: {$ref: '#/components/schemas/Uuid', readOnly: true, description: 'La pone el servidor: es tu persona.'}
         hogar_id: {$ref: '#/components/schemas/Uuid', readOnly: true, description: 'Lo pone el servidor.'}
         nombre: {type: string, minLength: 1, maxLength: 60}
-        actividad: {type: string, enum: [bicicleta, fuerza, regenerativo, traslado, devocional]}
+        actividad:
+          type: string
+          enum: [bicicleta, fuerza, regenerativo, traslado, devocional, cocinar, leer, trabajar, descansar, otra]
+          description: >-
+            Actividad **principal**, siempre igual a `actividades[1]` (23514 si no lo es). Se conserva para la app que
+            solo conoce una actividad: sola en un alta, `actividades` queda como `{actividad}`; sola en un cambio (también
+            un upsert con `merge-duplicates`), la lista pasa a ser solo de esa actividad y las demás se retiran. Reenviar
+            la misma principal no borra las demás.
+        actividades:
+          type: array
+          minItems: 1
+          maxItems: 10
+          uniqueItems: true
+          items:
+            type: string
+            enum: [bicicleta, fuerza, regenerativo, traslado, devocional, cocinar, leer, trabajar, descansar, otra]
+          description: >-
+            Las actividades a las que sirve la lista: de 1 a 10 ids **sin repetir** de los diez (`bicicleta`, `fuerza`,
+            `regenerativo`, `traslado`, `devocional` —orar—, `cocinar`, `leer` —la Biblia y los libros—, `trabajar`,
+            `descansar` y `otra`), en minúsculas exactas, un solo nivel. La primera es la principal. Vacía, repetida, de
+            más de 10, con un id que no es de los diez, con un elemento nulo o de varias dimensiones, 23514; sin
+            `actividad` ni `actividades`, 23502. Si se manda también `actividad`, debe ser la primera (si no, 23514).
         app: {type: string, enum: [spotify, amazon_music, otra]}
         enlace: {type: string, minLength: 10, maxLength: 300, pattern: '^https://[^\s\u0000-\u001f\u007f]+$', description: 'Empieza por `https://` (en minúsculas), sin espacios ni saltos de línea (23514). El dominio no se restringe.'}
         orden: {type: integer, minimum: 1, maximum: 20}
         modificado_en: {type: string, format: date-time, description: 'Último cambio gana: un UPDATE con modificado_en más viejo se ignora sin error; uno a más de 5 minutos en el futuro se ajusta a la hora del servidor.'}
         actualizado_en: {type: string, format: date-time, readOnly: true, description: 'Lo pone el servidor.'}
+    HabParejaConsentimiento:
+      type: object
+      description: >-
+        Mi consentimiento de modo pareja, una fila por persona y permiso: «yo le concedo a **esta** persona». Solo se
+        lee (la propia fila); nadie la escribe directo (42501): se cambia con `habParejaConceder`, `habParejaRevocar` y
+        `habParejaRechazar`. Hay vínculo vigente solo si las dos filas se apuntan, ninguna está revocada y las dos
+        personas tienen Hábitos en el mismo hogar.
+      properties:
+        persona_id: {$ref: '#/components/schemas/Uuid', readOnly: true, description: 'Es tu persona.'}
+        permiso: {type: string, enum: [bici_salida], readOnly: true, description: 'Hoy solo `bici_salida`: la salida planeada de la bicicleta.'}
+        hogar_id: {$ref: '#/components/schemas/Uuid', readOnly: true}
+        con_persona_id: {$ref: '#/components/schemas/Uuid', readOnly: true, description: 'La persona a quien se lo concediste.'}
+        concedido_en: {type: string, format: date-time, readOnly: true}
+        revocado_en: {type: [string, 'null'], format: date-time, readOnly: true, description: 'Nulo mientras vale; con fecha cuando se retiró (retirarlo cierra el vínculo para las dos personas).'}
+    HabBiciSalidaCompartida:
+      type: object
+      description: >-
+        La salida planeada que una persona le muestra a su pareja: **solo** día, hora de inicio y duración prevista.
+        No existe ninguna columna de ruta, lugar, distancia, desnivel, bicicleta ni contacto, y no se enlaza con
+        `hab_bici_salidas`, `hab_bici_bicicletas` ni la agenda. Una por persona y día (llave `(persona_id, fecha)`).
+        La escribe solo su dueña y solo con vínculo vigente; la leen ella y su pareja.
+      properties:
+        persona_id: {$ref: '#/components/schemas/Uuid', readOnly: true, description: 'La pone el servidor: es tu persona (o la de tu pareja al leerla).'}
+        hogar_id: {$ref: '#/components/schemas/Uuid', readOnly: true, description: 'Lo pone el servidor.'}
+        fecha: {type: string, format: date}
+        inicio: {type: string, pattern: '^[0-9]{2}:[0-9]{2}(:[0-9]{2})?$', description: 'Hora local de inicio. Obligatoria (23502).'}
+        duracion_prevista_min: {type: integer, minimum: 30, maximum: 720, description: 'Duración prevista en minutos, de 30 a 720 (23514). Obligatoria (23502).'}
+        pareja_persona_id: {$ref: '#/components/schemas/Uuid', readOnly: true, description: 'La pareja con vínculo vigente: la pone el servidor, no se manda ni se elige otra (42501).'}
+        modificado_en: {type: string, format: date-time, description: 'Último cambio gana: un UPDATE con modificado_en más viejo se ignora sin error; uno a más de 5 minutos en el futuro se ajusta a la hora del servidor.'}
+        actualizado_en: {type: string, format: date-time, readOnly: true, description: 'Lo pone el servidor.'}
+    HabParejaPersona:
+      type: object
+      description: Una persona del hogar con Hábitos, con su nombre visible.
+      properties:
+        persona_id: {$ref: '#/components/schemas/Uuid'}
+        nombre: {type: string}
+    HabParejaOferta:
+      type: object
+      description: Una persona y desde cuándo concedió (o se le concedió).
+      properties:
+        persona_id: {$ref: '#/components/schemas/Uuid'}
+        nombre: {type: string}
+        desde: {type: string, format: date-time}
+    HabParejaEstado:
+      type: object
+      description: >-
+        Mi estado del permiso: solo lo mío y lo que me ofrecieron, **nunca** lo de un tercero. Respuesta `jsonb` de
+        `habParejaEstado`.
+      properties:
+        permiso: {type: string, enum: [bici_salida]}
+        vigente: {type: boolean, description: 'Las dos personas aceptaron y siguen con Hábitos en el mismo hogar.'}
+        pareja:
+          oneOf:
+            - $ref: '#/components/schemas/HabParejaPersona'
+            - type: 'null'
+          description: 'Quién es mi pareja; solo si `vigente`.'
+        mi_concesion:
+          oneOf:
+            - $ref: '#/components/schemas/HabParejaOferta'
+            - type: 'null'
+          description: 'A quién se lo concedí (vigente o esperando que acepte); nulo si no he concedido o revoqué.'
+        ofertas:
+          type: array
+          items: {$ref: '#/components/schemas/HabParejaOferta'}
+          description: 'Quienes me lo concedieron y aún no son mi pareja (oferta pendiente), de la más antigua a la más nueva.'
     HabSobre:
       type: object
       description: Sobre cifrado (AES-256-GCM hecho en el teléfono). El servidor solo ve el tipo, la revisión y el tamaño.
