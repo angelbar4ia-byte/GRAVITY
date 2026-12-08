@@ -175,7 +175,7 @@ select pruebas.igual(
       and position('delete from public.' || c.relname || ' where persona_id' in
         substr(f.def, position('''bicicleta'', ''todo''' in f.def),
                position('if p_alcance = ''todo''' in f.def) - position('''bicicleta'', ''todo''' in f.def))) = 0),
-  '', 'Las cuatro hab_bici_* están dentro del bloque del alcance bicicleta');
+  '', 'Toda hab_bici_* (las cuatro de la bicicleta y la salida compartida con la pareja) está dentro del bloque del alcance bicicleta');
 select pruebas.igual(
   (select position('delete from public.hab_musica_listas where persona_id' in
             substr(f.def, position('''bicicleta'', ''todo''' in f.def),

@@ -48,8 +48,14 @@ select pruebas.igual((select string_agg(column_name, ',' order by column_name co
 select pruebas.igual((select string_agg(column_name, ',' order by column_name collate "C") from information_schema.columns
   where table_schema = 'public' and table_name = 'hab_musica_listas'),
   'actividad,actualizado_en,app,enlace,hogar_id,id,modificado_en,nombre,orden,persona_id', 'hab_musica_listas: solo las de 5.2');
-select pruebas.igual((select count(*)::int from pg_class c where c.relnamespace = 'public'::regnamespace and c.relkind = 'r' and c.relname like 'hab\_bici\_%'), 4,
-  'Son cuatro tablas hab_bici_* (una nueva obliga a revisar esta prueba)');
+-- La quinta, hab_bici_salida_compartida (20261157, modo pareja o equipo), solo lleva día, hora y duración prevista: sus
+-- columnas exactas y sus llaves se vigilan en 140_hab_bici_salida_compartida.sql.
+select pruebas.igual((select string_agg(column_name, ',' order by column_name collate "C") from information_schema.columns
+  where table_schema = 'public' and table_name = 'hab_bici_salida_compartida'),
+  'actualizado_en,duracion_prevista_min,fecha,hogar_id,inicio,modificado_en,pareja_persona_id,persona_id',
+  'hab_bici_salida_compartida: solo día, hora, duración prevista y la pareja (sin ruta, lugar, distancia, desnivel, bicicleta ni contacto)');
+select pruebas.igual((select count(*)::int from pg_class c where c.relnamespace = 'public'::regnamespace and c.relkind = 'r' and c.relname like 'hab\_bici\_%'), 5,
+  'Son cinco tablas hab_bici_*: las cuatro de la bicicleta y la salida compartida con la pareja (una nueva obliga a revisar esta prueba)');
 select pruebas.igual((select count(*)::int from pg_class c where c.relnamespace = 'public'::regnamespace and c.relkind = 'r' and c.relname like 'hab\_musica\_%'), 1,
   '… y una sola hab_musica_* (la compartida con el gimnasio)');
 
