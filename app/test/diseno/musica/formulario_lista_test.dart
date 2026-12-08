@@ -12,7 +12,10 @@ Finder get _nombre => find.byKey(const ValueKey('musica-nombre'));
 Finder get _enlace => find.byKey(const ValueKey('musica-enlace'));
 Finder get _guardar => find.byKey(const ValueKey('musica-guardar'));
 
-Future<void> _tocarActividad(WidgetTester tester, ActividadMusicaVista a) async {
+Future<void> _tocarActividad(
+  WidgetTester tester,
+  ActividadMusicaVista a,
+) async {
   await tester.ensureVisible(find.text(a.texto).first);
   await tester.tap(find.text(a.texto).first);
   await tester.pump();
@@ -173,10 +176,7 @@ void main() {
           );
           await tester.enterText(_nombre, 'a' * 100);
           await tester.pump();
-          expect(
-            tester.widget<TextField>(_nombre).controller!.text.length,
-            60,
-          );
+          expect(tester.widget<TextField>(_nombre).controller!.text.length, 60);
           await tester.enterText(_enlace, 'https://x.test/${'a' * 400}');
           await tester.pump();
           expect(
@@ -197,7 +197,10 @@ void main() {
           final t = textosVisibles(tester);
           expect(t, contains(TextosMusica.ayudaNombre));
           expect(t, contains(TextosMusica.ayudaEnlace));
-          expect(TextosMusica.ayudaEnlace, contains('Solo se guarda el enlace'));
+          expect(
+            TextosMusica.ayudaEnlace,
+            contains('Solo se guarda el enlace'),
+          );
           await desmontar(tester);
         });
 
@@ -318,7 +321,10 @@ void main() {
           await tester.tap(hacer);
           await tester.pump();
           expect(textosVisibles(tester), contains('Leer · principal'));
-          expect(textosVisibles(tester), isNot(contains('Cocinar · principal')));
+          expect(
+            textosVisibles(tester),
+            isNot(contains('Cocinar · principal')),
+          );
           // Quitar la principal pasa la marca a la siguiente.
           await _tocarActividad(tester, ActividadMusicaVista.leer);
           expect(textosVisibles(tester), contains('Cocinar · principal'));

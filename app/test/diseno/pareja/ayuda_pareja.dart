@@ -30,9 +30,8 @@ Future<void> montarPareja(
   final home = Scaffold(
     body: Builder(
       builder: (context) => MediaQuery(
-        data: MediaQuery.of(
-          context,
-        ).copyWith(disableAnimations: reducirMovimiento),
+        data: MediaQuery.of(context)
+            .copyWith(disableAnimations: reducirMovimiento),
         child: TemaModulo(
           modulo: Modulo.habitos,
           child: Builder(

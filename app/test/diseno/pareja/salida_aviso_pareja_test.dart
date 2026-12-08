@@ -139,10 +139,7 @@ void main() {
         testWidgets('compartida: tu pareja la ve', (tester) async {
           await montarPareja(
             tester,
-            FilaMiSalidaCompartida(
-              salida: _sabado(nombre: null),
-              hoy: _hoy,
-            ),
+            FilaMiSalidaCompartida(salida: _sabado(nombre: null), hoy: _hoy),
             estilo: estilo,
             brillo: brillo,
           );
@@ -172,12 +169,15 @@ void main() {
           expect(t, contains(TextosPareja.porCompartirDetalle));
           expect(
             t,
-            contains('Tu salida, por compartir: el sábado a las 8:00, unas 4 h'),
+            contains(
+              'Tu salida, por compartir: el sábado a las 8:00, unas 4 h',
+            ),
           );
           expect(find.byIcon(Icons.schedule), findsOneWidget);
           expect(
             etiquetasAccesibles(tester).any(
-              (e) => e.contains('por compartir') && e.contains('sin señal') ||
+              (e) =>
+                  e.contains('por compartir') && e.contains('sin señal') ||
                   e.contains('Sin señal'),
             ),
             isTrue,
@@ -246,7 +246,10 @@ void main() {
             brillo: brillo,
           );
           expect(find.byKey(const ValueKey('pareja-ir-al-modo')), findsNothing);
-          expect(textosVisibles(tester), contains(TextosPareja.avisoActivaLaptop));
+          expect(
+            textosVisibles(tester),
+            contains(TextosPareja.avisoActivaLaptop),
+          );
           await desmontar(tester);
         });
 
@@ -261,9 +264,8 @@ void main() {
             brillo: brillo,
           );
           expect(
-            etiquetasAccesibles(tester).any(
-              (e) => e.startsWith('Aviso: Activa el modo pareja'),
-            ),
+            etiquetasAccesibles(tester)
+                .any((e) => e.startsWith('Aviso: Activa el modo pareja')),
             isTrue,
           );
           handle.dispose();

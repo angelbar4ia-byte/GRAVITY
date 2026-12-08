@@ -71,7 +71,12 @@ void main() {
         testWidgets('$nombre · guías de accesibilidad', (tester) async {
           fijarVentana(tester, const Size(412, 3600));
           final handle = tester.ensureSemantics();
-          await _montarMaqueta(tester, pantalla, estilo: estilo, brillo: brillo);
+          await _montarMaqueta(
+            tester,
+            pantalla,
+            estilo: estilo,
+            brillo: brillo,
+          );
           await expectLater(tester, meetsGuideline(androidTapTargetGuideline));
           await expectLater(tester, meetsGuideline(labeledTapTargetGuideline));
           await expectLater(tester, meetsGuideline(textContrastGuideline));

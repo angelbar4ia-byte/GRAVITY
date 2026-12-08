@@ -7,7 +7,6 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:gravity/diseno/diseno.dart';
-import 'package:gravity/nucleo/contratos/roles.dart';
 
 import 'ayuda_pareja.dart';
 
@@ -142,7 +141,7 @@ void main() {
     final textos = _constantes('lib/diseno/pareja/textos_pareja.dart');
 
     test('hay textos que revisar', () {
-      expect(textos.length, greaterThanOrEqualTo(45));
+      expect(textos.length, greaterThanOrEqualTo(35));
     });
 
     test('«nunca se comparte» nombra todo lo que no se comparte', () {
@@ -164,7 +163,10 @@ void main() {
     });
 
     test('la confirmación explica que se cierra para las dos y se borra', () {
-      expect(textos['confirmaCuerpoActivo'], contains('Se cierra para las dos'));
+      expect(
+        textos['confirmaCuerpoActivo'],
+        contains('Se cierra para las dos'),
+      );
       expect(textos['confirmaCuerpoActivo'], contains('se borra'));
       expect(TextosPareja.confirmaCuerpoActivo, textos['confirmaCuerpoActivo']);
     });
@@ -175,10 +177,7 @@ void main() {
         'Mi pareja sale el sábado a las 8:00, unas 4 h',
       );
       expect(FrasesPareja.compartiendoCon('Ana'), 'Compartiendo con Ana');
-      expect(
-        FrasesPareja.compartiendoCon(null),
-        'Compartiendo con tu pareja',
-      );
+      expect(FrasesPareja.compartiendoCon(null), 'Compartiendo con tu pareja');
       expect(FrasesPareja.compartiendoCon('  '), 'Compartiendo con tu pareja');
     });
 

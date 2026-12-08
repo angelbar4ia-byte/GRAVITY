@@ -32,9 +32,8 @@ Future<void> montarMusica(
   final home = Scaffold(
     body: Builder(
       builder: (context) => MediaQuery(
-        data: MediaQuery.of(
-          context,
-        ).copyWith(disableAnimations: reducirMovimiento),
+        data: MediaQuery.of(context)
+            .copyWith(disableAnimations: reducirMovimiento),
         child: TemaModulo(
           modulo: Modulo.habitos,
           submodulo: sport ? Submodulo.bici : null,

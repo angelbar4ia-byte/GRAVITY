@@ -169,10 +169,7 @@ void main() {
         ) async {
           await montarPareja(
             tester,
-            TarjetaModoPareja(
-              fase: FasePareja.apagado,
-              alConceder: (_) {},
-            ),
+            TarjetaModoPareja(fase: FasePareja.apagado, alConceder: (_) {}),
             estilo: estilo,
             brillo: brillo,
           );
@@ -223,10 +220,7 @@ void main() {
           expect(t, contains(TextosPareja.esperandoDetalle));
           expect(t, contains(FrasesPareja.seLoOfreciste('Marina')));
           expect(t, contains(TextosPareja.retirarOferta));
-          expect(
-            tester.widget<SwitchListTile>(_interruptor).value,
-            isTrue,
-          );
+          expect(tester.widget<SwitchListTile>(_interruptor).value, isTrue);
           await desmontar(tester);
         });
 
@@ -245,7 +239,10 @@ void main() {
           );
           await tester.tap(find.byKey(const ValueKey('pareja-retirar')));
           await tester.pumpAndSettle();
-          expect(find.text(TextosPareja.confirmaCuerpoEsperando), findsOneWidget);
+          expect(
+            find.text(TextosPareja.confirmaCuerpoEsperando),
+            findsOneWidget,
+          );
           expect(revocado, 0);
           await tester.tap(find.text(TextosPareja.confirmaMantener));
           await tester.pumpAndSettle();
@@ -318,7 +315,10 @@ void main() {
                 .onPressed,
             isNull,
           );
-          expect(textosVisibles(tester), contains(TextosPareja.necesitasElTelefono));
+          expect(
+            textosVisibles(tester),
+            contains(TextosPareja.necesitasElTelefono),
+          );
           await tester.tap(
             find.byKey(const ValueKey('pareja-rechazar-persona-1')),
           );
@@ -571,10 +571,7 @@ void main() {
           tester.getSize(find.byKey(const ValueKey('pareja-dejar'))).height,
           greaterThanOrEqualTo(48),
         );
-        expect(
-          tester.getSize(_interruptor).height,
-          greaterThanOrEqualTo(48),
-        );
+        expect(tester.getSize(_interruptor).height, greaterThanOrEqualTo(48));
         await desmontar(tester);
       });
     }
@@ -594,6 +591,7 @@ void main() {
         ventana: const Size(360, 800),
         letra: 2.0,
       );
+      await tester.ensureVisible(find.byKey(const ValueKey('pareja-dejar')));
       await tester.tap(find.byKey(const ValueKey('pareja-dejar')));
       await tester.pumpAndSettle();
     });

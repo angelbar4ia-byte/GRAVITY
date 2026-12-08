@@ -40,7 +40,10 @@ void main() {
       for (final a in ActividadMusicaVista.values) {
         expect(a.paraTexto, startsWith('para '));
       }
-      expect(ActividadMusicaVista.porId('cocinar'), ActividadMusicaVista.cocinar);
+      expect(
+        ActividadMusicaVista.porId('cocinar'),
+        ActividadMusicaVista.cocinar,
+      );
       expect(ActividadMusicaVista.porId('Cocinar'), isNull);
       expect(ActividadMusicaVista.porId('spotify'), isNull);
     });
@@ -153,7 +156,9 @@ void main() {
             estilo: estilo,
             brillo: brillo,
           );
-          final boton = find.byKey(const ValueKey('musica-abrir-lista-domingo'));
+          final boton = find.byKey(
+            const ValueKey('musica-abrir-lista-domingo'),
+          );
           final tam = tester.getSize(boton);
           expect(tam.height, greaterThanOrEqualTo(48));
           expect(tam.width, greaterThanOrEqualTo(48));
@@ -176,7 +181,9 @@ void main() {
             estilo: estilo,
             brillo: brillo,
           );
-          final boton = find.byKey(const ValueKey('musica-primero-lista-domingo'));
+          final boton = find.byKey(
+            const ValueKey('musica-primero-lista-domingo'),
+          );
           expect(tester.getSize(boton).height, greaterThanOrEqualTo(48));
           await tester.tap(boton);
           expect(veces, 1);
