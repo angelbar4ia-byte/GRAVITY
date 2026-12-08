@@ -1,13 +1,12 @@
-/// Abrir enlaces **de otras apps** (música, mapa, clima) y **llamar o escribir**
-/// al contacto de confianza, siempre con **un toque** de la persona (spec
+/// Llamar o escribir al contacto de confianza (Fase 8, bicicleta; spec
 /// `fase-8-habitos-bicicleta.md` 3.1, 4.4, 7 y 7.2; PB-10, PB-15; CA-B-14 y
-/// CA-B-33).
+/// CA-B-33), siempre con **un toque** de la persona.
 ///
-/// - **Solo `https`, `tel`, `sms` y `geo`** (`validarEnlace` del dominio): se
-///   rechazan `javascript:`, `intent:`, `file:`, `content:`, `http:` sin cifrar
-///   y cualquier otro esquema, **antes** de llamar al sistema.
-/// - **Nada se abre solo:** estos métodos son los que llama un botón; no hay
-///   ningún temporizador, aviso ni arranque que los use.
+/// Abrir enlaces de otras apps ([AbridorDeEnlaces], [AbridorUrlLauncher],
+/// [AbridorNulo] y [EnlacesExternos]) es **neutral** y vive ahora en
+/// `nucleo/musica/abridor_de_enlaces.dart` (C-M7); aquí se **re-exporta** para
+/// no romper a quien ya lo importaba desde la bicicleta.
+///
 /// - **Sin permisos nuevos:** `tel:` abre el **marcador** y `sms:` abre la
 ///   **aplicación de mensajes** con el texto escrito; la persona toca *Llamar*
 ///   o *Enviar*. La app no declara `CALL_PHONE`, `SEND_SMS` ni
@@ -16,66 +15,15 @@
 ///   `<queries>` de esos cuatro esquemas (no son permisos).
 /// - Si no hay app que lo abra, devuelven `false` y la pantalla dice «No se pudo
 ///   abrir»: no se rompe nada (RB7).
-/// - **No sabe qué hace la otra app** con el enlace; por eso un enlace que lleva
-///   coordenadas se guarda solo en el equipo (`ubicacion_local`).
 library;
 
-import 'package:flutter/foundation.dart';
 import 'package:habitos_dominio/habitos_dominio.dart';
-import 'package:url_launcher/url_launcher.dart';
 
+import '../musica/abridor_de_enlaces.dart';
 import 'ubicacion_local.dart' show ContactoLocal;
 
-/// Quien abre un [Uri] en otra app. Se sustituye en las pruebas.
-abstract interface class AbridorDeEnlaces {
-  /// `true` si el sistema encontró dónde abrirlo.
-  Future<bool> abrir(Uri uri);
-}
-
-/// El de la app: `url_launcher` con la app externa. Nunca lanza.
-class AbridorUrlLauncher implements AbridorDeEnlaces {
-  const AbridorUrlLauncher();
-
-  @override
-  Future<bool> abrir(Uri uri) async {
-    try {
-      return await launchUrl(uri, mode: LaunchMode.externalApplication);
-    } catch (error) {
-      debugPrint('No se pudo abrir un enlace externo.');
-      return false;
-    }
-  }
-}
-
-/// El de las pruebas y las plataformas sin esto: no abre nada.
-class AbridorNulo implements AbridorDeEnlaces {
-  const AbridorNulo();
-
-  @override
-  Future<bool> abrir(Uri uri) async => false;
-}
-
-/// Abre enlaces de otras apps con las reglas de 7.
-class EnlacesExternos {
-  const EnlacesExternos(this._abridor);
-
-  final AbridorDeEnlaces _abridor;
-
-  /// Abre [enlace] si es `https`, `tel`, `sms` o `geo`. Con cualquier otra cosa
-  /// devuelve `false` **sin llamar al sistema**.
-  Future<bool> abrir(String enlace) async {
-    final r = validarEnlace(enlace);
-    if (!r.valido) return false;
-    return _abridor.abrir(Uri.parse(r.enlace!));
-  }
-
-  /// Solo enlaces `https` (música, clima y mapa): `tel:` y `sms:` aquí no.
-  Future<bool> abrirHttps(String enlace) async {
-    final r = validarEnlace(enlace, permitidos: const {EsquemaEnlace.https});
-    if (!r.valido) return false;
-    return _abridor.abrir(Uri.parse(r.enlace!));
-  }
-}
+export '../musica/abridor_de_enlaces.dart'
+    show AbridorDeEnlaces, AbridorNulo, AbridorUrlLauncher, EnlacesExternos;
 
 /// Lo que queda de un número para marcarlo: dígitos y un `+` inicial.
 String numeroParaMarcar(String telefono) {

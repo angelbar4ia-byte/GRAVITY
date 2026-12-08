@@ -25,7 +25,10 @@ import '../../../../nucleo/bici/ubicacion_local.dart';
 import '../casos_uso/servicio_bicicleta.dart';
 import '../datos/modelos_bici.dart';
 import '../estado/proveedores_bici.dart';
+import '../../../../app/bicicleta/proveedores_pareja.dart'
+    show modoParejaProvider;
 import 'comun_bici.dart';
+import 'pareja_bici.dart';
 import 'textos_habitos_bici.dart';
 import 'vistas_bici.dart';
 
@@ -82,6 +85,8 @@ class PantallaPlanear extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final servicio = ref.watch(servicioBicicletaProvider);
+    // El modo pareja se consulta **al abrir** (no hay aviso ni Realtime).
+    ref.watch(modoParejaProvider);
     return MarcoBici(
       destino: DestinoBici.planear,
       cuerpo: servicio == null
@@ -427,6 +432,9 @@ class _EstadoCuerpo extends ConsumerState<_Cuerpo> {
           alCambiarHora: _cambiarHora,
           alElegirBicicleta: _elegirBici,
         ),
+        // Modo pareja (D31): solo con el modo activo; la salida de mi pareja
+        // (solo lectura) y la mía.
+        FilasParejaBici(servicio: _s),
         if (p.agendaSinLeer) ...[
           gap,
           const Text(TextosHabitosBici.agendaSinLeer),

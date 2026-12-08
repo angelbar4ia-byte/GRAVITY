@@ -9,6 +9,8 @@ import 'package:habitos_dominio/habitos_dominio.dart' show lunesDe;
 import '../../../../app/avisos/con_avisos.dart'
     show recordatoriosHabitosProvider, tipoEquipoAvisosProvider;
 import '../../../../app/bicicleta/proveedores_bicicleta.dart';
+import '../../../../app/bicicleta/proveedores_pareja.dart'
+    show accionesParejaProvider, modoParejaProvider;
 import '../../../../app/gimnasio/proveedores_gimnasio.dart'
     show personaEnPantallaProvider;
 import '../../../../app/sesion_efectiva.dart';
@@ -26,6 +28,7 @@ import '../../estado/proveedores.dart';
 import '../../gimnasio/estado/proveedores_gimnasio.dart'
     show modoFocoActivoProvider, servicioGimnasioProvider;
 import '../casos_uso/copia_local_bici.dart';
+import '../casos_uso/puente_pareja_bici.dart';
 import '../casos_uso/servicio_bicicleta.dart';
 import '../datos/lector_bici.dart';
 import '../datos/modelos_bici.dart';
@@ -74,6 +77,28 @@ BaseLocal? _baseOMenos(Ref ref) {
   }
 }
 
+/// Lo que la bici le dice al modo pareja (D31): **solo** día, hora y duración
+/// prevista de la salida planeada. Todo se lee **al usarlo** (`ref.read`): que
+/// cambie el modo pareja no reconstruye el servicio de la bici.
+///
+/// - `seComparte`: el modo está activo y este equipo comparte (teléfono o tablet
+///   personal). Si no se puede saber, es `false`.
+/// - `compartir` y `quitar`: las acciones de la plataforma; la bici no guarda
+///   nada de esto en su copia local ni lo manda a ningún otro lado.
+PuenteParejaBici puenteParejaBici(Ref ref) => PuenteParejaBici(
+  seComparte: () async =>
+      (await ref.read(modoParejaProvider.future)).seComparteMiSalida,
+  compartir: ({required fecha, required inicioMin, required duracionMin}) =>
+      ref
+          .read(accionesParejaProvider)
+          .compartirMiSalida(
+            fecha: fecha,
+            inicioMin: inicioMin,
+            duracionMin: duracionMin,
+          ),
+  quitar: (fecha) => ref.read(accionesParejaProvider).quitarMiSalida(fecha),
+);
+
 /// El servicio de la persona que está en pantalla (`null` si nadie entró).
 final servicioBicicletaProvider = Provider<ServicioBicicleta?>((ref) {
   final persona = ref.watch(personaEnPantallaProvider);
@@ -95,6 +120,7 @@ final servicioBicicletaProvider = Provider<ServicioBicicleta?>((ref) {
       await ref.read(recordatoriosHabitosProvider).reprogramar();
     },
     equipo: ref.watch(tipoEquipoAvisosProvider),
+    pareja: puenteParejaBici(ref),
     foco: () => ref.read(modoFocoActivoProvider.future),
     ahora: ref.watch(relojProvider).ahora,
   );

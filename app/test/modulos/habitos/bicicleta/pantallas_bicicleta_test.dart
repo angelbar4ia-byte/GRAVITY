@@ -787,27 +787,15 @@ void main() {
       expect(o.unidad, 'salidas del mes');
     });
 
-    testWidgets('«Salgo con mi pareja» está apagado y sin efecto, con la nota '
-        '«Pendiente de servidor» y lo que se compartiría', (t) async {
+    testWidgets('el viejo interruptor «Pendiente de servidor» ya no existe: '
+        'sin sesión de Hábitos, el modo pareja no dibuja nada (D31)',
+        (t) async {
       m = MundoBici(ahora: sabado28);
       await m.listaParaSalir();
       await montar(t, m, DestinoBici.ajustes);
-      final sw = t.widget<SwitchListTile>(find.byKey(const ValueKey('bici-pareja')));
-      expect(sw.value, isFalse);
-      expect(sw.onChanged, isNull);
-      expect(find.text(TextosHabitosBici.parejaPendiente), findsWidgets);
-      expect(
-        find.text('${TextosHabitosBici.parejaSeComparte}${TextosHabitosBici.parejaLista}.'),
-        findsOneWidget,
-      );
-      expect(find.text(TextosHabitosBici.parejaNada), findsOneWidget);
-      // Tocarlo no cambia nada.
-      await t.tap(find.byKey(const ValueKey('bici-pareja')), warnIfMissed: false);
-      await t.pumpAndSettle();
-      expect(
-        t.widget<SwitchListTile>(find.byKey(const ValueKey('bici-pareja'))).value,
-        isFalse,
-      );
+      expect(find.byKey(const ValueKey('bici-pareja')), findsNothing);
+      expect(find.text('Pendiente de servidor'), findsNothing);
+      expect(find.text('Salgo con mi pareja'), findsNothing);
     });
 
     testWidgets('las listas de música solo aceptan enlaces https de servicios de música', (t) async {

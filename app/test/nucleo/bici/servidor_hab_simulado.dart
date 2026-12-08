@@ -24,6 +24,13 @@
 ///   `hab_bici_validar_perfil`) → 23514.
 /// - `DELETE …?id=eq.X` con las cascadas de la migración.
 /// - Cuota de filas (54000), errores forzados, respuestas perdidas y caída.
+/// - **Música** (migraciones `20261156…` y `20261158…`): `hab_musica_listas` con
+///   `actividades` (de 1 a 10 ids sin repetir de los diez, la primera es
+///   `actividad`; el trigger `hab_b_actividades` las mantiene sin contradicción),
+///   `actividad` de los diez ids, `app`, nombre, orden, enlace de los 27
+///   anfitriones exactos (23514), 23502 si falta una columna obligatoria,
+///   `GET` por tramos (`offset`/`limit`) y el alcance `musica` de
+///   `hab_borrar_mis_datos` (solo las listas; 22023 con un alcance desconocido).
 library;
 
 import 'dart:async';
@@ -32,6 +39,7 @@ import 'dart:io';
 
 import 'package:gravity/nucleo/cola/contrato_bici.dart';
 import 'package:gravity/nucleo/cola/contrato_gimnasio.dart';
+import 'package:gravity/nucleo/cola/contrato_musica.dart';
 import 'package:gravity/nucleo/cola/contrato_pareja_bici.dart'
     show tablaSalidaCompartida;
 import 'package:supabase_flutter/supabase_flutter.dart';
@@ -179,6 +187,10 @@ class ServidorHabSimulado {
       });
     }
     try {
+      if (recibida.uri.pathSegments.contains('rpc') &&
+          recibida.tabla == 'hab_borrar_mis_datos') {
+        _borrarMisDatosMusica(recibida);
+      }
       final resultado = recibida.uri.pathSegments.contains('rpc')
           ? pareja.rpc(
               recibida.tabla,
@@ -192,6 +204,8 @@ class ServidorHabSimulado {
           : switch (recibida.metodo) {
               'POST' => _upsert(recibida),
               'DELETE' => _borrar(recibida),
+              'GET' when recibida.tabla == tablaListasDeMusica =>
+                _leerMusica(recibida),
               _ => (HttpStatus.methodNotAllowed, null),
             };
       if (perderRespuestas > 0) {
@@ -258,8 +272,9 @@ class ServidorHabSimulado {
 
   static const _delServidor = {'persona_id', 'hogar_id', 'actualizado_en'};
 
-  Set<String>? _permitidas(String tabla) =>
-      columnasQueSeMandanGimnasio[tabla] ?? columnasQueSeMandanBici[tabla];
+  Set<String>? _permitidas(String tabla) => tabla == tablaListasDeMusica
+      ? columnasQueSeMandanMusica
+      : columnasQueSeMandanGimnasio[tabla] ?? columnasQueSeMandanBici[tabla];
 
   (int, Object?) _upsert(PeticionHab p) {
     final tabla = p.tabla;
@@ -318,7 +333,10 @@ class ServidorHabSimulado {
       final nuevo = DateTime.parse(fila['modificado_en']! as String);
       final viejo = DateTime.parse(existente['modificado_en']! as String);
       if (nuevo.isBefore(viejo)) return (HttpStatus.created, null);
-      propias[clave] = {...existente, ...fila};
+      final fusionada = {...existente, ...fila};
+      propias[clave] = tabla == tablaListasDeMusica
+          ? _musicaAlGuardar(fusionada, existente: existente)
+          : fusionada;
       return (HttpStatus.created, null);
     }
     final tope = topes[tabla];
@@ -328,8 +346,152 @@ class ServidorHabSimulado {
         'Se llegó al tope de $tope filas en $tabla.',
       );
     }
-    propias[clave] = {...fila};
+    propias[clave] = tabla == tablaListasDeMusica
+        ? _musicaAlGuardar({...fila}, existente: null)
+        : {...fila};
     return (HttpStatus.created, null);
+  }
+
+  /// El trigger `hab_b_actividades` y las restricciones de `hab_musica_listas`
+  /// (migraciones `20261153…`, `20261156…` y `20261158…`) sobre la fila que se
+  /// va a guardar (`fila` ya está fusionada con la vieja en un UPDATE).
+  Map<String, Object?> _musicaAlGuardar(
+    Map<String, Object?> fila, {
+    required Map<String, Object?>? existente,
+  }) {
+    Never mal(String m) => throw _ErrorServidor('23514', m);
+    final nueva = {...fila};
+    final acts = nueva['actividades'];
+    // Vacía, de más de un nivel o con un nulo como primera: 23514 antes del
+    // NOT NULL (el trigger lo dice así).
+    if (acts != null &&
+        (acts is! List || acts.isEmpty || acts.first == null)) {
+      mal('Una lista de música necesita de 1 a 10 actividades válidas.');
+    }
+    if (existente == null) {
+      if (acts == null) {
+        if (nueva['actividad'] == null) {
+          throw _ErrorServidor(
+            '23502',
+            'null value in column "actividad" violates not-null constraint',
+          );
+        }
+        nueva['actividades'] = [nueva['actividad']];
+      } else if (nueva['actividad'] == null) {
+        nueva['actividad'] = (acts as List).first;
+      } else if (nueva['actividad'] != (acts as List).first) {
+        mal('La actividad principal de la lista debe ser la primera de sus actividades.');
+      }
+    } else {
+      final cambioActs =
+          jsonEncode(nueva['actividades']) !=
+          jsonEncode(existente['actividades']);
+      if (cambioActs) {
+        if (nueva['actividad'] != existente['actividad'] &&
+            nueva['actividad'] != (nueva['actividades'] as List).first) {
+          mal('La actividad principal de la lista debe ser la primera de sus actividades.');
+        }
+        nueva['actividad'] = (nueva['actividades'] as List).first;
+      } else if (nueva['actividad'] != existente['actividad'] &&
+          nueva['actividad'] != null) {
+        nueva['actividades'] = [nueva['actividad']];
+      }
+    }
+    // Las restricciones (después del trigger).
+    const diez = {
+      'bicicleta',
+      'fuerza',
+      'regenerativo',
+      'traslado',
+      'devocional',
+      'cocinar',
+      'leer',
+      'trabajar',
+      'descansar',
+      'otra',
+    };
+    final act = nueva['actividad'];
+    if (act is! String || !diez.contains(act)) {
+      mal('actividad fuera de las diez');
+    }
+    final lista = nueva['actividades'] as List;
+    if (lista.length > 10) mal('actividades: de 1 a 10');
+    if (!lista.every((a) => a is String && diez.contains(a))) {
+      mal('actividades: solo las diez');
+    }
+    if (lista.toSet().length != lista.length) mal('actividades: sin repetir');
+    if (act != lista.first) mal('actividad = actividades[1]');
+    if (!{'spotify', 'amazon_music', 'otra'}.contains(nueva['app'])) {
+      mal('app fuera de la lista');
+    }
+    final nombre = nueva['nombre'];
+    if (nombre is! String ||
+        nombre.trim().isEmpty ||
+        nombre.trim().length > 60) {
+      mal('nombre de 1 a 60');
+    }
+    final orden = nueva['orden'];
+    if (orden is! int || orden < 1 || orden > 20) mal('orden de 1 a 20');
+    final enlace = nueva['enlace'] as String;
+    final anfitrion = RegExp(r'^https://([^/?#]*)').firstMatch(enlace)?.group(1);
+    if (anfitrion == null ||
+        !_anfitrionesDeMusica.hasMatch(anfitrion.toLowerCase())) {
+      mal('el anfitrión del enlace no es de un servicio de música permitido');
+    }
+    return nueva;
+  }
+
+  /// La expresión de `hab_musica_listas_enlace_servicio` (20261156), escrita de
+  /// nuevo aquí a propósito: es la del servidor, no la del dominio.
+  static final _anfitrionesDeMusica = RegExp(
+    r'^(open\.spotify\.com|spotify\.link'
+    r'|music\.amazon\.(com|com\.mx|com\.br|com\.au|co\.uk|co\.jp|ca|de|es|fr|it|in|nl)'
+    r'|music\.youtube\.com|youtube\.com|www\.youtube\.com|youtu\.be'
+    r'|music\.apple\.com'
+    r'|deezer\.com|www\.deezer\.com|dzr\.page\.link'
+    r'|soundcloud\.com|on\.soundcloud\.com'
+    r'|tidal\.com|listen\.tidal\.com)$',
+  );
+
+  /// `GET hab_musica_listas` por tramos (`offset` y `limit`), solo lo de quien
+  /// pregunta (RLS «solo tú»), ordenado por `modificado_en` e `id`.
+  (int, Object?) _leerMusica(PeticionHab p) {
+    final filasDe = de(tablaListasDeMusica, p.sujeto).toList()
+      ..sort((a, b) {
+        final c = '${a['modificado_en']}'.compareTo('${b['modificado_en']}');
+        return c != 0 ? c : '${a['id']}'.compareTo('${b['id']}');
+      });
+    final desde = int.tryParse(p.uri.queryParameters['offset'] ?? '') ?? 0;
+    final limite = int.tryParse(p.uri.queryParameters['limit'] ?? '');
+    final tramo = filasDe.skip(desde).take(limite ?? filasDe.length).toList();
+    return (HttpStatus.ok, tramo);
+  }
+
+  /// `hab_borrar_mis_datos(p_alcance)` en lo que toca a la música: `musica` y
+  /// `todo` borran las listas de quien llama; `bicicleta` y `entrenamiento` no;
+  /// un alcance desconocido da 22023.
+  void _borrarMisDatosMusica(PeticionHab p) {
+    final alcance = p.fila['p_alcance'];
+    const validos = {
+      'sensibles',
+      'diario',
+      'entrenamiento',
+      'bicicleta',
+      'musica',
+      'todo',
+    };
+    if (alcance is! String || !validos.contains(alcance)) {
+      throw _ErrorServidor(
+        '22023',
+        'El alcance es sensibles, diario, entrenamiento, bicicleta, musica o '
+            'todo.',
+      );
+    }
+    if (alcance == 'musica' || alcance == 'todo') {
+      filas[tablaListasDeMusica]?.removeWhere(
+        (k, v) => k.startsWith('${p.sujeto}|'),
+      );
+    }
   }
 
   /// Lo que validan los `check` y los triggers de las tablas (lo mínimo que

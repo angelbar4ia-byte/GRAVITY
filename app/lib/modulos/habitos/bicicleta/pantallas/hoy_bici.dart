@@ -24,7 +24,10 @@ import '../../../../nucleo/avisos/repositorio_avisos.dart'
 import '../casos_uso/servicio_bicicleta.dart';
 import '../datos/modelos_bici.dart';
 import '../estado/proveedores_bici.dart';
+import '../../../../app/bicicleta/proveedores_pareja.dart'
+    show modoParejaProvider;
 import 'comun_bici.dart';
+import 'pareja_bici.dart';
 import 'textos_habitos_bici.dart';
 import 'vistas_bici.dart';
 
@@ -229,6 +232,9 @@ class PantallaBicicletaHoy extends ConsumerWidget {
     // La primera vez baja del servidor lo de la persona (sin señal, no pasa
     // nada).
     ref.watch(bajadaBiciProvider);
+    // El modo pareja se consulta **al abrir** la bici (no hay aviso ni
+    // Realtime): las ofertas y la salida de mi pareja se ven aquí.
+    ref.watch(modoParejaProvider);
     return MarcoBici(
       destino: DestinoBici.hoy,
       cuerpo: servicio == null
@@ -282,6 +288,8 @@ class _Cuerpo extends ConsumerWidget {
           gap,
         ],
         const TarjetaBiciHoyConectada(),
+        // Modo pareja (D31): solo con el modo activo. Hoy de Hábitos no cambia.
+        FilasParejaBici(servicio: servicio),
         gap,
         ui.MetaMensualBici(
           mesTexto: mesTexto(ref.watch(lunesDeEstaSemanaBiciProvider)),

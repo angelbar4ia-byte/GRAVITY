@@ -191,19 +191,34 @@ abstract final class TextosHabitosBici {
   static const enlacesGuardados = 'Guardé tus enlaces en este equipo.';
   static const sobreEstaGuia = 'Sobre esta guía';
 
-  // Pareja (decisión del dueño, 25/nov/2026)
-  static const parejaTitulo = 'Salgo con mi pareja';
-  static const parejaAyuda =
-      'Si sales con tu pareja, podrías compartir solo la salida planeada (el '
-      'día, la hora y la duración prevista), y solo en modo pareja o equipo. '
-      'Si sales solo, se queda para ti. Nunca se comparte la ruta ni la '
-      'ubicación.';
-  static const parejaPendiente = 'Pendiente de servidor';
-  static const parejaNada =
-      'Mientras no esté listo, nada de la bicicleta se comparte con nadie.';
-  static const parejaSeComparte = 'Lo que se compartiría: ';
-  static const parejaLista = 'el día, la hora y la duración prevista de la '
-      'salida planeada';
+  // Modo pareja o equipo (decisión D31, 8/dic/2026). Los textos de la tarjeta, las
+  // filas y el aviso del caso 55000 viven en `diseno/pareja/textos_pareja.dart`;
+  // aquí solo lo que dice la pantalla al terminar cada acción.
+  static const parejaPidioAceptar =
+      'Listo. Se comparte tu salida planeada cuando las dos personas aceptan.';
+  static const parejaYaCompartes =
+      'Listo. Ahora compartes tu salida planeada con tu pareja.';
+  static const parejaRechazada = 'Rechazaste la oferta. No se compartió nada.';
+  static const parejaRevocada =
+      'Dejaste de compartir. Se cerró para las dos personas y se borró lo '
+      'compartido.';
+  static const parejaRevocadaEnCola =
+      'Dejaste de compartir. Se borró en este equipo; se cerrará para las dos '
+      'personas cuando haya conexión.';
+  static const parejaNoSePudo = 'No se pudo completar. Inténtalo otra vez.';
+  static const compartirMiSalida = 'Compartir mi salida del sábado';
+  static const compartidaOk = 'Tu pareja ya ve tu salida planeada.';
+  static const compartidaSinSenal =
+      'Sin conexión: se enviará a tu pareja cuando haya señal.';
+  static const compartidaSinVinculo =
+      'Todavía no se comparte nada: falta que las dos personas acepten.';
+  static const compartidaOtroEquipo =
+      'Este equipo no comparte tu salida. Hazlo desde tu teléfono.';
+  static const compartidaRevocando =
+      'Estás dejando de compartir. Espera a tener conexión.';
+  static const compartidaNoSePudo =
+      'No se pudo compartir ahora. Tu salida planeada quedó guardada en este '
+      'equipo.';
 
   // Contenido
   static const mantenimientoYGuia =
@@ -343,11 +358,19 @@ abstract final class TextosHabitosBici {
     guardarEnlaces,
     enlacesGuardados,
     sobreEstaGuia,
-    parejaTitulo,
-    parejaAyuda,
-    parejaPendiente,
-    parejaNada,
-    '$parejaSeComparte$parejaLista',
+    parejaPidioAceptar,
+    parejaYaCompartes,
+    parejaRechazada,
+    parejaRevocada,
+    parejaRevocadaEnCola,
+    parejaNoSePudo,
+    compartirMiSalida,
+    compartidaOk,
+    compartidaSinSenal,
+    compartidaSinVinculo,
+    compartidaOtroEquipo,
+    compartidaRevocando,
+    compartidaNoSePudo,
     mantenimientoYGuia,
   ];
 }

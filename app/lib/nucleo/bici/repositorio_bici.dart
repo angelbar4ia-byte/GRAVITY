@@ -39,6 +39,7 @@ import '../cola/cola_sin_conexion.dart';
 import '../cola/contrato_bici.dart';
 import '../cola/contrato_pareja_bici.dart' show TipoColaPareja;
 import '../gimnasio/uuid_v5.dart';
+import '../musica/actividades_musica.dart';
 import 'ids_bici.dart';
 import 'validacion_bici.dart';
 
@@ -675,6 +676,11 @@ class RepositorioBici {
       for (final e in r.entries)
         if (permitidas.contains(e.key)) e.key: e.value,
     };
+    // `actividades` (varias actividades por lista) no es de la bicicleta: se
+    // aparta para validar y se conserva si es coherente con `actividad`.
+    final actividadesRemotas = tabla == 'hab_musica_listas'
+        ? r['actividades']
+        : null;
     for (final c in const ['aviso_visto_en', 'modificado_en']) {
       if (fila.containsKey(c)) fila[c] = _aIsoUtc(fila[c]);
     }
@@ -684,6 +690,15 @@ class RepositorioBici {
       validarFilaBici(tabla, fila);
     } on FilaBiciInvalida {
       return null; // una fila ajena que no cumple las reglas: se omite
+    }
+    if (actividadesRemotas is List &&
+        actividadesRemotas.isNotEmpty &&
+        actividadesRemotas.first == fila['actividad'] &&
+        actividadesRemotas.every(
+          (a) => a is String && ActividadDeMusica.porId(a) != null,
+        ) &&
+        actividadesRemotas.toSet().length == actividadesRemotas.length) {
+      fila['actividades'] = [for (final a in actividadesRemotas) a];
     }
     return fila;
   }
@@ -883,6 +898,31 @@ class RepositorioBici {
               ),
             );
       case 'hab_musica_listas':
+        // Una lista de varias actividades (Música, 8/dic/2026): la bici solo
+        // conoce `actividad`. Si la fila trae `actividades` (de la bajada del
+        // servidor), se guarda; si no, se conservan las que ya tenía **mientras
+        // su primera siga siendo `actividad`** (así lo hace el servidor) y, si no,
+        // la lista pasa a ser solo de `actividad`.
+        final principal = f['actividad']! as String;
+        final trae = f['actividades'];
+        final previas =
+            trae is List
+            ? null
+            : await (_base.select(_base.musicaListas)..where(
+                    (t) =>
+                        t.personaId.equals(persona) &
+                        t.id.equals(f['id']! as String),
+                  ))
+                  .getSingleOrNull();
+        final actividadesLocal = trae is List
+            ? jsonEncode(trae)
+            : (previas != null &&
+                  actividadesDeFila(previas.actividades, previas.actividad)
+                          .first
+                          .id ==
+                      principal)
+            ? previas.actividades
+            : jsonEncode([principal]);
         await _base
             .into(_base.musicaListas)
             .insertOnConflictUpdate(
@@ -890,7 +930,8 @@ class RepositorioBici {
                 id: Value(f['id']! as String),
                 personaId: Value(persona),
                 nombre: Value(f['nombre']! as String),
-                actividad: Value(f['actividad']! as String),
+                actividad: Value(principal),
+                actividades: Value(actividadesLocal),
                 app: Value(f['app']! as String),
                 enlace: Value(f['enlace']! as String),
                 orden: Value(f['orden']! as int),

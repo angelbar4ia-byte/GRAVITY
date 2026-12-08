@@ -982,3 +982,26 @@ La revisión de calidad (`docs/revisiones/fase-8-bicicleta.md`) encontró 1 alto
 ## 21. Plataforma del modo pareja (8/dic/2026)
 
 Hecha y verificada por el arquitecto (app **5351 pruebas en verde**, 133 nuevas; sin paquetes ni permisos nuevos; nada probado en aparato ni contra Supabase real). Tipos de cola: `habitos.bici_salida_compartida` (upsert, `on_conflict=persona_id,fecha`, solo `fecha`, `inicio`, `duracion_prevista_min` y `modificado_en`), `habitos.bici_salida_compartida_borrar` y `habitos.pareja_revocar` (función `hab_pareja_revocar`); subida en el nivel 3, borrados en el 5. `AccesoPareja`: teléfono y tablet personal ven, activan y revocan; la laptop ve y revoca pero no activa; la tablet pública no tiene nada. Un 55000 queda en «requiere atención» con «Activa el modo pareja»; 42P10 y 42703 también (no se descartan en silencio). Sin vínculo vigente no se sube nada; sin señal se guarda con `por_compartir` y se envía al confirmar el vínculo. **Pendiente:** la pantalla (interruptor «Salgo con mi pareja» con las fases `noDisponible`, `sinConexion`, `apagado`, `esperando`, `conOferta` y `activo` de `modoParejaProvider`), el texto amable en «Por revisar» para un 55000, y el aviso al ofrecer (hoy la otra persona lo ve al abrir la bici). Decisiones del agente por confirmar: la laptop puede revocar; «Borrar todo» encola la revocación aunque el servidor ya borre los consentimientos; sin señal, «Borrar bicicleta» deja la salida visible para la pareja hasta que haya conexión.
+
+
+## 22. Pantallas del modo pareja o equipo (8/dic/2026, decisión D31)
+
+Construidas por el agente de Hábitos sobre la plataforma de la sección 21 y los componentes de `app/lib/diseno/pareja/` (carpeta `app/lib/modulos/habitos/bicicleta/`). Nada probado en aparato ni contra un Supabase real.
+
+**Qué se ve y dónde**
+
+- **Ajustes de la bici (B9):** la tarjeta «Salgo con mi pareja» (`TarjetaParejaBici`) con las seis fases de `FaseModoPareja` convertidas a `FasePareja`: `noDisponible` no pinta nada y no consulta; `sinConexion` lo dice sin suponer nada y ofrece *Reintentar*; `apagado` (elige a la pareja y la activa), `esperando` (*Retirar mi oferta*), `conOferta` (*Aceptar* y *Rechazar*) y `activo` («Compartiendo con X», *Dejar de compartir*). Dejar de compartir pide confirmación («se cierra para las dos y se borra lo compartido»). Cada acción avisa con el mensaje de `ErrorPareja` o uno genérico; nunca una excepción cruda. Reemplaza al interruptor «Pendiente de servidor».
+- **Planear la salida (B2) y la entrada de la bici (B1):** `FilasParejaBici`, **solo con el modo activo**: «Mi pareja sale el sábado a las 8:00, unas 4 h» (solo lectura, la más cercana) y la mía («Tu pareja ve tu salida…» o «Por compartir» sin señal). Si aún no hay una mía compartida, *Compartir mi salida del sábado* (un toque). Hoy de Hábitos y `habitos.resumen_hoy` **no cambian**.
+- **Por revisar:** un 55000 de `habitos.bici_salida_compartida` muestra `AvisoActivaModoPareja` («Activa el modo pareja») y un botón que lleva a Ajustes de la bici; en la laptop dice que se activa desde el teléfono. Los demás registros muestran su motivo como siempre. La plataforma ofrece el gancho `explicacionDeRegistroProvider` (`app/lib/app/pantallas/registros_atencion.dart`) y Hábitos lo conecta en `sobrescriturasHabitos`.
+- Las ofertas y la salida de la pareja se consultan **al abrir** B1, B2 y B9 (`ref.watch(modoParejaProvider)`); no hay aviso ni Realtime.
+
+**Equipos:** teléfono y tablet personal ven, activan y revocan; la laptop ve y revoca pero no activa (el interruptor dice que se activa desde el teléfono); la tablet pública y quien no usa Hábitos (cuidador, Hogar, cuenta maestra) no ven nada ni consultan.
+
+**Qué comparte la bici (`PuenteParejaBici`, `ServicioBicicleta`)**
+
+- Solo **día, hora de inicio y duración prevista** del plan, y **solo si `modoPareja.seComparteMiSalida`**: el puente tiene tres entradas y ningún campo para ruta, distancia, bicicleta ni contacto.
+- Se comparte **después** de guardar lo local, al cambiar la hora de la salida, al poner la salida en la agenda, al acortarla o deshacerlo, al cambiar la duración prevista de Ajustes y al elegir o quitar una ruta (solo cambia la duración).
+- *Hoy no salí* y *Deshacer* retiran lo compartido de ese día (`quitarMiSalida`); *Salí* no retira ni comparte. Quitar siempre es seguro (sin nada compartido no hace nada).
+- Si el puente o el servidor fallan, la salida local queda guardada y no hay excepción (G6-A1).
+- Con el modo apagado, en la laptop, en la tablet pública o sin poder saberlo, **no se llama** a `compartirMiSalida`.
+- Nada de lo compartido va a logs, a la copia local de la bici (`CopiaLocalBici`) ni a la IA.

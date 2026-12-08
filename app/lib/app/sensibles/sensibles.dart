@@ -99,6 +99,13 @@ final alBorrarBicicletaProvider =
       Future<void> Function(String personaId, {required bool incluirMusica})?
     >((ref) => null);
 
+/// Borra la copia local de la música de una persona (las listas y lo suyo que
+/// esperaba en la cola; alcance `musica` de «Borrar mis datos» y parte de
+/// `todo`). La app lo conecta en el arranque; sin conectar, no borra nada local.
+/// `bicicleta` y `entrenamiento` **no** lo llaman.
+final alBorrarMusicaProvider =
+    Provider<Future<void> Function(String personaId)?>((ref) => null);
+
 /// Borra el rastro de la bicicleta en la agenda de Hábitos (objetivo
 /// «Bicicleta», sus registros por fecha y los dos bloques) en el equipo y en el
 /// servidor; sin señal queda en la cola. Solo con el alcance `bicicleta`
@@ -130,5 +137,6 @@ final borradoDeMisDatosProvider = Provider<BorradoDeMisDatos>(
       alBorrarRastroBicicletaEnAgendaProvider,
     ),
     alBorrarSalidaCompartida: ref.watch(alBorrarSalidaCompartidaProvider),
+    alBorrarMusica: ref.watch(alBorrarMusicaProvider),
   ),
 );

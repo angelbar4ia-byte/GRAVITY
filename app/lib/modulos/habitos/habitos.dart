@@ -21,6 +21,8 @@ import 'estado/proveedores.dart';
 import 'bicicleta/casos_uso/servicio_bicicleta.dart' show idBloqueBici;
 import 'bicicleta/estado/proveedores_bici.dart'
     show conteoBiciHoyProvider, idObjetivoBiciProvider;
+import 'bicicleta/pantallas/pareja_bici.dart'
+    show explicacionDeRegistroDeHabitos;
 import 'bicicleta/pantallas_bicicleta.dart' show pantallaDeBicicleta;
 import 'gimnasio/estado/proveedores_gimnasio.dart'
     show conteoGimnasioHoyProvider, idObjetivoEntrenamientoProvider;
@@ -29,6 +31,8 @@ import '../../app/bicicleta/proveedores_bicicleta.dart'
     show hayBloquesDeBiciProvider;
 import '../../app/bicicleta/rutas_bicicleta.dart' show pantallaBicicletaProvider;
 import '../../app/gimnasio/rutas_gimnasio.dart' show pantallaGimnasioProvider;
+import '../../app/pantallas/registros_atencion.dart'
+    show explicacionDeRegistroProvider;
 import '../../app/sesion_efectiva.dart' show sesionEfectivaProvider;
 import '../../app/sensibles/sensibles.dart' show fuenteDeDatosHabitosProvider;
 import '../../nucleo/avisos/proveedores_avisos.dart'
@@ -171,6 +175,11 @@ List<Override> get sobrescriturasHabitos => [
   pantallaGimnasioProvider.overrideWithValue(pantallaDeGimnasio),
   // Las pantallas reales de «Bicicleta» (B1 a B9) en lugar de las maquetas.
   pantallaBicicletaProvider.overrideWithValue(pantallaDeBicicleta),
+  // «Por revisar»: una salida compartida que el servidor negó por falta de
+  // consentimiento (55000) se explica con «Activa el modo pareja».
+  explicacionDeRegistroProvider.overrideWithValue(
+    explicacionDeRegistroDeHabitos,
+  ),
   // Con los bloques de la bicicleta en la agenda, esos bloques ya recuerdan y
   // los avisos propios de la bicicleta no se duplican.
   hayBloquesDeBiciProvider.overrideWith(

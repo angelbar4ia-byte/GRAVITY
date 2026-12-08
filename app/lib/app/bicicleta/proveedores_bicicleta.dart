@@ -18,6 +18,8 @@ import '../../nucleo/seguridad/proveedores_seguridad.dart'
     show almacenSeguroProvider;
 import '../avisos/con_avisos.dart';
 import '../sensibles/sensibles.dart';
+import '../musica/proveedores_musica.dart'
+    show enlacesExternosProvider;
 import '../sesion_efectiva.dart';
 
 // La pantalla encendida es **la del gimnasio** (canal nativo ya aprobado y
@@ -26,6 +28,11 @@ import '../sesion_efectiva.dart';
 // a la mano con `ref.read(pantallaEncendidaProvider).pedir()`.
 export '../../nucleo/gimnasio/pantalla_encendida.dart'
     show PantallaEncendida, pantallaEncendidaProvider;
+// El abridor de enlaces es **neutral** (C-M7): vive en
+// `app/musica/proveedores_musica.dart`; aquí se re-exporta para quien ya lo
+// importaba desde la bicicleta.
+export '../musica/proveedores_musica.dart'
+    show abridorDeEnlacesProvider, enlacesExternosProvider;
 export '../../nucleo/bici/enlaces_externos.dart'
     show
         AbridorDeEnlaces,
@@ -58,16 +65,6 @@ final ubicacionLocalProvider = Provider<UbicacionLocal?>((ref) {
     equipoLaAdmite: () => equipoAdmiteUbicacion(equipo),
   );
 });
-
-/// Quien abre enlaces de otras apps (`https`, `tel`, `sms`, `geo`). El arranque
-/// pone `url_launcher`; por omisión (pruebas, demostración) no abre nada.
-final abridorDeEnlacesProvider = Provider<AbridorDeEnlaces>(
-  (ref) => const AbridorNulo(),
-);
-
-final enlacesExternosProvider = Provider<EnlacesExternos>(
-  (ref) => EnlacesExternos(ref.watch(abridorDeEnlacesProvider)),
-);
 
 /// Llamar o escribir al contacto (un toque; nunca envía nada solo).
 final contactoDeEmergenciaProvider = Provider<ContactoDeEmergencia>(

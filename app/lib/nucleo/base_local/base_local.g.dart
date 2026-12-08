@@ -7576,6 +7576,18 @@ class $MusicaListasTable extends MusicaListas
     type: DriftSqlType.string,
     requiredDuringInsert: true,
   );
+  static const VerificationMeta _actividadesMeta = const VerificationMeta(
+    'actividades',
+  );
+  @override
+  late final GeneratedColumn<String> actividades = GeneratedColumn<String>(
+    'actividades',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+    defaultValue: const Constant(''),
+  );
   static const VerificationMeta _appMeta = const VerificationMeta('app');
   @override
   late final GeneratedColumn<String> app = GeneratedColumn<String>(
@@ -7620,6 +7632,7 @@ class $MusicaListasTable extends MusicaListas
     personaId,
     nombre,
     actividad,
+    actividades,
     app,
     enlace,
     orden,
@@ -7665,6 +7678,15 @@ class $MusicaListasTable extends MusicaListas
       );
     } else if (isInserting) {
       context.missing(_actividadMeta);
+    }
+    if (data.containsKey('actividades')) {
+      context.handle(
+        _actividadesMeta,
+        actividades.isAcceptableOrUnknown(
+          data['actividades']!,
+          _actividadesMeta,
+        ),
+      );
     }
     if (data.containsKey('app')) {
       context.handle(
@@ -7726,6 +7748,10 @@ class $MusicaListasTable extends MusicaListas
         DriftSqlType.string,
         data['${effectivePrefix}actividad'],
       )!,
+      actividades: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}actividades'],
+      )!,
       app: attachedDatabase.typeMapping.read(
         DriftSqlType.string,
         data['${effectivePrefix}app'],
@@ -7756,6 +7782,14 @@ class MusicaListaFila extends DataClass implements Insertable<MusicaListaFila> {
   final String personaId;
   final String nombre;
   final String actividad;
+
+  /// Las actividades a las que sirve la lista (Fase 8, Música; decisión del
+  /// dueño del 8/dic/2026): un arreglo JSON de 1 a 10 ids (`["cocinar","leer"]`),
+  /// sin repetir; la **primera** es la principal y es igual a [actividad]. Vacío
+  /// (filas de antes de la versión 7 de la base) significa «solo [actividad]»:
+  /// se deriva al leer. **Sin historial de uso:** no hay columna de «última
+  /// vez», «veces» ni «escuchado» (PM-04, CA-M-09).
+  final String actividades;
   final String app;
   final String enlace;
   final int orden;
@@ -7765,6 +7799,7 @@ class MusicaListaFila extends DataClass implements Insertable<MusicaListaFila> {
     required this.personaId,
     required this.nombre,
     required this.actividad,
+    required this.actividades,
     required this.app,
     required this.enlace,
     required this.orden,
@@ -7777,6 +7812,7 @@ class MusicaListaFila extends DataClass implements Insertable<MusicaListaFila> {
     map['persona_id'] = Variable<String>(personaId);
     map['nombre'] = Variable<String>(nombre);
     map['actividad'] = Variable<String>(actividad);
+    map['actividades'] = Variable<String>(actividades);
     map['app'] = Variable<String>(app);
     map['enlace'] = Variable<String>(enlace);
     map['orden'] = Variable<int>(orden);
@@ -7790,6 +7826,7 @@ class MusicaListaFila extends DataClass implements Insertable<MusicaListaFila> {
       personaId: Value(personaId),
       nombre: Value(nombre),
       actividad: Value(actividad),
+      actividades: Value(actividades),
       app: Value(app),
       enlace: Value(enlace),
       orden: Value(orden),
@@ -7807,6 +7844,7 @@ class MusicaListaFila extends DataClass implements Insertable<MusicaListaFila> {
       personaId: serializer.fromJson<String>(json['personaId']),
       nombre: serializer.fromJson<String>(json['nombre']),
       actividad: serializer.fromJson<String>(json['actividad']),
+      actividades: serializer.fromJson<String>(json['actividades']),
       app: serializer.fromJson<String>(json['app']),
       enlace: serializer.fromJson<String>(json['enlace']),
       orden: serializer.fromJson<int>(json['orden']),
@@ -7821,6 +7859,7 @@ class MusicaListaFila extends DataClass implements Insertable<MusicaListaFila> {
       'personaId': serializer.toJson<String>(personaId),
       'nombre': serializer.toJson<String>(nombre),
       'actividad': serializer.toJson<String>(actividad),
+      'actividades': serializer.toJson<String>(actividades),
       'app': serializer.toJson<String>(app),
       'enlace': serializer.toJson<String>(enlace),
       'orden': serializer.toJson<int>(orden),
@@ -7833,6 +7872,7 @@ class MusicaListaFila extends DataClass implements Insertable<MusicaListaFila> {
     String? personaId,
     String? nombre,
     String? actividad,
+    String? actividades,
     String? app,
     String? enlace,
     int? orden,
@@ -7842,6 +7882,7 @@ class MusicaListaFila extends DataClass implements Insertable<MusicaListaFila> {
     personaId: personaId ?? this.personaId,
     nombre: nombre ?? this.nombre,
     actividad: actividad ?? this.actividad,
+    actividades: actividades ?? this.actividades,
     app: app ?? this.app,
     enlace: enlace ?? this.enlace,
     orden: orden ?? this.orden,
@@ -7853,6 +7894,9 @@ class MusicaListaFila extends DataClass implements Insertable<MusicaListaFila> {
       personaId: data.personaId.present ? data.personaId.value : this.personaId,
       nombre: data.nombre.present ? data.nombre.value : this.nombre,
       actividad: data.actividad.present ? data.actividad.value : this.actividad,
+      actividades: data.actividades.present
+          ? data.actividades.value
+          : this.actividades,
       app: data.app.present ? data.app.value : this.app,
       enlace: data.enlace.present ? data.enlace.value : this.enlace,
       orden: data.orden.present ? data.orden.value : this.orden,
@@ -7869,6 +7913,7 @@ class MusicaListaFila extends DataClass implements Insertable<MusicaListaFila> {
           ..write('personaId: $personaId, ')
           ..write('nombre: $nombre, ')
           ..write('actividad: $actividad, ')
+          ..write('actividades: $actividades, ')
           ..write('app: $app, ')
           ..write('enlace: $enlace, ')
           ..write('orden: $orden, ')
@@ -7883,6 +7928,7 @@ class MusicaListaFila extends DataClass implements Insertable<MusicaListaFila> {
     personaId,
     nombre,
     actividad,
+    actividades,
     app,
     enlace,
     orden,
@@ -7896,6 +7942,7 @@ class MusicaListaFila extends DataClass implements Insertable<MusicaListaFila> {
           other.personaId == this.personaId &&
           other.nombre == this.nombre &&
           other.actividad == this.actividad &&
+          other.actividades == this.actividades &&
           other.app == this.app &&
           other.enlace == this.enlace &&
           other.orden == this.orden &&
@@ -7907,6 +7954,7 @@ class MusicaListasCompanion extends UpdateCompanion<MusicaListaFila> {
   final Value<String> personaId;
   final Value<String> nombre;
   final Value<String> actividad;
+  final Value<String> actividades;
   final Value<String> app;
   final Value<String> enlace;
   final Value<int> orden;
@@ -7917,6 +7965,7 @@ class MusicaListasCompanion extends UpdateCompanion<MusicaListaFila> {
     this.personaId = const Value.absent(),
     this.nombre = const Value.absent(),
     this.actividad = const Value.absent(),
+    this.actividades = const Value.absent(),
     this.app = const Value.absent(),
     this.enlace = const Value.absent(),
     this.orden = const Value.absent(),
@@ -7928,6 +7977,7 @@ class MusicaListasCompanion extends UpdateCompanion<MusicaListaFila> {
     required String personaId,
     required String nombre,
     required String actividad,
+    this.actividades = const Value.absent(),
     required String app,
     required String enlace,
     required int orden,
@@ -7946,6 +7996,7 @@ class MusicaListasCompanion extends UpdateCompanion<MusicaListaFila> {
     Expression<String>? personaId,
     Expression<String>? nombre,
     Expression<String>? actividad,
+    Expression<String>? actividades,
     Expression<String>? app,
     Expression<String>? enlace,
     Expression<int>? orden,
@@ -7957,6 +8008,7 @@ class MusicaListasCompanion extends UpdateCompanion<MusicaListaFila> {
       if (personaId != null) 'persona_id': personaId,
       if (nombre != null) 'nombre': nombre,
       if (actividad != null) 'actividad': actividad,
+      if (actividades != null) 'actividades': actividades,
       if (app != null) 'app': app,
       if (enlace != null) 'enlace': enlace,
       if (orden != null) 'orden': orden,
@@ -7970,6 +8022,7 @@ class MusicaListasCompanion extends UpdateCompanion<MusicaListaFila> {
     Value<String>? personaId,
     Value<String>? nombre,
     Value<String>? actividad,
+    Value<String>? actividades,
     Value<String>? app,
     Value<String>? enlace,
     Value<int>? orden,
@@ -7981,6 +8034,7 @@ class MusicaListasCompanion extends UpdateCompanion<MusicaListaFila> {
       personaId: personaId ?? this.personaId,
       nombre: nombre ?? this.nombre,
       actividad: actividad ?? this.actividad,
+      actividades: actividades ?? this.actividades,
       app: app ?? this.app,
       enlace: enlace ?? this.enlace,
       orden: orden ?? this.orden,
@@ -8003,6 +8057,9 @@ class MusicaListasCompanion extends UpdateCompanion<MusicaListaFila> {
     }
     if (actividad.present) {
       map['actividad'] = Variable<String>(actividad.value);
+    }
+    if (actividades.present) {
+      map['actividades'] = Variable<String>(actividades.value);
     }
     if (app.present) {
       map['app'] = Variable<String>(app.value);
@@ -8029,6 +8086,7 @@ class MusicaListasCompanion extends UpdateCompanion<MusicaListaFila> {
           ..write('personaId: $personaId, ')
           ..write('nombre: $nombre, ')
           ..write('actividad: $actividad, ')
+          ..write('actividades: $actividades, ')
           ..write('app: $app, ')
           ..write('enlace: $enlace, ')
           ..write('orden: $orden, ')
@@ -12232,6 +12290,7 @@ typedef $$MusicaListasTableCreateCompanionBuilder =
       required String personaId,
       required String nombre,
       required String actividad,
+      Value<String> actividades,
       required String app,
       required String enlace,
       required int orden,
@@ -12244,6 +12303,7 @@ typedef $$MusicaListasTableUpdateCompanionBuilder =
       Value<String> personaId,
       Value<String> nombre,
       Value<String> actividad,
+      Value<String> actividades,
       Value<String> app,
       Value<String> enlace,
       Value<int> orden,
@@ -12277,6 +12337,11 @@ class $$MusicaListasTableFilterComposer
 
   ColumnFilters<String> get actividad => $composableBuilder(
     column: $table.actividad,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get actividades => $composableBuilder(
+    column: $table.actividades,
     builder: (column) => ColumnFilters(column),
   );
 
@@ -12330,6 +12395,11 @@ class $$MusicaListasTableOrderingComposer
     builder: (column) => ColumnOrderings(column),
   );
 
+  ColumnOrderings<String> get actividades => $composableBuilder(
+    column: $table.actividades,
+    builder: (column) => ColumnOrderings(column),
+  );
+
   ColumnOrderings<String> get app => $composableBuilder(
     column: $table.app,
     builder: (column) => ColumnOrderings(column),
@@ -12371,6 +12441,11 @@ class $$MusicaListasTableAnnotationComposer
 
   GeneratedColumn<String> get actividad =>
       $composableBuilder(column: $table.actividad, builder: (column) => column);
+
+  GeneratedColumn<String> get actividades => $composableBuilder(
+    column: $table.actividades,
+    builder: (column) => column,
+  );
 
   GeneratedColumn<String> get app =>
       $composableBuilder(column: $table.app, builder: (column) => column);
@@ -12422,6 +12497,7 @@ class $$MusicaListasTableTableManager
                 Value<String> personaId = const Value.absent(),
                 Value<String> nombre = const Value.absent(),
                 Value<String> actividad = const Value.absent(),
+                Value<String> actividades = const Value.absent(),
                 Value<String> app = const Value.absent(),
                 Value<String> enlace = const Value.absent(),
                 Value<int> orden = const Value.absent(),
@@ -12432,6 +12508,7 @@ class $$MusicaListasTableTableManager
                 personaId: personaId,
                 nombre: nombre,
                 actividad: actividad,
+                actividades: actividades,
                 app: app,
                 enlace: enlace,
                 orden: orden,
@@ -12444,6 +12521,7 @@ class $$MusicaListasTableTableManager
                 required String personaId,
                 required String nombre,
                 required String actividad,
+                Value<String> actividades = const Value.absent(),
                 required String app,
                 required String enlace,
                 required int orden,
@@ -12454,6 +12532,7 @@ class $$MusicaListasTableTableManager
                 personaId: personaId,
                 nombre: nombre,
                 actividad: actividad,
+                actividades: actividades,
                 app: app,
                 enlace: enlace,
                 orden: orden,

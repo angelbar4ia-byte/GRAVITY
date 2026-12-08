@@ -238,6 +238,14 @@ enum AlcanceDeBorrado {
   /// pareja** (la salida planeada, modo pareja o equipo, D31) en el servidor, el
   /// equipo y la cola, pero **no su consentimiento** (solo `todo` lo revoca).
   bicicleta('bicicleta'),
+
+  /// Fase 8, «Música» (decisión del dueño del 8/dic/2026; PM-08): **solo** las
+  /// listas de música: la tabla `hab_musica_listas` del servidor y, en este
+  /// equipo, la tabla local y lo suyo que esperaba en la cola
+  /// (`habitos.musica_*`). **No toca** sobres, modos, llaves, época de la nube,
+  /// la bicicleta ni el gimnasio. `bicicleta` y `entrenamiento` **no** la tocan;
+  /// `todo` sí.
+  musica('musica'),
   todo('todo');
 
   const AlcanceDeBorrado(this.valor);
@@ -251,6 +259,8 @@ enum AlcanceDeBorrado {
     entrenamiento => {TipoSensible.saludLocal},
     // Las rutas y el contacto solo existen en el equipo: se borran de aquí.
     bicicleta => {TipoSensible.ubicacionLocal},
+    // Las listas de música no son sobres: no hay nada cifrado que borrar.
+    musica => <TipoSensible>{},
     todo => TipoSensible.values.toSet(),
   };
 
@@ -260,8 +270,9 @@ enum AlcanceDeBorrado {
   /// ¿Incluye lo de la bicicleta (cuatro tablas del servidor y copia local)?
   bool get incluyeBicicleta => this == bicicleta || this == todo;
 
-  /// ¿Incluye los enlaces de música? **Solo `todo`**.
-  bool get incluyeMusica => this == todo;
+  /// ¿Incluye los enlaces de música? `musica` y `todo`. **`bicicleta` y
+  /// `entrenamiento` no** (decisión del dueño, 25/nov/2026).
+  bool get incluyeMusica => this == musica || this == todo;
 
   /// ¿Borra lo que la persona compartió con su pareja (la salida planeada,
   /// modo pareja o equipo; decisión D31)? `bicicleta` y `todo`, en el servidor
@@ -274,6 +285,10 @@ enum AlcanceDeBorrado {
   /// **Solo `todo`**: «Borrar bicicleta» borra lo compartido pero deja el modo
   /// pareja como estaba.
   bool get retiraElModoPareja => this == todo;
+
+  /// ¿Borra **solo** lo de la música (alcance `musica`)? El borrado local lo
+  /// hace [BorradoDeMisDatos.alBorrarMusica].
+  bool get esSoloMusica => this == musica;
 
   /// ¿Borra además el rastro de la bicicleta en la agenda de Hábitos (objetivo
   /// «Bicicleta», sus registros por fecha y los dos bloques)? **Solo
@@ -316,6 +331,7 @@ class BorradoDeMisDatos {
     this.alBorrarBicicleta,
     this.alBorrarRastroBicicletaEnAgenda,
     this.alBorrarSalidaCompartida,
+    this.alBorrarMusica,
   });
 
   final AlmacenDeSobres sobres;
@@ -354,6 +370,14 @@ class BorradoDeMisDatos {
   final Future<void> Function(String persona, {required bool revocar})?
   alBorrarSalidaCompartida;
 
+  /// Borra la copia local de la música de la persona (las listas y lo que de
+  /// eso espera en la cola). Se llama con `musica` y con `todo` (con `todo` las
+  /// listas también las borra [alBorrarBicicleta] con `incluirMusica`; borrar dos
+  /// veces no hace daño). **Nunca** con `bicicleta`, `entrenamiento`, `sensibles`
+  /// ni `diario`. El borrado en la nube es `hab_borrar_mis_datos('musica')`,
+  /// encolado como los demás.
+  final Future<void> Function(String persona)? alBorrarMusica;
+
   /// ¿La persona escribió la palabra de confirmación?
   static bool confirma(String texto) => texto.trim() == palabraDeConfirmacion;
 
@@ -377,6 +401,9 @@ class BorradoDeMisDatos {
         incluirMusica: alcance.incluyeMusica,
       );
       await _borrarClavesBiciDeLaCopiaLocal(persona);
+    }
+    if (alcance.incluyeMusica) {
+      await alBorrarMusica?.call(persona);
     }
     if (alcance.borraLoCompartidoConLaPareja) {
       await alBorrarSalidaCompartida?.call(

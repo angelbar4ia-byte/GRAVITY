@@ -15,6 +15,11 @@
 ///   bloque se reintenta al volver la señal.
 /// - La revisión semanal **nunca se mueve sola**: las propuestas son botones que
 ///   la persona toca.
+/// - **Modo pareja o equipo** (D31): al guardar o cambiar la salida planeada del
+///   sábado, y **solo si el modo está activo en este equipo**, se comparte el
+///   día, la hora y la duración prevista ([PuenteParejaBici]); al deshacer o
+///   marcar *Hoy no salí* se retira. Nunca la ruta, la distancia, la bicicleta ni
+///   el contacto; si algo falla, la salida local queda guardada igual.
 library;
 
 import 'package:habitos_dominio/habitos_dominio.dart';
@@ -25,6 +30,8 @@ import '../../../../nucleo/base_local/base_local.dart' show BaseLocal;
 import '../../../../nucleo/bici/ids_bici.dart';
 import '../../../../nucleo/bici/rastro_en_agenda.dart';
 import '../../../../nucleo/bici/repositorio_bici.dart';
+import '../../../../nucleo/bici/pareja/repositorio_salida_compartida.dart'
+    show DestinoDeMiSalida;
 import '../../../../nucleo/bici/ubicacion_local.dart';
 import '../../../../nucleo/cola/cola_sin_conexion.dart';
 import '../../../../nucleo/cola/contrato_habitos.dart';
@@ -39,6 +46,7 @@ import '../../gimnasio/casos_uso/servicio_gimnasio.dart'
 import '../datos/lector_bici.dart';
 import '../datos/modelos_bici.dart';
 import 'copia_local_bici.dart';
+import 'puente_pareja_bici.dart';
 
 const _espacioHabitos = '6b1f8e0a-4c3d-5e2f-9a7b-1d2c3e4f5a6b';
 
@@ -245,6 +253,7 @@ class ServicioBicicleta implements BorradorDeRastroBiciEnAgenda {
     this.gimnasio,
     this.reprogramar,
     this.equipo = TipoEquipoAvisos.telefono,
+    this.pareja,
     Future<ModoFocoActivo> Function()? foco,
     DateTime Function()? ahora,
   }) : foco = foco ?? (() async => const SinModoFoco()),
@@ -275,6 +284,10 @@ class ServicioBicicleta implements BorradorDeRastroBiciEnAgenda {
   /// y tras poner los bloques en la agenda).
   final Future<void> Function()? reprogramar;
   final TipoEquipoAvisos equipo;
+
+  /// Lo que se comparte con la pareja (solo día, hora y duración prevista); sin
+  /// él, nada se comparte.
+  final PuenteParejaBici? pareja;
   final Future<ModoFocoActivo> Function() foco;
   final DateTime Function() _ahora;
 
@@ -493,6 +506,9 @@ class ServicioBicicleta implements BorradorDeRastroBiciEnAgenda {
     } else {
       await u.vincularSalida(id, rutaId);
     }
+    // La ruta puede traer su tiempo estimado: cambia la duración prevista. A la
+    // pareja solo le llega esa duración, nunca la ruta.
+    await _compartirPlan();
   }
 
   // ------------------------------------------------------------------- hoy
@@ -808,6 +824,9 @@ class ServicioBicicleta implements BorradorDeRastroBiciEnAgenda {
       motivoOmision: omitida ? _motivoParaHabitos(c.motivo) : null,
     );
 
+    // *Hoy no salí*: la salida planeada de ese día ya no va a ocurrir.
+    if (omitida) await _quitarCompartida(f);
+
     final enFocoDia = (await foco()).para(f);
     final progresion = omitida
         ? ProgresionBici.vacia
@@ -873,6 +892,7 @@ class ServicioBicicleta implements BorradorDeRastroBiciEnAgenda {
       bloqueId: await _idBloqueSalida(ag, bloque),
       reglas: reglas,
     );
+    await _quitarCompartida(f);
   }
 
   /// Borra una salida del historial (y su registro del día).
@@ -979,6 +999,7 @@ class ServicioBicicleta implements BorradorDeRastroBiciEnAgenda {
     await local.guardarHoraSalida(null);
     await _recordarBloqueSalida(true);
     await _reprogramar();
+    await _compartirPlan();
     return ResultadoAgendaBici(bloques: 2, avisos: plan.avisos);
   }
 
@@ -989,6 +1010,46 @@ class ServicioBicicleta implements BorradorDeRastroBiciEnAgenda {
     final o = await _objetivoNuevo(reglas);
     final existe = (await registros.objetivos()).any((x) => x.id == o.id);
     if (!existe) await registros.guardarObjetivo(o);
+  }
+
+  // ------------------------------------------------------------ pareja (D31)
+
+  /// Comparte la salida planeada **de ahora** (día, hora y duración prevista) si
+  /// el modo pareja está activo en este equipo. Se llama **después** de guardar
+  /// lo local: nunca lanza, y un fallo no deshace nada (sin culpa).
+  Future<void> _compartirPlan() async {
+    await compartirSalidaPlaneada();
+  }
+
+  /// *Compartir mi salida del sábado* (un toque): comparte la salida planeada de
+  /// ahora **solo si el modo pareja está activo en este equipo** y dice qué pasó.
+  /// `null` si no se compartió nada (sin modo, sin plan o un fallo). Nunca lanza.
+  Future<DestinoDeMiSalida?> compartirSalidaPlaneada() async {
+    final p = pareja;
+    if (p == null) return null;
+    try {
+      if (!await p.seComparte()) return null;
+      final plan = await planDe();
+      return await p.compartir(
+        fecha: plan.fecha,
+        inicioMin: plan.inicioMin,
+        duracionMin: plan.duracionMin,
+      );
+    } catch (_) {
+      return null;
+    }
+  }
+
+  /// Retira lo que se compartió del día [fecha] (al deshacer o con *Hoy no salí*).
+  /// Quitar siempre es seguro: sin nada compartido, no hace nada. Nunca lanza.
+  Future<void> _quitarCompartida(DateTime fecha) async {
+    final p = pareja;
+    if (p == null) return;
+    try {
+      await p.quitar(soloDia(fecha));
+    } catch (_) {
+      // Igual que arriba: nada de esto rompe lo que la persona hizo.
+    }
   }
 
   Future<void> _reprogramar() async {
@@ -1014,6 +1075,7 @@ class ServicioBicicleta implements BorradorDeRastroBiciEnAgenda {
       // Sin la salida en la agenda, el aviso lo da el respaldo propio de la
       // bici: se reprograma para que use la hora nueva (B7-M7).
       await _reprogramar();
+      await _compartirPlan();
       return;
     }
     await agenda.guardarBloque(
@@ -1030,6 +1092,7 @@ class ServicioBicicleta implements BorradorDeRastroBiciEnAgenda {
       ),
     );
     await _reprogramar();
+    await _compartirPlan();
   }
 
   /// Cambia el aviso de salida (minutos antes) y lo guarda en el bloque.
@@ -1090,12 +1153,15 @@ class ServicioBicicleta implements BorradorDeRastroBiciEnAgenda {
     final r = plan.reglas.redondeoDuracionMin;
     final nueva = ((tope ~/ r) * r).clamp(30, 720);
     await local.guardarDuracionSemana(plan.fecha, nueva);
+    await _compartirPlan();
     return plan.duracionMin;
   }
 
   /// Vuelve a la duración que tocaba (deshacer «Acortar la salida»).
-  Future<void> restaurarDuracion(DateTime sabado, int minutos) =>
-      local.guardarDuracionSemana(sabado, minutos);
+  Future<void> restaurarDuracion(DateTime sabado, int minutos) async {
+    await local.guardarDuracionSemana(sabado, minutos);
+    await _compartirPlan();
+  }
 
   // ------------------------------------------------------------------ piernas
 
@@ -1208,7 +1274,7 @@ class ServicioBicicleta implements BorradorDeRastroBiciEnAgenda {
     int? margenRevisionMin,
     int? topeAumentoPct,
     CargaPiernas? cargaPiernas,
-  }) {
+  }) async {
     final r = d.perfil.reglas.copiaCon(
       duracionPrevistaMin: duracionPrevistaMin,
       margenRevisionMin: margenRevisionMin,
@@ -1217,7 +1283,7 @@ class ServicioBicicleta implements BorradorDeRastroBiciEnAgenda {
     );
     final errores = r.validar();
     if (errores.isNotEmpty) throw ArgumentError(errores.first);
-    return guardarPerfil(
+    await guardarPerfil(
       PerfilBici(
         bicicletaActivaId: d.perfil.bicicletaActivaId,
         reglas: r,
@@ -1225,6 +1291,8 @@ class ServicioBicicleta implements BorradorDeRastroBiciEnAgenda {
         avisoVistoEn: d.perfil.avisoVistoEn,
       ),
     );
+    // La duración prevista de Ajustes cambia la salida planeada.
+    if (duracionPrevistaMin != null) await _compartirPlan();
   }
 
   /// La meta mensual de salidas (objetivo «Bicicleta»).

@@ -13,6 +13,7 @@ import '../nucleo/contratos/rutas.dart';
 import '../nucleo/permisos/permisos.dart';
 import 'bicicleta/acceso_bicicleta.dart';
 import 'gimnasio/acceso_gimnasio.dart';
+import 'musica/acceso_musica.dart';
 
 /// Rutas propias de la plataforma (además de las del contrato `Rutas`).
 abstract final class RutasApp {
@@ -477,6 +478,13 @@ String? calcularRedireccion({
     // alguien haya entrado solo para ella.
     if (bici != null && enAccionDeTabletCasa && bici.llevaUbicacion) {
       return RutasBicicleta.hoy;
+    }
+    // Música (Fase 8): la tablet pública no tiene música, **ni con nombre y
+    // PIN**; vuelve a Hábitos. (Rol y cuenta maestra ya se resolvieron arriba.)
+    if (destinoMusicaDeRuta(ubicacion) != null &&
+        (enAccionDeTabletCasa ||
+            (equipo != null && !musicaDisponibleEn(equipo)))) {
+      return Rutas.habitos;
     }
   }
   if (modulo != null &&

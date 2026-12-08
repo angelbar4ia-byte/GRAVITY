@@ -4,13 +4,11 @@
 /// la salida, carga de piernas, número de emergencias, listas de música, enlaces
 /// de clima y mapa (solo en este equipo), «Sobre esta guía» y «Mis datos».
 ///
-/// **Pareja** (decisión del dueño, 25/nov/2026): si sale con su pareja, la salida
-/// planeada (día, hora y duración prevista) solo se comparte en modo pareja o
-/// equipo; si sale solo, se queda para él; nunca la ruta ni la ubicación. Hábitos
-/// **no tiene todavía** un mecanismo de compartir con la pareja (regla 109 de la
-/// Fase 3: «no se comparte nada»), así que el interruptor está **apagado y sin
-/// efecto**, con la nota «Pendiente de servidor», y dice exactamente lo que se
-/// compartiría.
+/// **Pareja** (decisión D31, 8/dic/2026): la tarjeta «Salgo con mi pareja»
+/// ([TarjetaParejaBici]) con sus seis fases. Si sale con su pareja, **solo** la
+/// salida planeada (día, hora y duración prevista) se comparte, con el
+/// consentimiento de las dos personas y revocable; si sale solo, se queda para él;
+/// nunca la ruta, la ubicación, la distancia, la bicicleta ni el contacto.
 library;
 
 import 'package:flutter/material.dart';
@@ -30,7 +28,10 @@ import '../../../../nucleo/contratos/rutas.dart';
 import '../casos_uso/servicio_bicicleta.dart';
 import '../datos/modelos_bici.dart';
 import '../estado/proveedores_bici.dart';
+import '../../../../app/bicicleta/proveedores_pareja.dart'
+    show modoParejaProvider;
 import 'comun_bici.dart';
+import 'pareja_bici.dart';
 import 'textos_habitos_bici.dart';
 import 'vistas_bici.dart';
 
@@ -40,6 +41,8 @@ class PantallaAjustesBici extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final servicio = ref.watch(servicioBicicletaProvider);
+    // El modo pareja se consulta **al abrir** (no hay aviso ni Realtime).
+    ref.watch(modoParejaProvider);
     return MarcoBici(
       destino: DestinoBici.ajustes,
       cuerpo: servicio == null
@@ -464,38 +467,9 @@ class _EstadoCuerpo extends ConsumerState<_Cuerpo> {
             ),
           ),
         ],
-        gap,
-        TarjetaModulo(
-          titulo: TextosHabitosBici.parejaTitulo,
-          icono: Icons.people_outline,
-          accion: const ui.MarcaBici(
-            texto: TextosHabitosBici.parejaPendiente,
-            icono: Icons.hourglass_empty,
-          ),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              // Apagado y sin efecto: no hay todavía dónde compartirlo.
-              const SwitchListTile(
-                key: ValueKey('bici-pareja'),
-                contentPadding: EdgeInsets.zero,
-                title: Text(TextosHabitosBici.parejaTitulo),
-                subtitle: Text(TextosHabitosBici.parejaPendiente),
-                value: false,
-                onChanged: null,
-              ),
-              const Text(TextosHabitosBici.parejaAyuda),
-              const SizedBox(height: 8),
-              const Text(
-                '${TextosHabitosBici.parejaSeComparte}'
-                '${TextosHabitosBici.parejaLista}.',
-                key: ValueKey('bici-pareja-lista'),
-              ),
-              const SizedBox(height: 8),
-              const Text(TextosHabitosBici.parejaNada),
-            ],
-          ),
-        ),
+        // Modo pareja o equipo (D31): no dibuja nada en la tablet pública ni sin
+        // Hábitos; la laptop ve y deja de compartir, pero no activa.
+        const TarjetaParejaBici(),
         gap,
         TarjetaModulo(
           titulo: TextosHabitosBici.sobreEstaGuia,

@@ -20,6 +20,7 @@ import 'package:gravity/app/gimnasio/proveedores_gimnasio.dart'
     show personaEnPantallaProvider;
 import 'package:gravity/diseno/proveedores.dart' show RelojFijo, relojProvider;
 import 'package:gravity/modulos/habitos/bicicleta/casos_uso/copia_local_bici.dart';
+import 'package:gravity/modulos/habitos/bicicleta/casos_uso/puente_pareja_bici.dart';
 import 'package:gravity/modulos/habitos/bicicleta/casos_uso/servicio_bicicleta.dart';
 import 'package:gravity/modulos/habitos/bicicleta/datos/lector_bici.dart';
 import 'package:gravity/modulos/habitos/bicicleta/estado/proveedores_bici.dart'
@@ -121,6 +122,7 @@ class MundoBici {
     RepositorioHabitos? registrosPropios,
     this.lector = const LectorBiciNulo(),
     String? quien,
+    this.puenteDe,
   }) : quien = quien ?? persona,
        ahoraActual = ahora ?? sabado28,
        foco = foco ?? const SinModoFoco() {
@@ -152,6 +154,11 @@ class MundoBici {
   final LectorBici lector;
   /// La persona de la que es todo esto.
   final String quien;
+
+  /// El puente al modo pareja (D31) con el que se arma el servicio: por omisión,
+  /// ninguno (nada se comparte). Las pruebas del modo pareja le dan uno espía o
+  /// el de verdad (`puenteParejaBici`, que usa los proveedores de la plataforma).
+  final PuenteParejaBici? Function(Ref ref)? puenteDe;
   late final BaseLocal base;
   late final ColaSinConexion cola;
   late final RepositorioBici repo;
@@ -164,7 +171,10 @@ class MundoBici {
   /// Cuántas veces se pidió reprogramar los avisos.
   int reprogramaciones = 0;
 
-  ServicioBicicleta get servicio => ServicioBicicleta(
+  ServicioBicicleta get servicio => servicioCon(null);
+
+  /// El servicio con [pareja] como puente al modo pareja.
+  ServicioBicicleta servicioCon(PuenteParejaBici? pareja) => ServicioBicicleta(
     repo: repo,
     persona: quien,
     agenda: agenda,
@@ -176,6 +186,7 @@ class MundoBici {
     lector: lector,
     reprogramar: () async => reprogramaciones++,
     equipo: equipo,
+    pareja: pareja,
     foco: () async => foco,
     ahora: () => ahoraActual,
   );
@@ -278,7 +289,9 @@ Future<Montaje> montarBici(
         repositorioAgendaProvider.overrideWithValue(m.agenda),
         repositorioHabitosProvider.overrideWithValue(m.registros),
         relojProvider.overrideWithValue(RelojFijo(m.ahoraActual)),
-        servicioBicicletaProvider.overrideWith((ref) => m.servicio),
+        servicioBicicletaProvider.overrideWith(
+          (ref) => m.servicioCon(m.puenteDe?.call(ref)),
+        ),
         ubicacionLocalProvider.overrideWithValue(m.ubicacion),
         abridorDeEnlacesProvider.overrideWithValue(espia),
         almacenSeguroProvider.overrideWithValue(m.almacen),

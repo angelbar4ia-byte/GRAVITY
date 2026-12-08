@@ -11,6 +11,8 @@ import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../app/musica/proveedores_musica.dart'
+    show musicaDisponibleProvider;
 import '../../../app/sensibles/puerta_reservada.dart';
 import '../../../app/sensibles/sensibles.dart';
 import '../../../app/sesion_efectiva.dart';
@@ -237,6 +239,17 @@ class MisDatosDeHabitos extends ConsumerWidget {
               'no toca la música)',
             ),
           ),
+          // Música (Fase 8, PM-08): solo donde hay música (no en la tablet
+          // pública). Borra únicamente las listas; no toca la bici ni el
+          // gimnasio.
+          if (ref.read(musicaDisponibleProvider))
+            SimpleDialogOption(
+              key: const ValueKey('borrar-musica'),
+              onPressed: () => Navigator.pop(c, AlcanceDeBorrado.musica),
+              child: const Text(
+                'Mis listas de música (no toca la bicicleta ni el gimnasio)',
+              ),
+            ),
           SimpleDialogOption(
             key: const ValueKey('borrar-todo'),
             onPressed: () => Navigator.pop(c, AlcanceDeBorrado.todo),

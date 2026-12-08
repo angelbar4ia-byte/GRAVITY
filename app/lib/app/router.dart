@@ -16,6 +16,7 @@ import 'bicicleta/rutas_bicicleta.dart';
 import 'cascarones/cascaron.dart';
 import 'dispositivo.dart';
 import 'gimnasio/rutas_gimnasio.dart';
+import 'musica/rutas_musica.dart';
 import 'navegacion.dart';
 import 'pantalla_segura.dart';
 import 'avisos/pantalla_bandeja_avisos.dart';
@@ -50,6 +51,10 @@ final rutasBicicletaProvider = Provider<List<RouteBase>>(
   (ref) => rutasBicicleta(),
 );
 
+/// Rutas de «Música» (Fase 8, M3): cuelgan de Hábitos (`/habitos/musica…`). Las
+/// pantallas las pone `pantallaMusicaProvider`. La tablet pública no las tiene.
+final rutasMusicaProvider = Provider<List<RouteBase>>((ref) => rutasMusica());
+
 final routerProvider = Provider<GoRouter>((ref) {
   // Cada cambio de rol (entrar, salir, PIN en la tablet) vuelve a evaluar
   // las redirecciones.
@@ -75,6 +80,7 @@ final routerProvider = Provider<GoRouter>((ref) {
         [
           ...ref.read(rutasGimnasioProvider),
           ...ref.read(rutasBicicletaProvider),
+          ...ref.read(rutasMusicaProvider),
         ],
       ),
     ),
@@ -87,7 +93,7 @@ final routerProvider = Provider<GoRouter>((ref) {
   return router;
 });
 
-/// Las rutas de Hábitos con las de «Mi gimnasio» y «Bicicleta». Si Hábitos no
+/// Las rutas de Hábitos con las de «Mi gimnasio», «Bicicleta» y «Música». Si Hábitos no
 /// tiene rutas (el módulo aún no está montado), el módulo sigue en
 /// «Próximamente».
 List<RouteBase> _conSubmodulos(

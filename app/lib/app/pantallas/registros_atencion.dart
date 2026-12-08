@@ -16,6 +16,17 @@ import '../dispositivo.dart';
 import '../navegacion.dart';
 import 'marco_pantalla.dart';
 
+/// Cómo un módulo explica con palabras amables por qué un registro quedó «por
+/// revisar» (p. ej. Hábitos, para una salida compartida sin consentimiento de la
+/// pareja). Devuelve `null` si el módulo no tiene nada que decir de ese registro:
+/// entonces se muestra su tipo y el motivo del servidor, como siempre. Lo
+/// sobrescribe cada módulo en `sobrescrituras…`; por omisión nadie explica nada.
+final explicacionDeRegistroProvider =
+    Provider<Widget? Function(BuildContext, RegistroPendiente)>(
+      (ref) =>
+          (contexto, registro) => null,
+    );
+
 /// Aviso arriba de las pantallas cuando hay registros que requieren atención.
 class AvisoRegistrosAtencion extends ConsumerWidget {
   const AvisoRegistrosAtencion({super.key});
@@ -140,6 +151,7 @@ class PantallaRegistrosAtencion extends ConsumerWidget {
         ref.watch(registrosConAtencionProvider).value ??
         const <RegistroPendiente>[];
     final cola = ref.read(colaSinConexionProvider);
+    final explicar = ref.watch(explicacionDeRegistroProvider);
     return MarcoPantalla(
       titulo: 'Por revisar',
       cuerpo: registros.isEmpty
@@ -160,12 +172,18 @@ class PantallaRegistrosAtencion extends ConsumerWidget {
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          Text(
-                            descripcionRegistro(registro),
-                            style: Theme.of(context).textTheme.titleSmall,
-                          ),
-                          if (registro.ultimoError != null)
-                            Text(registro.ultimoError!),
+                          // Un módulo puede explicarlo con palabras amables; si
+                          // no, el tipo y el motivo del servidor.
+                          if (explicar(context, registro) case final amable?)
+                            amable
+                          else ...[
+                            Text(
+                              descripcionRegistro(registro),
+                              style: Theme.of(context).textTheme.titleSmall,
+                            ),
+                            if (registro.ultimoError != null)
+                              Text(registro.ultimoError!),
+                          ],
                           OverflowBar(
                             alignment: MainAxisAlignment.end,
                             spacing: 8,

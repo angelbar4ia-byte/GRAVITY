@@ -81,6 +81,7 @@ import '../nucleo/sensibles/nube_habitos.dart';
 import '../nucleo/bici/pareja/repositorio_salida_compartida.dart'
     show RepositorioSalidaCompartida;
 import '../nucleo/bici/repositorio_bici.dart';
+import '../nucleo/musica/repositorio_musica.dart' show borrarMusicaLocalDe;
 import 'bicicleta/proveedores_pareja.dart'
     show repositorioSalidaCompartidaProvider;
 import 'bicicleta/proveedores_bicicleta.dart'
@@ -154,6 +155,13 @@ List<Override> conexionesDeLaApp() => [
         (persona, {required incluirMusica}) => ref
             .read(repositorioBiciProvider)
             .borrarSegunAlcance(persona, incluirMusica: incluirMusica),
+  ),
+  // «Borrar mis datos» (música o todo): las listas de música de este equipo y
+  // lo suyo que esperaba en la cola. `bicicleta` y `entrenamiento` no pasan por
+  // aquí (PM-08). La nube la borra `hab_borrar_mis_datos('musica')`.
+  alBorrarMusicaProvider.overrideWith(
+    (ref) =>
+        (persona) => borrarMusicaLocalDe(ref.read(baseLocalProvider), persona),
   ),
   // «Borrar mis datos › bicicleta»: además se va el rastro en la agenda de
   // Hábitos (objetivo «Bicicleta», sus registros por fecha y los bloques de la

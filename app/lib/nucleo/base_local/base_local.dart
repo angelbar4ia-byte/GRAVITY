@@ -328,6 +328,14 @@ class MusicaListas extends Table {
   TextColumn get personaId => text()();
   TextColumn get nombre => text()();
   TextColumn get actividad => text()();
+
+  /// Las actividades a las que sirve la lista (Fase 8, Música; decisión del
+  /// dueño del 8/dic/2026): un arreglo JSON de 1 a 10 ids (`["cocinar","leer"]`),
+  /// sin repetir; la **primera** es la principal y es igual a [actividad]. Vacío
+  /// (filas de antes de la versión 7 de la base) significa «solo [actividad]»:
+  /// se deriva al leer. **Sin historial de uso:** no hay columna de «última
+  /// vez», «veces» ni «escuchado» (PM-04, CA-M-09).
+  TextColumn get actividades => text().withDefault(const Constant(''))();
   TextColumn get app => text()();
   TextColumn get enlace => text()();
   IntColumn get orden => integer()();
@@ -397,7 +405,7 @@ class BaseLocal extends _$BaseLocal {
   factory BaseLocal.enMemoria() => BaseLocal(NativeDatabase.memory());
 
   @override
-  int get schemaVersion => 6;
+  int get schemaVersion => 7;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
@@ -425,6 +433,18 @@ class BaseLocal extends _$BaseLocal {
       // 6: modo pareja o equipo de la bicicleta (Fase 8): la salida planeada que
       // yo comparto, vacía. Sin ninguna columna de ubicación.
       if (desde < 6) await migrador.createTable(biciSalidaCompartida);
+      // 7: Música (Fase 8): una lista para varias actividades. La columna nueva
+      // `actividades` (arreglo JSON de ids) se llena con la actividad de cada
+      // lista de antes, para que «la primera es la actividad» siga cierto. Si la
+      // tabla se acaba de crear en esta misma subida (desde < 5) ya trae la
+      // columna y no hay nada que agregar.
+      if (desde >= 5 && desde < 7) {
+        await migrador.addColumn(musicaListas, musicaListas.actividades);
+        await customStatement(
+          'UPDATE musica_listas SET actividades = '
+          "'[\"' || actividad || '\"]' WHERE actividades = ''",
+        );
+      }
     },
   );
 }
