@@ -14,9 +14,10 @@ import '../../../../app/gimnasio/proveedores_gimnasio.dart'
 import '../../../../app/sesion_efectiva.dart';
 import '../../../../diseno/proveedores.dart' show relojProvider;
 import '../../../../nucleo/bici/ubicacion_local.dart';
+import '../../../../nucleo/base_local/base_local.dart' show BaseLocal;
 import '../../../../nucleo/cola/cola_sin_conexion.dart' show ColaSinConexion;
 import '../../../../nucleo/cola/proveedores_cola.dart'
-    show colaSinConexionProvider;
+    show baseLocalProvider, colaSinConexionProvider;
 import '../../../../nucleo/seguridad/proveedores_seguridad.dart'
     show almacenSeguroProvider;
 import '../../../../nucleo/sesion/proveedores_sesion.dart';
@@ -65,6 +66,14 @@ ColaSinConexion? _colaOMenos(Ref ref) {
   }
 }
 
+BaseLocal? _baseOMenos(Ref ref) {
+  try {
+    return ref.watch(baseLocalProvider);
+  } catch (_) {
+    return null;
+  }
+}
+
 /// El servicio de la persona que está en pantalla (`null` si nadie entró).
 final servicioBicicletaProvider = Provider<ServicioBicicleta?>((ref) {
   final persona = ref.watch(personaEnPantallaProvider);
@@ -79,6 +88,7 @@ final servicioBicicletaProvider = Provider<ServicioBicicleta?>((ref) {
     ubicacion: ref.watch(ubicacionLocalProvider),
     // Sin señal, lo que no se pueda escribir en Hábitos queda en la cola.
     cola: _colaOMenos(ref),
+    base: _baseOMenos(ref),
     lector: ref.watch(lectorBiciProvider),
     gimnasio: ref.watch(servicioGimnasioProvider),
     reprogramar: () async {

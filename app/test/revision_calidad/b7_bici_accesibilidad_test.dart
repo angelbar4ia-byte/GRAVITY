@@ -51,7 +51,7 @@ Future<MundoBici> mundoConVida(TipoEquipoAvisos equipo, DateTime ahora) async {
   await m.servicio.marcarMantenimiento(d, TareaMantenimiento.lubricarCadena);
   await m.servicio.guardarLista(
     nombre: 'Para pedalear (ejemplo)',
-    enlace: 'https://musica.ejemplo.test/lista/abc123',
+    enlace: 'https://open.spotify.com/playlist/abc123',
   );
   if (equipoAdmiteUbicacion(equipo)) {
     await m.ubicacion.guardarRuta(

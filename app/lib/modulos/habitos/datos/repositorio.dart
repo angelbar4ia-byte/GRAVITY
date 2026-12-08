@@ -13,8 +13,21 @@ abstract interface class RepositorioHabitos {
   Future<void> guardarRegistro(RegistroHab r);
 }
 
+/// Lo que un repositorio de Hábitos puede **borrar** (solo para «Borrar mis
+/// datos › bicicleta»: el objetivo «Bicicleta» y lo suyo). Es una interfaz
+/// aparte para no obligar a los demás repositorios (ni a los de las pruebas) a
+/// implementarla. Cada persona borra solo lo suyo (RLS).
+abstract interface class RepositorioHabitosBorrable {
+  /// Borra el objetivo [id] y, en cascada, sus registros por fecha. Idempotente.
+  Future<void> borrarObjetivo(String id);
+
+  /// Borra los registros del bloque [bloqueId]. Idempotente.
+  Future<void> borrarRegistrosDeBloque(String bloqueId);
+}
+
 /// Repositorio en memoria (pruebas, demostración y sin sesión).
-class RepositorioHabitosEnMemoria implements RepositorioHabitos {
+class RepositorioHabitosEnMemoria
+    implements RepositorioHabitos, RepositorioHabitosBorrable {
   final Map<String, ObjetivoHab> _objetivos = {};
   final Map<String, RegistroHab> _registros = {};
 
@@ -43,11 +56,22 @@ class RepositorioHabitosEnMemoria implements RepositorioHabitos {
     if (v != null && v.modificadoEn.isAfter(r.modificadoEn)) return;
     _registros[r.id] = r;
   }
+
+  @override
+  Future<void> borrarObjetivo(String id) async {
+    _objetivos.remove(id);
+    _registros.removeWhere((_, r) => r.objetivoId == id);
+  }
+
+  @override
+  Future<void> borrarRegistrosDeBloque(String bloqueId) async =>
+      _registros.removeWhere((_, r) => r.bloqueId == bloqueId);
 }
 
 /// Repositorio con Supabase (RLS: cada persona lee lo suyo). `persona_id` y
 /// `hogar_id` los pone el servidor; el último cambio gana por `modificado_en`.
-class RepositorioHabitosSupabase implements RepositorioHabitos {
+class RepositorioHabitosSupabase
+    implements RepositorioHabitos, RepositorioHabitosBorrable {
   RepositorioHabitosSupabase(this._cliente);
   final SupabaseClient Function() _cliente;
 
@@ -87,4 +111,13 @@ class RepositorioHabitosSupabase implements RepositorioHabitos {
             r.aFila(),
             onConflict: onConflictDeHabitos['hab_registros'],
           );
+
+  @override
+  Future<void> borrarObjetivo(String id) async =>
+      // Los registros por fecha se van en cascada (`on delete cascade`).
+      _cliente().from('hab_objetivos').delete().eq('id', id);
+
+  @override
+  Future<void> borrarRegistrosDeBloque(String bloqueId) async =>
+      _cliente().from('hab_registros').delete().eq('bloque_id', bloqueId);
 }

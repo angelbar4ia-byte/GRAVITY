@@ -63,6 +63,5 @@ void main() {
       await m.servicio.cambiarHoraSalida(6 * 60);
       expect(m.reprogramaciones, greaterThan(0));
     },
-    tags: 'hallazgo',
   );
 }

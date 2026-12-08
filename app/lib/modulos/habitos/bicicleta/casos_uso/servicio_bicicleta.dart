@@ -21,7 +21,9 @@ import 'package:habitos_dominio/habitos_dominio.dart';
 import 'package:uuid/uuid.dart';
 
 import '../../../../nucleo/avisos/repositorio_avisos.dart' show TipoEquipoAvisos;
+import '../../../../nucleo/base_local/base_local.dart' show BaseLocal;
 import '../../../../nucleo/bici/ids_bici.dart';
+import '../../../../nucleo/bici/rastro_en_agenda.dart';
 import '../../../../nucleo/bici/repositorio_bici.dart';
 import '../../../../nucleo/bici/ubicacion_local.dart';
 import '../../../../nucleo/cola/cola_sin_conexion.dart';
@@ -229,7 +231,7 @@ class PiernasVista {
 
 // ------------------------------------------------------------------ servicio
 
-class ServicioBicicleta {
+class ServicioBicicleta implements BorradorDeRastroBiciEnAgenda {
   ServicioBicicleta({
     required this.repo,
     required this.persona,
@@ -238,6 +240,7 @@ class ServicioBicicleta {
     required this.local,
     this.ubicacion,
     this.cola,
+    this.base,
     this.lector = const LectorBiciNulo(),
     this.gimnasio,
     this.reprogramar,
@@ -259,6 +262,10 @@ class ServicioBicicleta {
   /// La cola sin conexión: donde queda lo que no se pudo escribir en Hábitos
   /// por falta de señal.
   final ColaSinConexion? cola;
+
+  /// La base local, solo para dejar en la cola el borrado del rastro de la
+  /// bicicleta en la agenda cuando no hay señal ([borrarRastroEnAgenda]).
+  final BaseLocal? base;
   final LectorBici lector;
 
   /// El gimnasio, solo para el aviso de piernas (4.6).
@@ -1449,6 +1456,62 @@ class ServicioBicicleta {
   }
 
   Future<void> borrarLista(String id) => repo.borrarListaMusica(persona, id);
+
+  // ------------------------------------------ borrar mis datos › bicicleta
+
+  /// «Borrar mis datos › bicicleta» (decisión del dueño, 7/dic/2026, B7-M6):
+  /// además de las tablas `hab_bici_*` (que borra la plataforma), se va lo que la
+  /// bicicleta dejó en **Hábitos**: el objetivo «Bicicleta», sus registros por
+  /// fecha (el patrón de salidas) y los bloques de la agenda (la preparación del
+  /// viernes y la salida del sábado), en el servidor (DELETE por RLS sobre los
+  /// ids que esta app calcula) y en el equipo.
+  ///
+  /// **Solo lo de la bicicleta**: ni el objetivo «Entrenamiento» ni los bloques y
+  /// registros del gimnasio ni la música. Sin señal no lanza: lo que no se pudo
+  /// borrar ahora queda en la cola (`encolarBorradoDelRastroBici`) y sube al
+  /// volver la señal; la cola también descarta lo que de esto esperaba subir
+  /// para que nada resucite. Idempotente: repetirlo no hace nada más.
+  @override
+  Future<void> borrarRastroEnAgenda() async {
+    final objetivoId = idObjetivoBicicleta(persona);
+    final bloqueIds = [
+      idBloqueBici(persona, 'salida'),
+      idBloqueBici(persona, 'preparar'),
+    ];
+    try {
+      final Object r = registros;
+      final Object a = agenda;
+      if (r is RepositorioHabitosBorrable && a is RepositorioAgendaBorrable) {
+        for (final b in bloqueIds) {
+          await r.borrarRegistrosDeBloque(b);
+          await a.borrarBloque(b);
+        }
+        await r.borrarObjetivo(objetivoId);
+      }
+    } on Exception {
+      // Sin señal (o sin sesión): queda en la cola.
+    }
+    // Lo que este equipo recordaba de esos bloques.
+    await local.guardarBloqueSalidaEnAgenda(false);
+    await local.guardarHoraSalida(null);
+    final c = cola;
+    final b = base;
+    if (c != null && b != null) {
+      // Siempre: aunque se haya borrado directo, lo que esperaba subir en la
+      // cola (objetivo, registros) no debe resucitar; si no se pudo borrar, el
+      // borrado sube al volver la señal.
+      await encolarBorradoDelRastroBici(
+        base: b,
+        cola: c,
+        persona: persona,
+        objetivoId: objetivoId,
+        bloqueIds: bloqueIds,
+        ahora: ahora,
+      );
+    }
+    // Sin cola ni base (demostración, sin base local) no hay otro lugar donde
+    // dejarlo: queda lo que se pudo borrar directo.
+  }
 
   // ------------------------------------------------------------- historial
 

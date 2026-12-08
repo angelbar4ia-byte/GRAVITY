@@ -8,10 +8,8 @@
 // sobre la barra de Objetivos con los servicios REALES de Hábitos. (La lista de
 // «Hoy» ya esconde este objetivo: `hoy.dart` lo excluye; la racha global no.)
 //
-// Las que demuestran un defecto llevan la etiqueta `hallazgo` (fallan hoy);
-// `flutter test --exclude-tags hallazgo` las salta.
-@Tags(['hallazgo'])
-library;
+// Corregido el 7/dic/2026 (decisión del dueño): la bici y el entrenamiento no
+// cuentan para la racha diaria global y la barra de la bici es del mes.
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:gravity/modulos/habitos/casos_uso/servicio_habitos.dart';

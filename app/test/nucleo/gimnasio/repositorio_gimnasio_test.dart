@@ -721,7 +721,7 @@ void main() {
         );
         final remotas = [
           for (final f in await repo.series(ej.persona, ses))
-            remota(f.aMapaServidor()),
+            f.id == s2 ? remota(f.aMapaServidor()) : f.aMapaServidor(),
         ];
         await repo.borrarSerie(ej.persona, s2);
         final n = await repo.fusionarDelServidor(ej.persona, series: remotas);

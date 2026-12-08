@@ -172,6 +172,7 @@ class MundoBici {
     local: local,
     ubicacion: equipoAdmiteUbicacion(equipo) ? ubicacion : null,
     cola: cola,
+    base: base,
     lector: lector,
     reprogramar: () async => reprogramaciones++,
     equipo: equipo,

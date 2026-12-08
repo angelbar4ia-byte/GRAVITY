@@ -99,7 +99,16 @@ abstract interface class RepositorioAgenda {
   Future<void> quitarMarca(String id);
 }
 
-class RepositorioAgendaEnMemoria implements RepositorioAgenda {
+/// Lo que un repositorio de la agenda puede **borrar** (solo para «Borrar mis
+/// datos › bicicleta»: los dos bloques de la bici). Interfaz aparte para no
+/// obligar a los demás repositorios a implementarla.
+abstract interface class RepositorioAgendaBorrable {
+  /// Borra el bloque [id] (y, en cascada, sus registros). Idempotente.
+  Future<void> borrarBloque(String id);
+}
+
+class RepositorioAgendaEnMemoria
+    implements RepositorioAgenda, RepositorioAgendaBorrable {
   final Map<String, BloqueHab> _bloques = {};
   AjustesHab _ajustes = const AjustesHab();
   final Map<DateTime, RevisionHab> _revisiones = {};
@@ -110,6 +119,8 @@ class RepositorioAgendaEnMemoria implements RepositorioAgenda {
   Future<List<BloqueHab>> bloques() async => _bloques.values.toList();
   @override
   Future<void> guardarBloque(BloqueHab b) async => _bloques[b.id] = b;
+  @override
+  Future<void> borrarBloque(String id) async => _bloques.remove(id);
   @override
   Future<AjustesHab> ajustes() async => _ajustes;
   @override
@@ -139,7 +150,8 @@ class RepositorioAgendaEnMemoria implements RepositorioAgenda {
   Future<void> quitarMarca(String id) async => _marcas.remove(id);
 }
 
-class RepositorioAgendaSupabase implements RepositorioAgenda {
+class RepositorioAgendaSupabase
+    implements RepositorioAgenda, RepositorioAgendaBorrable {
   RepositorioAgendaSupabase(this._cliente);
   final SupabaseClient Function() _cliente;
 
@@ -154,6 +166,10 @@ class RepositorioAgendaSupabase implements RepositorioAgenda {
       _cliente()
           .from('hab_bloques')
           .upsert(b.aFila(), onConflict: onConflictDeHabitos['hab_bloques']);
+
+  @override
+  Future<void> borrarBloque(String id) async =>
+      _cliente().from('hab_bloques').delete().eq('id', id);
 
   @override
   Future<AjustesHab> ajustes() async {

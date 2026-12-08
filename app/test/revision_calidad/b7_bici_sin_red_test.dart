@@ -182,7 +182,6 @@ void main() {
         reason: 'la salida subió sin bloque_id aunque el bloque existe',
       );
     },
-    tags: 'hallazgo',
   );
 
   test('lo que no lanza deja el objetivo y el registro del día en la cola, sin '

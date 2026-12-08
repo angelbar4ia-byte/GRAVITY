@@ -268,14 +268,14 @@ void main() {
       await m.listaParaSalir();
       await m.servicio.guardarLista(
         nombre: 'Para pedalear (ejemplo)',
-        enlace: 'https://musica.ejemplo.test/lista/abc',
+        enlace: 'https://open.spotify.com/playlist/abc',
       );
       final espia = AbridorEspia(puede: false);
       await montar(t, m, DestinoBici.planear, abridor: espia);
       expect(espia.abiertos, isEmpty, reason: 'nada se abre solo');
       await t.tap(find.text(TextosBici.abrirMiLista));
       await t.pumpAndSettle();
-      expect(espia.abiertos.single.toString(), 'https://musica.ejemplo.test/lista/abc');
+      expect(espia.abiertos.single.toString(), 'https://open.spotify.com/playlist/abc');
       expect(find.textContaining(TextosBici.noSePudoAbrir), findsWidgets);
     });
 
@@ -810,7 +810,7 @@ void main() {
       );
     });
 
-    testWidgets('las listas de música solo aceptan enlaces https', (t) async {
+    testWidgets('las listas de música solo aceptan enlaces https de servicios de música', (t) async {
       m = MundoBici(ahora: sabado28);
       await m.listaParaSalir();
       await montar(t, m, DestinoBici.ajustes);
@@ -823,9 +823,19 @@ void main() {
       await t.pumpAndSettle();
       expect(find.text(TextosHabitosBici.enlaceInvalido), findsWidgets);
       expect((await m.servicio.cargar()).listas, isEmpty);
+      // B7-M5: un enlace https de otro sitio (un mapa, una ruta) no es una lista
+      // de música: se dice sin culpa y no se guarda.
       await t.enterText(
         find.byKey(const ValueKey('bici-lista-enlace')),
-        'https://musica.ejemplo.test/lista/abc',
+        'https://www.google.com/maps/place/Parque/@19.4326,-99.1332,17z',
+      );
+      await t.tap(find.byKey(const ValueKey('bici-lista-agregar')));
+      await t.pumpAndSettle();
+      expect(find.text(TextosHabitosBici.listaSoloMusica), findsWidgets);
+      expect((await m.servicio.cargar()).listas, isEmpty);
+      await t.enterText(
+        find.byKey(const ValueKey('bici-lista-enlace')),
+        'https://open.spotify.com/playlist/abc',
       );
       await t.tap(find.byKey(const ValueKey('bici-lista-agregar')));
       await t.pumpAndSettle();

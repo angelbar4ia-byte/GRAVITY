@@ -236,7 +236,7 @@ void main() {
       final s = m.servicio;
       await s.guardarLista(
         nombre: 'Lista',
-        enlace: 'https://musica.ejemplo.test/abc123',
+        enlace: 'https://open.spotify.com/playlist/abc123',
       );
       await m.ubicacion.guardarRuta(const RutaLocal(id: 'r1', nombre: marcaRuta));
       await m.ubicacion.guardarContacto(
@@ -322,7 +322,7 @@ void main() {
         isTrue,
         reason: 'FLAG_SECURE solo cubre bicicleta/rutas y bicicleta/seguridad',
       );
-    }, tags: 'hallazgo');
+    });
 
     testWidgets('Ajustes (B9) enseña los enlaces de mapa y de clima y no es segura',
         (t) async {
@@ -346,7 +346,7 @@ void main() {
         isTrue,
         reason: 'un enlace de mapa puede llevar coordenadas',
       );
-    }, tags: 'hallazgo');
+    });
 
     test('control: Rutas (B6) y Seguridad (B8) sí son seguras y la cuenta maestra no las abre', () {
       for (final d in [DestinoBici.rutas, DestinoBici.seguridad]) {

@@ -21,7 +21,9 @@ import 'package:gravity/nucleo/seguridad/limpieza_local.dart';
 import 'package:gravity/nucleo/sensibles/llaves_habitos.dart';
 import 'package:gravity/nucleo/sensibles/mis_datos.dart';
 import 'package:gravity/nucleo/sensibles/sobres.dart';
+import 'package:gravity/nucleo/sensibles/subida_diferida.dart' show ModosLocales;
 
+import '../../modulos/habitos/bicicleta/ayuda_bici_app.dart' show MundoBici, sabado28;
 import 'ayuda_bici.dart' as ej;
 
 class _Mudo implements Enviador {
@@ -286,6 +288,38 @@ void main() {
         expect(nivel, greaterThan(maximoBici));
         expect(nivel, greaterThan(nivelesDeSubidaDeLaApp[tabla] ?? 0));
       }
+    });
+  });
+
+  group('con el servicio real de la bicicleta de Hábitos', () {
+    test('implementa el puerto y deja en la cola el borrado del rastro', () async {
+      final m = MundoBici(ahora: sabado28);
+      addTearDown(m.cerrar);
+      await m.listaParaSalir();
+      await m.servicio.marcarSali();
+      expect(m.servicio, isA<BorradorDeRastroBiciEnAgenda>());
+      await BorradoDeMisDatos(
+        sobres: m.ubicacion.sobres,
+        llaves: m.ubicacion.llaves,
+        modos: m.ubicacion.modos,
+        almacen: m.almacen,
+        cola: m.cola,
+        alBorrarBicicleta: (p, {required incluirMusica}) =>
+            m.repo.borrarSegunAlcance(p, incluirMusica: incluirMusica),
+        alBorrarRastroBicicletaEnAgenda: (_) =>
+            m.servicio.borrarRastroEnAgenda(),
+      ).borrar(ej.persona, AlcanceDeBorrado.bicicleta);
+      final tipos = [for (final r in await m.cola.registros()) r.tipo];
+      expect(tipos, contains(TipoColaRastroBici.objetivoBorrar));
+      expect(
+        tipos.where((t) => t == TipoColaRastroBici.bloqueBorrar),
+        hasLength(2),
+      );
+      expect(tipos, contains(tipoColaBorrado));
+      // Nada de la bicicleta queda esperando subir.
+      expect(tipos.where((t) => t.startsWith('habitos.bici_')), isEmpty);
+      expect(tipos, isNot(contains(TipoColaHabitos.objetivo)));
+      expect(tipos, isNot(contains(TipoColaHabitos.registro)));
     });
   });
 }

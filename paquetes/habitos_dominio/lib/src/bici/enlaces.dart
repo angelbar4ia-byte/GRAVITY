@@ -34,7 +34,7 @@ class ResultadoEnlace {
   final String? enlace;
 
   /// Por qué se rechazó: `vacio`, `largo`, `caracteres`, `sin_cifrar`,
-  /// `esquema`, `forma`, `credenciales`, `no_permitido`.
+  /// `esquema`, `forma`, `credenciales`, `servicio`, `no_permitido`.
   final String? motivo;
 
   bool get valido => esquema != null;
@@ -43,7 +43,8 @@ class ResultadoEnlace {
 final _control = RegExp(r'[\x00-\x20\x7F]');
 
 /// Valida un enlace. [permitidos] limita los esquemas (música y clima: solo
-/// `https`).
+/// `https`). [anfitrionesExactos], si se da, exige que el anfitrión de un
+/// `https` sea exactamente uno de ellos (motivo `servicio`).
 ResultadoEnlace validarEnlace(
   String texto, {
   Set<EsquemaEnlace> permitidos = const {
@@ -53,6 +54,7 @@ ResultadoEnlace validarEnlace(
     EsquemaEnlace.geo,
   },
   int maxLargo = 500,
+  Set<String>? anfitrionesExactos,
 }) {
   final t = texto.trim();
   if (t.isEmpty) return const ResultadoEnlace.malo('vacio');
@@ -73,6 +75,14 @@ ResultadoEnlace validarEnlace(
       }
       if (u.userInfo.isNotEmpty) {
         return const ResultadoEnlace.malo('credenciales');
+      }
+      // Con una lista cerrada de anfitriones (música): el anfitrión tal como
+      // está escrito (sin normalizar) debe ser uno de ellos.
+      if (anfitrionesExactos != null) {
+        final h = anfitrionCrudoDeEnlace(t)?.toLowerCase();
+        if (h == null || !anfitrionesExactos.contains(h)) {
+          return const ResultadoEnlace.malo('servicio');
+        }
       }
     case EsquemaEnlace.tel:
     case EsquemaEnlace.sms:
@@ -121,66 +131,97 @@ enum AppMusica {
   final String id;
 }
 
+/// Las trece tiendas de Amazon Music permitidas (`music.amazon.<tienda>`):
+/// lista **explícita**, no un comodín, para que `music.amazon.xyz` o cualquier
+/// otro dominio de nivel superior que Amazon no controla no pase.
+const List<String> tiendasDeAmazonMusic = [
+  'com',
+  'com.mx',
+  'com.br',
+  'com.au',
+  'co.uk',
+  'co.jp',
+  'ca',
+  'de',
+  'es',
+  'fr',
+  'it',
+  'in',
+  'nl',
+];
+
 /// Servicios de música permitidos para una lista (decisión del dueño, 7/dic/2026,
 /// revisión B7-M5): Spotify, Amazon Music, YouTube Music, YouTube, Apple Music,
 /// Deezer, SoundCloud y Tidal, con sus dominios cortos oficiales.
 ///
-/// **Es la única lista**: la app (ajustes de la bici y listas del gimnasio) y el
-/// servidor usan estos mismos anfitriones. Para agregar un servicio se edita
-/// aquí y en el control del servidor (`hab_musica_listas`), nunca solo en uno.
+/// **Es la misma lista, palabra por palabra, que la restricción
+/// `hab_musica_listas_enlace_servicio` del servidor** (migración
+/// `20261156000000_habitos_musica_servicios_permitidos.sql`): quien cambie una
+/// cambia la otra, con otra migración.
 ///
-/// Cada entrada acepta ese anfitrión y sus subdominios (`www.`, `m.`,
-/// `listen.`). Una entrada que termina en `.*` (`music.amazon.*`) acepta
-/// cualquier terminación de país de dos o tres letras (`.com`, `.es`, `.de`) o
-/// de dos partes (`.com.mx`, `.co.uk`). Todo en minúsculas.
+/// El anfitrión debe ser **exactamente** uno de estos (en minúsculas): sin
+/// subdominios comodín (`m.youtube.com`, `open.deezer.com` y `api.soundcloud.com`
+/// se rechazan), sin punto final, sin usuario, sin puerto, sin barra invertida y
+/// sin `%`-codificación en el anfitrión. Amazon Music solo con las trece tiendas
+/// de [tiendasDeAmazonMusic].
 const List<String> anfitrionesDeMusicaPermitidos = [
   // Spotify
   'open.spotify.com',
   'spotify.link',
-  // Amazon Music
-  'music.amazon.*',
+  // Amazon Music (trece tiendas explícitas)
+  'music.amazon.com',
+  'music.amazon.com.mx',
+  'music.amazon.com.br',
+  'music.amazon.com.au',
+  'music.amazon.co.uk',
+  'music.amazon.co.jp',
+  'music.amazon.ca',
+  'music.amazon.de',
+  'music.amazon.es',
+  'music.amazon.fr',
+  'music.amazon.it',
+  'music.amazon.in',
+  'music.amazon.nl',
   // YouTube Music y YouTube
   'music.youtube.com',
   'youtube.com',
+  'www.youtube.com',
   'youtu.be',
   // Apple Music
   'music.apple.com',
   // Deezer
   'deezer.com',
+  'www.deezer.com',
   'dzr.page.link',
   // SoundCloud
   'soundcloud.com',
   'on.soundcloud.com',
   // Tidal
   'tidal.com',
+  'listen.tidal.com',
 ];
 
-final _terminacionDePais = RegExp(r'^(?:[a-z]{2,3}|(?:co|com)\.[a-z]{2})$');
+/// ¿[anfitrion] es **exactamente** uno de [anfitrionesDeMusicaPermitidos]? Se
+/// compara en minúsculas y nada más: un punto final, un espacio, un puerto o un
+/// usuario lo vuelven otro texto y se rechaza.
+bool esAnfitrionDeMusica(String anfitrion) =>
+    anfitrionesDeMusicaPermitidos.contains(anfitrion.toLowerCase());
 
-/// ¿[anfitrion] es de un servicio de música de [anfitrionesDeMusicaPermitidos]?
-/// (sin importar mayúsculas ni un punto final).
-bool esAnfitrionDeMusica(String anfitrion) {
-  var h = anfitrion.trim().toLowerCase();
-  if (h.endsWith('.')) h = h.substring(0, h.length - 1);
-  if (h.isEmpty) return false;
-  for (final a in anfitrionesDeMusicaPermitidos) {
-    if (a.endsWith('.*')) {
-      final base = a.substring(0, a.length - 1); // «music.amazon.»
-      if (h.startsWith(base) &&
-          _terminacionDePais.hasMatch(h.substring(base.length))) {
-        return true;
-      }
-      // Con subdominio: «www.music.amazon.com».
-      final i = h.indexOf('.$base');
-      if (i > 0 &&
-          _terminacionDePais.hasMatch(h.substring(i + 1 + base.length))) {
-        return true;
-      }
-    } else if (h == a || h.endsWith('.$a')) {
-      return true;
-    }
-  }
-  return false;
+final _anfitrionCrudo = RegExp(r'^https://([^/?#]*)');
+
+/// El anfitrión **tal como está escrito** en [enlace]: lo que hay entre
+/// `https://` (en minúsculas) y la primera `/`, `?` o `#`; `null` si no empieza
+/// con `https://`. Es la misma extracción que hace el servidor, y por eso un
+/// `usuario@host`, un `host:443`, una barra invertida o un `%`-código quedan
+/// dentro del texto y no coinciden con ninguno de la lista (`Uri.host` los
+/// normalizaría y los dejaría pasar).
+String? anfitrionCrudoDeEnlace(String enlace) =>
+    _anfitrionCrudo.firstMatch(enlace)?.group(1);
+
+/// ¿[enlace] es un `https://` de un servicio de música permitido?
+bool esEnlaceDeMusica(String enlace) {
+  final h = anfitrionCrudoDeEnlace(enlace);
+  return h != null && esAnfitrionDeMusica(h);
 }
 
 /// Lo que se le dice a la persona cuando el enlace no es de un servicio de
@@ -237,7 +278,7 @@ class ListaMusica {
     }
     // Solo servicios de música conocidos: un enlace de mapa, de ruta o de
     // cualquier otro sitio no sube a la nube como «lista» (B7-M5).
-    if (r.valido && !esAnfitrionDeMusica(Uri.parse(r.enlace!).host)) {
+    if (enlace.startsWith('https://') && !esEnlaceDeMusica(enlace)) {
       e.add(errorServicioDeMusicaNoPermitido);
     }
     if (orden < 1 || orden > 20) e.add('orden de 1 a 20');
