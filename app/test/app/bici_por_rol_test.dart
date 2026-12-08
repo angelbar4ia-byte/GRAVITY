@@ -310,12 +310,12 @@ void main() {
   });
 
   group('esPantallaSensible: rutas y contacto, sin capturas', () {
-    test('B6 y B8 sí; el resto de la bicicleta se puede capturar', () {
+    test('B2, B6, B8 y B9 sí (B7-M4); el resto de la bicicleta se puede capturar', () {
       for (final rol in [Rol.dueno, Rol.coadministrador, Rol.familiar]) {
         for (final d in DestinoBici.values) {
           expect(
             esPantallaSensible(d.ruta, rol),
-            d.llevaUbicacion,
+            d.protegeCaptura,
             reason: '${rol.name} ${d.name}',
           );
         }
@@ -584,7 +584,7 @@ void main() {
   });
 
   group('las rutas y el contacto piden FLAG_SECURE en la app', () {
-    testWidgets('dueño en el teléfono: se protege solo en B6 y B8', (tester) async {
+    testWidgets('dueño en el teléfono: se protege en B2, B6, B8 y B9', (tester) async {
       final protector = ProtectorRegistrador();
       await montarApp(
         tester,
@@ -604,10 +604,13 @@ void main() {
       expect(protector.segura, isTrue, reason: 'las rutas, no');
       await irA(tester, DestinoBici.planear.ruta);
       await aplicado();
-      expect(protector.segura, isFalse);
+      expect(protector.segura, isTrue, reason: 'Planear enseña la ruta (B7-M4)');
       await irA(tester, RutasBicicleta.seguridad);
       await aplicado();
       expect(protector.segura, isTrue, reason: 'el contacto, tampoco');
+      await irA(tester, DestinoBici.ajustes.ruta);
+      await aplicado();
+      expect(protector.segura, isTrue, reason: 'Ajustes enseña los enlaces (B7-M4)');
     });
   });
 }
