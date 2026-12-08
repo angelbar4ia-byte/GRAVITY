@@ -5,10 +5,12 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../../app/musica/proveedores_musica.dart' show ActividadDeMusica;
 import '../../../app/pantallas/marco_pantalla.dart';
 import '../../../diseno/diseno.dart';
 import '../../../nucleo/contratos/roles.dart';
 import '../../../nucleo/contratos/rutas.dart';
+import '../../habitos/musica/boton_musica_para.dart';
 import '../casos_uso/servicio_alimentacion.dart';
 import '../datos/perfiles.dart';
 import '../datos/modelos.dart';
@@ -253,6 +255,14 @@ class _ListaDias extends ConsumerWidget {
                 ),
               ],
             ),
+          ),
+        // «Música» para cocinar: un toque abre tu lista de cocinar. No sale en
+        // la vista de solo lectura (la de la cuidadora) ni donde no hay Música
+        // (tablet pública, cuidador, Hogar): ahí no se dibuja ni se consulta.
+        if (!soloLectura)
+          const BotonMusicaPara(
+            actividad: ActividadDeMusica.cocinar,
+            margen: EdgeInsets.only(bottom: 12),
           ),
         if (perfil.texturaBlanda) _TarjetaPerfil(perfil: perfil),
         for (var d = 0; d < 7; d++)

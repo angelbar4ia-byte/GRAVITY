@@ -19,12 +19,16 @@ import 'package:habitos_dominio/habitos_dominio.dart' hide EstadoDiaPlan;
 import '../../../../app/avisos/con_avisos.dart' show tipoEquipoAvisosProvider;
 import '../../../../app/gimnasio/acceso_gimnasio.dart';
 import '../../../../app/gimnasio/proveedores_gimnasio.dart';
+import '../../../../app/musica/proveedores_musica.dart'
+    show ActividadDeMusica;
 import '../../../../diseno/gimnasio/gimnasio.dart';
+import '../../../../diseno/musica/musica.dart' show TamanoBotonMusica;
 import '../../../../diseno/proveedores.dart' show relojProvider;
 import '../../../../diseno/valores_diseno.dart';
 import '../../../../nucleo/avisos/repositorio_avisos.dart'
     show TipoEquipoAvisos;
 import '../../estado/proveedores.dart' show versionHabitosProvider;
+import '../../musica/boton_musica_para.dart';
 import '../casos_uso/controlador_sesion.dart';
 import '../casos_uso/servicio_gimnasio.dart';
 import '../datos/modelos_gimnasio.dart';
@@ -448,6 +452,12 @@ class _VistaRegenerativa extends StatelessWidget {
             style: v.lectura(tamano: 15, color: v.textoTenue),
           ),
           const SizedBox(height: 12),
+          // «Música» de la regenerativa (R1 y R2): un toque.
+          const BotonMusicaPara(
+            actividad: ActividadDeMusica.regenerativo,
+            tamano: TamanoBotonMusica.grande,
+            margen: EdgeInsets.only(bottom: 12),
+          ),
           for (var i = 0; i < r.bloques.length; i++)
             CheckboxListTile(
               key: ValueKey('bloque-$i'),
@@ -511,6 +521,13 @@ class _VistaFuerza extends ConsumerWidget {
               '${c.ejercicios.length}',
               style: v.numero(tamano: 14, color: v.textoTenue),
             ),
+          // «Música» de la sesión de fuerza: un toque; el cronómetro y el
+          // descanso se calculan con instantes y siguen contando.
+          BotonMusicaPara(
+            actividad: ActividadDeMusica.fuerza,
+            tamano: TamanoBotonMusica.grande,
+            margen: EdgeInsets.only(top: v.espacio),
+          ),
           SizedBox(height: v.espacio * 2),
         ];
         final pie = Text(

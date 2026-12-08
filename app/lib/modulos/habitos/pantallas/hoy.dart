@@ -6,6 +6,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../../app/musica/proveedores_musica.dart'
+    show RutasMusica, musicaDisponibleProvider;
 import '../../../app/pantallas/marco_pantalla.dart';
 import '../../../diseno/diseno.dart';
 import '../../../nucleo/contratos/roles.dart';
@@ -156,6 +158,15 @@ class _CuerpoHoy extends ConsumerWidget {
             title: const Text('Bicicleta'),
             onTap: () => context.go('${Rutas.habitos}/bicicleta'),
           ),
+          // «Música» solo donde existe (no en la tablet pública ni para quien
+          // no usa Hábitos): ahí no se dibuja ni se consulta nada.
+          if (ref.watch(musicaDisponibleProvider))
+            ListTile(
+              key: const ValueKey('hoy-musica'),
+              leading: const Icon(Icons.music_note_outlined),
+              title: const Text('Música'),
+              onTap: () => context.go(RutasMusica.lista),
+            ),
           ListTile(
             leading: const Icon(Icons.auto_stories_outlined),
             title: const Text('Espiritual'),

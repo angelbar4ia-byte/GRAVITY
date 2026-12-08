@@ -18,10 +18,14 @@ import '../../../../app/avisos/con_avisos.dart' show tipoEquipoAvisosProvider;
 import '../../../../app/bicicleta/acceso_bicicleta.dart';
 import '../../../../app/bicicleta/proveedores_bicicleta.dart'
     show contactoDeEmergenciaProvider, enlacesExternosProvider;
+import '../../../../app/musica/proveedores_musica.dart'
+    show ActividadDeMusica, musicaDisponibleProvider;
 import '../../../../diseno/bici/bici.dart' as ui;
 import '../../../../diseno/componentes/tarjeta_modulo.dart';
+import '../../../../diseno/musica/musica.dart' show TamanoBotonMusica;
 import '../../../../diseno/valores_diseno.dart';
 import '../../../../nucleo/bici/ubicacion_local.dart';
+import '../../musica/boton_musica_para.dart';
 import '../casos_uso/servicio_bicicleta.dart';
 import '../datos/modelos_bici.dart';
 import '../estado/proveedores_bici.dart';
@@ -398,8 +402,13 @@ class _EstadoCuerpo extends ConsumerState<_Cuerpo> {
       for (final e in _s.mantenimientoDe(d))
         if (e.estado == dom.EstadoTarea.sinRegistro) nombreTarea(e.tarea),
     ];
+    // Con Música disponible, la lista de la bici la da el botón compartido
+    // («Música», actividad `bicicleta`, la sugerida del puerto neutral: ve
+    // también las listas que sirven a varias actividades). Sin ella (la tablet
+    // pública no tiene Música) queda el «Abrir mi lista» de antes.
+    final conMusica = ref.watch(musicaDisponibleProvider);
     final enlaces = <ui.EnlaceVista>[
-      if (d.listasDeBici.isNotEmpty)
+      if (!conMusica && d.listasDeBici.isNotEmpty)
         ui.EnlaceVista(
           tipo: ui.TipoEnlace.musica,
           texto: ui.TextosBici.abrirMiLista,
@@ -578,6 +587,13 @@ class _EstadoCuerpo extends ConsumerState<_Cuerpo> {
           alElegir: (c) =>
               _seguro(() => _s.guardarClima(p.fecha, climaDominio(c))),
         ),
+        if (conMusica) ...[
+          gap,
+          const BotonMusicaPara(
+            actividad: ActividadDeMusica.bicicleta,
+            tamano: TamanoBotonMusica.grande,
+          ),
+        ],
         if (enlaces.isNotEmpty) ...[
           gap,
           ui.ListaEnlaces(enlaces: enlaces),

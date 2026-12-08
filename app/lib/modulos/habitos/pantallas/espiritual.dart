@@ -7,6 +7,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:habitos_dominio/habitos_dominio.dart';
 
+import '../../../app/musica/proveedores_musica.dart' show ActividadDeMusica;
 import '../../../app/pantallas/marco_pantalla.dart';
 import '../../../app/sensibles/puerta_reservada.dart';
 import '../../../diseno/diseno.dart';
@@ -16,6 +17,7 @@ import '../casos_uso/servicio_diario.dart';
 import '../datos/biblia.dart';
 import '../datos/repositorio_agenda.dart';
 import '../estado/proveedores.dart';
+import '../musica/boton_musica_para.dart';
 import 'lector.dart';
 
 String _ruta(String s) => '${Rutas.habitos}/$s';
@@ -283,6 +285,12 @@ class _DevocionalEstado extends ConsumerState<PantallaDevocional> {
           body: ListView(
             padding: const EdgeInsets.all(16),
             children: [
+              // «Música» para orar: un toque. La pantalla ya es reservada (PIN y
+              // sin capturas): el botón hereda esa protección.
+              const BotonMusicaPara(
+                actividad: ActividadDeMusica.devocional,
+                margen: EdgeInsets.only(bottom: 8),
+              ),
               SwitchListTile(
                 title: const Text('Versión breve (5 minutos)'),
                 value: breve,
@@ -357,6 +365,11 @@ class _OracionEstado extends ConsumerState<PantallaOracion> {
               return ListView(
                 padding: const EdgeInsets.all(16),
                 children: [
+                  // «Música» para orar: un toque (la pantalla ya es reservada).
+                  const BotonMusicaPara(
+                    actividad: ActividadDeMusica.devocional,
+                    margen: EdgeInsets.only(bottom: 8),
+                  ),
                   Row(
                     children: [
                       Expanded(

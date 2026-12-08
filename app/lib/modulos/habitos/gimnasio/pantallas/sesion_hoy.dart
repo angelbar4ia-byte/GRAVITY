@@ -15,8 +15,12 @@ import 'package:habitos_dominio/habitos_dominio.dart' hide EstadoDiaPlan;
 
 import '../../../../app/gimnasio/acceso_gimnasio.dart';
 import '../../../../diseno/gimnasio/gimnasio.dart';
+import '../../../../diseno/musica/musica.dart' show TamanoBotonMusica;
+import '../../../../app/musica/proveedores_musica.dart'
+    show ActividadDeMusica;
 import '../../../../diseno/valores_diseno.dart';
 import '../../estado/proveedores.dart' show versionHabitosProvider;
+import '../../musica/boton_musica_para.dart';
 import '../datos/modelos_gimnasio.dart';
 import '../estado/proveedores_gimnasio.dart';
 import 'aviso_banco.dart';
@@ -170,6 +174,15 @@ class _Contenido extends ConsumerWidget {
           ),
         ],
         gap,
+        // «Música» de la sesión (la lista de `fuerza` o de `regenerativo`): un
+        // toque, nada se abre solo y no se guarda qué se abrió.
+        BotonMusicaPara(
+          actividad: h.esFuerza
+              ? ActividadDeMusica.fuerza
+              : ActividadDeMusica.regenerativo,
+          tamano: TamanoBotonMusica.grande,
+          margen: EdgeInsets.only(bottom: v.espacio * 2),
+        ),
         if (h.contenidoEnRevision) ...[
           const TarjetaContenidoEnRevision(compacta: true),
           gap,

@@ -14,12 +14,14 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:habitos_dominio/habitos_dominio.dart';
 
+import '../../../app/musica/proveedores_musica.dart' show ActividadDeMusica;
 import '../../../app/pantallas/marco_pantalla.dart';
 import '../../../app/sensibles/puerta_reservada.dart';
 import '../../../diseno/diseno.dart';
 import '../../../nucleo/contratos/roles.dart';
 import '../../../nucleo/contratos/rutas.dart';
 import '../datos/modelos_agenda.dart';
+import '../musica/boton_musica_para.dart';
 import '../estado/proveedores.dart';
 
 String _ruta(String s) => '${Rutas.habitos}/$s';
@@ -141,6 +143,11 @@ class _LectorEstado extends ConsumerState<PantallaLector> {
             return ListView(
               padding: const EdgeInsets.all(16),
               children: [
+                // «Música» para leer (la Biblia y también los libros): un toque.
+                const BotonMusicaPara(
+                  actividad: ActividadDeMusica.leer,
+                  margen: EdgeInsets.only(bottom: 8),
+                ),
                 Row(
                   children: [
                     Expanded(

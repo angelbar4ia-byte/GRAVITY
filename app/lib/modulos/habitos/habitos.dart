@@ -27,10 +27,12 @@ import 'bicicleta/pantallas_bicicleta.dart' show pantallaDeBicicleta;
 import 'gimnasio/estado/proveedores_gimnasio.dart'
     show conteoGimnasioHoyProvider, idObjetivoEntrenamientoProvider;
 import 'gimnasio/pantallas_gimnasio.dart' show pantallaDeGimnasio;
+import 'musica/pantallas_musica.dart' show pantallaDeMusica;
 import '../../app/bicicleta/proveedores_bicicleta.dart'
     show hayBloquesDeBiciProvider;
 import '../../app/bicicleta/rutas_bicicleta.dart' show pantallaBicicletaProvider;
 import '../../app/gimnasio/rutas_gimnasio.dart' show pantallaGimnasioProvider;
+import '../../app/musica/rutas_musica.dart' show pantallaMusicaProvider;
 import '../../app/pantallas/registros_atencion.dart'
     show explicacionDeRegistroProvider;
 import '../../app/sesion_efectiva.dart' show sesionEfectivaProvider;
@@ -175,6 +177,8 @@ List<Override> get sobrescriturasHabitos => [
   pantallaGimnasioProvider.overrideWithValue(pantallaDeGimnasio),
   // Las pantallas reales de «Bicicleta» (B1 a B9) en lugar de las maquetas.
   pantallaBicicletaProvider.overrideWithValue(pantallaDeBicicleta),
+  // Las pantallas reales de «Música» (M1, M2 y M4) en lugar de las maquetas.
+  pantallaMusicaProvider.overrideWithValue(pantallaDeMusica),
   // «Por revisar»: una salida compartida que el servidor negó por falta de
   // consentimiento (55000) se explica con «Activa el modo pareja».
   explicacionDeRegistroProvider.overrideWithValue(

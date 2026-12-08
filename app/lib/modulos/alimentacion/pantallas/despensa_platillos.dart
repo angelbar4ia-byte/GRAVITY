@@ -9,8 +9,10 @@ library;
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../app/musica/proveedores_musica.dart' show ActividadDeMusica;
 import '../../../diseno/diseno.dart';
 import '../../../nucleo/contratos/roles.dart';
+import '../../habitos/musica/boton_musica_para.dart';
 import '../casos_uso/sugerir_platillos.dart';
 import '../datos/modelos.dart';
 import '../estado/proveedores.dart';
@@ -98,6 +100,11 @@ class _Estado extends ConsumerState<PantallaDespensaPlatillos> {
                 return ListView(
                   padding: const EdgeInsets.all(16),
                   children: [
+                    // «Música» para cocinar (un toque; oculto sin Música).
+                    const BotonMusicaPara(
+                      actividad: ActividadDeMusica.cocinar,
+                      margen: EdgeInsets.only(bottom: 12),
+                    ),
                     Text(
                       'Con lo que hay en tu despensa',
                       style: v.titulo(tamano: 18, color: v.etiqueta),

@@ -20,6 +20,8 @@ import '../../../../app/avisos/con_avisos.dart' show tipoEquipoAvisosProvider;
 import '../../../../app/bicicleta/acceso_bicicleta.dart';
 import '../../../../app/bicicleta/proveedores_bicicleta.dart'
     show ubicacionLocalProvider;
+import '../../../../app/musica/proveedores_musica.dart'
+    show RutasMusica, musicaDisponibleProvider;
 import '../../../../diseno/bici/bici.dart' as ui;
 import '../../../../diseno/componentes/tarjeta_modulo.dart';
 import '../../../../diseno/valores_diseno.dart';
@@ -388,6 +390,18 @@ class _EstadoCuerpo extends ConsumerState<_Cuerpo> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
+              // Música es un módulo propio (varias actividades por lista, poner
+              // primero, deshacer): esta tarjeta lleva a él donde existe.
+              if (ref.watch(musicaDisponibleProvider))
+                Align(
+                  alignment: AlignmentDirectional.centerStart,
+                  child: TextButton.icon(
+                    key: const ValueKey('bici-ir-a-musica'),
+                    onPressed: () => context.go(RutasMusica.lista),
+                    icon: const Icon(Icons.queue_music_outlined),
+                    label: const Text('Ver todas mis listas en Música'),
+                  ),
+                ),
               for (final l in d.listas)
                 ListTile(
                   key: ValueKey('bici-lista-${l.id}'),
