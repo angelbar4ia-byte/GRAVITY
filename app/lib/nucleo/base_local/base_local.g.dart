@@ -8039,6 +8039,456 @@ class MusicaListasCompanion extends UpdateCompanion<MusicaListaFila> {
   }
 }
 
+class $BiciSalidaCompartidaTable extends BiciSalidaCompartida
+    with TableInfo<$BiciSalidaCompartidaTable, BiciSalidaCompartidaFila> {
+  @override
+  final GeneratedDatabase attachedDatabase;
+  final String? _alias;
+  $BiciSalidaCompartidaTable(this.attachedDatabase, [this._alias]);
+  static const VerificationMeta _personaIdMeta = const VerificationMeta(
+    'personaId',
+  );
+  @override
+  late final GeneratedColumn<String> personaId = GeneratedColumn<String>(
+    'persona_id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _fechaMeta = const VerificationMeta('fecha');
+  @override
+  late final GeneratedColumn<String> fecha = GeneratedColumn<String>(
+    'fecha',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _inicioMeta = const VerificationMeta('inicio');
+  @override
+  late final GeneratedColumn<String> inicio = GeneratedColumn<String>(
+    'inicio',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _duracionPrevistaMinMeta =
+      const VerificationMeta('duracionPrevistaMin');
+  @override
+  late final GeneratedColumn<int> duracionPrevistaMin = GeneratedColumn<int>(
+    'duracion_prevista_min',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _porCompartirMeta = const VerificationMeta(
+    'porCompartir',
+  );
+  @override
+  late final GeneratedColumn<bool> porCompartir = GeneratedColumn<bool>(
+    'por_compartir',
+    aliasedName,
+    false,
+    type: DriftSqlType.bool,
+    requiredDuringInsert: false,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'CHECK ("por_compartir" IN (0, 1))',
+    ),
+    defaultValue: const Constant(false),
+  );
+  static const VerificationMeta _modificadoEnMeta = const VerificationMeta(
+    'modificadoEn',
+  );
+  @override
+  late final GeneratedColumn<DateTime> modificadoEn = GeneratedColumn<DateTime>(
+    'modificado_en',
+    aliasedName,
+    false,
+    type: DriftSqlType.dateTime,
+    requiredDuringInsert: true,
+  );
+  @override
+  List<GeneratedColumn> get $columns => [
+    personaId,
+    fecha,
+    inicio,
+    duracionPrevistaMin,
+    porCompartir,
+    modificadoEn,
+  ];
+  @override
+  String get aliasedName => _alias ?? actualTableName;
+  @override
+  String get actualTableName => $name;
+  static const String $name = 'bici_salida_compartida';
+  @override
+  VerificationContext validateIntegrity(
+    Insertable<BiciSalidaCompartidaFila> instance, {
+    bool isInserting = false,
+  }) {
+    final context = VerificationContext();
+    final data = instance.toColumns(true);
+    if (data.containsKey('persona_id')) {
+      context.handle(
+        _personaIdMeta,
+        personaId.isAcceptableOrUnknown(data['persona_id']!, _personaIdMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_personaIdMeta);
+    }
+    if (data.containsKey('fecha')) {
+      context.handle(
+        _fechaMeta,
+        fecha.isAcceptableOrUnknown(data['fecha']!, _fechaMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_fechaMeta);
+    }
+    if (data.containsKey('inicio')) {
+      context.handle(
+        _inicioMeta,
+        inicio.isAcceptableOrUnknown(data['inicio']!, _inicioMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_inicioMeta);
+    }
+    if (data.containsKey('duracion_prevista_min')) {
+      context.handle(
+        _duracionPrevistaMinMeta,
+        duracionPrevistaMin.isAcceptableOrUnknown(
+          data['duracion_prevista_min']!,
+          _duracionPrevistaMinMeta,
+        ),
+      );
+    } else if (isInserting) {
+      context.missing(_duracionPrevistaMinMeta);
+    }
+    if (data.containsKey('por_compartir')) {
+      context.handle(
+        _porCompartirMeta,
+        porCompartir.isAcceptableOrUnknown(
+          data['por_compartir']!,
+          _porCompartirMeta,
+        ),
+      );
+    }
+    if (data.containsKey('modificado_en')) {
+      context.handle(
+        _modificadoEnMeta,
+        modificadoEn.isAcceptableOrUnknown(
+          data['modificado_en']!,
+          _modificadoEnMeta,
+        ),
+      );
+    } else if (isInserting) {
+      context.missing(_modificadoEnMeta);
+    }
+    return context;
+  }
+
+  @override
+  Set<GeneratedColumn> get $primaryKey => {personaId, fecha};
+  @override
+  BiciSalidaCompartidaFila map(
+    Map<String, dynamic> data, {
+    String? tablePrefix,
+  }) {
+    final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
+    return BiciSalidaCompartidaFila(
+      personaId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}persona_id'],
+      )!,
+      fecha: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}fecha'],
+      )!,
+      inicio: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}inicio'],
+      )!,
+      duracionPrevistaMin: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}duracion_prevista_min'],
+      )!,
+      porCompartir: attachedDatabase.typeMapping.read(
+        DriftSqlType.bool,
+        data['${effectivePrefix}por_compartir'],
+      )!,
+      modificadoEn: attachedDatabase.typeMapping.read(
+        DriftSqlType.dateTime,
+        data['${effectivePrefix}modificado_en'],
+      )!,
+    );
+  }
+
+  @override
+  $BiciSalidaCompartidaTable createAlias(String alias) {
+    return $BiciSalidaCompartidaTable(attachedDatabase, alias);
+  }
+}
+
+class BiciSalidaCompartidaFila extends DataClass
+    implements Insertable<BiciSalidaCompartidaFila> {
+  final String personaId;
+
+  /// `AAAA-MM-DD`.
+  final String fecha;
+
+  /// `HH:MM`.
+  final String inicio;
+  final int duracionPrevistaMin;
+
+  /// `true` si se planeó sin poder confirmar el vínculo (sin señal): no se subió
+  /// nada. Sube sola cuando se confirma que el vínculo está vigente; si se
+  /// confirma que no lo hay, se borra.
+  final bool porCompartir;
+  final DateTime modificadoEn;
+  const BiciSalidaCompartidaFila({
+    required this.personaId,
+    required this.fecha,
+    required this.inicio,
+    required this.duracionPrevistaMin,
+    required this.porCompartir,
+    required this.modificadoEn,
+  });
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    map['persona_id'] = Variable<String>(personaId);
+    map['fecha'] = Variable<String>(fecha);
+    map['inicio'] = Variable<String>(inicio);
+    map['duracion_prevista_min'] = Variable<int>(duracionPrevistaMin);
+    map['por_compartir'] = Variable<bool>(porCompartir);
+    map['modificado_en'] = Variable<DateTime>(modificadoEn);
+    return map;
+  }
+
+  BiciSalidaCompartidaCompanion toCompanion(bool nullToAbsent) {
+    return BiciSalidaCompartidaCompanion(
+      personaId: Value(personaId),
+      fecha: Value(fecha),
+      inicio: Value(inicio),
+      duracionPrevistaMin: Value(duracionPrevistaMin),
+      porCompartir: Value(porCompartir),
+      modificadoEn: Value(modificadoEn),
+    );
+  }
+
+  factory BiciSalidaCompartidaFila.fromJson(
+    Map<String, dynamic> json, {
+    ValueSerializer? serializer,
+  }) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return BiciSalidaCompartidaFila(
+      personaId: serializer.fromJson<String>(json['personaId']),
+      fecha: serializer.fromJson<String>(json['fecha']),
+      inicio: serializer.fromJson<String>(json['inicio']),
+      duracionPrevistaMin: serializer.fromJson<int>(
+        json['duracionPrevistaMin'],
+      ),
+      porCompartir: serializer.fromJson<bool>(json['porCompartir']),
+      modificadoEn: serializer.fromJson<DateTime>(json['modificadoEn']),
+    );
+  }
+  @override
+  Map<String, dynamic> toJson({ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return <String, dynamic>{
+      'personaId': serializer.toJson<String>(personaId),
+      'fecha': serializer.toJson<String>(fecha),
+      'inicio': serializer.toJson<String>(inicio),
+      'duracionPrevistaMin': serializer.toJson<int>(duracionPrevistaMin),
+      'porCompartir': serializer.toJson<bool>(porCompartir),
+      'modificadoEn': serializer.toJson<DateTime>(modificadoEn),
+    };
+  }
+
+  BiciSalidaCompartidaFila copyWith({
+    String? personaId,
+    String? fecha,
+    String? inicio,
+    int? duracionPrevistaMin,
+    bool? porCompartir,
+    DateTime? modificadoEn,
+  }) => BiciSalidaCompartidaFila(
+    personaId: personaId ?? this.personaId,
+    fecha: fecha ?? this.fecha,
+    inicio: inicio ?? this.inicio,
+    duracionPrevistaMin: duracionPrevistaMin ?? this.duracionPrevistaMin,
+    porCompartir: porCompartir ?? this.porCompartir,
+    modificadoEn: modificadoEn ?? this.modificadoEn,
+  );
+  BiciSalidaCompartidaFila copyWithCompanion(
+    BiciSalidaCompartidaCompanion data,
+  ) {
+    return BiciSalidaCompartidaFila(
+      personaId: data.personaId.present ? data.personaId.value : this.personaId,
+      fecha: data.fecha.present ? data.fecha.value : this.fecha,
+      inicio: data.inicio.present ? data.inicio.value : this.inicio,
+      duracionPrevistaMin: data.duracionPrevistaMin.present
+          ? data.duracionPrevistaMin.value
+          : this.duracionPrevistaMin,
+      porCompartir: data.porCompartir.present
+          ? data.porCompartir.value
+          : this.porCompartir,
+      modificadoEn: data.modificadoEn.present
+          ? data.modificadoEn.value
+          : this.modificadoEn,
+    );
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('BiciSalidaCompartidaFila(')
+          ..write('personaId: $personaId, ')
+          ..write('fecha: $fecha, ')
+          ..write('inicio: $inicio, ')
+          ..write('duracionPrevistaMin: $duracionPrevistaMin, ')
+          ..write('porCompartir: $porCompartir, ')
+          ..write('modificadoEn: $modificadoEn')
+          ..write(')'))
+        .toString();
+  }
+
+  @override
+  int get hashCode => Object.hash(
+    personaId,
+    fecha,
+    inicio,
+    duracionPrevistaMin,
+    porCompartir,
+    modificadoEn,
+  );
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is BiciSalidaCompartidaFila &&
+          other.personaId == this.personaId &&
+          other.fecha == this.fecha &&
+          other.inicio == this.inicio &&
+          other.duracionPrevistaMin == this.duracionPrevistaMin &&
+          other.porCompartir == this.porCompartir &&
+          other.modificadoEn == this.modificadoEn);
+}
+
+class BiciSalidaCompartidaCompanion
+    extends UpdateCompanion<BiciSalidaCompartidaFila> {
+  final Value<String> personaId;
+  final Value<String> fecha;
+  final Value<String> inicio;
+  final Value<int> duracionPrevistaMin;
+  final Value<bool> porCompartir;
+  final Value<DateTime> modificadoEn;
+  final Value<int> rowid;
+  const BiciSalidaCompartidaCompanion({
+    this.personaId = const Value.absent(),
+    this.fecha = const Value.absent(),
+    this.inicio = const Value.absent(),
+    this.duracionPrevistaMin = const Value.absent(),
+    this.porCompartir = const Value.absent(),
+    this.modificadoEn = const Value.absent(),
+    this.rowid = const Value.absent(),
+  });
+  BiciSalidaCompartidaCompanion.insert({
+    required String personaId,
+    required String fecha,
+    required String inicio,
+    required int duracionPrevistaMin,
+    this.porCompartir = const Value.absent(),
+    required DateTime modificadoEn,
+    this.rowid = const Value.absent(),
+  }) : personaId = Value(personaId),
+       fecha = Value(fecha),
+       inicio = Value(inicio),
+       duracionPrevistaMin = Value(duracionPrevistaMin),
+       modificadoEn = Value(modificadoEn);
+  static Insertable<BiciSalidaCompartidaFila> custom({
+    Expression<String>? personaId,
+    Expression<String>? fecha,
+    Expression<String>? inicio,
+    Expression<int>? duracionPrevistaMin,
+    Expression<bool>? porCompartir,
+    Expression<DateTime>? modificadoEn,
+    Expression<int>? rowid,
+  }) {
+    return RawValuesInsertable({
+      if (personaId != null) 'persona_id': personaId,
+      if (fecha != null) 'fecha': fecha,
+      if (inicio != null) 'inicio': inicio,
+      if (duracionPrevistaMin != null)
+        'duracion_prevista_min': duracionPrevistaMin,
+      if (porCompartir != null) 'por_compartir': porCompartir,
+      if (modificadoEn != null) 'modificado_en': modificadoEn,
+      if (rowid != null) 'rowid': rowid,
+    });
+  }
+
+  BiciSalidaCompartidaCompanion copyWith({
+    Value<String>? personaId,
+    Value<String>? fecha,
+    Value<String>? inicio,
+    Value<int>? duracionPrevistaMin,
+    Value<bool>? porCompartir,
+    Value<DateTime>? modificadoEn,
+    Value<int>? rowid,
+  }) {
+    return BiciSalidaCompartidaCompanion(
+      personaId: personaId ?? this.personaId,
+      fecha: fecha ?? this.fecha,
+      inicio: inicio ?? this.inicio,
+      duracionPrevistaMin: duracionPrevistaMin ?? this.duracionPrevistaMin,
+      porCompartir: porCompartir ?? this.porCompartir,
+      modificadoEn: modificadoEn ?? this.modificadoEn,
+      rowid: rowid ?? this.rowid,
+    );
+  }
+
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    if (personaId.present) {
+      map['persona_id'] = Variable<String>(personaId.value);
+    }
+    if (fecha.present) {
+      map['fecha'] = Variable<String>(fecha.value);
+    }
+    if (inicio.present) {
+      map['inicio'] = Variable<String>(inicio.value);
+    }
+    if (duracionPrevistaMin.present) {
+      map['duracion_prevista_min'] = Variable<int>(duracionPrevistaMin.value);
+    }
+    if (porCompartir.present) {
+      map['por_compartir'] = Variable<bool>(porCompartir.value);
+    }
+    if (modificadoEn.present) {
+      map['modificado_en'] = Variable<DateTime>(modificadoEn.value);
+    }
+    if (rowid.present) {
+      map['rowid'] = Variable<int>(rowid.value);
+    }
+    return map;
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('BiciSalidaCompartidaCompanion(')
+          ..write('personaId: $personaId, ')
+          ..write('fecha: $fecha, ')
+          ..write('inicio: $inicio, ')
+          ..write('duracionPrevistaMin: $duracionPrevistaMin, ')
+          ..write('porCompartir: $porCompartir, ')
+          ..write('modificadoEn: $modificadoEn, ')
+          ..write('rowid: $rowid')
+          ..write(')'))
+        .toString();
+  }
+}
+
 abstract class _$BaseLocal extends GeneratedDatabase {
   _$BaseLocal(QueryExecutor e) : super(e);
   $BaseLocalManager get managers => $BaseLocalManager(this);
@@ -8055,6 +8505,8 @@ abstract class _$BaseLocal extends GeneratedDatabase {
       $BiciMantenimientosTable(this);
   late final $BiciSalidasTable biciSalidas = $BiciSalidasTable(this);
   late final $MusicaListasTable musicaListas = $MusicaListasTable(this);
+  late final $BiciSalidaCompartidaTable biciSalidaCompartida =
+      $BiciSalidaCompartidaTable(this);
   @override
   Iterable<TableInfo<Table, Object?>> get allTables =>
       allSchemaEntities.whereType<TableInfo<Table, Object?>>();
@@ -8072,6 +8524,7 @@ abstract class _$BaseLocal extends GeneratedDatabase {
     biciMantenimientos,
     biciSalidas,
     musicaListas,
+    biciSalidaCompartida,
   ];
 }
 
@@ -12041,6 +12494,259 @@ typedef $$MusicaListasTableProcessedTableManager =
       MusicaListaFila,
       PrefetchHooks Function()
     >;
+typedef $$BiciSalidaCompartidaTableCreateCompanionBuilder =
+    BiciSalidaCompartidaCompanion Function({
+      required String personaId,
+      required String fecha,
+      required String inicio,
+      required int duracionPrevistaMin,
+      Value<bool> porCompartir,
+      required DateTime modificadoEn,
+      Value<int> rowid,
+    });
+typedef $$BiciSalidaCompartidaTableUpdateCompanionBuilder =
+    BiciSalidaCompartidaCompanion Function({
+      Value<String> personaId,
+      Value<String> fecha,
+      Value<String> inicio,
+      Value<int> duracionPrevistaMin,
+      Value<bool> porCompartir,
+      Value<DateTime> modificadoEn,
+      Value<int> rowid,
+    });
+
+class $$BiciSalidaCompartidaTableFilterComposer
+    extends Composer<_$BaseLocal, $BiciSalidaCompartidaTable> {
+  $$BiciSalidaCompartidaTableFilterComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnFilters<String> get personaId => $composableBuilder(
+    column: $table.personaId,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get fecha => $composableBuilder(
+    column: $table.fecha,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get inicio => $composableBuilder(
+    column: $table.inicio,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get duracionPrevistaMin => $composableBuilder(
+    column: $table.duracionPrevistaMin,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<bool> get porCompartir => $composableBuilder(
+    column: $table.porCompartir,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<DateTime> get modificadoEn => $composableBuilder(
+    column: $table.modificadoEn,
+    builder: (column) => ColumnFilters(column),
+  );
+}
+
+class $$BiciSalidaCompartidaTableOrderingComposer
+    extends Composer<_$BaseLocal, $BiciSalidaCompartidaTable> {
+  $$BiciSalidaCompartidaTableOrderingComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnOrderings<String> get personaId => $composableBuilder(
+    column: $table.personaId,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get fecha => $composableBuilder(
+    column: $table.fecha,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get inicio => $composableBuilder(
+    column: $table.inicio,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get duracionPrevistaMin => $composableBuilder(
+    column: $table.duracionPrevistaMin,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<bool> get porCompartir => $composableBuilder(
+    column: $table.porCompartir,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<DateTime> get modificadoEn => $composableBuilder(
+    column: $table.modificadoEn,
+    builder: (column) => ColumnOrderings(column),
+  );
+}
+
+class $$BiciSalidaCompartidaTableAnnotationComposer
+    extends Composer<_$BaseLocal, $BiciSalidaCompartidaTable> {
+  $$BiciSalidaCompartidaTableAnnotationComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  GeneratedColumn<String> get personaId =>
+      $composableBuilder(column: $table.personaId, builder: (column) => column);
+
+  GeneratedColumn<String> get fecha =>
+      $composableBuilder(column: $table.fecha, builder: (column) => column);
+
+  GeneratedColumn<String> get inicio =>
+      $composableBuilder(column: $table.inicio, builder: (column) => column);
+
+  GeneratedColumn<int> get duracionPrevistaMin => $composableBuilder(
+    column: $table.duracionPrevistaMin,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<bool> get porCompartir => $composableBuilder(
+    column: $table.porCompartir,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<DateTime> get modificadoEn => $composableBuilder(
+    column: $table.modificadoEn,
+    builder: (column) => column,
+  );
+}
+
+class $$BiciSalidaCompartidaTableTableManager
+    extends
+        RootTableManager<
+          _$BaseLocal,
+          $BiciSalidaCompartidaTable,
+          BiciSalidaCompartidaFila,
+          $$BiciSalidaCompartidaTableFilterComposer,
+          $$BiciSalidaCompartidaTableOrderingComposer,
+          $$BiciSalidaCompartidaTableAnnotationComposer,
+          $$BiciSalidaCompartidaTableCreateCompanionBuilder,
+          $$BiciSalidaCompartidaTableUpdateCompanionBuilder,
+          (
+            BiciSalidaCompartidaFila,
+            BaseReferences<
+              _$BaseLocal,
+              $BiciSalidaCompartidaTable,
+              BiciSalidaCompartidaFila
+            >,
+          ),
+          BiciSalidaCompartidaFila,
+          PrefetchHooks Function()
+        > {
+  $$BiciSalidaCompartidaTableTableManager(
+    _$BaseLocal db,
+    $BiciSalidaCompartidaTable table,
+  ) : super(
+        TableManagerState(
+          db: db,
+          table: table,
+          createFilteringComposer: () =>
+              $$BiciSalidaCompartidaTableFilterComposer($db: db, $table: table),
+          createOrderingComposer: () =>
+              $$BiciSalidaCompartidaTableOrderingComposer(
+                $db: db,
+                $table: table,
+              ),
+          createComputedFieldComposer: () =>
+              $$BiciSalidaCompartidaTableAnnotationComposer(
+                $db: db,
+                $table: table,
+              ),
+          updateCompanionCallback:
+              ({
+                Value<String> personaId = const Value.absent(),
+                Value<String> fecha = const Value.absent(),
+                Value<String> inicio = const Value.absent(),
+                Value<int> duracionPrevistaMin = const Value.absent(),
+                Value<bool> porCompartir = const Value.absent(),
+                Value<DateTime> modificadoEn = const Value.absent(),
+                Value<int> rowid = const Value.absent(),
+              }) => BiciSalidaCompartidaCompanion(
+                personaId: personaId,
+                fecha: fecha,
+                inicio: inicio,
+                duracionPrevistaMin: duracionPrevistaMin,
+                porCompartir: porCompartir,
+                modificadoEn: modificadoEn,
+                rowid: rowid,
+              ),
+          createCompanionCallback:
+              ({
+                required String personaId,
+                required String fecha,
+                required String inicio,
+                required int duracionPrevistaMin,
+                Value<bool> porCompartir = const Value.absent(),
+                required DateTime modificadoEn,
+                Value<int> rowid = const Value.absent(),
+              }) => BiciSalidaCompartidaCompanion.insert(
+                personaId: personaId,
+                fecha: fecha,
+                inicio: inicio,
+                duracionPrevistaMin: duracionPrevistaMin,
+                porCompartir: porCompartir,
+                modificadoEn: modificadoEn,
+                rowid: rowid,
+              ),
+          withReferenceMapper: (p0) => p0
+              .map(
+                (e) => (
+                  e.readTable<
+                    $BiciSalidaCompartidaTable,
+                    BiciSalidaCompartidaFila
+                  >(table),
+                  BaseReferences<
+                    _$BaseLocal,
+                    $BiciSalidaCompartidaTable,
+                    BiciSalidaCompartidaFila
+                  >(db, table, e),
+                ),
+              )
+              .toList(),
+          prefetchHooksCallback: null,
+        ),
+      );
+}
+
+typedef $$BiciSalidaCompartidaTableProcessedTableManager =
+    ProcessedTableManager<
+      _$BaseLocal,
+      $BiciSalidaCompartidaTable,
+      BiciSalidaCompartidaFila,
+      $$BiciSalidaCompartidaTableFilterComposer,
+      $$BiciSalidaCompartidaTableOrderingComposer,
+      $$BiciSalidaCompartidaTableAnnotationComposer,
+      $$BiciSalidaCompartidaTableCreateCompanionBuilder,
+      $$BiciSalidaCompartidaTableUpdateCompanionBuilder,
+      (
+        BiciSalidaCompartidaFila,
+        BaseReferences<
+          _$BaseLocal,
+          $BiciSalidaCompartidaTable,
+          BiciSalidaCompartidaFila
+        >,
+      ),
+      BiciSalidaCompartidaFila,
+      PrefetchHooks Function()
+    >;
 
 class $BaseLocalManager {
   final _$BaseLocal _db;
@@ -12069,4 +12775,6 @@ class $BaseLocalManager {
       $$BiciSalidasTableTableManager(_db, _db.biciSalidas);
   $$MusicaListasTableTableManager get musicaListas =>
       $$MusicaListasTableTableManager(_db, _db.musicaListas);
+  $$BiciSalidaCompartidaTableTableManager get biciSalidaCompartida =>
+      $$BiciSalidaCompartidaTableTableManager(_db, _db.biciSalidaCompartida);
 }

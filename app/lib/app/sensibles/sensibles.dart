@@ -107,6 +107,15 @@ final alBorrarBicicletaProvider =
 final alBorrarRastroBicicletaEnAgendaProvider =
     Provider<Future<void> Function(String personaId)?>((ref) => null);
 
+/// Borra lo que la persona compartió con su pareja (modo pareja o equipo de la
+/// bicicleta): en el equipo, en la cola y con un `DELETE` encolado; con
+/// `revocar` (alcance `todo`) además encola la revocación. La app lo conecta en
+/// el arranque; sin conectar, no borra nada de lo compartido.
+final alBorrarSalidaCompartidaProvider =
+    Provider<Future<void> Function(String personaId, {required bool revocar})?>(
+      (ref) => null,
+    );
+
 final borradoDeMisDatosProvider = Provider<BorradoDeMisDatos>(
   (ref) => BorradoDeMisDatos(
     sobres: ref.watch(almacenDeSobresProvider),
@@ -120,5 +129,6 @@ final borradoDeMisDatosProvider = Provider<BorradoDeMisDatos>(
     alBorrarRastroBicicletaEnAgenda: ref.watch(
       alBorrarRastroBicicletaEnAgendaProvider,
     ),
+    alBorrarSalidaCompartida: ref.watch(alBorrarSalidaCompartidaProvider),
   ),
 );

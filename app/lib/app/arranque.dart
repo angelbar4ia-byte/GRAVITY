@@ -29,6 +29,7 @@ import '../nucleo/cola/bandeja_salida.dart';
 import '../nucleo/cola/cola_sin_conexion.dart';
 import '../nucleo/cola/contrato_gimnasio.dart';
 import '../nucleo/cola/contrato_habitos.dart' show tablasInsertarHabitos;
+import '../nucleo/cola/contrato_pareja_bici.dart' show funcionesPareja;
 import '../nucleo/cola/enviador_supabase.dart';
 
 import 'package:firebase_messaging/firebase_messaging.dart';
@@ -79,6 +80,7 @@ import 'avisos/con_avisos.dart'
 import 'dispositivo.dart';
 import '../nucleo/sensibles/nube_habitos.dart';
 import '../nucleo/bici/repositorio_bici.dart';
+import 'bicicleta/proveedores_pareja.dart' show repositorioSalidaCompartidaProvider;
 import 'bicicleta/proveedores_bicicleta.dart'
     show
         AbridorUrlLauncher,
@@ -163,6 +165,16 @@ List<Override> conexionesDeLaApp() => [
         await servicio.borrarRastroEnAgenda();
       }
     },
+  ),
+  // «Borrar mis datos» (bicicleta o todo): también lo que la persona compartió
+  // con su pareja (la salida planeada; modo pareja o equipo, D31), en el equipo,
+  // en la cola y con un `DELETE` encolado. El consentimiento se queda con
+  // `bicicleta`; con `todo` además se encola la revocación.
+  alBorrarSalidaCompartidaProvider.overrideWith(
+    (ref) =>
+        (persona, {required revocar}) => ref
+            .read(repositorioSalidaCompartidaProvider)
+            .alBorrarMisDatos(persona, revocar: revocar),
   ),
   // Avisos locales de la bicicleta (viernes y sábado, títulos genéricos),
   // sumados a los recordatorios de Hábitos.
@@ -323,6 +335,8 @@ Future<List<Override>> prepararArranque({
         funciones: const {
           tipoColaSobres: funcionSubirSobres,
           tipoColaBorrado: funcionBorrarMisDatos,
+          // Modo pareja: revocar sin señal queda en la cola (idempotente).
+          ...funcionesPareja,
         },
       );
     } catch (error) {

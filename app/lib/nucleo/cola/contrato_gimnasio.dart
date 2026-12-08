@@ -35,6 +35,12 @@ import 'contrato_bici.dart'
         nivelesDeSubidaBici;
 import 'contrato_habitos.dart'
     show destinosUpsertHabitos, nivelesDeSubidaHabitos;
+import 'contrato_pareja_bici.dart'
+    show
+        borradosPareja,
+        columnasQuePoneElServidorPareja,
+        destinosUpsertPareja,
+        nivelesDeSubidaPareja;
 import 'contrato_rastro_bici.dart'
     show borradosRastroBici, nivelesDeSubidaRastroBici;
 import 'contrato_servidor.dart';
@@ -246,6 +252,7 @@ const Map<String, int> nivelesDeSubidaDeLaApp = {
   ...nivelesDeSubidaHabitos,
   ...nivelesDeSubidaBici,
   ...nivelesDeSubidaRastroBici,
+  ...nivelesDeSubidaPareja,
 };
 
 /// Todo lo que sube por upsert: «Mi gimnasio», la bicicleta y la música, y los
@@ -255,6 +262,7 @@ const Map<String, DestinoUpsert> destinosUpsertDeLaApp = {
   ...destinosUpsertGimnasio,
   ...destinosUpsertHabitos,
   ...destinosUpsertBici,
+  ...destinosUpsertPareja,
 };
 
 /// Todos los borrados por `id` que sube la cola («Mi gimnasio», la bicicleta y
@@ -263,6 +271,7 @@ const Map<String, String> borradosDeLaApp = {
   ...borradosGimnasio,
   ...borradosBici,
   ...borradosRastroBici,
+  ...borradosPareja,
 };
 
 /// Columnas que pone el servidor en **todas** las tablas que sube la cola.
@@ -270,6 +279,7 @@ const Map<String, Set<String>> columnasQuePoneElServidorDeLaApp = {
   ...columnasQuePoneElServidor,
   ...columnasQuePoneElServidorGimnasio,
   ...columnasQuePoneElServidorBici,
+  ...columnasQuePoneElServidorPareja,
 };
 
 /// Tipos de sobre que **nunca** salen del equipo: las molestias (PG-03,

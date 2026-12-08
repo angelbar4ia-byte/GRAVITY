@@ -32,9 +32,12 @@ import 'dart:io';
 
 import 'package:gravity/nucleo/cola/contrato_bici.dart';
 import 'package:gravity/nucleo/cola/contrato_gimnasio.dart';
+import 'package:gravity/nucleo/cola/contrato_pareja_bici.dart'
+    show tablaSalidaCompartida;
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../cola/postgrest_simulado.dart' show sesionJson;
+import 'pareja_simulada.dart';
 
 class PeticionHab {
   PeticionHab(this.metodo, this.uri, this.encabezados, this.cuerpo);
@@ -84,6 +87,10 @@ class ServidorHabSimulado {
   /// Todo lo que llegó, en orden.
   final List<PeticionHab> peticiones = [];
 
+  /// El modo pareja o equipo: las funciones `hab_pareja_*` y la tabla
+  /// `hab_bici_salida_compartida` (ver `pareja_simulada.dart`).
+  final ParejaSimulada pareja = ParejaSimulada();
+
   /// Bloques de Hábitos que existen (para `bloque_id`).
   final Set<String> bloques = {};
 
@@ -110,10 +117,13 @@ class ServidorHabSimulado {
       (_errores[tabla] ??= []).addAll([for (var i = 0; i < veces; i++) error]);
 
   /// Filas de [tabla] de [persona].
-  List<Map<String, Object?>> de(String tabla, String persona) => [
-    for (final e in (filas[tabla] ?? {}).entries)
-      if (e.key.startsWith('$persona|')) e.value,
-  ];
+  List<Map<String, Object?>> de(String tabla, String persona) =>
+      tabla == tablaSalidaCompartida
+      ? pareja.deLaPersona(persona)
+      : [
+          for (final e in (filas[tabla] ?? {}).entries)
+            if (e.key.startsWith('$persona|')) e.value,
+        ];
 
   /// Cuántas veces llegó un POST a [tabla].
   List<PeticionHab> posts(String tabla) => [
@@ -169,11 +179,21 @@ class ServidorHabSimulado {
       });
     }
     try {
-      final resultado = switch (recibida.metodo) {
-        'POST' => _upsert(recibida),
-        'DELETE' => _borrar(recibida),
-        _ => (HttpStatus.methodNotAllowed, null),
-      };
+      final resultado = recibida.uri.pathSegments.contains('rpc')
+          ? pareja.rpc(
+              recibida.tabla,
+              recibida.sujeto,
+              recibida.cuerpo is Map
+                  ? (recibida.cuerpo! as Map).cast<String, Object?>()
+                  : const {},
+            )
+          : recibida.tabla == tablaSalidaCompartida
+          ? _tablaCompartida(recibida)
+          : switch (recibida.metodo) {
+              'POST' => _upsert(recibida),
+              'DELETE' => _borrar(recibida),
+              _ => (HttpStatus.methodNotAllowed, null),
+            };
       if (perderRespuestas > 0) {
         perderRespuestas--;
         final socket = await peticion.response.detachSocket(
@@ -190,8 +210,28 @@ class ServidorHabSimulado {
         'details': null,
         'hint': null,
       });
+    } on ErrorParejaSimulado catch (e) {
+      await responder(e.estado, {
+        'code': e.codigo,
+        'message': e.mensaje,
+        'details': null,
+        'hint': null,
+      });
     }
   }
+
+  /// `hab_bici_salida_compartida`: subir, leer y borrar (ver `pareja_simulada`).
+  (int, Object?) _tablaCompartida(PeticionHab p) => switch (p.metodo) {
+    'POST' => pareja.subir(
+      yo: p.sujeto,
+      onConflict: p.onConflict,
+      prefer: p.prefer,
+      fila: p.fila,
+    ),
+    'GET' => pareja.leer(yo: p.sujeto, consulta: p.uri.queryParameters),
+    'DELETE' => pareja.borrar(yo: p.sujeto, consulta: p.uri.queryParameters),
+    _ => (HttpStatus.methodNotAllowed, null),
+  };
 
   /// La llave primaria vigente de cada tabla (`persona_id,id` desde
   /// 20261154 y 20261155).

@@ -337,6 +337,38 @@ class MusicaListas extends Table {
   Set<Column<Object>> get primaryKey => {personaId, id};
 }
 
+// ---------------------------------------------------------------------------
+// Modo pareja o equipo de la bicicleta (Fase 8; migración
+// `20261157000000_habitos_bici_pareja.sql`, decisión D31): lo que **yo** comparto.
+// Es la salida planeada y nada más: día, hora de inicio y duración prevista.
+// **Sin ruta, lugar, distancia, desnivel, bicicleta ni contacto**, y sin ninguna
+// llave a `bici_salidas`, `bici_bicicletas` ni a la agenda. Lo que comparte la
+// otra persona NO se guarda aquí: se lee del servidor al abrir y no queda en el
+// equipo.
+// ---------------------------------------------------------------------------
+
+/// `hab_bici_salida_compartida` (la mía): una por persona y día.
+@DataClassName('BiciSalidaCompartidaFila')
+class BiciSalidaCompartida extends Table {
+  TextColumn get personaId => text()();
+
+  /// `AAAA-MM-DD`.
+  TextColumn get fecha => text()();
+
+  /// `HH:MM`.
+  TextColumn get inicio => text()();
+  IntColumn get duracionPrevistaMin => integer()();
+
+  /// `true` si se planeó sin poder confirmar el vínculo (sin señal): no se subió
+  /// nada. Sube sola cuando se confirma que el vínculo está vigente; si se
+  /// confirma que no lo hay, se borra.
+  BoolColumn get porCompartir => boolean().withDefault(const Constant(false))();
+  DateTimeColumn get modificadoEn => dateTime()();
+
+  @override
+  Set<Column<Object>> get primaryKey => {personaId, fecha};
+}
+
 @DriftDatabase(
   tables: [
     Pendientes,
@@ -351,6 +383,7 @@ class MusicaListas extends Table {
     BiciMantenimientos,
     BiciSalidas,
     MusicaListas,
+    BiciSalidaCompartida,
   ],
 )
 class BaseLocal extends _$BaseLocal {
@@ -364,7 +397,7 @@ class BaseLocal extends _$BaseLocal {
   factory BaseLocal.enMemoria() => BaseLocal(NativeDatabase.memory());
 
   @override
-  int get schemaVersion => 5;
+  int get schemaVersion => 6;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
@@ -389,6 +422,9 @@ class BaseLocal extends _$BaseLocal {
         await migrador.createTable(biciSalidas);
         await migrador.createTable(musicaListas);
       }
+      // 6: modo pareja o equipo de la bicicleta (Fase 8): la salida planeada que
+      // yo comparto, vacía. Sin ninguna columna de ubicación.
+      if (desde < 6) await migrador.createTable(biciSalidaCompartida);
     },
   );
 }

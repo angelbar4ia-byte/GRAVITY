@@ -37,6 +37,7 @@ import '../base_local/base_local.dart';
 import '../cola/borrados_pendientes.dart';
 import '../cola/cola_sin_conexion.dart';
 import '../cola/contrato_bici.dart';
+import '../cola/contrato_pareja_bici.dart' show TipoColaPareja;
 import '../gimnasio/uuid_v5.dart';
 import 'ids_bici.dart';
 import 'validacion_bici.dart';
@@ -578,10 +579,14 @@ class RepositorioBici {
       )..where((t) => t.personaId.equals(persona))).go();
     }
     if (incluirCola) {
+      // Lo de la salida compartida con la pareja (`habitos.bici_salida_compartida…`)
+      // lo borra `RepositorioSalidaCompartida.borrarLoCompartido`, que además
+      // **deja encolado** el `DELETE` del servidor: este barrido no se lo lleva.
       await (_base.delete(_base.pendientes)..where(
             (t) =>
                 t.personaId.equals(persona) &
-                t.tipo.like('${TipoColaBici.prefijoBici}%'),
+                t.tipo.like('${TipoColaBici.prefijoBici}%') &
+                t.tipo.like('${TipoColaPareja.prefijoSalidaCompartida}%').not(),
           ))
           .go();
       if (incluirMusica) {

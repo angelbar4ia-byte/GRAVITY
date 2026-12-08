@@ -261,6 +261,18 @@ enum AlcanceDeBorrado {
   /// ¿Incluye los enlaces de música? **Solo `todo`**.
   bool get incluyeMusica => this == todo;
 
+  /// ¿Borra lo que la persona compartió con su pareja (la salida planeada,
+  /// modo pareja o equipo; decisión D31)? `bicicleta` y `todo`, en el servidor
+  /// (`hab_bici_salida_compartida`), en el equipo y en lo que esperaba en la
+  /// cola. **No retira el consentimiento** con `bicicleta`: eso es solo de
+  /// [retiraElModoPareja].
+  bool get borraLoCompartidoConLaPareja => incluyeBicicleta;
+
+  /// ¿Retira además el consentimiento del modo pareja (`hab_pareja_revocar`)?
+  /// **Solo `todo`**: «Borrar bicicleta» borra lo compartido pero deja el modo
+  /// pareja como estaba.
+  bool get retiraElModoPareja => this == todo;
+
   /// ¿Borra además el rastro de la bicicleta en la agenda de Hábitos (objetivo
   /// «Bicicleta», sus registros por fecha y los dos bloques)? **Solo
   /// `bicicleta`**: `todo` ya borra objetivos, bloques y registros enteros en el
@@ -301,6 +313,7 @@ class BorradoDeMisDatos {
     this.alBorrarEntrenamiento,
     this.alBorrarBicicleta,
     this.alBorrarRastroBicicletaEnAgenda,
+    this.alBorrarSalidaCompartida,
   });
 
   final AlmacenDeSobres sobres;
@@ -332,6 +345,13 @@ class BorradoDeMisDatos {
   /// entrenamiento ni la música.
   final Future<void> Function(String persona)? alBorrarRastroBicicletaEnAgenda;
 
+  /// Borra lo que la persona compartió con su pareja (la salida planeada): en el
+  /// equipo, en la cola y con un `DELETE` encolado en el servidor. Se llama con
+  /// `bicicleta` y con `todo`; [revocar] es verdadero **solo con `todo`** (con
+  /// `bicicleta` el consentimiento se queda).
+  final Future<void> Function(String persona, {required bool revocar})?
+  alBorrarSalidaCompartida;
+
   /// ¿La persona escribió la palabra de confirmación?
   static bool confirma(String texto) => texto.trim() == palabraDeConfirmacion;
 
@@ -355,6 +375,12 @@ class BorradoDeMisDatos {
         incluirMusica: alcance.incluyeMusica,
       );
       await _borrarClavesBiciDeLaCopiaLocal(persona);
+    }
+    if (alcance.borraLoCompartidoConLaPareja) {
+      await alBorrarSalidaCompartida?.call(
+        persona,
+        revocar: alcance.retiraElModoPareja,
+      );
     }
     if (alcance.borraRastroEnAgenda) {
       try {

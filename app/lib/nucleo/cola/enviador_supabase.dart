@@ -30,6 +30,7 @@ import '../sesion/errores_red.dart';
 import 'cola_sin_conexion.dart';
 import 'contrato_gimnasio.dart';
 import 'contrato_habitos.dart' show onConflictDeHabitos;
+import 'contrato_pareja_bici.dart';
 import 'contrato_servidor.dart';
 
 class EnviadorSupabase implements EnviadorOrdenado {
@@ -161,7 +162,7 @@ class EnviadorSupabase implements EnviadorOrdenado {
       }
       final resultado = clasificarErrorPostgrest(error.code);
       if (resultado == ResultadoEnvio.rechazado) {
-        throw RechazoEnvio(motivoDeRechazo(error));
+        throw RechazoEnvio(motivoDeRechazo(error, tabla: tabla));
       }
       return resultado;
     } on FaltaDependenciaEnvio {
@@ -270,6 +271,9 @@ class EnviadorSupabase implements EnviadorOrdenado {
     if (destino.llevaId && fila['id'] is! String) {
       throw const RechazoEnvio('La fila no trae su identificador (id).');
     }
+    if (destino.tabla == tablaSalidaCompartida) {
+      _exigirSoloLoCompartible(fila);
+    }
     // Si faltara, el servidor tomaría la hora de cada intento; la del
     // dispositivo no cambia entre reintentos (último gana, CA-G-32).
     fila['modificado_en'] ??= _registradoEn(peticion);
@@ -278,12 +282,64 @@ class EnviadorSupabase implements EnviadorOrdenado {
         .upsert(fila, onConflict: destino.onConflict);
   }
 
+  /// La salida compartida lleva **solo** `fecha`, `inicio`,
+  /// `duracion_prevista_min` y `modificado_en`: una clave de más (de ruta, lugar,
+  /// distancia, bicicleta o contacto, o de las que pone el servidor) no sube
+  /// nunca. El mensaje nombra la clave, no su valor.
+  static void _exigirSoloLoCompartible(Map<String, Object?> fila) {
+    final permitidas = columnasQueSeMandanPareja[tablaSalidaCompartida]!;
+    for (final clave in fila.keys) {
+      if (claveProhibidaEnSalidaCompartida(clave)) {
+        throw RechazoEnvio(
+          'La salida compartida nunca lleva datos de ruta, lugar, distancia, '
+          'bicicleta ni contacto ($clave).',
+        );
+      }
+      if (!permitidas.contains(clave)) {
+        throw RechazoEnvio(
+          'La salida compartida solo lleva el día, la hora y la duración '
+          'prevista ($clave no).',
+        );
+      }
+    }
+  }
+
+  /// `DELETE` de lo que la persona compartió con su pareja
+  /// ([tablaSalidaCompartida]): **siempre con filtro** (`fecha=eq.<día>` o
+  /// `persona_id=eq.<persona>`); PostgREST con `safeupdate` niega un `DELETE`
+  /// sin condición. La política de la tabla solo deja borrar lo propio.
+  /// Idempotente.
+  Future<void> _borrarCompartida(
+    SupabaseClient cliente,
+    PeticionEnvio peticion,
+  ) async {
+    final fecha = peticion.carga['fecha'];
+    if (fecha is String) {
+      await cliente.from(tablaSalidaCompartida).delete().eq('fecha', fecha);
+      return;
+    }
+    final persona = peticion.personaId;
+    if (peticion.carga['todas'] == true && persona != null) {
+      await cliente
+          .from(tablaSalidaCompartida)
+          .delete()
+          .eq('persona_id', persona);
+      return;
+    }
+    throw const RechazoEnvio(
+      'El borrado de lo compartido no dice qué día (o todo) ni de quién.',
+    );
+  }
+
   /// `DELETE FROM tabla WHERE id = …` (el `id` de la carga). Idempotente.
   Future<void> _borrar(
     SupabaseClient cliente,
     String tabla,
     PeticionEnvio peticion,
   ) async {
+    if (tabla == tablaSalidaCompartida) {
+      return _borrarCompartida(cliente, peticion);
+    }
     final id = peticion.carga['id'];
     if (id is! String) {
       throw const RechazoEnvio('El borrado no dice qué fila borrar (id).');
@@ -353,7 +409,27 @@ class EnviadorSupabase implements EnviadorOrdenado {
   };
 
   /// Por qué el servidor no aceptó un registro (queda en "requiere atención").
-  static String motivoDeRechazo(PostgrestException error) =>
+  ///
+  /// Con [tabla] da el motivo propio de la tabla: en la salida compartida,
+  /// 55000 es «Activa el modo pareja» ([motivoFaltaModoPareja]) y 42P10 es un
+  /// error de la app (la llave del conflicto), no del servidor.
+  static String motivoDeRechazo(PostgrestException error, {String? tabla}) {
+    if (tabla == tablaSalidaCompartida) {
+      switch (error.code) {
+        case '55000':
+          return motivoFaltaModoPareja;
+        case '42P10':
+          return 'Error de la app: la llave del conflicto de lo compartido no '
+              'existe en el servidor (42P10). Avisa a soporte.';
+        case '42703':
+          return 'Error de la app: mandó una columna que no existe en lo '
+              'compartido (42703). Avisa a soporte.';
+      }
+    }
+    return _motivoGeneral(error);
+  }
+
+  static String _motivoGeneral(PostgrestException error) =>
       switch (error.code) {
         '42501' => 'Sin permiso para guardarlo (42501).',
         '23505' =>
