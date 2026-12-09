@@ -75,6 +75,10 @@ const _rpcDeLectura = {
   // Migración 20261138: análisis del historial de compra (solo lectura).
   'aliHistorialCompras',
   'aliResumenHistorial',
+  // Fase 8, presupuesto de comida simple (migración 20261169): el resumen con
+  // cifras y el indicador solo leen y calculan.
+  'aliResumenPresupuestoSimple',
+  'aliEstadoPresupuestoSimple',
   // Fase 5: preguntas y resúmenes de Cuidados (no escriben).
   'cuiPerfil',
   'cuiPuede',
@@ -1603,6 +1607,450 @@ void main() {
       ]) {
         expect(yaml, contains('`$codigo`'), reason: codigo);
       }
+    });
+  });
+  group('Fase 8: Alimentación · presupuesto de comida simple '
+      '(ali_*_simple, 20261168 y 20261169)', () {
+    String leer(String n) =>
+        File('${raiz.path}/supabase/migrations/$n').readAsStringSync();
+    final tablas = leer(
+      '20261168000000_alimentacion_presupuesto_simple_tablas.sql',
+    );
+    final funciones = leer(
+      '20261169000000_alimentacion_presupuesto_simple_funciones.sql',
+    );
+
+    // Función -> (id de la operación, roles, escribe), tal como los fija la
+    // migración con ali_puede_simple (sección 5 de la especificación).
+    const duenoYPareja = {Rol.dueno, Rol.coadministrador};
+    const conFamiliar = {Rol.dueno, Rol.coadministrador, Rol.familiar};
+    final esperadas = <String, ({String id, Set<Rol> roles, bool escribe})>{
+      'ali_fijar_monto_semanal': (
+        id: 'aliFijarMontoSemanal',
+        roles: duenoYPareja,
+        escribe: true,
+      ),
+      'ali_agregar_item_simple': (
+        id: 'aliAgregarItemSimple',
+        roles: conFamiliar,
+        escribe: true,
+      ),
+      'ali_editar_item_simple': (
+        id: 'aliEditarItemSimple',
+        roles: conFamiliar,
+        escribe: true,
+      ),
+      'ali_borrar_item_simple': (
+        id: 'aliBorrarItemSimple',
+        roles: conFamiliar,
+        escribe: true,
+      ),
+      'ali_marcar_item_simple': (
+        id: 'aliMarcarItemSimple',
+        roles: duenoYPareja,
+        escribe: true,
+      ),
+      'ali_regresar_item_simple': (
+        id: 'aliRegresarItemSimple',
+        roles: duenoYPareja,
+        escribe: true,
+      ),
+      'ali_vincular_lote_simple': (
+        id: 'aliVincularLoteSimple',
+        roles: duenoYPareja,
+        escribe: true,
+      ),
+      'ali_resumen_presupuesto_simple': (
+        id: 'aliResumenPresupuestoSimple',
+        roles: duenoYPareja,
+        escribe: false,
+      ),
+      'ali_estado_presupuesto_simple': (
+        id: 'aliEstadoPresupuestoSimple',
+        roles: conFamiliar,
+        escribe: false,
+      ),
+    };
+
+    /// Cuerpo de [fn] en la migración: de su `create function` a su
+    /// `comment on function`.
+    String cuerpo(String sql, String fn) {
+      final i = sql.indexOf('create function public.$fn(');
+      expect(i, isNonNegative, reason: 'no encontré $fn en la migración');
+      final j = sql.indexOf('comment on function public.$fn(', i);
+      expect(j, greaterThan(i), reason: fn);
+      return sql.substring(i, j);
+    }
+
+    Set<String> codigosDe(String sql, String fn) => {
+      for (final m in RegExp(r"errcode = '(\w+)'").allMatches(cuerpo(sql, fn)))
+        m.group(1)!,
+    };
+
+    /// Los códigos que levanta [fn]. Las dos lecturas delegan la revisión en
+    /// ali8s_validar_lectura; el tope de filas (54000) es del trigger de cuota
+    /// de las tablas y solo se alcanza al insertar un renglón o un monto.
+    Set<String> levanta(String fn) => {
+      ...switch (fn) {
+        'ali_resumen_presupuesto_simple' || 'ali_estado_presupuesto_simple' =>
+          codigosDe(funciones, 'ali8s_validar_lectura'),
+        _ => codigosDe(funciones, fn),
+      },
+      if (fn == 'ali_fijar_monto_semanal' || fn == 'ali_agregar_item_simple')
+        '54000',
+    };
+
+    const http = {
+      '42501': '403',
+      '22023': '400',
+      '23505': '409',
+      'P0002': '500',
+      '54000': '500',
+    };
+
+    test('las nueve funciones concedidas a authenticated tienen operación '
+        'POST, solo local, con los roles y la escritura de la migración', () {
+      final concedidas = <String>{
+        for (final m in RegExp(
+          r'grant execute on function([^;]*?)\bto authenticated',
+          dotAll: true,
+        ).allMatches(funciones))
+          for (final f in RegExp(
+            r'public\.(ali_\w+)\(',
+          ).allMatches(m.group(1)!))
+            f.group(1)!,
+      };
+      expect(concedidas, esperadas.keys.toSet());
+      for (final e in esperadas.entries) {
+        final ruta = '/rest/v1/rpc/${e.key}';
+        final ops = operaciones.where((o) => o.ruta == ruta).toList();
+        expect(ops, hasLength(1), reason: e.key);
+        final o = ops.single;
+        expect(o.id, e.value.id, reason: e.key);
+        expect(o.metodo, MetodoHttp.post, reason: e.key);
+        expect(o.roles, e.value.roles, reason: e.key);
+        expect(o.escribe, e.value.escribe, reason: e.key);
+        expect(
+          _rpcDeLectura.contains(o.id),
+          !e.value.escribe,
+          reason: '${e.key}: _rpcDeLectura',
+        );
+        expect(o.soloLocal, isTrue, reason: e.key);
+        expect(o.fase, 8, reason: e.key);
+        expect(o.resumen, isNotEmpty, reason: e.key);
+      }
+      // Ayudantes y cálculo: no son llamables (o, como ali_puede_simple, solo
+      // las reglas de RLS las llaman) y no tienen operación, igual que
+      // ali_puede y ali_cuenta_de de la Fase 7.
+      final rutas = operaciones.map((o) => o.ruta).toSet();
+      for (final f in [
+        'ali_puede_simple',
+        'ali_papa_conectado',
+        'ali_cuenta_de_persona',
+        'ali_simple_calcular',
+        'ali8s_validar_item',
+        'ali8s_validar_momento',
+        'ali8s_hoy',
+        'ali8s_validar_lectura',
+      ]) {
+        expect(concedidas, isNot(contains(f)), reason: f);
+        expect(rutas, isNot(contains('/rest/v1/rpc/$f')), reason: f);
+      }
+      expect(
+        tablas,
+        contains(
+          'grant execute on function public.ali_puede_simple(uuid, text) to authenticated;',
+        ),
+      );
+    });
+
+    test('las firmas documentadas son las de la migración', () {
+      final firmas = {
+        'ali_fijar_monto_semanal': [
+          'p_hogar_id',
+          'p_semana',
+          'p_monto_centavos',
+          'p_persona_id',
+          'p_umbral_cerca_pb',
+        ],
+        'ali_agregar_item_simple': [
+          'p_hogar_id',
+          'p_id',
+          'p_nombre',
+          'p_cantidad_milesimas',
+          'p_precio_unitario_centavos',
+          'p_semana',
+          'p_agregado_en',
+        ],
+        'ali_editar_item_simple': [
+          'p_id',
+          'p_nombre',
+          'p_cantidad_milesimas',
+          'p_precio_unitario_centavos',
+          'p_quitar_precio',
+        ],
+        'ali_borrar_item_simple': ['p_id'],
+        'ali_marcar_item_simple': [
+          'p_id',
+          'p_precio_unitario_centavos',
+          'p_cantidad_milesimas',
+          'p_comprado_en',
+        ],
+        'ali_regresar_item_simple': ['p_id'],
+        'ali_vincular_lote_simple': ['p_hogar_id', 'p_movimiento_id', 'p_ids'],
+        'ali_resumen_presupuesto_simple': [
+          'p_hogar_id',
+          'p_semana',
+          'p_persona_id',
+        ],
+        'ali_estado_presupuesto_simple': [
+          'p_hogar_id',
+          'p_semana',
+          'p_persona_id',
+        ],
+      };
+      expect(firmas.keys.toSet(), esperadas.keys.toSet());
+      for (final e in firmas.entries) {
+        final sql = funciones.substring(
+          funciones.indexOf('create function public.${e.key}('),
+        );
+        final params = RegExp(r'\((.*?)\)\s*returns', dotAll: true)
+            .firstMatch(sql)!
+            .group(1)!
+            .split(',')
+            .map((p) => p.trim().split(RegExp(r'\s+')).first)
+            .toList();
+        expect(params, e.value, reason: e.key);
+        final bloque = _plano(_bloque(yaml, '/rest/v1/rpc/${e.key}'));
+        for (final p in e.value) {
+          expect(bloque, contains('$p:'), reason: '${e.key}.$p');
+        }
+        // Lo obligatorio es lo que no tiene valor por omisión.
+        final obligatorios = [
+          for (final p in e.value)
+            if (!RegExp('\\b$p\\b[^,)]*\\bdefault\\b')
+                .hasMatch(sql.substring(0, sql.indexOf('returns'))))
+              p,
+        ];
+        expect(
+          bloque,
+          contains('required: [${obligatorios.join(', ')}]'),
+          reason: e.key,
+        );
+      }
+      final agregar = _plano(
+        _bloque(yaml, '/rest/v1/rpc/ali_agregar_item_simple'),
+      );
+      expect(agregar, contains('maxLength: 80'));
+      expect(agregar, contains('maximum: 9999999'));
+      expect(agregar, contains('maximum: 10000000'));
+      final fijar = _plano(
+        _bloque(yaml, '/rest/v1/rpc/ali_fijar_monto_semanal'),
+      );
+      expect(fijar, contains('maximum: 100000000'));
+      expect(fijar, contains('maximum: 5000'));
+      final vincular = _plano(
+        _bloque(yaml, '/rest/v1/rpc/ali_vincular_lote_simple'),
+      );
+      expect(vincular, contains('maxItems: 200'));
+      expect(vincular, contains('uniqueItems: true'));
+    });
+
+    test('los errores documentados son los que las migraciones levantan', () {
+      expect(tablas, contains("errcode = '54000'"));
+      for (final e in esperadas.entries) {
+        final codigos = levanta(e.key);
+        expect(codigos, isNotEmpty, reason: e.key);
+        final bloque = _plano(_bloque(yaml, '/rest/v1/rpc/${e.key}'));
+        // Todo lo que levanta está documentado, con su HTTP...
+        for (final c in codigos) {
+          expect(bloque, contains(c), reason: '${e.key}: $c');
+          expect(bloque, contains("'${http[c]}':"), reason: '${e.key}: $c');
+        }
+        expect(bloque, contains("'401':"), reason: e.key);
+        // ...y no se documenta como error lo que no levanta.
+        for (final c in http.keys.toSet().difference(codigos)) {
+          expect(
+            bloque.contains(RegExp('(?<![0-9A-Za-z])$c(?![0-9A-Za-z])')),
+            isFalse,
+            reason: '${e.key} documenta $c y la migración no lo levanta',
+          );
+        }
+      }
+      // 23505 solo en agregar: el id ya en uso de otra persona u otro hogar.
+      expect(
+        levanta('ali_agregar_item_simple'),
+        containsAll(<String>['23505', '42501', '22023', '54000']),
+      );
+      expect(levanta('ali_borrar_item_simple'), {'42501', '22023'});
+      expect(levanta('ali_vincular_lote_simple'), {'42501', '22023', 'P0002'});
+      expect(levanta('ali_estado_presupuesto_simple'), {'42501', '22023'});
+      // Las tres respuestas compartidas existen y están en components.
+      final comp = RegExp(
+        r'\n    (?:ReglaPresupuestoSimple|ConflictoPresupuestoSimple|EstadoPresupuestoSimple):',
+      );
+      expect(comp.allMatches(yaml), hasLength(3));
+    });
+
+    test('ali_estado_presupuesto_simple devuelve solo el indicador y el '
+        'familiar solo puede leer ese', () {
+      expect(
+        cuerpo(funciones, 'ali_estado_presupuesto_simple'),
+        contains("returns text"),
+      );
+      expect(funciones, contains("public.ali8s_hoy()) ->> 'estado'"));
+      for (final estado in ['sin_monto', 'dentro', 'cerca', 'pasado']) {
+        expect(funciones, contains("'$estado'"), reason: estado);
+      }
+      final bloque = _plano(
+        _bloque(yaml, '/rest/v1/rpc/ali_estado_presupuesto_simple'),
+      );
+      expect(bloque, contains('**solo el indicador**'));
+      expect(bloque, contains('Nunca el monto, el restante ni ninguna cifra'));
+      expect(bloque, contains('AliEstadoPresupuestoSimple'));
+      expect(bloque, contains('familiar'));
+      expect(
+        _plano(yaml),
+        contains(
+          'AliEstadoPresupuestoSimple: type: string enum: [sin_monto, dentro, cerca, pasado]',
+        ),
+      );
+      // Permisos de la migración: el familiar ve la lista y el indicador (solo
+      // con Papá conectado), nunca las cifras ni el monto.
+      expect(
+        funciones.contains('ali_papa_conectado') ||
+            tablas.contains('ali_papa_conectado'),
+        isTrue,
+      );
+      expect(
+        tablas,
+        contains(
+          "when 'ver_indicador'  then v_q in ('dueno', 'pareja', 'maestra') or v_fam",
+        ),
+      );
+      expect(
+        tablas,
+        contains(
+          "when 'ver_cifras'     then v_q in ('dueno', 'pareja', 'maestra')\n",
+        ),
+      );
+      final resumen = _plano(
+        _bloque(yaml, '/rest/v1/rpc/ali_resumen_presupuesto_simple'),
+      );
+      expect(resumen, contains('**El familiar no ve cifras**'));
+      final monto = _plano(_bloque(yaml, '/rest/v1/ali_presupuesto_semanal'));
+      expect(monto, contains('**El familiar no lo lee**'));
+      expect(monto, contains('aliEstadoPresupuestoSimple'));
+      // El monto del hogar solo lo leen dueño, pareja y maestra (RLS).
+      expect(
+        tablas,
+        contains(
+          "(persona_id is null and public.ali_puede_simple(hogar_id, 'ver_cifras'))",
+        ),
+      );
+    });
+
+    test('las dos tablas son de solo lectura en la API, con los roles de RLS', () {
+      expect(
+        tablas,
+        contains(
+          'grant select on public.ali_presupuesto_semanal, public.ali_lista_simple to authenticated, service_role;',
+        ),
+      );
+      expect(tablas, isNot(contains('grant insert')));
+      expect(tablas, isNot(contains('grant update')));
+      expect(tablas, isNot(contains('grant delete')));
+      final porTabla = {
+        'ali_presupuesto_semanal': (
+          id: 'leerAliPresupuestoSemanal',
+          roles: duenoYPareja,
+        ),
+        'ali_lista_simple': (id: 'leerAliListaSimple', roles: conFamiliar),
+      };
+      for (final e in porTabla.entries) {
+        expect(
+          tablas,
+          contains('create table public.${e.key} ('),
+          reason: e.key,
+        );
+        final ops = operaciones
+            .where((o) => o.ruta == '/rest/v1/${e.key}')
+            .toList();
+        // Solo GET: nadie escribe directo (todo es por RPC).
+        expect(ops.map((o) => o.metodo), [MetodoHttp.get], reason: e.key);
+        final o = ops.single;
+        expect(o.id, e.value.id, reason: e.key);
+        expect(o.roles, e.value.roles, reason: e.key);
+        expect(o.escribe, isFalse, reason: e.key);
+        expect(o.soloLocal, isTrue, reason: e.key);
+        expect(o.fase, 8, reason: e.key);
+      }
+      // Las columnas documentadas son las de la tabla; lo que pone el
+      // servidor va como readOnly.
+      final esquema = _plano(yaml);
+      for (final c in [
+        'persona_id',
+        'semana',
+        'monto_centavos',
+        'umbral_cerca_pb',
+        'actualizado_por',
+        'actualizado_en',
+      ]) {
+        expect(tablas, contains(c), reason: c);
+        expect(esquema, contains('AliPresupuestoSemanal:'), reason: c);
+      }
+      final lista = esquema.substring(esquema.indexOf('AliListaSimple: type'));
+      for (final c in [
+        'nombre',
+        'cantidad_milesimas',
+        'precio_unitario_centavos',
+        'total_centavos',
+        'agregado_por',
+        'agregado_en',
+        'comprado',
+        'comprado_en',
+        'comprado_por',
+        'movimiento_id',
+      ]) {
+        expect(lista, contains('$c:'), reason: c);
+      }
+      expect(
+        lista,
+        contains(
+          'total_centavos: {type: [integer, \'null\'], format: int64, readOnly: true',
+        ),
+      );
+      expect(
+        lista,
+        contains('agregado_por: {type: string, format: uuid, readOnly: true'),
+      );
+      expect(
+        tablas,
+        contains('total_centavos           bigint generated always as ('),
+      );
+      // Ningún dato real: los ejemplos usan los ids inventados del repositorio.
+      expect(
+        _plano(_bloque(yaml, '/rest/v1/ali_lista_simple')),
+        contains('b0000000-0000-4000-8000-000000000001'),
+      );
+    });
+
+    test('la versión de la especificación es la 0.12.0 y lo dice', () {
+      expect(
+        yaml,
+        startsWith(
+          'openapi: 3.1.0\ninfo:\n  title: GRAVITY · APIs del sistema\n  version: 0.12.0\n',
+        ),
+      );
+      expect(versionEspecificacion, '0.12.0');
+      final texto = _plano(yaml);
+      expect(
+        texto,
+        contains(
+          'Fase 8 (Alimentación, presupuesto de comida simple; versión 0.12.0)',
+        ),
+      );
+      expect(texto, contains('`20261168` y `20261169`'));
     });
   });
   group('Fase 8: Hábitos · Entrenamiento (hab_ent_*, 20261152)', () {

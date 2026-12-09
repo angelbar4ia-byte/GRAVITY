@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: GRAVITY · APIs del sistema
-  version: 0.11.0
+  version: 0.12.0
   summary: Herramientas de GRAVITY, base de datos, funciones del servidor y puente de casa (D16).
   description: |
     Especificación de las APIs de GRAVITY (decisión D16). Se consulta en la laptop, en
@@ -72,6 +72,18 @@ info:
     `finanzas.msi_baja` (sin motivo ni cifras, D20). Un disparador en `fin_msi` impide desactivar un MSI
     con la apertura viva o reactivar uno dado de baja (23514). Todo es solo local (D3).
 
+    Fase 8 (Alimentación, presupuesto de comida simple; versión 0.12.0): las migraciones `20261168` y
+    `20261169` agregan dos tablas solo de lectura (`ali_presupuesto_semanal`, el monto semanal del hogar o de
+    una persona, y `ali_lista_simple`, la lista de compras simple con precios) y nueve RPC: `ali_fijar_monto_semanal`,
+    `ali_agregar_item_simple`, `ali_editar_item_simple`, `ali_borrar_item_simple`, `ali_marcar_item_simple`,
+    `ali_regresar_item_simple`, `ali_vincular_lote_simple`, `ali_resumen_presupuesto_simple` y
+    `ali_estado_presupuesto_simple`. Nadie escribe directo en las tablas: todo es por RPC, que pone quién y cuándo
+    con la sesión. El monto y el resumen con cifras los ven dueño, pareja y cuenta maestra (solo lectura). El familiar,
+    solo con Papá conectado (D32), lee la lista con precios, agrega y edita lo suyo, pero **no** ve el monto ni las
+    cifras: para saber si «cabe» usa `ali_estado_presupuesto_simple`, que devuelve únicamente `sin_monto`, `dentro`,
+    `cerca` o `pasado`. Cuidadora y Casa no ven nada. Errores: `42501` (403), `22023` (400), `23505` (409),
+    `P0002` y `54000` (500). Todo es solo local (D3, D6).
+
     Las llaves (Supabase, Home Assistant) entran por `--dart-define` o archivos ignorados
     por git; nunca se escriben aquí.
   license:
@@ -115,6 +127,15 @@ tags:
       bitácora solo se agrega, y lo de Finanzas (acciones `finanzas*` y tablas `fin_*`) lo
       escribe solo el servidor. Lo que la app escribe en ella tiene tope: 4 KB por entrada
       y 500 entradas por persona en 24 horas (54000). Nada de esta base va a la IA.
+
+      **Alimentación · presupuesto de comida simple (Fase 8, `20261168` y `20261169`):** las tablas
+      `ali_presupuesto_semanal` (monto semanal del hogar o de una persona) y `ali_lista_simple` (lista de
+      compras con precios) solo se leen; toda escritura es por las RPC `ali_fijar_monto_semanal`,
+      `ali_agregar_item_simple`, `ali_editar_item_simple`, `ali_borrar_item_simple`, `ali_marcar_item_simple`,
+      `ali_regresar_item_simple` y `ali_vincular_lote_simple`, y se lee con cifras con
+      `ali_resumen_presupuesto_simple`. El familiar (solo con Papá conectado, D32) lee la lista con precios pero
+      **no** el monto ni las cifras: solo el indicador `sin_monto`, `dentro`, `cerca` o `pasado` de
+      `ali_estado_presupuesto_simple`. Errores: `42501` (403), `22023` (400), `23505` (409), `P0002` y `54000` (500).
   - name: Base de datos · Finanzas
     description: |
       Tablas `fin_*`, vistas y funciones de Finanzas (Fase 1, D19), según
@@ -15589,6 +15610,671 @@ paths:
           $ref: '#/components/responses/SinSesion'
         '403':
           $ref: '#/components/responses/Prohibido'
+  /rest/v1/ali_presupuesto_semanal:
+    get:
+      tags: [Base de datos]
+      operationId: leerAliPresupuestoSemanal
+      summary: Leer el monto semanal de comida (presupuesto simple)
+      description: >-
+        Fase 8 (migración `20261168`, `docs/specs/fase-8-alimentacion-presupuesto-simple.md`, D3, D6, D19, D32). **Solo lectura**: no hay POST, PATCH ni DELETE
+        (nadie de la API escribe directo); el monto se fija con `aliFijarMontoSemanal`. Un renglón es el monto desde la semana `semana` (lunes) y **se hereda**: la semana
+        usa el último monto fijado en esa semana o antes. `persona_id` nulo es el monto del **hogar**; con `persona_id` es el monto propio de una persona (dueño o
+        pareja). `umbral_cerca_pb` es el umbral de «Ya casi» en puntos base del monto (1000 = 10 %).
+
+
+        **Quién lee (RLS):** el monto del hogar, dueño, pareja y cuenta maestra (solo lectura, D19); el monto de una persona, solo esa persona (si sigue siendo dueño o
+        pareja) y la maestra. **El familiar no lo lee** aunque Papá esté conectado: para saber si «cabe» usa `aliEstadoPresupuestoSimple`, que solo devuelve
+        `sin_monto`, `dentro`, `cerca` o `pasado`. Cuidadora, Casa (la tablet pública) y quien ya no es del hogar: lista vacía. Dinero: nunca a la IA en la nube ni a las bocinas
+        (D3, D6).
+      x-roles: [dueno, coadministrador]
+      x-escribe: false
+      x-solo-local: true
+      x-fase: 8
+      parameters:
+        - $ref: '#/components/parameters/select'
+        - $ref: '#/components/parameters/filtroId'
+        - $ref: '#/components/parameters/filtroHogar'
+        - name: persona_id
+          in: query
+          description: 'Filtro por persona, p. ej. `eq.<uuid>`, o `is.null` para el monto del hogar.'
+          schema:
+            type: string
+          example: is.null
+        - name: semana
+          in: query
+          description: 'Filtro por el lunes desde el que vale el monto, p. ej. `lte.2026-11-09`.'
+          schema:
+            type: string
+          example: lte.2026-11-09
+        - $ref: '#/components/parameters/orden'
+        - $ref: '#/components/parameters/limite'
+      responses:
+        '200':
+          description: Montos que tu rol puede ver (RLS); lista vacía si no ves ninguno.
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/AliPresupuestoSemanal'
+              example: [{"id": "a7600000-0000-4000-8000-0000000009d1", "hogar_id": "b0000000-0000-4000-8000-000000000001", "persona_id": null, "semana": "2026-11-09", "monto_centavos": 150000, "umbral_cerca_pb": 1000, "actualizado_por": "a0000000-0000-4000-8000-000000000001", "actualizado_en": "2026-11-09T12:00:00Z"}]
+        '401':
+          $ref: '#/components/responses/SinSesion'
+  /rest/v1/ali_lista_simple:
+    get:
+      tags: [Base de datos]
+      operationId: leerAliListaSimple
+      summary: Leer la lista de compras simple de comida
+      description: >-
+        Fase 8 (migración `20261168`, `docs/specs/fase-8-alimentacion-presupuesto-simple.md`, D3, D6, D19, D32). **Solo lectura**: no hay POST, PATCH ni DELETE; la lista
+        se cambia con `aliAgregarItemSimple`, `aliEditarItemSimple`, `aliBorrarItemSimple`, `aliMarcarItemSimple`, `aliRegresarItemSimple` y `aliVincularLoteSimple`.
+        Cada renglón lleva el producto, la cantidad en milésimas (2000 = 2), el precio unitario en centavos (nulo = sin precio, no suma), `total_centavos` (lo calcula el
+        servidor: precio × cantidad / 1000 redondeado, medios lejos de cero; nulo sin precio), quién lo agregó (`agregado_por`: solo atribución, el gasto es del
+        hogar) y su compra (`comprado`, `comprado_en`, `comprado_por`, `movimiento_id` del libro de la casa en Finanzas).
+
+
+        **Quién lee (RLS):** dueño, pareja, cuenta maestra (solo lectura) y **el familiar, con los precios, solo si Papá está conectado** (D32; sin la conexión, lista vacía).
+        Cuidadora, Casa y quien ya no es del hogar: lista vacía. Quien sale del hogar conserva sus renglones con su `agregado_por`; nadie hereda el gasto. Dinero: nunca a la
+        IA en la nube ni a las bocinas (D3, D6).
+      x-roles: [dueno, coadministrador, familiar]
+      x-escribe: false
+      x-solo-local: true
+      x-fase: 8
+      parameters:
+        - $ref: '#/components/parameters/select'
+        - $ref: '#/components/parameters/filtroId'
+        - $ref: '#/components/parameters/filtroHogar'
+        - name: semana
+          in: query
+          description: 'Filtro por el lunes de la semana en que se agregó, p. ej. `eq.2026-11-09`.'
+          schema:
+            type: string
+          example: eq.2026-11-09
+        - name: comprado
+          in: query
+          description: 'Filtro por estado de compra: `eq.false` (pendientes) o `eq.true` (comprados).'
+          schema:
+            type: string
+          example: eq.false
+        - $ref: '#/components/parameters/orden'
+        - $ref: '#/components/parameters/limite'
+      responses:
+        '200':
+          description: Renglones que tu rol puede ver (RLS); lista vacía si no ves ninguno.
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/AliListaSimple'
+              example: [{"id": "a7600000-0000-4000-8000-0000000009e1", "hogar_id": "b0000000-0000-4000-8000-000000000001", "semana": "2026-11-09", "nombre": "Leche", "cantidad_milesimas": 2000, "precio_unitario_centavos": 2800, "total_centavos": 5600, "agregado_por": "a0000000-0000-4000-8000-000000000001", "agregado_en": "2026-11-09T12:00:00Z", "comprado": false, "comprado_en": null, "comprado_por": null, "movimiento_id": null, "actualizado_por": "a0000000-0000-4000-8000-000000000001", "actualizado_en": "2026-11-09T12:00:00Z"}]
+        '401':
+          $ref: '#/components/responses/SinSesion'
+  /rest/v1/rpc/ali_fijar_monto_semanal:
+    post:
+      tags: [Base de datos]
+      operationId: aliFijarMontoSemanal
+      summary: Fijar el monto semanal de comida (hogar o persona)
+      description: >-
+        Fase 8 (migración `20261169`, presupuesto de comida simple). Fija el monto semanal **desde la semana `p_semana`** (lunes): del hogar (`p_persona_id` omitido o nulo) o
+        propio (`p_persona_id` = quien llama). Fijarlo en una semana **no cambia las anteriores**; si ya había un monto fijado en esa misma semana, lo reemplaza. El umbral
+        de «Ya casi» (`p_umbral_cerca_pb`, 1000 = 10 %) se hereda con el monto: el de esa semana, si no el del último monto anterior del mismo ámbito, si no 10 %. Devuelve
+        el renglón guardado (la misma forma que `leerAliPresupuestoSemanal`).
+
+
+        **Quién:** dueño y pareja. El monto de una persona solo lo fija ella. La cuenta maestra (solo lectura), el familiar, la cuidadora y Casa no fijan monto.
+
+
+        **Errores** (PostgREST traduce 42501 a 403, 22023 a 400 y 54000 a 500): **42501** (403) sin sesión, cuenta que no fija el monto de comida o `p_persona_id` de otra persona;
+        **22023** (400) `p_semana` que no es lunes o que está a más de 1100 días de hoy, monto fuera de 1 a 100000000 centavos (hasta $1,000,000.00) o umbral fuera de 0 a 5000;
+        **54000** (500) se llegó al tope de 600 montos por hogar (borra lo que ya no uses). Dinero: solo a la pantalla; nunca a la IA ni a las bocinas (D3, D6).
+      x-roles: [dueno, coadministrador]
+      x-escribe: true
+      x-solo-local: true
+      x-fase: 8
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [p_hogar_id, p_semana, p_monto_centavos]
+              properties:
+                p_hogar_id:
+                  $ref: '#/components/schemas/Uuid'
+                p_semana:
+                  type: string
+                  format: date
+                  description: Lunes desde el que vale el monto (22023 si no es lunes o está a más de 1100 días de hoy).
+                p_monto_centavos:
+                  type: integer
+                  format: int64
+                  minimum: 1
+                  maximum: 100000000
+                  description: Monto semanal en centavos, de 1 a 100000000 (hasta $1,000,000.00).
+                p_persona_id:
+                  $ref: '#/components/schemas/UuidONulo'
+                  description: Nulo u omitido = monto del hogar; si no, tu propio `persona_id` (el de otra persona da 42501).
+                p_umbral_cerca_pb:
+                  type: [integer, 'null']
+                  minimum: 0
+                  maximum: 5000
+                  description: Umbral de «Ya casi» en puntos base del monto (1000 = 10 %). Nulo u omitido = el heredado, o 1000.
+            example:
+              p_hogar_id: b0000000-0000-4000-8000-000000000001
+              p_semana: '2026-11-09'
+              p_monto_centavos: 150000
+              p_umbral_cerca_pb: 1000
+      responses:
+        '200':
+          description: El monto guardado (nuevo o reemplazado).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AliPresupuestoSemanal'
+              example: {"id": "a7600000-0000-4000-8000-0000000009d1", "hogar_id": "b0000000-0000-4000-8000-000000000001", "persona_id": null, "semana": "2026-11-09", "monto_centavos": 150000, "umbral_cerca_pb": 1000, "actualizado_por": "a0000000-0000-4000-8000-000000000001", "actualizado_en": "2026-11-09T12:00:00Z"}
+        '400':
+          $ref: '#/components/responses/ReglaPresupuestoSimple'
+        '401':
+          $ref: '#/components/responses/SinSesion'
+        '403':
+          $ref: '#/components/responses/Prohibido'
+        '500':
+          $ref: '#/components/responses/EstadoPresupuestoSimple'
+  /rest/v1/rpc/ali_agregar_item_simple:
+    post:
+      tags: [Base de datos]
+      operationId: aliAgregarItemSimple
+      summary: Agregar un producto pendiente a la lista simple
+      description: >-
+        Fase 8 (migración `20261169`, presupuesto de comida simple). Agrega un producto **pendiente** a la lista del hogar. `p_id` lo genera el dispositivo y hace la llamada
+        **idempotente** (cola sin conexión): el reintento de quien lo agregó devuelve el renglón con `ya_estaba: true` sin duplicar. Quién lo agregó (`agregado_por`) lo pone el
+        servidor con la sesión; el cliente nunca lo elige. El nombre se recorta y se juntan sus espacios. La semana (`p_semana`, un lunes) es por omisión la de
+        `p_agregado_en` en hora de México; `p_agregado_en` (la hora del dispositivo) va de 90 días atrás a un día adelante, y nulo es ahora.
+
+
+        **Quién:** dueño, pareja y el **familiar solo con Papá conectado** (D32). La cuenta maestra (solo lectura), la cuidadora, Casa y el familiar sin Papá conectado: 403.
+
+
+        **Errores** (PostgREST traduce 42501 a 403, 22023 a 400, 23505 a 409 y 54000 a 500): **42501** (403) sin sesión o cuenta que no agrega a la lista; **22023** (400) `p_id`
+        nulo, nombre vacío, de más de 80 caracteres o con caracteres de control, cantidad fuera de 1 a 9999999 milésimas, precio fuera de 1 a 10000000 centavos (sin precio,
+        déjalo vacío), `p_agregado_en` fuera de lo permitido, semana que no es lunes o a más de 400 días de hoy; **23505** (409) `p_id` ya es de otra persona u otro hogar;
+        **54000** (500) tope de 20 000 renglones por hogar. Dinero: nunca a la IA ni a las bocinas (D3, D6).
+      x-roles: [dueno, coadministrador, familiar]
+      x-escribe: true
+      x-solo-local: true
+      x-fase: 8
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [p_hogar_id, p_id, p_nombre, p_cantidad_milesimas]
+              properties:
+                p_hogar_id:
+                  $ref: '#/components/schemas/Uuid'
+                p_id:
+                  $ref: '#/components/schemas/Uuid'
+                  description: Id del producto, generado en el dispositivo (idempotencia; 22023 si es nulo, 23505 si ya es de otra persona u otro hogar).
+                p_nombre:
+                  type: string
+                  minLength: 1
+                  maxLength: 80
+                  description: Nombre del producto, de 1 a 80 caracteres, sin caracteres de control (22023).
+                p_cantidad_milesimas:
+                  type: integer
+                  minimum: 1
+                  maximum: 9999999
+                  description: Cantidad en milésimas (2000 = 2 unidades), de 1 a 9999999.
+                p_precio_unitario_centavos:
+                  type: [integer, 'null']
+                  format: int64
+                  minimum: 1
+                  maximum: 10000000
+                  description: Precio por unidad en centavos, de 1 a 10000000 (hasta $100,000.00). Nulo u omitido = sin precio (no suma).
+                p_semana:
+                  type: [string, 'null']
+                  format: date
+                  description: Lunes de la semana. Nulo u omitido = el de `p_agregado_en` (hora de México).
+                p_agregado_en:
+                  type: [string, 'null']
+                  format: date-time
+                  description: Hora del dispositivo, de 90 días atrás a un día adelante. Nulo u omitido = ahora.
+            example:
+              p_hogar_id: b0000000-0000-4000-8000-000000000001
+              p_id: a7600000-0000-4000-8000-0000000009e1
+              p_nombre: Leche
+              p_cantidad_milesimas: 2000
+              p_precio_unitario_centavos: 2800
+      responses:
+        '200':
+          description: El renglón. `ya_estaba` es `true` si era el reintento de un producto ya agregado por la misma persona.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AliListaSimpleConYaEstaba'
+              example: {"id": "a7600000-0000-4000-8000-0000000009e1", "hogar_id": "b0000000-0000-4000-8000-000000000001", "semana": "2026-11-09", "nombre": "Leche", "cantidad_milesimas": 2000, "precio_unitario_centavos": 2800, "total_centavos": 5600, "agregado_por": "a0000000-0000-4000-8000-000000000001", "agregado_en": "2026-11-09T12:00:00Z", "comprado": false, "comprado_en": null, "comprado_por": null, "movimiento_id": null, "actualizado_por": "a0000000-0000-4000-8000-000000000001", "actualizado_en": "2026-11-09T12:00:00Z", "ya_estaba": false}
+        '400':
+          $ref: '#/components/responses/ReglaPresupuestoSimple'
+        '401':
+          $ref: '#/components/responses/SinSesion'
+        '403':
+          $ref: '#/components/responses/Prohibido'
+        '409':
+          $ref: '#/components/responses/ConflictoPresupuestoSimple'
+        '500':
+          $ref: '#/components/responses/EstadoPresupuestoSimple'
+  /rest/v1/rpc/ali_editar_item_simple:
+    post:
+      tags: [Base de datos]
+      operationId: aliEditarItemSimple
+      summary: Editar un producto pendiente de la lista simple
+      description: >-
+        Fase 8 (migración `20261169`, presupuesto de comida simple). Edita un producto **pendiente**: nombre, cantidad o precio. Lo que se omite (o va nulo) se queda igual;
+        `p_quitar_precio: true` lo deja sin precio. Devuelve el renglón (la misma forma que `leerAliListaSimple`, sin `ya_estaba`: editar dos veces lo mismo deja lo mismo).
+
+
+        **Quién:** dueño y pareja, cualquier pendiente; el **familiar con Papá conectado, solo los productos que él agregó**. La cuenta maestra, la cuidadora y Casa: 403.
+
+
+        **Errores** (PostgREST traduce 42501 a 403, 22023 a 400 y P0002 a 500): **P0002** (500, sin traducción propia en PostgREST) el producto no existe **o tu cuenta no lo lee**
+        (el mismo mensaje en los dos casos: no revela qué productos hay); **42501** (403) sin sesión o el familiar quiere editar un producto que no agregó; **22023** (400) el
+        producto ya está comprado (regrésalo a pendiente primero), `p_quitar_precio` junto con `p_precio_unitario_centavos`, o nombre, cantidad o precio que no valen (mismos
+        límites que al agregar). Dinero: nunca a la IA ni a las bocinas (D3, D6).
+      x-roles: [dueno, coadministrador, familiar]
+      x-escribe: true
+      x-solo-local: true
+      x-fase: 8
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [p_id]
+              properties:
+                p_id:
+                  $ref: '#/components/schemas/Uuid'
+                p_nombre:
+                  type: [string, 'null']
+                  minLength: 1
+                  maxLength: 80
+                  description: Nombre nuevo, de 1 a 80 caracteres. Nulo u omitido = el mismo.
+                p_cantidad_milesimas:
+                  type: [integer, 'null']
+                  minimum: 1
+                  maximum: 9999999
+                  description: Cantidad nueva en milésimas. Nulo u omitido = la misma.
+                p_precio_unitario_centavos:
+                  type: [integer, 'null']
+                  format: int64
+                  minimum: 1
+                  maximum: 10000000
+                  description: Precio nuevo en centavos. Nulo u omitido = el mismo (para quitarlo usa `p_quitar_precio`).
+                p_quitar_precio:
+                  type: boolean
+                  default: false
+                  description: Verdadero deja el producto sin precio. No va junto con `p_precio_unitario_centavos` (22023).
+            example:
+              p_id: a7600000-0000-4000-8000-0000000009e1
+              p_cantidad_milesimas: 3000
+      responses:
+        '200':
+          description: El renglón ya editado.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AliListaSimple'
+              example: {"id": "a7600000-0000-4000-8000-0000000009e1", "hogar_id": "b0000000-0000-4000-8000-000000000001", "semana": "2026-11-09", "nombre": "Leche", "cantidad_milesimas": 3000, "precio_unitario_centavos": 2800, "total_centavos": 8400, "agregado_por": "a0000000-0000-4000-8000-000000000001", "agregado_en": "2026-11-09T12:00:00Z", "comprado": false, "comprado_en": null, "comprado_por": null, "movimiento_id": null, "actualizado_por": "a0000000-0000-4000-8000-000000000001", "actualizado_en": "2026-11-09T12:05:00Z"}
+        '400':
+          $ref: '#/components/responses/ReglaPresupuestoSimple'
+        '401':
+          $ref: '#/components/responses/SinSesion'
+        '403':
+          $ref: '#/components/responses/Prohibido'
+        '500':
+          $ref: '#/components/responses/EstadoPresupuestoSimple'
+  /rest/v1/rpc/ali_borrar_item_simple:
+    post:
+      tags: [Base de datos]
+      operationId: aliBorrarItemSimple
+      summary: Quitar un producto pendiente de la lista simple
+      description: >-
+        Fase 8 (migración `20261169`, presupuesto de comida simple). Quita un producto **pendiente**. Devuelve `true` si lo quitó y `false` si ya no existe o tu cuenta no lo lee
+        (así reintentar es idempotente y no revela qué productos hay).
+
+
+        **Quién:** dueño y pareja, cualquier pendiente; el **familiar con Papá conectado, solo los suyos**. La cuenta maestra, la cuidadora y Casa: 403.
+
+
+        **Errores** (PostgREST traduce 42501 a 403 y 22023 a 400): **42501** (403) sin sesión o el familiar quiere quitar un producto que no agregó; **22023** (400) el producto
+        ya está comprado (se regresa a pendiente o se corrige en Finanzas con una anulación). Dinero: nunca a la IA ni a las bocinas (D3, D6).
+      x-roles: [dueno, coadministrador, familiar]
+      x-escribe: true
+      x-solo-local: true
+      x-fase: 8
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [p_id]
+              properties:
+                p_id:
+                  $ref: '#/components/schemas/Uuid'
+            example:
+              p_id: a7600000-0000-4000-8000-0000000009e1
+      responses:
+        '200':
+          description: '`true` si lo quitó; `false` si ya no existía o no lo lees.'
+          content:
+            application/json:
+              schema:
+                type: boolean
+              example: true
+        '400':
+          $ref: '#/components/responses/ReglaPresupuestoSimple'
+        '401':
+          $ref: '#/components/responses/SinSesion'
+        '403':
+          $ref: '#/components/responses/Prohibido'
+  /rest/v1/rpc/ali_marcar_item_simple:
+    post:
+      tags: [Base de datos]
+      operationId: aliMarcarItemSimple
+      summary: Marcar un producto de la lista simple como comprado
+      description: >-
+        Fase 8 (migración `20261169`, presupuesto de comida simple). Marca un producto como comprado; con `p_precio_unitario_centavos` o `p_cantidad_milesimas` corrige lo que dice
+        el ticket. `p_comprado_en` (la hora del dispositivo, de 90 días atrás a un día adelante y no antes de que se agregara) decide **la semana en que cuenta** el gasto;
+        nulo es ahora. Sin precio queda comprado sin precio (no suma). **No registra nada en Finanzas**: eso lo hace la app con el movimiento que la persona confirma y luego
+        `aliVincularLoteSimple`.
+
+
+        **Idempotente:** el mismo comprador con los mismos datos devuelve el renglón con `ya_estaba: true`; cualquier otro dato sobre un producto ya comprado es un conflicto (22023).
+
+
+        **Quién:** solo dueño y pareja. La cuenta maestra (solo lectura), el familiar, la cuidadora y Casa: 403.
+
+
+        **Errores** (PostgREST traduce 42501 a 403, 22023 a 400 y P0002 a 500): **P0002** (500, sin traducción propia en PostgREST) el producto no existe o tu cuenta no lo lee;
+        **42501** (403) sin sesión o cuenta que no marca; **22023** (400) precio o cantidad que no valen, `p_comprado_en` fuera de lo permitido o anterior a cuando se agregó, o el
+        producto ya está comprado con otros datos. Dinero: solo a la pantalla; nunca a la IA ni a las bocinas (D3, D6).
+      x-roles: [dueno, coadministrador]
+      x-escribe: true
+      x-solo-local: true
+      x-fase: 8
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [p_id]
+              properties:
+                p_id:
+                  $ref: '#/components/schemas/Uuid'
+                p_precio_unitario_centavos:
+                  type: [integer, 'null']
+                  format: int64
+                  minimum: 1
+                  maximum: 10000000
+                  description: Precio real por unidad según el ticket. Nulo u omitido = el que ya tenía (o sin precio).
+                p_cantidad_milesimas:
+                  type: [integer, 'null']
+                  minimum: 1
+                  maximum: 9999999
+                  description: Cantidad real en milésimas. Nulo u omitido = la que ya tenía.
+                p_comprado_en:
+                  type: [string, 'null']
+                  format: date-time
+                  description: Hora de la compra en el dispositivo (de 90 días atrás a un día adelante). Nulo u omitido = ahora.
+            example:
+              p_id: a7600000-0000-4000-8000-0000000009e1
+              p_precio_unitario_centavos: 2900
+              p_comprado_en: '2026-11-10T18:30:00Z'
+      responses:
+        '200':
+          description: El renglón ya comprado. `ya_estaba` es `true` si era el reintento del mismo comprador con los mismos datos.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AliListaSimpleConYaEstaba'
+              example: {"id": "a7600000-0000-4000-8000-0000000009e1", "hogar_id": "b0000000-0000-4000-8000-000000000001", "semana": "2026-11-09", "nombre": "Leche", "cantidad_milesimas": 2000, "precio_unitario_centavos": 2900, "total_centavos": 5800, "agregado_por": "a0000000-0000-4000-8000-000000000001", "agregado_en": "2026-11-09T12:00:00Z", "comprado": true, "comprado_en": "2026-11-10T18:30:00Z", "comprado_por": "a0000000-0000-4000-8000-000000000001", "movimiento_id": null, "actualizado_por": "a0000000-0000-4000-8000-000000000001", "actualizado_en": "2026-11-10T18:30:00Z", "ya_estaba": false}
+        '400':
+          $ref: '#/components/responses/ReglaPresupuestoSimple'
+        '401':
+          $ref: '#/components/responses/SinSesion'
+        '403':
+          $ref: '#/components/responses/Prohibido'
+        '500':
+          $ref: '#/components/responses/EstadoPresupuestoSimple'
+  /rest/v1/rpc/ali_regresar_item_simple:
+    post:
+      tags: [Base de datos]
+      operationId: aliRegresarItemSimple
+      summary: Regresar un producto comprado a pendiente
+      description: >-
+        Fase 8 (migración `20261169`, presupuesto de comida simple). Regresa un producto comprado a pendiente: su costo vuelve a «por comprar». Un producto que ya estaba
+        pendiente devuelve el renglón con `ya_estaba: true` (reintento idempotente).
+
+
+        **Quién:** solo dueño y pareja. La cuenta maestra (solo lectura), el familiar, la cuidadora y Casa: 403.
+
+
+        **Errores** (PostgREST traduce 42501 a 403, 22023 a 400 y P0002 a 500): **P0002** (500, sin traducción propia en PostgREST) el producto no existe o tu cuenta no lo lee;
+        **42501** (403) sin sesión o cuenta que no regresa productos; **22023** (400) la compra **ya está en Finanzas** (tiene `movimiento_id`): libro solo-agregar, se corrige
+        allá con una anulación. Dinero: solo a la pantalla; nunca a la IA ni a las bocinas (D3, D6).
+      x-roles: [dueno, coadministrador]
+      x-escribe: true
+      x-solo-local: true
+      x-fase: 8
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [p_id]
+              properties:
+                p_id:
+                  $ref: '#/components/schemas/Uuid'
+            example:
+              p_id: a7600000-0000-4000-8000-0000000009e1
+      responses:
+        '200':
+          description: El renglón ya pendiente. `ya_estaba` es `true` si ya lo estaba.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AliListaSimpleConYaEstaba'
+              example: {"id": "a7600000-0000-4000-8000-0000000009e1", "hogar_id": "b0000000-0000-4000-8000-000000000001", "semana": "2026-11-09", "nombre": "Leche", "cantidad_milesimas": 2000, "precio_unitario_centavos": 2900, "total_centavos": 5800, "agregado_por": "a0000000-0000-4000-8000-000000000001", "agregado_en": "2026-11-09T12:00:00Z", "comprado": false, "comprado_en": null, "comprado_por": null, "movimiento_id": null, "actualizado_por": "a0000000-0000-4000-8000-000000000001", "actualizado_en": "2026-11-10T19:00:00Z", "ya_estaba": false}
+        '400':
+          $ref: '#/components/responses/ReglaPresupuestoSimple'
+        '401':
+          $ref: '#/components/responses/SinSesion'
+        '403':
+          $ref: '#/components/responses/Prohibido'
+        '500':
+          $ref: '#/components/responses/EstadoPresupuestoSimple'
+  /rest/v1/rpc/ali_vincular_lote_simple:
+    post:
+      tags: [Base de datos]
+      operationId: aliVincularLoteSimple
+      summary: Ligar productos comprados al movimiento de Finanzas
+      description: >-
+        Fase 8 (migración `20261169`, presupuesto de comida simple; opción B de la especificación). Liga productos **comprados y con precio** al **un** movimiento (gasto) que la
+        app registró en el libro compartido de la casa (`ali_ajustes.libro_casa_id`), con la confirmación de la persona. **No crea movimientos:** solo valida y liga. Exige que
+        sea un gasto vigente (no anulado) de ese libro, que quien llama escriba en él, que ningún producto esté ya en otro movimiento ni el movimiento respalde otras compras, y
+        que la **suma de los totales sea exactamente el monto** del movimiento (una sola compra, un solo movimiento). Desde entonces el producto ya no se regresa ni se edita
+        (libro solo-agregar). Idempotente: repetir lo mismo responde `ya_estaba: true`. Responde solo ids y conteos.
+
+
+        **Quién:** solo dueño y pareja (y que además escriban en el libro de la casa). La cuenta maestra, el familiar, la cuidadora y Casa: 403.
+
+
+        **Errores** (PostgREST traduce 42501 a 403, 22023 a 400 y P0002 a 500): **42501** (403) sin sesión, cuenta que no liga o que no escribe en el libro de la casa;
+        **22023** (400) `p_ids` que no son de 1 a 200 productos distintos y no nulos, el dueño aún no elige el libro compartido de la casa, el movimiento no es un gasto de
+        ese libro o está anulado, algún producto no está comprado o no tiene precio, ya está en otro movimiento, el movimiento ya respalda otras compras o la suma de los
+        productos no es el monto del movimiento; **P0002** (500, sin traducción propia en PostgREST) el movimiento o algún producto no existe. Dinero: solo a la pantalla; nunca
+        a la IA ni a las bocinas (D3, D6).
+      x-roles: [dueno, coadministrador]
+      x-escribe: true
+      x-solo-local: true
+      x-fase: 8
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [p_hogar_id, p_movimiento_id, p_ids]
+              properties:
+                p_hogar_id:
+                  $ref: '#/components/schemas/Uuid'
+                p_movimiento_id:
+                  $ref: '#/components/schemas/Uuid'
+                  description: Gasto del libro compartido de la casa que la app ya registró.
+                p_ids:
+                  type: array
+                  minItems: 1
+                  maxItems: 200
+                  uniqueItems: true
+                  items:
+                    $ref: '#/components/schemas/Uuid'
+                  description: De 1 a 200 productos distintos, comprados y con precio, cuya suma de totales es el monto del movimiento.
+            example:
+              p_hogar_id: b0000000-0000-4000-8000-000000000001
+              p_movimiento_id: a7400000-0000-4000-8000-000000000002
+              p_ids: [a7600000-0000-4000-8000-0000000009e1]
+      responses:
+        '200':
+          description: El movimiento y cuántos productos quedaron ligados. `ya_estaba` es `true` si todos ya estaban ligados a ese movimiento.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AliVincularLoteResultado'
+              example: {"movimiento_id": "a7400000-0000-4000-8000-000000000002", "productos": 1, "ya_estaba": false}
+        '400':
+          $ref: '#/components/responses/ReglaPresupuestoSimple'
+        '401':
+          $ref: '#/components/responses/SinSesion'
+        '403':
+          $ref: '#/components/responses/Prohibido'
+        '500':
+          $ref: '#/components/responses/EstadoPresupuestoSimple'
+  /rest/v1/rpc/ali_resumen_presupuesto_simple:
+    post:
+      tags: [Base de datos]
+      operationId: aliResumenPresupuestoSimple
+      summary: Resumen con cifras del presupuesto de comida de una semana
+      description: >-
+        Fase 8 (migración `20261169`, presupuesto de comida simple). Solo lectura. Resumen **con cifras** de una semana (`p_semana`, un lunes; nulo u omitido = la de hoy en
+        México): monto heredado y su umbral, gastado y por comprar de la lista simple y del menú por ingrediente, comprometido, restante, sobregiro, conteos de productos y el
+        `estado` (`sin_monto`, `dentro`, `cerca` o `pasado`). Del **hogar** (`p_persona_id` nulo u omitido) o de **una persona** (la propia; la cuenta maestra, cualquiera). Lo comprado
+        cuenta en la semana de `comprado_en`; lo pendiente, en la de su renglón o, si es anterior, en la de hoy (arrastre). Lo calcula el servidor con las mismas reglas que
+        `paquetes/alimentacion_dominio`.
+
+
+        **Quién:** dueño, pareja y cuenta maestra. **El familiar no ve cifras** (aunque Papá esté conectado: usa `aliEstadoPresupuestoSimple`), ni la cuidadora ni Casa: 403.
+
+
+        **Errores** (PostgREST traduce 42501 a 403 y 22023 a 400): **42501** (403) sin sesión, cuenta sin permiso (el mensaje del familiar dice que ve solo el indicador) o
+        `p_persona_id` de otra persona sin ser la cuenta maestra; **22023** (400) `p_semana` que no es lunes o está a más de 1100 días de hoy. Dinero: solo a la pantalla; nunca a
+        la IA ni a las bocinas (D3, D6).
+      x-roles: [dueno, coadministrador]
+      x-escribe: false
+      x-solo-local: true
+      x-fase: 8
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [p_hogar_id]
+              properties:
+                p_hogar_id:
+                  $ref: '#/components/schemas/Uuid'
+                p_semana:
+                  type: [string, 'null']
+                  format: date
+                  description: Lunes de la semana. Nulo u omitido = la semana de hoy (hora de México).
+                p_persona_id:
+                  $ref: '#/components/schemas/UuidONulo'
+                  description: Nulo u omitido = el hogar; si no, tu propio `persona_id` (la cuenta maestra puede pedir el de cualquier dueño o pareja).
+            example:
+              p_hogar_id: b0000000-0000-4000-8000-000000000001
+              p_semana: '2026-11-09'
+      responses:
+        '200':
+          description: El resumen de la semana, con cifras.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AliResumenPresupuestoSimple'
+              example: {"semana": "2026-11-09", "persona_id": null, "monto_centavos": 150000, "umbral_cerca_pb": 1000, "gastado_centavos": 5800, "por_comprar_centavos": 20000, "menu_gastado_centavos": 0, "menu_por_comprar_centavos": 0, "comprometido_centavos": 25800, "restante_centavos": 124200, "sobregiro_centavos": 0, "productos": 3, "comprados": 1, "sin_precio": 1, "menu_sin_precio": 0, "menu_con_precio_supuesto": 0, "estado": "dentro"}
+        '400':
+          $ref: '#/components/responses/ReglaPresupuestoSimple'
+        '401':
+          $ref: '#/components/responses/SinSesion'
+        '403':
+          $ref: '#/components/responses/Prohibido'
+  /rest/v1/rpc/ali_estado_presupuesto_simple:
+    post:
+      tags: [Base de datos]
+      operationId: aliEstadoPresupuestoSimple
+      summary: Indicador del presupuesto de comida (sin cifras)
+      description: >-
+        Fase 8 (migración `20261169`, presupuesto de comida simple). Solo lectura. Devuelve **solo el indicador** de la semana, un texto entre `sin_monto` (no hay monto fijado),
+        `dentro` («Cabe»), `cerca` («Ya casi», lo que queda es el umbral del monto o menos) y `pasado` («Se pasó»). **Nunca el monto, el restante ni ninguna cifra**
+        (mismo espíritu que `ali_hay_presupuesto`). Es lo único del presupuesto que el **familiar** puede leer, y solo si Papá está conectado (D32); él pregunta solo por el hogar.
+
+
+        **Quién:** dueño, pareja, cuenta maestra y el familiar con Papá conectado. La cuidadora, Casa y el familiar sin Papá conectado: 403.
+
+
+        **Errores** (PostgREST traduce 42501 a 403 y 22023 a 400): **42501** (403) sin sesión, cuenta que no ve el presupuesto, o `p_persona_id` de otra persona sin ser la cuenta
+        maestra (el familiar, con cualquier `p_persona_id`); **22023** (400) `p_semana` que no es lunes o está a más de 1100 días de hoy.
+      x-roles: [dueno, coadministrador, familiar]
+      x-escribe: false
+      x-solo-local: true
+      x-fase: 8
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [p_hogar_id]
+              properties:
+                p_hogar_id:
+                  $ref: '#/components/schemas/Uuid'
+                p_semana:
+                  type: [string, 'null']
+                  format: date
+                  description: Lunes de la semana. Nulo u omitido = la semana de hoy (hora de México).
+                p_persona_id:
+                  $ref: '#/components/schemas/UuidONulo'
+                  description: Nulo u omitido = el hogar (el familiar solo puede preguntar así); si no, tu propio `persona_id` (la cuenta maestra, el de cualquier dueño o pareja).
+            example:
+              p_hogar_id: b0000000-0000-4000-8000-000000000001
+              p_semana: '2026-11-09'
+      responses:
+        '200':
+          description: El indicador de la semana, como texto JSON (sin cifras).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AliEstadoPresupuestoSimple'
+              example: cerca
+        '400':
+          $ref: '#/components/responses/ReglaPresupuestoSimple'
+        '401':
+          $ref: '#/components/responses/SinSesion'
+        '403':
+          $ref: '#/components/responses/Prohibido'
 
 webhooks:
   finanzasLibroCambio:
@@ -16212,6 +16898,46 @@ components:
             message: Indica en qué tienda compraste.
             details: null
             hint: p_tienda
+    ReglaPresupuestoSimple:
+      description: >-
+        **22023** (400): no cumple una regla del presupuesto de comida simple (semana que no es lunes o fuera de lo permitido, monto, umbral, nombre, cantidad, precio o
+        fecha fuera de límites, producto ya comprado, el dueño aún no elige el libro de la casa, el movimiento no cuadra con los productos…). El mensaje está en español y
+        se puede mostrar tal cual.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorPostgrest'
+          example:
+            code: '22023'
+            message: La semana empieza en lunes.
+            details: null
+            hint: null
+    ConflictoPresupuestoSimple:
+      description: >-
+        **23505** (409): el identificador del producto (`p_id`) ya está en uso por otra persona u otro hogar. Un id nuevo lo resuelve; el reintento de la misma persona no
+        falla: devuelve el renglón con `ya_estaba: true`.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorPostgrest'
+          example:
+            code: '23505'
+            message: El identificador del producto ya está en uso.
+            details: null
+            hint: null
+    EstadoPresupuestoSimple:
+      description: >-
+        Dos casos que PostgREST devuelve como 500: **P0002** el producto o el movimiento no existe (o tu cuenta no lo lee; el mismo mensaje en los dos casos) y **54000** se
+        llegó al tope de filas del hogar (20 000 renglones de lista o 600 montos; borra lo que ya no uses). No se reintenta igual desde la cola.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorPostgrest'
+          example:
+            code: P0002
+            message: El producto no existe.
+            details: null
+            hint: null
     ConflictoCuidados:
       description: >-
         23505: duplicado (el mismo `id` con otro contenido, un turno o una toma repetidos). 23503: falta algo de lo que depende
@@ -20024,3 +20750,88 @@ components:
         precio_primero_centavos: {type: [integer, 'null'], format: int64}
         precio_ultimo_centavos: {type: [integer, 'null'], format: int64}
         variacion_pct: {type: [number, 'null']}
+    AliPresupuestoSemanal:
+      type: object
+      description: >-
+        Una fila de `ali_presupuesto_semanal`: el monto semanal de comida desde la semana `semana` (se hereda hasta que se fije otro). Solo cambia por `aliFijarMontoSemanal`.
+        Dinero: nunca a la IA ni a las bocinas (D3, D6).
+      required: [id, hogar_id, persona_id, semana, monto_centavos, umbral_cerca_pb]
+      properties:
+        id: {type: string, format: uuid, readOnly: true}
+        hogar_id: {type: string, format: uuid}
+        persona_id:
+          type: [string, 'null']
+          format: uuid
+          description: Nulo = monto del hogar. Si no, la persona (dueño o pareja) cuyo monto es; solo ella lo fija.
+        semana: {type: string, format: date, description: 'Lunes desde el que vale el monto.'}
+        monto_centavos: {type: integer, format: int64, minimum: 1, maximum: 100000000, description: 'De 1 centavo a $1,000,000.00.'}
+        umbral_cerca_pb: {type: integer, minimum: 0, maximum: 5000, description: 'Puntos base del monto bajo los cuales el estado es «cerca» («Ya casi»): 1000 = 10 %.'}
+        actualizado_por: {type: [string, 'null'], format: uuid, readOnly: true}
+        actualizado_en: {type: string, format: date-time, readOnly: true}
+    AliListaSimple:
+      type: object
+      description: >-
+        Una fila de `ali_lista_simple`: un producto de la lista de compras simple del hogar. Solo cambia por las RPC `ali_*_item_simple` y `ali_vincular_lote_simple`. El
+        familiar con Papá conectado la lee con precios. Dinero: nunca a la IA ni a las bocinas (D3, D6).
+      required: [id, hogar_id, semana, nombre, cantidad_milesimas, comprado]
+      properties:
+        id: {type: string, format: uuid}
+        hogar_id: {type: string, format: uuid}
+        semana: {type: string, format: date, description: 'Lunes de la semana en que se agregó. Lo pendiente de semanas anteriores cuenta en la de hoy (lo calcula el servidor, no esta columna).'}
+        nombre: {type: string, minLength: 1, maxLength: 80}
+        cantidad_milesimas: {type: integer, minimum: 1, maximum: 9999999, description: 'Cantidad en milésimas (2000 = 2).'}
+        precio_unitario_centavos: {type: [integer, 'null'], format: int64, minimum: 1, maximum: 10000000, description: 'Nulo = sin precio (no suma).'}
+        total_centavos: {type: [integer, 'null'], format: int64, readOnly: true, description: 'Lo calcula el servidor: precio × cantidad / 1000, medios lejos de cero. Nulo sin precio.'}
+        agregado_por: {type: string, format: uuid, readOnly: true, description: 'Quién lo agregó: solo atribución, el gasto es del hogar. Lo pone el servidor.'}
+        agregado_en: {type: string, format: date-time, readOnly: true}
+        comprado: {type: boolean}
+        comprado_en: {type: [string, 'null'], format: date-time}
+        comprado_por: {type: [string, 'null'], format: uuid}
+        movimiento_id: {type: [string, 'null'], format: uuid, readOnly: true, description: 'Gasto del libro de la casa en Finanzas que registró esta compra. Solo lo pone `aliVincularLoteSimple`.'}
+        actualizado_por: {type: [string, 'null'], format: uuid, readOnly: true}
+        actualizado_en: {type: string, format: date-time, readOnly: true}
+    AliListaSimpleConYaEstaba:
+      description: El renglón de la lista y `ya_estaba`, verdadero si la llamada no cambió nada (reintento idempotente).
+      allOf:
+        - $ref: '#/components/schemas/AliListaSimple'
+        - type: object
+          required: [ya_estaba]
+          properties:
+            ya_estaba: {type: boolean}
+    AliVincularLoteResultado:
+      type: object
+      required: [movimiento_id, productos, ya_estaba]
+      properties:
+        movimiento_id: {type: string, format: uuid}
+        productos: {type: integer, description: 'Cuántos productos quedaron ligados al movimiento.'}
+        ya_estaba: {type: boolean, description: 'Verdadero si todos ya estaban ligados a ese movimiento.'}
+    AliEstadoPresupuestoSimple:
+      type: string
+      enum: [sin_monto, dentro, cerca, pasado]
+      description: >-
+        Solo el indicador, **sin cifras**: `sin_monto` (no hay monto fijado), `dentro` («Cabe»), `cerca` («Ya casi») o `pasado` («Se pasó»). Es lo único del presupuesto
+        que ve el familiar.
+    AliResumenPresupuestoSimple:
+      type: object
+      description: >-
+        Resumen CON CIFRAS de una semana (solo dueño, pareja y cuenta maestra). Todo el dinero en centavos. Dinero: solo a la pantalla; nunca a la IA ni a las bocinas (D3, D6).
+      required: [semana, persona_id, monto_centavos, umbral_cerca_pb, estado]
+      properties:
+        semana: {type: string, format: date}
+        persona_id: {type: [string, 'null'], format: uuid, description: 'Nulo = el hogar.'}
+        monto_centavos: {type: [integer, 'null'], format: int64, description: 'Monto heredado de la semana; nulo si no hay.'}
+        umbral_cerca_pb: {type: integer, description: '1000 por omisión si no hay monto.'}
+        gastado_centavos: {type: integer, format: int64, description: 'Total de lo comprado en la semana de la lista simple.'}
+        por_comprar_centavos: {type: integer, format: int64, description: 'Total de lo pendiente de la lista simple con precio (con el arrastre de semanas anteriores).'}
+        menu_gastado_centavos: {type: integer, format: int64, description: 'Lo comprado en la semana de la lista de menú por ingrediente.'}
+        menu_por_comprar_centavos: {type: integer, format: int64, description: 'Lo pendiente de la lista de menú, con precio real o el base supuesto.'}
+        comprometido_centavos: {type: integer, format: int64, description: 'Suma de los cuatro anteriores.'}
+        restante_centavos: {type: [integer, 'null'], format: int64, description: 'Monto menos comprometido; nulo sin monto; negativo si se pasó.'}
+        sobregiro_centavos: {type: integer, format: int64, description: 'Lo que se pasó del monto (0 si no se pasó).'}
+        productos: {type: integer, description: 'Productos de la lista simple que cuentan en la semana.'}
+        comprados: {type: integer}
+        sin_precio: {type: integer, description: 'Productos de la lista simple sin precio (no suman).'}
+        menu_sin_precio: {type: integer}
+        menu_con_precio_supuesto: {type: integer}
+        estado:
+          $ref: '#/components/schemas/AliEstadoPresupuestoSimple'
