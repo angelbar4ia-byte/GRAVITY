@@ -144,6 +144,12 @@ class ErrorFinanzas implements Exception {
       'El reparto cambió en otro dispositivo. Ya lo volví a cargar: revisa '
       'cómo quedó y, si quieres, vuelve a cambiarlo.';
 
+  /// `FN001` del servidor (D36, `limite_tarjeta_excedido`) al guardar una
+  /// ficha de MSI: la tarjeta ya no tiene lugar para esta compra. Sin cifras.
+  static const limiteTarjetaServidor =
+      'Esta compra supera lo disponible de la tarjeta. Registra un abono '
+      'primero.';
+
   static const conexion = ErrorFinanzas(
     'Sin conexión: este cambio necesita señal. Inténtalo de nuevo cuando '
     'vuelva.',

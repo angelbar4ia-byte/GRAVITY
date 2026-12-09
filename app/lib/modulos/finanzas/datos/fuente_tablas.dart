@@ -73,6 +73,9 @@ class FuenteTablasSupabase implements FuenteTablas {
       'Falta un dato del que depende (quizá aún no sube): '
           '${e.message}',
     '23505' => 'Ya existe: ${e.message}',
+    // D36: el servidor rechaza una compra o un MSI nuevo que no cabe en el
+    // límite de la tarjeta (sin cifras; el texto del servidor no se enseña).
+    'FN001' => ErrorFinanzas.limiteTarjetaServidor,
     '55000' => e.message,
     _ => e.message,
   };

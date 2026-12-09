@@ -313,6 +313,12 @@ class ServicioDeudasAhorro {
     if (diaPago < 1 || diaPago > 31) {
       throw const ErrorFinanzas('El día de pago va de 1 a 31.');
     }
+    // El servidor exige `pagadas_al_crear <= mensualidades` (20261163).
+    if (pagadas < 0 || pagadas > meses) {
+      throw const ErrorFinanzas(
+        'Las mensualidades pagadas van de 0 a los meses de la compra.',
+      );
+    }
     final cuotas = mensualidadesMsi(total, meses);
     final pendiente = pendienteDeMsi(cuotas, pagadas);
     // Tarjeta al límite (spec 2.4): una compra a MSI **nueva** (0 mensualidades
@@ -376,6 +382,12 @@ class ServicioDeudasAhorro {
       fechaCompra: fechaCompra,
       montoTotal: total,
       mensualidades: meses,
+      // D36 (migración 20261163): sin estos datos el servidor toma «compra nueva
+      // manual» y rechaza con FN001 la que no quepa en el límite. Lo importado
+      // de la ficha (`revisarLimite: false`) va como historia, y una compra con
+      // mensualidades ya pagadas es una compra en curso.
+      via: revisarLimite ? ViaMsi.manual : ViaMsi.importacion,
+      pagadasAlCrear: pagadas,
     );
     await base.repositorio.guardarMsi(msi);
     return msi;
