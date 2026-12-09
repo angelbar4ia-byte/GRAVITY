@@ -80,22 +80,29 @@ language sql
 as $$ select pruebas.mov('gasto', ('f9a00000-0000-4000-8000-' || lpad(p_n::text, 12, '0'))::uuid, 'c2000000-0000-4000-8000-000000000001',
                          1000 + p_i, ('f9c00000-0000-4000-8000-' || lpad((p_n * 100 + p_i)::text, 12, '0'))::uuid) $$;
 
--- Un vínculo de un MSI (p_m) o de un movimiento (p_mov = i del gasto) frente a un corte, como el rol actual.
+-- El libro de la tarjeta p_n (leído sin RLS: así un intento de otra persona llega al insert y es la política quien lo niega).
+create function pruebas.t151_libro(p_n int) returns uuid
+language sql stable security definer set search_path = ''
+as $$ select d.libro_id from public.fin_deudas d where d.id = ('f9b00000-0000-4000-8000-' || lpad(p_n::text, 12, '0'))::uuid $$;
+grant execute on function pruebas.t151_libro(int) to anon, authenticated, service_role;
+
+-- Un vínculo de un MSI (p_msi = número del MSI) o de un movimiento (p_gasto = i del gasto de la tarjeta) frente a un corte, como el rol actual.
 create function pruebas.t151_vinc(p_n int, p_msi int, p_gasto int, p_resultado text, p_como text,
-                                  p_corte date default '2027-01-14', p_en timestamptz default '2027-01-16 10:00-06')
+                                  p_corte date default '2027-01-14', p_en timestamptz default '2027-01-16 10:00-06',
+                                  p_id uuid default gen_random_uuid())
 returns uuid
 language sql
 as $$
-  insert into public.fin_vinculos_estado_cuenta (hogar_id, libro_id, deuda_id, fecha_corte, movimiento_id, msi_id, resultado, como,
+  insert into public.fin_vinculos_estado_cuenta (id, hogar_id, libro_id, deuda_id, fecha_corte, movimiento_id, msi_id, resultado, como,
                                                  registrado_por, registrado_en)
-  select 'b0000000-0000-4000-8000-000000000001', d.libro_id, d.id, p_corte,
-         case when p_gasto is not null then ('f9c00000-0000-4000-8000-' || lpad((p_n * 100 + p_gasto)::text, 12, '0'))::uuid end,
-         case when p_msi is not null then ('f9d00000-0000-4000-8000-' || lpad(p_msi::text, 12, '0'))::uuid end,
-         p_resultado, p_como, coalesce(public.persona_actual(), pruebas.id_persona('ana@ejemplo.test')), p_en
-    from public.fin_deudas d where d.id = ('f9b00000-0000-4000-8000-' || lpad(p_n::text, 12, '0'))::uuid
+  values (p_id, 'b0000000-0000-4000-8000-000000000001', pruebas.t151_libro(p_n),
+          ('f9b00000-0000-4000-8000-' || lpad(p_n::text, 12, '0'))::uuid, p_corte,
+          case when p_gasto is not null then ('f9c00000-0000-4000-8000-' || lpad((p_n * 100 + p_gasto)::text, 12, '0'))::uuid end,
+          case when p_msi is not null then ('f9d00000-0000-4000-8000-' || lpad(p_msi::text, 12, '0'))::uuid end,
+          p_resultado, p_como, coalesce(public.persona_actual(), pruebas.id_persona('ana@ejemplo.test')), p_en)
   returning id
 $$;
-grant execute on function pruebas.t151_vinc(int, int, int, text, text, date, timestamptz) to anon, authenticated, service_role;
+grant execute on function pruebas.t151_vinc(int, int, int, text, text, date, timestamptz, uuid) to anon, authenticated, service_role;
 
 -- El resumen de una conciliación (como postgres).
 create function pruebas.t151_conciliar(p_n int, p_comparables int, p_corte date default '2027-01-14', p_en timestamptz default '2027-01-16 10:00-06')
@@ -139,6 +146,7 @@ select pruebas.t151_tarjeta(6, pruebas.libro_personal('ana@ejemplo.test'), array
 select pruebas.t151_tarjeta(7, pruebas.libro_personal('ana@ejemplo.test'), array['2027-01-14'::date]);              -- sin corte anterior
 select pruebas.t151_tarjeta(n, pruebas.libro_personal('ana@ejemplo.test'), array['2026-12-14'::date, '2027-01-14']) from generate_series(8, 12) n;
 select pruebas.t151_tarjeta(13, 'f1000000-0000-4000-8000-000000000001', array['2026-12-14'::date, '2027-01-14']);
+select pruebas.t151_tarjeta(14, pruebas.libro_personal('ana@ejemplo.test'), array['2026-12-14'::date, '2027-01-14']);   -- para las reglas del vínculo
 
 -- 1  P-C11: MSI del periodo (13/ene, > corte anterior) que un cliente marcó «fuera»
 select pruebas.t151_msi(11, 1, '2027-01-13');
@@ -206,6 +214,10 @@ select pruebas.t151_conciliar(12, 6);
 select pruebas.t151_msi(131, 13, '2026-11-10');
 select pruebas.t151_vinc(13, 131, null, 'fuera', 'marcado_por_persona');
 select pruebas.t151_conciliar(13, 4);
+select pruebas.t151_msi(132, 13, '2026-11-10');          -- otro MSI de la casa (para probar quién escribe sin tocar la alerta de arriba)
+-- 14 sin conciliar: sus MSI sirven para probar las reglas del vínculo
+select pruebas.t151_msi(141, 14, '2026-11-10');
+select pruebas.t151_msi(190, 14, '2026-11-10', true, false);   -- un MSI sin tarjeta ligada
 
 -- ================================================================= 1. Estructura
 select pruebas.ok(
@@ -232,69 +244,70 @@ select pruebas.ok(not has_function_privilege('authenticated', 'public.fin_vincul
 
 -- ================================================================= 2. Reglas del vínculo de un MSI
 select pruebas.como('ana@ejemplo.test');
-select pruebas.ok(pruebas.t151_vinc(1, 11, null, 'en_espera', 'marcado_por_persona', '2027-01-14', '2027-01-17 10:00-06') is not null,
+select pruebas.ok(pruebas.t151_vinc(14, 141, null, 'en_espera', 'marcado_por_persona', '2027-01-14', '2027-01-17 10:00-06') is not null,
   '2: Ana, que escribe en su libro, agrega el vínculo de un MSI ligado a su tarjeta');
 select pruebas.falla($$insert into public.fin_vinculos_estado_cuenta (hogar_id, libro_id, deuda_id, fecha_corte, movimiento_id, msi_id, resultado, como, registrado_en)
-  values ('b0000000-0000-4000-8000-000000000001', pruebas.libro_personal('ana@ejemplo.test'), 'f9b00000-0000-4000-8000-000000000001', '2027-01-14',
-          'f9c00000-0000-4000-8000-000000000001', 'f9d00000-0000-4000-8000-000000000011', 'conciliado', 'exacto', now())$$,
+  values ('b0000000-0000-4000-8000-000000000001', pruebas.libro_personal('ana@ejemplo.test'), 'f9b00000-0000-4000-8000-000000000014', '2027-01-14',
+          'f9c00000-0000-4000-8000-000000000001', 'f9d00000-0000-4000-8000-000000000141', 'conciliado', 'exacto', now())$$,
   '2: un vínculo no puede ser de un movimiento y de un MSI a la vez', '23514');
 select pruebas.falla($$insert into public.fin_vinculos_estado_cuenta (hogar_id, libro_id, deuda_id, fecha_corte, resultado, como, registrado_en)
-  values ('b0000000-0000-4000-8000-000000000001', pruebas.libro_personal('ana@ejemplo.test'), 'f9b00000-0000-4000-8000-000000000001', '2027-01-14',
+  values ('b0000000-0000-4000-8000-000000000001', pruebas.libro_personal('ana@ejemplo.test'), 'f9b00000-0000-4000-8000-000000000014', '2027-01-14',
           'conciliado', 'exacto', now())$$, '2: ni de ninguno de los dos', '23514');
-select pruebas.falla($$select pruebas.t151_vinc(2, 11, null, 'en_espera', 'manual')$$,
+select pruebas.falla($$select pruebas.t151_vinc(14, 21, null, 'en_espera', 'manual')$$,
   '2: un MSI ligado a OTRA tarjeta no entra en el vínculo de esta', '23514');
-select pruebas.como_postgres();
-select pruebas.t151_msi(190, 1, '2026-11-10', true, false);   -- un MSI sin tarjeta ligada
-select pruebas.como('ana@ejemplo.test');
-select pruebas.falla($$select pruebas.t151_vinc(1, 190, null, 'en_espera', 'manual')$$, '2: ni un MSI sin tarjeta ligada', '23514');
-select pruebas.falla($$select pruebas.t151_vinc(1, 999, null, 'en_espera', 'manual')$$,
+select pruebas.falla($$select pruebas.t151_vinc(14, 190, null, 'en_espera', 'manual')$$, '2: ni un MSI sin tarjeta ligada', '23514');
+select pruebas.falla($$select pruebas.t151_vinc(14, 999, null, 'en_espera', 'manual')$$,
   '2: un MSI que todavía no subió es 23503 (la cola reintenta; nunca queda un vínculo sin MSI)', '23503');
 select pruebas.como_postgres();
 -- Un MSI de OTRO libro (el de Alex) no se vincula a la tarjeta de Ana: llave foránea por libro.
 select pruebas.t151_tarjeta(20, pruebas.libro_personal('alex@ejemplo.test'), array['2027-01-14'::date]);
 select pruebas.t151_msi(201, 20, '2026-11-10');
-select pruebas.falla($$insert into public.fin_vinculos_estado_cuenta (hogar_id, libro_id, deuda_id, fecha_corte, msi_id, resultado, como, registrado_en)
-  values ('b0000000-0000-4000-8000-000000000001', pruebas.libro_personal('ana@ejemplo.test'), 'f9b00000-0000-4000-8000-000000000001', '2027-01-14',
-          'f9d00000-0000-4000-8000-000000000201', 'conciliado', 'exacto', now())$$,
+select pruebas.falla($$insert into public.fin_vinculos_estado_cuenta (hogar_id, libro_id, deuda_id, fecha_corte, msi_id, resultado, como, registrado_por, registrado_en)
+  values ('b0000000-0000-4000-8000-000000000001', pruebas.libro_personal('ana@ejemplo.test'), 'f9b00000-0000-4000-8000-000000000014', '2027-01-14',
+          'f9d00000-0000-4000-8000-000000000201', 'conciliado', 'exacto', pruebas.id_persona('ana@ejemplo.test'), now())$$,
   '2: un MSI de otro libro no se puede vincular (23503)', '23503');
 
 -- «difiere» (P-C13): solo conciliado y solo de un MSI.
-select pruebas.ok(pruebas.t151_vinc(3, 31, null, 'conciliado', 'difiere', '2027-01-14', '2027-01-18 10:00-06') is not null,
+select pruebas.como('ana@ejemplo.test');
+select pruebas.ok(pruebas.t151_vinc(14, 141, null, 'conciliado', 'difiere', '2027-01-14', '2027-01-18 10:00-06') is not null,
   '2 (P-C13): un MSI «conciliado, difiere» se guarda');
-select pruebas.falla($$select pruebas.t151_vinc(3, 31, null, 'fuera', 'difiere')$$, '2 (P-C13): «otro saldo» nunca puede ser «fuera»', '23514');
-select pruebas.falla($$select pruebas.t151_vinc(3, 31, null, 'en_espera', 'difiere')$$, '2 (P-C13): ni «en espera»', '23514');
-select pruebas.falla($$select pruebas.t151_vinc(3, 31, null, 'resuelto', 'difiere')$$, '2 (P-C13): ni «resuelto»', '23514');
-select pruebas.t151_gasto(3, 1);
-select pruebas.falla($$select pruebas.t151_vinc(3, null, 1, 'conciliado', 'difiere')$$, '2 (P-C13): y «difiere» solo vale para una compra a meses, no para un movimiento', '23514');
-select pruebas.falla($$select pruebas.t151_vinc(3, 31, null, 'conciliado', 'inventado')$$, '2: un «cómo» fuera de la lista cerrada se rechaza', '23514');
+select pruebas.falla($$select pruebas.t151_vinc(14, 141, null, 'fuera', 'difiere')$$, '2 (P-C13): «otro saldo» nunca puede ser «fuera»', '23514');
+select pruebas.falla($$select pruebas.t151_vinc(14, 141, null, 'en_espera', 'difiere')$$, '2 (P-C13): ni «en espera»', '23514');
+select pruebas.falla($$select pruebas.t151_vinc(14, 141, null, 'resuelto', 'difiere')$$, '2 (P-C13): ni «resuelto»', '23514');
+select pruebas.como_postgres();
+select pruebas.t151_gasto(14, 1);
+select pruebas.como('ana@ejemplo.test');
+select pruebas.falla($$select pruebas.t151_vinc(14, null, 1, 'conciliado', 'difiere')$$, '2 (P-C13): y «difiere» solo vale para una compra a meses, no para un movimiento', '23514');
+select pruebas.falla($$select pruebas.t151_vinc(14, 141, null, 'conciliado', 'inventado')$$, '2: un «cómo» fuera de la lista cerrada se rechaza', '23514');
 -- Idempotencia por id (la cola).
-create table pruebas.t151_id as select pruebas.t151_vinc(1, 11, null, 'conciliado', 'exacto', '2027-01-14', '2027-01-19 10:00-06') as id;
-select pruebas.igual(pruebas.afecta($$insert into public.fin_vinculos_estado_cuenta (id, hogar_id, libro_id, deuda_id, fecha_corte, msi_id, resultado, como, registrado_en)
-  select v.id, v.hogar_id, v.libro_id, v.deuda_id, v.fecha_corte, v.msi_id, v.resultado, v.como, v.registrado_en
-    from public.fin_vinculos_estado_cuenta v where v.id = (select id from pruebas.t151_id)$$), 0,
+select pruebas.ok(pruebas.t151_vinc(14, 141, null, 'conciliado', 'exacto', '2027-01-14', '2027-01-19 10:00-06', 'f9900000-0000-4000-8000-000000000001') is not null,
+  '2: un vínculo de MSI con id fijo');
+select pruebas.igual(pruebas.afecta($$insert into public.fin_vinculos_estado_cuenta (id, hogar_id, libro_id, deuda_id, fecha_corte, msi_id, resultado, como, registrado_por, registrado_en)
+  select v.id, v.hogar_id, v.libro_id, v.deuda_id, v.fecha_corte, v.msi_id, v.resultado, v.como, v.registrado_por, v.registrado_en
+    from public.fin_vinculos_estado_cuenta v where v.id = 'f9900000-0000-4000-8000-000000000001'$$), 0,
   '2: reenviar el mismo vínculo de MSI (mismo id y contenido) no inserta nada ni falla');
-select pruebas.falla($$insert into public.fin_vinculos_estado_cuenta (id, hogar_id, libro_id, deuda_id, fecha_corte, msi_id, resultado, como, registrado_en)
-  select v.id, v.hogar_id, v.libro_id, v.deuda_id, v.fecha_corte, v.msi_id, 'fuera', 'marcado_por_persona', v.registrado_en
-    from public.fin_vinculos_estado_cuenta v where v.id = (select id from pruebas.t151_id)$$,
+select pruebas.falla($$insert into public.fin_vinculos_estado_cuenta (id, hogar_id, libro_id, deuda_id, fecha_corte, msi_id, resultado, como, registrado_por, registrado_en)
+  select v.id, v.hogar_id, v.libro_id, v.deuda_id, v.fecha_corte, v.msi_id, 'fuera', 'marcado_por_persona', v.registrado_por, v.registrado_en
+    from public.fin_vinculos_estado_cuenta v where v.id = 'f9900000-0000-4000-8000-000000000001'$$,
   '2: el mismo id con otro contenido es 23505', '23505');
 -- Solo agregar.
-select pruebas.falla($$update public.fin_vinculos_estado_cuenta set resultado = 'resuelto' where id = (select id from pruebas.t151_id)$$,
+select pruebas.falla($$update public.fin_vinculos_estado_cuenta set resultado = 'resuelto' where id = 'f9900000-0000-4000-8000-000000000001'$$,
   '2: nadie edita un vínculo de MSI', '42501');
-select pruebas.falla($$delete from public.fin_vinculos_estado_cuenta where id = (select id from pruebas.t151_id)$$, '2: ni lo borra', '42501');
+select pruebas.falla($$delete from public.fin_vinculos_estado_cuenta where id = 'f9900000-0000-4000-8000-000000000001'$$, '2: ni lo borra', '42501');
 select pruebas.como_postgres();
-select pruebas.falla($$update public.fin_vinculos_estado_cuenta set resultado = 'resuelto' where id = (select id from pruebas.t151_id)$$,
+select pruebas.falla($$update public.fin_vinculos_estado_cuenta set resultado = 'resuelto' where id = 'f9900000-0000-4000-8000-000000000001'$$,
   '2: ni el dueño de la tabla', '42501');
 select pruebas.falla($$delete from public.fin_vinculos_estado_cuenta where msi_id is not null$$, '2: ni borrar los de MSI', '42501');
 
 -- ================================================================= 3. Permisos por libro (D19) del vínculo de un MSI
 select pruebas.como('alex@ejemplo.test');
-select pruebas.falla($$select pruebas.t151_vinc(1, 11, null, 'en_espera', 'manual', '2027-01-14', '2027-01-20 10:00-06')$$,
+select pruebas.falla($$select pruebas.t151_vinc(14, 141, null, 'en_espera', 'manual', '2027-01-14', '2027-01-20 10:00-06')$$,
   '3 (ataque): la pareja no escribe en el libro personal de Ana (D19)', '42501');
 select pruebas.igual(pruebas.cuenta('select 1 from public.fin_vinculos_estado_cuenta where msi_id is not null and libro_id = pruebas.libro_personal(''ana@ejemplo.test'')'), 0,
   '3 (ataque): ni lee los vínculos de MSI de ese libro');
 select pruebas.ok(pruebas.cuenta('select 1 from public.fin_vinculos_estado_cuenta where msi_id is not null and libro_id = ''f1000000-0000-4000-8000-000000000001''') = 1,
-  '3: sí lee los del compartido donde es miembro');
-select pruebas.ok(pruebas.t151_vinc(13, 131, null, 'en_espera', 'manual', '2027-01-14', '2027-01-20 10:00-06') is not null,
+  '3: sí lee los del compartido donde es miembro (el de la tarjeta 13)');
+select pruebas.ok(pruebas.t151_vinc(13, 132, null, 'en_espera', 'manual', '2027-01-14', '2027-01-20 10:00-06') is not null,
   '3: Alex escribe en el compartido (todos los que escriben)');
 select pruebas.como('carla@ejemplo.test');
 select pruebas.falla($$select pruebas.t151_vinc(13, 131, null, 'en_espera', 'manual', '2027-01-14', '2027-01-21 10:00-06')$$, '3 (ataque): la familiar no escribe', '42501');
@@ -337,14 +350,6 @@ select pruebas.ok(
   '4: los avisos de MSI son los mismos de siempre (misma clave, tipo e importancia): sin cifras, comercios ni nombre de tarjeta');
 select pruebas.igual(public.avisos_generar_conciliacion_ec('2027-01-20 12:00-06'), 0, '4: repetir la corrida no duplica nada');
 
--- 6: un corte más. Contra el corte 14/ene no hubo aviso (arriba); contra el 14/feb, sí.
-select pruebas.igual(public.avisos_generar_conciliacion_ec('2027-02-20 12:00-06'), 1,
-  '4 (P-C11): con el estado siguiente (14/feb) que tampoco trae el MSI, ahora sí avisa (una sola vez, a Ana)');
-select pruebas.igual((select count(*)::int from public.avisos a where a.clave = pruebas.clave('fuera_ec', 6, 1, '2027-02-14')), 1,
-  '4: con la clave del corte 14/feb');
-select pruebas.igual((select count(*)::int from public.avisos a where a.clave = pruebas.clave('fuera_ec', 6, 1, '2027-01-14')), 0,
-  '4: y ninguno con la del corte 14/ene');
-
 -- 8: dar de baja (desactivar) el MSI cierra su alerta: lo que no salió se cancela
 select pruebas.ok(pruebas.avisos_sin_salir(8) = 1, '4: (control) la tarjeta 8 tiene su aviso sin salir');
 update public.fin_msi set activo = false where id = 'f9d00000-0000-4000-8000-000000000081';
@@ -359,9 +364,20 @@ select pruebas.t151_vinc(2, 21, null, 'conciliado', 'ya_aparecio', '2027-01-14',
 select pruebas.igual(public.avisos_generar_conciliacion_ec('2027-01-22 12:00-06'), 0, '4: la corrida del 22/ene no crea nada');
 select pruebas.igual(pruebas.avisos_sin_salir(2), 0, '4: el vínculo más reciente del MSI («ya apareció») cierra la alerta');
 
--- ================================================================= 5. Lo ya enviado no se toca y nada se borra
-select pruebas.igual(public.avisos_generar_conciliacion_ec('2027-02-03 12:00-06'), 0, '5: desde la fecha límite no se crea nada de MSI');
+-- ================================================================= 5. Desde la fecha límite no se avisa; nada se borra
+select pruebas.igual(public.avisos_generar_conciliacion_ec('2027-02-03 12:00-06'), 0, '5: desde la fecha límite (03/feb) no se crea nada del corte 14/ene');
+select pruebas.igual((select count(*)::int from public.avisos a where a.tipo in ('movimiento_fuera_de_estado', 'linea_sin_capturar')
+                        and a.estado in ('pendiente', 'agrupada', 'pospuesta')), 0, '5: y lo que no había salido se cancela');
 select pruebas.ok((select count(*) from public.avisos a where a.tipo in ('movimiento_fuera_de_estado', 'linea_sin_capturar')) >= 8,
   '5: ningún aviso se borró');
+
+-- ================================================================= 6. Un corte más de espera (P-C11). Contra el corte 14/ene no hubo aviso (arriba); contra el 14/feb, sí.
+select pruebas.igual(public.avisos_generar_conciliacion_ec('2027-02-20 12:00-06'), 1,
+  '4 (P-C11): con el estado siguiente (14/feb) que tampoco trae el MSI, ahora sí avisa (una sola vez, a Ana)');
+select pruebas.igual((select count(*)::int from public.avisos a where a.clave = pruebas.clave('fuera_ec', 6, 1, '2027-02-14')), 1,
+  '4: con la clave del corte 14/feb');
+select pruebas.igual((select count(*)::int from public.avisos a where a.clave = pruebas.clave('fuera_ec', 6, 1, '2027-01-14')), 0,
+  '4: y ninguno con la del corte 14/ene');
+
 
 rollback;

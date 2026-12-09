@@ -68,10 +68,13 @@ begin
     raise exception using errcode = '22023', message = 'El motivo admite hasta 200 caracteres.';
   end if;
 
-  -- 3. Una baja a la vez por MSI; se vuelve a leer con el candado.
+  -- 3. Una baja a la vez por MSI; se vuelve a leer con el candado (y se bloquea la cuenta del MSI, ver abajo).
   perform pg_advisory_xact_lock(hashtextextended('fin_msi_baja:' || p_msi_id::text, 0));
   select * into v_msi from public.fin_msi s where s.id = p_msi_id;
   select * into v_libro from public.fin_libros l where l.id = v_msi.libro_id;
+  -- Bloquea la cuenta del MSI (FOR UPDATE choca con el FOR KEY SHARE que toma la llave foránea de todo movimiento que la toca): un pago que
+  -- se está guardando a la vez se termina ANTES de revisar (y la baja lo ve y se rechaza), y uno que llega después espera a que la baja termine.
+  perform 1 from public.fin_cuentas c where c.id = v_msi.cuenta_pasivo_id for update;
 
   -- 4. Reintento del mismo contraasiento (cola sin conexión, doble clic): no duplica ni falla.
   select * into v_prev from public.fin_movimientos m where m.id = p_anulacion_id;
