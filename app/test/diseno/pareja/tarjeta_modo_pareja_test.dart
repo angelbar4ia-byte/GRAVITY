@@ -1,6 +1,6 @@
 // La tarjeta del modo pareja (D31): las seis fases, el interruptor, la oferta,
 // la confirmación de dejar de compartir, los estados y el tamaño de los
-// controles, en los tres estilos del catálogo.
+// controles, en los cuatro estilos del catálogo.
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:gravity/diseno/diseno.dart';
@@ -17,8 +17,8 @@ bool? _interruptorActivo(WidgetTester t) =>
     t.widget<SwitchListTile>(_interruptor).onChanged == null ? null : true;
 
 void main() {
-  test('hay tres estilos en el catálogo real', () {
-    expect(todosLosEstilos.map((e) => e.id).toSet(), hasLength(3));
+  test('hay cuatro estilos en el catálogo real', () {
+    expect(todosLosEstilos.map((e) => e.id).toSet(), hasLength(4));
   });
 
   group('fase noDisponible', () {

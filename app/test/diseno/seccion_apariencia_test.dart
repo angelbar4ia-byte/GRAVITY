@@ -26,6 +26,7 @@ void main() {
       expect(find.text('Futurista'), findsOneWidget);
       expect(find.text('Glass'), findsOneWidget);
       expect(find.text('Bento'), findsOneWidget);
+      expect(find.text('Sport'), findsOneWidget);
       expect(find.byKey(const ValueKey('texto-sol')), findsOneWidget);
       await tester.ensureVisible(
         find.byKey(const ValueKey('modo-automaticoPorHora')),

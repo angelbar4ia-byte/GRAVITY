@@ -13,12 +13,14 @@ void main() {
 
   group('Estilo Glass: catálogo y valores', () {
     test(
-      'se ofrece con día y noche; Bento se ofrece también y Swagger no existe',
+      'se ofrece con día y noche; Bento y Sport se ofrecen también y Swagger no '
+      'existe',
       () {
         expect(estilosIncluidos.map((e) => e.id), [
           'futurista',
           'glass',
           'bento',
+          'sport',
         ]);
         expect(estilosEnPausa, isEmpty);
         expect(estiloPorId('glass'), estiloGlass);

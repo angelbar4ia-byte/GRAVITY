@@ -102,7 +102,7 @@ final claveAparienciaProvider = Provider<String>(
   (ref) => ref.watch(personaEnPantallaProvider) ?? claveHogar,
 );
 
-/// Estilos que se pueden elegir (Futurista, Glass y Bento).
+/// Estilos que se pueden elegir (Futurista, Glass, Bento y Sport).
 final estilosDisponiblesProvider = Provider<List<Estilo>>(
   (ref) => estilosIncluidos,
 );

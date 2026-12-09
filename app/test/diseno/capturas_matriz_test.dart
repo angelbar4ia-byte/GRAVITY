@@ -1,5 +1,5 @@
-// Genera capturas PNG de las pantallas con los estilos Glass y Bento (y el
-// Futurista de referencia) para que el dueño las revise. No compara nada: solo escribe los
+// Genera capturas PNG de las pantallas con los estilos Glass, Bento y Sport (y
+// el Futurista de referencia) para que el dueño las revise. No compara nada: solo escribe los
 // archivos y solo cuando se pide con la variable CAPTURAS_DIR.
 //
 //   CAPTURAS_DIR=/ruta flutter test test/diseno/capturas_matriz_test.dart
@@ -30,9 +30,24 @@ Future<void> _cargarFuentes() async {
     'IBMPlexSans': ['Regular', 'Medium', 'SemiBold', 'Bold'],
     'IBMPlexMono': ['Regular', 'Medium', 'SemiBold', 'Bold'],
   };
-  final iconos = File(
+  // Los iconos de Material viven en la caché de Flutter: se busca subiendo
+  // desde el ejecutable de pruebas (así sirve con cualquier instalación).
+  var iconos = File(
     '/home/user/tools/flutter/bin/cache/artifacts/material_fonts/MaterialIcons-Regular.otf',
   );
+  for (
+    var dir = File(Platform.resolvedExecutable).parent;
+    dir.parent.path != dir.path;
+    dir = dir.parent
+  ) {
+    final candidato = File(
+      '${dir.path}/artifacts/material_fonts/MaterialIcons-Regular.otf',
+    );
+    if (candidato.existsSync()) {
+      iconos = candidato;
+      break;
+    }
+  }
   if (iconos.existsSync()) {
     final cargador = FontLoader('MaterialIcons')
       ..addFont(Future.value(ByteData.sublistView(iconos.readAsBytesSync())));
@@ -116,6 +131,8 @@ void main() {
     (estiloGlass, Brightness.dark),
     (estiloBento, Brightness.light),
     (estiloBento, Brightness.dark),
+    (estiloSport, Brightness.light),
+    (estiloSport, Brightness.dark),
     (estiloFuturista, Brightness.dark),
   ]) {
     for (final (nombre, tamano, letra, crear) in pantallas) {

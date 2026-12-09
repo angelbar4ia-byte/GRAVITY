@@ -35,6 +35,7 @@ export 'estilos/catalogo.dart';
 export 'estilos/bento.dart';
 export 'estilos/futurista.dart';
 export 'estilos/glass.dart';
+export 'estilos/sport.dart';
 export 'formato.dart';
 export 'garantia_contraste.dart';
 export 'gadgets/barra_limite.dart';

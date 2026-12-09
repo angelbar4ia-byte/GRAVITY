@@ -39,7 +39,13 @@ void main() {
         .toSet();
     expect(
       estilos,
-      containsAll({'catalogo.dart', 'futurista.dart', 'bento.dart'}),
+      containsAll({
+        'catalogo.dart',
+        'futurista.dart',
+        'bento.dart',
+        'glass.dart',
+        'sport.dart',
+      }),
     );
   });
 }

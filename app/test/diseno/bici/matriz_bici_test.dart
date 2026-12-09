@@ -62,9 +62,12 @@ void main() {
     ]);
   });
 
-  test('hay tres estilos del catálogo real: Futurista, Glass y Bento', () {
-    expect(todosLosEstilos.map((e) => e.id).toSet(), hasLength(3));
-  });
+  test(
+    'hay cuatro estilos del catálogo real: Futurista, Glass, Bento y Sport',
+    () {
+      expect(todosLosEstilos.map((e) => e.id).toSet(), hasLength(4));
+    },
+  );
 
   for (final estilo in todosLosEstilos) {
     for (final brillo in Brightness.values) {

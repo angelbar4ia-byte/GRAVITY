@@ -67,14 +67,9 @@ void main() {
           brillo: brillo,
           densidad: densidad,
         );
-        // Hallazgo previo, igual con los tres estilos (no es de Bento): en la
-        // laptop, las pestañas de módulos de la pantalla principal miden 40 dp
-        // de alto (menos de los 48 dp de la sección 20). Se revisa en el
-        // teléfono y la tablet; la laptop queda para la corrección de esa
-        // pantalla (ver el reporte de esta entrega).
-        if (tamano.width < 1000) {
-          await expectLater(tester, meetsGuideline(androidTapTargetGuideline));
-        }
+        // Zonas táctiles de 48 dp también en la laptop (las pestañas de módulos
+        // de la pantalla principal subieron de 40 a 48 dp).
+        await expectLater(tester, meetsGuideline(androidTapTargetGuideline));
         await expectLater(tester, meetsGuideline(labeledTapTargetGuideline));
         await expectLater(tester, meetsGuideline(textContrastGuideline));
         handle.dispose();

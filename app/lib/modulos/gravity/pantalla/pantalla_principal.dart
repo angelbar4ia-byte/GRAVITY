@@ -306,6 +306,9 @@ class _BotonModoPrivado extends ConsumerWidget {
           key: const ValueKey('boton-modo-privado'),
           onPressed: () => ref.read(modoPrivadoProvider.notifier).alternar(),
           style: OutlinedButton.styleFrom(
+            // 48 dp también con la densidad compacta de la laptop (sección 20).
+            visualDensity: VisualDensity.standard,
+            minimumSize: const Size(zonaTactilMinima, zonaTactilMinima),
             backgroundColor: activo
                 ? Color.alphaBlend(v.acento.withValues(alpha: 0.16), v.fondo)
                 : Colors.transparent,
@@ -801,6 +804,10 @@ class _BarraModulos extends ConsumerWidget {
               key: ValueKey('modulo-${m.name}'),
               onPressed: () => GoRouter.maybeOf(context)?.go(rutaModulo(m)),
               style: OutlinedButton.styleFrom(
+                // 48 dp de alto en todas las densidades (sección 20): la
+                // densidad compacta de la laptop los dejaba en 40 dp.
+                visualDensity: VisualDensity.standard,
+                minimumSize: const Size(zonaTactilMinima, zonaTactilMinima),
                 padding: EdgeInsets.symmetric(horizontal: v.espacio * 2.25),
                 textStyle: v.etiquetaPanel(tamano: 13),
               ),
