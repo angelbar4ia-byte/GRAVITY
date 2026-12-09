@@ -32,6 +32,10 @@ const Map<String, Set<String>> columnasQuePoneElServidor = {
   },
   'fin_estados_cuenta': {'recibido_en'},
   'fin_retiros_ahorro': {'recibido_en'},
+  // Conciliación con el estado de cuenta (migración 20261161, D36): las dos
+  // tablas son solo-agregar y `recibido_en` lo pone el servidor.
+  'fin_vinculos_estado_cuenta': {'recibido_en'},
+  'fin_cortes_conciliados': {'recibido_en'},
   'fin_cierre_abonos': {'diferido'},
   'fin_conciliaciones': {'diferencia'},
   // Bloque 1 de ampliaciones (migraciones 20261132 y 20261133): la app solo
@@ -119,6 +123,13 @@ const Map<String, int> nivelesDeSubidaFinanzas = {
   'fin_estados_cuenta': 4,
   // El libro de movimientos.
   'fin_movimientos': 5,
+  // Conciliación con el estado de cuenta (migración 20261161): el vínculo
+  // apunta al movimiento (23503 si aún no subió: la cola reintenta y nunca
+  // queda un vínculo sin movimiento) y al corte de la tarjeta; el resumen del
+  // corte exige que el estado de cuenta ya esté en el servidor. Por eso van
+  // después de `fin_estados_cuenta` (4) y de `fin_movimientos` (5).
+  'fin_vinculos_estado_cuenta': 6,
+  'fin_cortes_conciliados': 6,
   // Dependen de movimientos, semanas o partidas.
   'fin_ocurrencias': 6,
   'fin_conciliaciones': 6,
