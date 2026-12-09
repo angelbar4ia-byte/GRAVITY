@@ -12,6 +12,7 @@ import 'package:finanzas_dominio/finanzas_dominio.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:gravity/modulos/finanzas/datos/demostracion.dart';
 import 'package:gravity/modulos/finanzas/datos/filas.dart';
+import 'package:gravity/modulos/finanzas/datos/filas_fase2.dart';
 
 Directory _migraciones() => [
   Directory('../supabase/migrations'),
@@ -110,6 +111,96 @@ void main() {
         ),
       ],
     };
+
+    // Fase 2 y conciliación con el estado de cuenta (migraciones 20261160,
+    // 20261161 y 20261163): las filas de MSI, estados de cuenta, vínculos y
+    // cortes caben en el `grant insert` de su tabla.
+    final hora = DateTime.utc(2026, 12, 9, 14);
+    for (final via in ViaMsi.values) {
+      (filas['fin_msi'] ??= []).add(
+        filaMsi(
+          Msi(
+            id: 'ms1',
+            libroId: 'l1',
+            deudaId: 'd1',
+            tarjetaDeudaId: 't1',
+            cuentaPasivoId: 'c1',
+            comercio: 'Tienda de ejemplo',
+            fechaCompra: Fecha(2026, 12, 1),
+            montoTotal: 600000,
+            mensualidades: 12,
+            via: via,
+            pagadasAlCrear: via == ViaMsi.manual ? 0 : 2,
+          ),
+          hogarId: h,
+        ),
+      );
+    }
+    (filas['fin_estados_cuenta'] ??= []).addAll([
+      for (final e in [
+        EstadoDeCuenta(
+          id: 'e1',
+          libroId: 'l1',
+          deudaId: 'd1',
+          fechaCorte: Fecha(2026, 11, 10),
+          fechaLimitePago: Fecha(2026, 11, 30),
+          saldoAlCorte: 100000,
+          pagoMinimo: 10000,
+          pagoSinIntereses: 90000,
+          registradoEn: hora,
+        ),
+        EstadoDeCuenta(
+          id: 'e2',
+          libroId: 'l1',
+          deudaId: 'd1',
+          fechaCorte: Fecha(2026, 11, 10),
+          fechaLimitePago: Fecha(2026, 11, 30),
+          saldoAlCorte: 100000,
+          pagoMinimo: 10000,
+          pagoSinIntereses: 90000,
+          limiteDisponible: -12000,
+          limiteDisponibleOrigen: OrigenLimiteDisponible.manual,
+          rectificaA: 'e1',
+          limiteCredito: 5000000,
+          via: ViaEstadoCuenta.pdf,
+          registradoEn: hora,
+        ),
+      ])
+        filaEstadoDeCuenta(e, hogarId: h),
+    ]);
+    filas['fin_vinculos_estado_cuenta'] = [
+      for (final como in ComoVinculo.values)
+        filaVinculoEstadoCuenta(
+          VinculoEstadoCuenta(
+            id: 'v-${como.clave}',
+            libroId: 'l1',
+            deudaId: 'd1',
+            fechaCorte: Fecha(2026, 11, 10),
+            movimientoId: 'm1',
+            resultado: ResultadoVinculo.conciliado,
+            como: como,
+            registradoPor: 'p1',
+            registradoEn: hora,
+          ),
+          hogarId: h,
+        ),
+    ];
+    filas['fin_cortes_conciliados'] = [
+      filaCorteConciliado(
+        CorteConciliado(
+          id: 'k1',
+          libroId: 'l1',
+          deudaId: 'd1',
+          fechaCorte: Fecha(2026, 11, 10),
+          via: ViaConciliacion.pdf,
+          comparables: 8,
+          lineasSinCapturar: 1,
+          registradoPor: 'p1',
+          registradoEn: hora,
+        ),
+        hogarId: h,
+      ),
+    ];
 
     final problemas = <String>[];
     for (final MapEntry(key: tabla, value: lista) in filas.entries) {

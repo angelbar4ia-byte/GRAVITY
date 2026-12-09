@@ -316,6 +316,7 @@ class PostgrestSimulado {
     // idempotencia (arriba: el mismo id no se reevalúa) y antes de las llaves
     // foráneas. Sin cifras en el mensaje.
     if (p.tabla == 'fin_movimientos') _revisarLimiteDeTarjeta(nueva);
+    if (p.tabla == 'fin_msi') _revisarLimiteDeMsi(nueva);
     for (final MapEntry(key: columna, value: destino)
         in (referencias[p.tabla] ?? const <String, String>{}).entries) {
       final valor = nueva[columna];
@@ -372,6 +373,32 @@ class PostgrestSimulado {
         disponiblePorTarjeta.containsKey(destino)) {
       disponiblePorTarjeta[destino! as String] =
           disponiblePorTarjeta[destino]! + monto;
+    }
+  }
+
+  /// Disponible de cada tarjeta para la **creación de un MSI** (id de la deuda
+  /// de la tarjeta → centavos). Disparador `fin_d_limite_tarjeta` de
+  /// `fin_msi` (migración 20261163): solo se revisa un MSI nuevo (`via` manual,
+  /// 0 pagadas, activo, ligado a la tarjeta); sin `via` ni `pagadas_al_crear`
+  /// el servidor toma `manual` y 0, lo más estricto. Rechazo `FN001` sin cifras.
+  final Map<String, int> disponiblePorTarjetaDeuda = {};
+
+  void _revisarLimiteDeMsi(Map<String, Object?> nueva) {
+    final tarjeta = nueva['tarjeta_deuda_id'];
+    if (tarjeta == null || !disponiblePorTarjetaDeuda.containsKey(tarjeta)) {
+      return;
+    }
+    if (nueva['activo'] == false) return;
+    if ((nueva['via'] ?? 'manual') != 'manual') return;
+    final pagadas = nueva['pagadas_al_crear'] ?? 0;
+    if (pagadas is int && pagadas > 0) return;
+    final total = nueva['monto_total_centavos'];
+    if (total is int && total > disponiblePorTarjetaDeuda[tarjeta]!) {
+      throw _ErrorDelServidor('FN001', 'limite_tarjeta_excedido', estado: 400);
+    }
+    if (total is int) {
+      disponiblePorTarjetaDeuda['$tarjeta'] =
+          disponiblePorTarjetaDeuda[tarjeta]! - total;
     }
   }
 

@@ -11,7 +11,9 @@
 //   antes que su conciliación; el cierre (con sus partidas y abonos) antes de
 //   marcar la semana cerrada.
 // - La carga nunca lleva columnas que pone el servidor.
+import 'package:finanzas_dominio/finanzas_dominio.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:gravity/modulos/finanzas/datos/filas_fase2.dart';
 import 'package:gravity/nucleo/base_local/base_local.dart';
 import 'package:gravity/nucleo/cola/cola_sin_conexion.dart';
 import 'package:gravity/nucleo/cola/contrato_servidor.dart';
@@ -28,6 +30,9 @@ const _tablas = {
   'finanzas.cierre_partida': 'fin_cierre_partidas',
   'finanzas.cierre_abono': 'fin_cierre_abonos',
   'finanzas.importacion': 'fin_importaciones',
+  // Hoy la ficha del MSI se guarda directo (necesita señal); la cola, si algún
+  // día la sube, ya la trata igual que a un movimiento (spec 13.8, punto 4).
+  'finanzas.msi': 'fin_msi',
 };
 const _actualizaciones = {'finanzas.semana_cerrada': 'fin_semanas'};
 
@@ -608,6 +613,124 @@ void main() {
       },
     );
   });
+
+  group(
+    'FN001: ficha de un MSI nuevo que no cabe en la tarjeta (D36, CE41)',
+    () {
+      Msi msi({
+        String id = 'msi1',
+        int total = 600000,
+        ViaMsi via = ViaMsi.manual,
+        int pagadas = 0,
+      }) => Msi(
+        id: id,
+        libroId: 'l1',
+        deudaId: 'd-$id',
+        tarjetaDeudaId: 'tarjeta1',
+        cuentaPasivoId: 'cp-$id',
+        fechaCompra: Fecha(2026, 10, 1),
+        montoTotal: total,
+        mensualidades: 12,
+        via: via,
+        pagadasAlCrear: pagadas,
+      );
+
+      Future<void> ponerMsi(Msi m) =>
+          poner('finanzas.msi', filaMsi(m, hogarId: 'h1'));
+
+      test('se reintenta como dependencia con el motivo legible, sin detener '
+          'la ronda', () async {
+        servidor.disponiblePorTarjetaDeuda['tarjeta1'] = 100000;
+        await ponerMsi(msi());
+        await poner('finanzas.importacion', importacion('i1'));
+        final r = await cola.procesar();
+        expect((r.enviados, r.reintentos, r.rechazados), (1, 1, 0));
+        expect(servidor.idsDe('fin_msi'), isEmpty);
+        final m = await registro('msi1');
+        expect(m.estado, EstadoPendiente.pendiente);
+        expect(m.ultimoError, motivoLimiteTarjetaExcedido);
+        expect(m.ultimoError, isNot(contains('FN001')));
+        expect(await cola.requierenAtencion(), isEmpty);
+      });
+
+      test('pasa a Por revisar a las ~24 h (57 intentos), igual que un '
+          'movimiento', () async {
+        servidor.disponiblePorTarjetaDeuda['tarjeta1'] = 100000;
+        await ponerMsi(msi());
+        final inicio = ahora;
+        for (var i = 0; i < 56; i++) {
+          await cola.procesar();
+          final r = await registro('msi1');
+          expect(
+            r.estado,
+            EstadoPendiente.pendiente,
+            reason: 'intento ${i + 1}',
+          );
+          ahora = r.siguienteIntento!;
+        }
+        await cola.procesar();
+        final fin = await registro('msi1');
+        expect(fin.estado, EstadoPendiente.rechazado);
+        expect(fin.intentos, 57);
+        expect(
+          ahora.difference(inicio),
+          const Duration(hours: 24, minutes: 12, seconds: 35),
+        );
+        expect(fin.ultimoError, motivoLimiteTarjetaExcedido);
+        expect(servidor.idsDe('fin_msi'), isEmpty);
+      });
+
+      test('un MSI importado o en curso pasa aunque no quepa; sin las dos '
+          'columnas el servidor lo rechaza (lo más estricto)', () async {
+        servidor.disponiblePorTarjetaDeuda['tarjeta1'] = 100000;
+        await ponerMsi(msi(id: 'a', via: ViaMsi.importacion));
+        await ponerMsi(msi(id: 'b', pagadas: 3));
+        // La fila sin `via` ni `pagadas_al_crear` (la app anterior a 20261163).
+        final vieja =
+            filaMsi(
+                msi(id: 'c', via: ViaMsi.importacion),
+                hogarId: 'h1',
+              )
+              ..remove('via')
+              ..remove('pagadas_al_crear');
+        await poner('finanzas.msi', vieja);
+        final r = await cola.procesar();
+        expect((r.enviados, r.reintentos, r.rechazados), (2, 1, 0));
+        expect(servidor.idsDe('fin_msi'), unorderedEquals(['a', 'b']));
+        expect((await registro('c')).estado, EstadoPendiente.pendiente);
+      });
+
+      test('un MSI que cabe justo pasa; con un abono posterior pasa el que '
+          'no cabía', () async {
+        servidor.disponiblePorTarjetaDeuda['tarjeta1'] = 600000;
+        await ponerMsi(msi());
+        expect((await cola.procesar()).enviados, 1);
+        expect(servidor.idsDe('fin_msi'), ['msi1']);
+
+        await ponerMsi(msi(id: 'msi2'));
+        await cola.procesar();
+        expect((await registro('msi2')).estado, EstadoPendiente.pendiente);
+        servidor.disponiblePorTarjetaDeuda['tarjeta1'] =
+            600000; // llegó un abono
+        ahora = ahora.add(const Duration(hours: 1));
+        await cola.procesar();
+        expect((await registro('msi2')).estado, EstadoPendiente.enviado);
+      });
+
+      test('la fila del MSI no lleva columnas del servidor y cabe en el '
+          'contrato', () {
+        final fila = filaMsi(msi(), hogarId: 'h1');
+        expect(
+          fila.keys.where(
+            (c) => (columnasQuePoneElServidor['fin_msi'] ?? {}).contains(c),
+          ),
+          isEmpty,
+        );
+        expect(fila['via'], 'manual');
+        expect(fila['pagadas_al_crear'], 0);
+      });
+    },
+  );
 
   group('23505: mismo id', () {
     test(

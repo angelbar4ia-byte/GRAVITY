@@ -462,7 +462,10 @@ void main() {
       expect(n('fin_semanas'), lessThan(cerrar));
       // Conciliación (20261161): el vínculo y el resumen del corte suben después
       // del estado de cuenta, de la ficha del MSI y del libro de movimientos.
-      for (final t in ['fin_vinculos_estado_cuenta', 'fin_cortes_conciliados']) {
+      for (final t in [
+        'fin_vinculos_estado_cuenta',
+        'fin_cortes_conciliados',
+      ]) {
         expect(n('fin_estados_cuenta'), lessThan(n(t)), reason: t);
         expect(n('fin_msi'), lessThan(n(t)), reason: t);
         expect(n('fin_movimientos'), lessThan(n(t)), reason: t);
