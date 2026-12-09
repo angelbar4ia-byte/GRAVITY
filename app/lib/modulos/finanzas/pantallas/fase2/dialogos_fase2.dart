@@ -37,8 +37,8 @@ import '../laptop/importar.dart' show ArchivoElegido, selectorArchivoProvider;
 ///   deshabilita Guardar con la razón visible (no en silencio);
 /// - si la señal se cae al guardar, **no guarda nada**, no cierra ni borra lo
 ///   escrito y dice en el mismo formulario qué pasó, con *Reintentar*.
-class _Forma extends ConsumerStatefulWidget {
-  const _Forma({
+class FormaDialogo extends ConsumerStatefulWidget {
+  const FormaDialogo({
     required this.titulo,
     required this.forma,
     required this.campos,
@@ -55,10 +55,10 @@ class _Forma extends ConsumerStatefulWidget {
   final bool necesitaSenal;
 
   @override
-  ConsumerState<_Forma> createState() => _FormaState();
+  ConsumerState<FormaDialogo> createState() => _FormaState();
 }
 
-class _FormaState extends ConsumerState<_Forma> {
+class _FormaState extends ConsumerState<FormaDialogo> {
   /// Mensaje de "necesita conexión" tras un intento fallido por falta de señal.
   String? _sinSenal;
   bool _guardando = false;
@@ -233,7 +233,7 @@ class _EstadoCuentaState extends ConsumerState<DialogoEstadoDeCuenta> {
   }
 
   @override
-  Widget build(BuildContext context) => _Forma(
+  Widget build(BuildContext context) => FormaDialogo(
     titulo: 'Estado de cuenta · ${widget.deuda.titulo}',
     necesitaSenal: true,
     forma: _forma,
@@ -316,7 +316,7 @@ class _TasaState extends ConsumerState<DialogoTasa> {
   }
 
   @override
-  Widget build(BuildContext context) => _Forma(
+  Widget build(BuildContext context) => FormaDialogo(
     titulo: 'Tasa de ${widget.deuda.titulo}',
     forma: _forma,
     campos: [
@@ -365,7 +365,7 @@ class _LimiteState extends ConsumerState<DialogoLimiteTarjeta> {
   }
 
   @override
-  Widget build(BuildContext context) => _Forma(
+  Widget build(BuildContext context) => FormaDialogo(
     titulo: widget.limiteActual == null
         ? 'Límite de ${widget.deuda.titulo}'
         : 'Cambiar el límite de ${widget.deuda.titulo}',
@@ -448,7 +448,7 @@ class _MsiState extends ConsumerState<DialogoMsi> {
       for (final d in c.datos.deudasDe(c.libroId))
         if (d.clase == ClaseDeuda.tarjeta && d.activa) d,
     ];
-    return _Forma(
+    return FormaDialogo(
       titulo: 'Compra a meses sin intereses',
       forma: _forma,
       campos: [
@@ -593,7 +593,7 @@ class _BolsaState extends ConsumerState<DialogoBolsa> {
         if (!(t == TipoBolsaAhorro.fondoEmergencia && yaHayFondo)) t,
     ];
     if (!tipos.contains(_tipo)) _tipo = tipos.first;
-    return _Forma(
+    return FormaDialogo(
       titulo: 'Nueva bolsa de ahorro',
       forma: _forma,
       campos: [
@@ -743,7 +743,7 @@ class _RetiroState extends ConsumerState<DialogoRetiro> {
       for (final b in c.datos.bolsasDe(c.libroId))
         if (b.id != widget.bolsa.id) b,
     ];
-    return _Forma(
+    return FormaDialogo(
       titulo: 'Retirar de ${widget.bolsa.nombre}',
       textoGuardar: 'Retirar',
       necesitaSenal: true,
@@ -860,7 +860,7 @@ class _ConfirmarAportacionState
             x.estado == EstadoCuenta.activa)
           x,
     ];
-    return _Forma(
+    return FormaDialogo(
       titulo: 'Apartar para ${widget.nombreBolsa}',
       textoGuardar: 'Confirmar',
       necesitaSenal: true,

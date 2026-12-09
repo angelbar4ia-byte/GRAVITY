@@ -244,6 +244,7 @@ class ServicioDeudasAhorro {
     int cargos = 0,
     int? tasaDeclaradaPb,
     int? catPb,
+    int? limiteDisponible,
   }) async {
     _exigirSenal();
     final d = _deuda(deudaId);
@@ -275,6 +276,10 @@ class ServicioDeudasAhorro {
       cargos: cargos,
       tasaDeclaradaPb: tasaDeclaradaPb,
       catPb: catPb,
+      limiteDisponible: limiteDisponible,
+      limiteDisponibleOrigen: limiteDisponible == null
+          ? null
+          : OrigenLimiteDisponible.manual,
       registradoEn: base.ahora,
     );
     await base.repositorio.agregarEstadoDeCuenta(e);
