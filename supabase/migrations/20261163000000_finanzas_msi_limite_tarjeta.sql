@@ -12,7 +12,7 @@
 -- Qué hace (hacia adelante; no edita ninguna migración anterior):
 --
 -- 1. `fin_limite_tarjeta_disponible(tarjeta)`: la fórmula del disponible (límite − saldo confirmado − compras pendientes − saldo restante
---    de los MSI activos ligados) como UNA sola función interna. El disparador de movimientos (se reemplaza aquí con `create or replace`,
+--    de los MSI activos ligados − lo declarado por los MSI nuevos que aún no tienen apertura) como UNA sola función interna. El disparador de movimientos (se reemplaza aquí con `create or replace`,
 --    mismo cuerpo, mismas excepciones, mismo error) y el de MSI la llaman: «el mismo disponible» se cumple por construcción.
 -- 2. Dos columnas explícitas en `fin_msi`, para que el servidor sepa si es una compra NUEVA (las dos opciones por omisión: lo más estricto):
 --      via                'manual' (compra nueva) | 'importacion' (la ficha importada es historia: no se revisa, como en el movimiento)
@@ -26,9 +26,11 @@
 --    · SIN RELOJ DEL CLIENTE: el cálculo usa lo que hay en la base en ese instante.
 --    · SERIALIZA POR TARJETA con el MISMO candado que las compras (pg_advisory_xact_lock): un MSI y una compra simultáneos no pasan los dos.
 --    · ORDEN DE LA COLA: la cola sube `fin_msi` (nivel 4) ANTES que los movimientos (nivel 5): cuando llega el MSI, la apertura de su
---      cuenta pasivo todavía no existe, así que aún no ocupa límite. Por eso, para comparar, se descuenta además lo declarado
---      (monto_total) por los demás MSI nuevos de esa tarjeta que todavía no tienen ningún movimiento confirmado; sin esto, dos MSI de la
---      misma tanda no se verían entre sí. (Un MSI en curso o importado sin apertura aún cuenta 0: su pendiente real no está declarado.)
+--      cuenta pasivo todavía no existe, así que aún no ocupa límite. Por eso la fórmula del disponible descuenta además lo declarado
+--      (monto_total) por los MSI nuevos de esa tarjeta que todavía no tienen ningún movimiento confirmado; sin esto, dos MSI de la
+--      misma tanda no se verían entre sí, ni una compra de otro dispositivo que llegue en ese hueco. Como es la fórmula compartida, vale
+--      igual para las compras (la apertura, que es una excepción del disparador de movimientos, deja de contarse aparte al llegar).
+--      (Un MSI en curso o importado sin apertura aún cuenta 0: su pendiente real no está declarado.)
 --    · SIN ORÁCULO: la política de INSERT de fin_msi se evalúa DESPUÉS de los disparadores BEFORE, así que el disparador comprueba primero
 --      el permiso (administrar el libro): quien no puede recibe el mismo 42501 que daría la política, con o sin disponible.
 --    · SECURITY DEFINER con search_path vacío; el error no lleva cifras. Aplica a todo camino de escritura (también service_role y el
@@ -51,6 +53,7 @@ declare
   v_saldo      bigint;
   v_pendientes bigint;
   v_msi        bigint;
+  v_sin_abrir  bigint;
 begin
   select c.limite_centavos into v_limite from public.fin_cuentas c where c.id = p_tarjeta;
   if v_limite is null then
@@ -80,7 +83,20 @@ begin
       and s.tarjeta_deuda_id in (select d.id from public.fin_deudas d where d.cuenta_pasivo_id = p_tarjeta)
   ) x;
 
-  return v_limite - v_saldo - v_pendientes - v_msi;
+  -- Lo declarado por los MSI NUEVOS de esta tarjeta (via manual, 0 pagadas, activos) que todavía no tienen ningún movimiento confirmado
+  -- en su cuenta pasivo: la cola sube `fin_msi` (nivel 4) ANTES que los movimientos (nivel 5), así que cuando llega un MSI su apertura
+  -- aún no existe y no ocupa límite; sin este término, ni dos MSI de la misma tanda ni una compra de otro dispositivo en ese hueco
+  -- lo verían. Un MSI en curso o importado sin apertura cuenta 0 (su pendiente real no está declarado).
+  select coalesce(sum(s.monto_total_centavos), 0)
+    into v_sin_abrir
+  from public.fin_msi s
+  where s.activo and s.via = 'manual' and s.pagadas_al_crear = 0
+    and s.tarjeta_deuda_id in (select d.id from public.fin_deudas d where d.cuenta_pasivo_id = p_tarjeta)
+    and not exists (select 1 from public.fin_movimientos m
+                     where (m.cuenta_origen_id = s.cuenta_pasivo_id or m.cuenta_destino_id = s.cuenta_pasivo_id)
+                       and m.estado_inicial = 'confirmado');
+
+  return v_limite - v_saldo - v_pendientes - v_msi - v_sin_abrir;
 end
 $$;
 comment on function public.fin_limite_tarjeta_disponible(uuid) is
@@ -171,7 +187,6 @@ declare
   v_deuda      public.fin_deudas%rowtype;
   v_tarjeta    public.fin_cuentas%rowtype;
   v_disponible bigint;
-  v_sin_abrir  bigint;
 begin
   -- 0. Permiso primero (la política de INSERT se evalúa después de este disparador): quien no administra el libro recibe el mismo
   --    42501 que daría la política, con o sin disponible; el rechazo del límite no sirve de oráculo. Sin sesión de persona
@@ -209,17 +224,9 @@ begin
     return new;
   end if;
 
-  -- 5. Lo disponible, con lo que hay en la base en este instante, menos lo declarado por los demás MSI nuevos de esta tarjeta cuya
-  --    apertura todavía no llegó (la cola sube fin_msi antes que los movimientos): todavía no ocupan límite pero lo van a ocupar.
+  -- 5. Lo disponible, con lo que hay en la base en este instante (la fórmula ya descuenta lo declarado por los demás MSI nuevos de
+  --    esta tarjeta cuya apertura todavía no llegó).
   v_disponible := public.fin_limite_tarjeta_disponible(v_tarjeta.id);
-  select coalesce(sum(s.monto_total_centavos), 0) into v_sin_abrir
-    from public.fin_msi s
-   where s.activo and s.via = 'manual' and s.pagadas_al_crear = 0
-     and s.tarjeta_deuda_id in (select d.id from public.fin_deudas d where d.cuenta_pasivo_id = v_tarjeta.id)
-     and not exists (select 1 from public.fin_movimientos m
-                      where (m.cuenta_origen_id = s.cuenta_pasivo_id or m.cuenta_destino_id = s.cuenta_pasivo_id)
-                        and m.estado_inicial = 'confirmado');
-  v_disponible := v_disponible - v_sin_abrir;
 
   -- 6. Su pendiente (con 0 pagadas, el total) debe caber: igual al disponible pasa, un centavo más no. Con la tarjeta en sobregiro
   --    (disponible negativo) ningún MSI nuevo entra.

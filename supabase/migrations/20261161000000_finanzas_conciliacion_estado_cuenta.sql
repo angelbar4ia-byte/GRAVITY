@@ -30,7 +30,8 @@
 -- 5. Los disparadores comprueban antes del permiso (así quien no escribe en el libro recibe siempre el mismo 42501 y no averigua nada
 --    de tarjetas ajenas) y después: que la deuda sea una tarjeta, que el corte tenga estado de cuenta y que el movimiento sea de la
 --    cuenta de ESA tarjeta.
--- 6. Realtime: un mensaje sin datos por libro al insertar (como las demás tablas de Finanzas).
+-- 6. Sin Realtime en estas dos tablas (como la de 20261151: el conteo de disparadores de 20261148 es una invariante probada): otro
+--    dispositivo se entera al sincronizar. Si se quiere en vivo, se agrega en una migración que también cambie esa prueba.
 --
 -- Esta función NUNCA crea ajustes ni mueve dinero. No confundir con `fin_conciliaciones` (la conciliación de SALDO de la Fase 1).
 -- Sin secretos ni datos reales.
@@ -181,8 +182,6 @@ begin
     execute format('create trigger fin_sin_truncate before truncate on public.%I
                       for each statement execute function public.impedir_cambios_solo_agregar()', v_tabla);
     execute format('alter table public.%I enable row level security', v_tabla);
-    execute format('create trigger fin_realtime_ins after insert on public.%I referencing new table as nuevas
-                      for each statement execute function public.fin_realtime_avisar(''libro_id'')', v_tabla);
   end loop;
 end
 $$;

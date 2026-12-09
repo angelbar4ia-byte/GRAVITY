@@ -115,10 +115,11 @@ select pruebas.ok(
   '1: el resumen del corte no guarda cifras de dinero (solo cuentas de movimientos y de líneas)');
 select pruebas.ok(
   (select count(*) from pg_trigger t where t.tgrelid = 'public.fin_vinculos_estado_cuenta'::regclass and not t.tgisinternal
-      and t.tgname in ('fin_a_una_vez', 'fin_b_validar', 'fin_solo_agregar', 'fin_sin_truncate', 'fin_realtime_ins', 'fin_z_bitacora')) = 6
+      and t.tgname in ('fin_a_una_vez', 'fin_b_validar', 'fin_solo_agregar', 'fin_sin_truncate', 'fin_z_bitacora')) = 5
   and (select count(*) from pg_trigger t where t.tgrelid = 'public.fin_cortes_conciliados'::regclass and not t.tgisinternal
-      and t.tgname in ('fin_a_una_vez', 'fin_b_validar', 'fin_solo_agregar', 'fin_sin_truncate', 'fin_realtime_ins', 'fin_z_bitacora')) = 6,
-  '1: cada tabla tiene sus seis disparadores (idempotencia, validar, solo agregar, sin truncate, realtime, bitácora)');
+      and t.tgname in ('fin_a_una_vez', 'fin_b_validar', 'fin_solo_agregar', 'fin_sin_truncate', 'fin_z_bitacora')) = 5
+  and not exists (select 1 from pg_trigger t where t.tgname like 'fin_realtime%' and t.tgrelid in ('public.fin_vinculos_estado_cuenta'::regclass, 'public.fin_cortes_conciliados'::regclass)),
+  '1: cada tabla tiene sus cinco disparadores (idempotencia, validar, solo agregar, sin truncate, bitácora) y ninguno de Realtime (la invariante de 20261148 sigue en 18 tablas)');
 select pruebas.ok(
   not has_function_privilege('authenticated', 'public.fin_vinculos_estado_cuenta_validar()', 'EXECUTE')
   and not has_function_privilege('anon', 'public.fin_cortes_conciliados_validar()', 'EXECUTE')
