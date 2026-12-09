@@ -50,7 +50,13 @@ enum ComoVinculo {
   /// El emparejamiento automático no encontró pareja (solo con las líneas del
   /// lector de PDF, E4). **Propuesta**: no está en la lista cerrada de la
   /// sección 5.1 de la especificación; backend debe aceptarla.
-  sinPareja('sin_pareja');
+  sinPareja('sin_pareja'),
+
+  /// Una compra a meses (MSI) que sale en el estado de cuenta con **otro saldo
+  /// restante** (P-C13, aprobada el 10/dic/2026; migración 20261165). Solo vale
+  /// con `resultado = conciliado` y un vínculo de MSI: nunca es un error y nunca
+  /// avisa al teléfono; se ve en «Revisar».
+  difiere('difiere');
 
   const ComoVinculo(this.clave);
   final String clave;
@@ -66,9 +72,17 @@ enum ComoVinculo {
 /// Tope de la nota de un vínculo (`revisado_ok`, `error_anulado`).
 const int notaVinculoMaxima = 120;
 
-/// Un vínculo: qué pasó con un movimiento frente a un corte. El **vigente** de
-/// un movimiento frente a un corte es el más reciente (`registradoEn`, luego
-/// `id`).
+/// Un vínculo: qué pasó con un movimiento (o con una compra a meses, MSI)
+/// frente a un corte. El **vigente** de un objeto frente a un corte es el más
+/// reciente (`registradoEn`, luego `id`).
+///
+/// **Movimiento o MSI (exactamente uno):** [movimientoId] guarda el id del
+/// objeto vinculado, que es un movimiento del libro o, si [esDeMsi], una compra
+/// a meses (`fin_msi.id`). Los ids son UUID, así que nunca chocan y toda la
+/// lógica que agrupa por id sirve igual para los dos. En el servidor son dos
+/// columnas excluyentes (`movimiento_id` y `msi_id`, migración 20261165); la
+/// fila de la app escribe solo la que corresponde. [ComoVinculo.difiere] solo
+/// vale con un MSI y `resultado = conciliado`.
 class VinculoEstadoCuenta {
   final String id;
   final String libroId;
@@ -87,6 +101,10 @@ class VinculoEstadoCuenta {
   final String registradoPor;
   final DateTime registradoEn;
 
+  /// `true` si el vínculo es de una compra a meses ([movimientoId] es entonces
+  /// el `fin_msi.id`).
+  final bool esDeMsi;
+
   const VinculoEstadoCuenta({
     required this.id,
     required this.libroId,
@@ -98,7 +116,34 @@ class VinculoEstadoCuenta {
     this.nota,
     required this.registradoPor,
     required this.registradoEn,
-  });
+    this.esDeMsi = false,
+  }) : assert(
+         como != ComoVinculo.difiere ||
+             (esDeMsi && resultado == ResultadoVinculo.conciliado),
+         'difiere solo vale con un MSI conciliado',
+       );
+
+  /// Un vínculo de una compra a meses (MSI): [msiId] va en `msi_id`.
+  const VinculoEstadoCuenta.deMsi({
+    required this.id,
+    required this.libroId,
+    required this.deudaId,
+    required this.fechaCorte,
+    required String msiId,
+    required this.resultado,
+    required this.como,
+    this.nota,
+    required this.registradoPor,
+    required this.registradoEn,
+  }) : movimientoId = msiId,
+       esDeMsi = true,
+       assert(
+         como != ComoVinculo.difiere || resultado == ResultadoVinculo.conciliado,
+         'difiere solo vale con un MSI conciliado',
+       );
+
+  /// El `fin_msi.id` si el vínculo es de una compra a meses.
+  String? get msiId => esDeMsi ? movimientoId : null;
 
   /// `true` si [this] es más reciente que [otro].
   bool masRecienteQue(VinculoEstadoCuenta otro) {

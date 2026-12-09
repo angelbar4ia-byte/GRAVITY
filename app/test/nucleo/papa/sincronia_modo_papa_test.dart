@@ -6,7 +6,6 @@ import 'dart:convert';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:gravity/nucleo/base_local/base_local.dart';
-import 'package:gravity/nucleo/cola/cola_sin_conexion.dart';
 import 'package:gravity/nucleo/cola/contrato_hogar.dart';
 import 'package:gravity/nucleo/cola/proveedores_cola.dart';
 import 'package:gravity/nucleo/contratos/roles.dart';

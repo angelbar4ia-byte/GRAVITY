@@ -109,21 +109,35 @@ EstadoDeCuenta estadoDeCuentaDeFila(Map<String, dynamic> f) => EstadoDeCuenta(
 /// 20261161). **Sin** importes, comercios, texto ni nombre de archivo
 /// (R19 del lector): solo ids, fecha del corte y resultado. `registrado_por` y
 /// `recibido_en` los pone el servidor.
+///
+/// Un vínculo es **de un movimiento o de una compra a meses (MSI), nunca de
+/// los dos** (migración 20261165, check `fin_vinculos_ec_objeto`): la fila lleva
+/// `movimiento_id` o `msi_id`, y solo uno. `como = 'difiere'` solo con un MSI y
+/// `resultado = 'conciliado'` (check `fin_vinculos_ec_difiere`); la fila que no
+/// lo cumple no se arma.
 Map<String, Object?> filaVinculoEstadoCuenta(
   VinculoEstadoCuenta v, {
   required String hogarId,
-}) => {
-  'id': v.id,
-  'hogar_id': hogarId,
-  'libro_id': v.libroId,
-  'deuda_id': v.deudaId,
-  'fecha_corte': fechaIso(v.fechaCorte),
-  'movimiento_id': v.movimientoId,
-  'resultado': v.resultado.clave,
-  'como': v.como.clave,
-  'nota': v.nota,
-  'registrado_en': horaIso(v.registradoEn),
-};
+}) {
+  if (v.como == ComoVinculo.difiere &&
+      !(v.esDeMsi && v.resultado == ResultadoVinculo.conciliado)) {
+    throw ArgumentError(
+      '«Otro saldo restante» solo vale para una compra a meses conciliada.',
+    );
+  }
+  return {
+    'id': v.id,
+    'hogar_id': hogarId,
+    'libro_id': v.libroId,
+    'deuda_id': v.deudaId,
+    'fecha_corte': fechaIso(v.fechaCorte),
+    if (v.esDeMsi) 'msi_id': v.movimientoId else 'movimiento_id': v.movimientoId,
+    'resultado': v.resultado.clave,
+    'como': v.como.clave,
+    'nota': v.nota,
+    'registrado_en': horaIso(v.registradoEn),
+  };
+}
 
 VinculoEstadoCuenta vinculoEstadoCuentaDeFila(Map<String, dynamic> f) =>
     VinculoEstadoCuenta(
@@ -131,7 +145,9 @@ VinculoEstadoCuenta vinculoEstadoCuentaDeFila(Map<String, dynamic> f) =>
       libroId: '${f['libro_id']}',
       deudaId: '${f['deuda_id']}',
       fechaCorte: fechaReq(f['fecha_corte']),
-      movimientoId: '${f['movimiento_id']}',
+      // Un vínculo es de un movimiento o de una compra a meses (msi_id).
+      movimientoId: '${f['msi_id'] ?? f['movimiento_id']}',
+      esDeMsi: f['msi_id'] != null,
       resultado:
           ResultadoVinculo.deClave(f['resultado']) ?? ResultadoVinculo.enEspera,
       como: ComoVinculo.deClave(f['como']) ?? ComoVinculo.manual,

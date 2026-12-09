@@ -126,11 +126,17 @@ class CopiaLocalFinanzas {
 
 /// Lo que hay en la cola de este equipo sin subir.
 class _EnCola {
-  const _EnCola(this.movimientos, this.conciliaciones, this.msi);
+  const _EnCola(
+    this.movimientos,
+    this.conciliaciones,
+    this.msi,
+    this.vinculos,
+  );
 
   final List<Movimiento> movimientos;
   final List<ConciliacionGuardada> conciliaciones;
   final List<PaqueteMsiEnCola> msi;
+  final List<VinculoEstadoCuenta> vinculos;
 }
 
 /// Una compra a meses que espera en la cola: su cuenta pasivo, su deuda, la
@@ -274,6 +280,7 @@ class RepositorioFinanzasSupabase implements RepositorioFinanzas {
     List<Movimiento> movimientosEnCola = const [],
     List<ConciliacionGuardada> conciliacionesEnCola = const [],
     List<PaqueteMsiEnCola> msiEnCola = const [],
+    List<VinculoEstadoCuenta> vinculosEnCola = const [],
   }) {
     final miembros = _de(f, TablasFinanzas.miembros);
     final vigencias = _de(f, TablasFinanzas.vigencias);
@@ -297,6 +304,10 @@ class RepositorioFinanzasSupabase implements RepositorioFinanzas {
       for (final d in _de(f, TablasFinanzas.deudas)) deudaDeFila(d),
     ];
     final msi = [for (final m in _de(f, TablasFinanzas.msi)) msiDeFila(m)];
+    final vinculosDelServidor = [
+      for (final v in _de(f, TablasFinanzas.vinculosEstadoCuenta))
+        vinculoEstadoCuentaDeFila(v),
+    ];
     final idsCuentas = {for (final c in cuentas) c.id};
     final idsDeudas = {for (final d in deudas) d.id};
     final idsMsi = {for (final m in msi) m.id};
@@ -348,8 +359,9 @@ class RepositorioFinanzasSupabase implements RepositorioFinanzas {
         for (final r in _de(f, TablasFinanzas.retirosAhorro)) retiroDeFila(r),
       ],
       vinculosEstadoCuenta: [
-        for (final v in _de(f, TablasFinanzas.vinculosEstadoCuenta))
-          vinculoEstadoCuentaDeFila(v),
+        ...vinculosDelServidor,
+        for (final v in vinculosEnCola)
+          if (!vinculosDelServidor.any((x) => x.id == v.id)) v,
       ],
       cortesConciliados: [
         for (final c in _de(f, TablasFinanzas.cortesConciliados))
@@ -396,6 +408,7 @@ class RepositorioFinanzasSupabase implements RepositorioFinanzas {
     final movimientos = <Movimiento>[];
     final conciliaciones = <ConciliacionGuardada>[];
     final paquetes = <PaqueteMsiEnCola>[];
+    final vinculos = <VinculoEstadoCuenta>[];
     final registros = await cola.registros();
     final msiSinFuturo = {
       for (final r in registros)
@@ -416,6 +429,14 @@ class RepositorioFinanzasSupabase implements RepositorioFinanzas {
         if (r.tipo == TiposCola.vinculoMsi) {
           if (msiSinFuturo.contains('${carga['msi_id']}')) {
             vinculosHuerfanos.add(r.id);
+          } else if (r.estado == EstadoPendiente.pendiente) {
+            vinculos.add(
+              vinculoEstadoCuentaDeFila({
+                ...carga,
+                'id': r.id,
+                'registrado_por': personaId,
+              }),
+            );
           }
           continue;
         }
@@ -441,7 +462,7 @@ class RepositorioFinanzasSupabase implements RepositorioFinanzas {
         // Se vuelve a intentar en la siguiente carga.
       }
     }
-    return _EnCola(movimientos, conciliaciones, paquetes);
+    return _EnCola(movimientos, conciliaciones, paquetes, vinculos);
   }
 
   /// Nombre de la cuenta maestra del hogar, si existe (`cuenta_maestra`, D19:
@@ -568,6 +589,7 @@ class RepositorioFinanzasSupabase implements RepositorioFinanzas {
         movimientosEnCola: enColaMov,
         conciliacionesEnCola: enColaConc,
         msiEnCola: enCola.msi,
+        vinculosEnCola: enCola.vinculos,
       );
       final adultos = await _adultos();
       final carga = CargaFinanzas(
@@ -630,6 +652,7 @@ class RepositorioFinanzasSupabase implements RepositorioFinanzas {
           movimientosEnCola: enColaMov,
           conciliacionesEnCola: enColaConc,
           msiEnCola: enCola.msi,
+        vinculosEnCola: enCola.vinculos,
         ),
         esMaestra: guardada['es_maestra'] == true,
         cuentaMaestra: guardada['cuenta_maestra'] as String?,
@@ -1011,9 +1034,41 @@ class RepositorioFinanzasSupabase implements RepositorioFinanzas {
     List<VinculoEstadoCuenta> vinculos,
   ) async {
     if (vinculos.isEmpty) return;
-    await fuente.guardar(TablasFinanzas.vinculosEstadoCuenta, [
-      for (final v in vinculos) filaVinculoEstadoCuenta(v, hogarId: hogarId),
-    ], ignorarDuplicados: true);
+    final List<Map<String, Object?>> filas;
+    try {
+      filas = [
+        for (final v in vinculos) filaVinculoEstadoCuenta(v, hogarId: hogarId),
+      ];
+    } on ArgumentError catch (e) {
+      throw ErrorFinanzas('${e.message}');
+    }
+    // Los vínculos de un movimiento van directo (como siempre). Los de una
+    // compra a meses (`msi_id`) van por la cola: la ficha del MSI puede estar
+    // aún en la cola y el vínculo sube **después** de ella (23503: se reintenta
+    // hasta que suba; si la ficha queda en «Por revisar», se descarta con ella).
+    final directos = [
+      for (var i = 0; i < vinculos.length; i++)
+        if (!vinculos[i].esDeMsi) filas[i],
+    ];
+    if (directos.isNotEmpty) {
+      await fuente.guardar(
+        TablasFinanzas.vinculosEstadoCuenta,
+        directos,
+        ignorarDuplicados: true,
+      );
+    }
+    final porCola = [
+      for (var i = 0; i < vinculos.length; i++)
+        if (vinculos[i].esDeMsi) (vinculos[i], filas[i]),
+    ];
+    for (final (v, fila) in porCola) {
+      await cola.encolar(
+        tipo: TiposCola.vinculoMsi,
+        carga: fila,
+        id: v.id,
+        personaId: personaId,
+      );
+    }
     _local(
       (d) => d.copiar(
         vinculosEstadoCuenta: [
@@ -1023,6 +1078,7 @@ class RepositorioFinanzasSupabase implements RepositorioFinanzas {
         ],
       ),
     );
+    if (porCola.isNotEmpty) await _subir({for (final (v, _) in porCola) v.id});
   }
 
   @override
