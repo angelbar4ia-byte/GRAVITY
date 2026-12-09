@@ -36,3 +36,6 @@ supabase/.temp/
 .claude/*
 !.claude/agents/
 !.claude/skills/
+
+# Estados de cuenta y otros PDF con datos reales: nunca al repositorio (D3, D35).
+*.pdf

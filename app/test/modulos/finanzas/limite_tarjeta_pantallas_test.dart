@@ -21,7 +21,6 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:gravity/app/app_gravity.dart';
 import 'package:gravity/diseno/diseno.dart' show montosVisiblesProvider;
-import 'package:gravity/modulos/finanzas/casos_uso/servicio_finanzas.dart';
 import 'package:gravity/modulos/finanzas/datos/demostracion.dart';
 import 'package:gravity/modulos/finanzas/datos/repositorio_memoria.dart';
 import 'package:gravity/modulos/finanzas/finanzas.dart' show SeccionFinanzas;
@@ -105,6 +104,7 @@ Future<void> _abrirHoja(WidgetTester tester, Deuda tarjeta) async {
 Future<void> _elegirCuenta(WidgetTester tester, Deuda tarjeta) async {
   final chip = find.byKey(ValueKey('gasto-cuenta-${tarjeta.cuentaPasivoId}'));
   await tester.ensureVisible(chip);
+  await tester.pumpAndSettle();
   await tester.tap(chip);
   await tester.pump();
 }
@@ -151,6 +151,7 @@ void main() {
       // «Registrar pago» abre la hoja de pago de esa tarjeta.
       final boton = find.byKey(const ValueKey('limite-registrar-pago'));
       await tester.ensureVisible(boton);
+      await tester.pumpAndSettle();
       await tester.tap(boton);
       await tester.pumpAndSettle();
       expect(find.byKey(const ValueKey('pago-guardar')), findsOneWidget);
@@ -170,6 +171,7 @@ void main() {
       expect(_guardaHabilitado(tester), isTrue);
       final guardar = find.byKey(const ValueKey('gasto-guardar'));
       await tester.ensureVisible(guardar);
+      await tester.pumpAndSettle();
       await tester.tap(guardar);
       await tester.pumpAndSettle();
       final compra = repo.datos.movimientos.last;
@@ -195,6 +197,7 @@ void main() {
       final antes = repo.datos.movimientos.length;
       final guardar = find.byKey(const ValueKey('gasto-guardar'));
       await tester.ensureVisible(guardar);
+      await tester.pumpAndSettle();
       await tester.tap(guardar);
       await tester.pumpAndSettle();
       expect(repo.datos.movimientos, hasLength(antes + 1));
@@ -329,6 +332,7 @@ void main() {
       await tester.pumpAndSettle();
       final pagar = find.byKey(const ValueKey('limite-registrar-pago'));
       await tester.ensureVisible(pagar);
+      await tester.pumpAndSettle();
       await tester.tap(pagar);
       await tester.pumpAndSettle();
       expect(find.byKey(const ValueKey('pago-guardar')), findsOneWidget);
@@ -358,12 +362,14 @@ void main() {
       await irA(tester, SeccionFinanzas.deudas.ruta);
       final disponible = find.byKey(ValueKey('disponible-${tarjeta.id}'));
       await tester.ensureVisible(disponible);
+      await tester.pumpAndSettle();
       expect(
         find.descendant(of: disponible, matching: find.text(r'$50.00')),
         findsOneWidget,
       );
       final cambiar = find.byKey(ValueKey('limite-editar-${tarjeta.id}'));
       await tester.ensureVisible(cambiar);
+      await tester.pumpAndSettle();
       expect(find.text('Cambiar límite'), findsOneWidget);
       await tester.tap(cambiar);
       await tester.pumpAndSettle();
@@ -391,12 +397,10 @@ void main() {
       await irA(tester, SeccionFinanzas.deudas.ruta);
       final disponible = find.byKey(ValueKey('disponible-${tarjeta.id}'));
       await tester.ensureVisible(disponible);
+      await tester.pumpAndSettle();
       expect(
-        find.descendant(
-          of: disponible,
-          matching: find.textContaining('Sin límite definido'),
-        ),
-        findsOneWidget,
+        tester.widget<Text>(disponible).data,
+        contains('Sin límite definido'),
       );
       expect(find.text('Definir límite'), findsOneWidget);
     });
@@ -427,6 +431,7 @@ void main() {
       await irA(tester, SeccionFinanzas.deudas.ruta);
       final disponible = find.byKey(ValueKey('disponible-${tarjeta.id}'));
       await tester.ensureVisible(disponible);
+      await tester.pumpAndSettle();
       expect(
         find.descendant(of: disponible, matching: find.text(r'$0.00')),
         findsOneWidget,
