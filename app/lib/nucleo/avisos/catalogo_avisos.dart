@@ -92,6 +92,13 @@ const Map<String, String> titulosDeAviso = {
   'fuga_revision_mensual': 'Tienes una revisión de cobros',
   'deuda_en_vigilancia': 'Revisa una deuda a meses',
   'deuda_se_volvio_mala': 'Una deuda necesita atención',
+  // Conciliación con el estado de cuenta (Fase 8, D36): títulos discretos, sin
+  // cifras, comercios ni nombre de tarjeta. La frase fija completa («Revisa tu
+  // tarjeta: hay movimientos que registraste y no salen en el estado de
+  // cuenta.», 85 caracteres) no cabe en el título (regla 42): se ve solo al
+  // abrir el aviso dentro de Finanzas (`detalle_aviso.dart`).
+  'movimiento_fuera_de_estado': 'Revisa tu tarjeta',
+  'linea_sin_capturar': 'Revisa los cobros de tu tarjeta',
   'base_80': 'Revisa el almacenamiento de GRAVITY',
   'base_90': 'Revisa el almacenamiento de GRAVITY',
 };
@@ -111,6 +118,10 @@ const Map<String, SeveridadAviso> severidadDeAviso = {
   'fondo_bajo': SeveridadAviso.importante,
   'salida_libro_representado': SeveridadAviso.importante,
   'base_80': SeveridadAviso.importante,
+  // Conciliación (D36): importantes, nunca críticos; llegan a todos los que
+  // escriben en el libro de la tarjeta (P-C6).
+  'movimiento_fuera_de_estado': SeveridadAviso.importante,
+  'linea_sin_capturar': SeveridadAviso.importante,
   // El receptor debe confirmar o rechazar con un botón (objeto 'transferencia').
   'transferencia_pendiente': SeveridadAviso.importante,
   // Informativo: no urge; la hoja «Repartir ingreso» vive en Finanzas.

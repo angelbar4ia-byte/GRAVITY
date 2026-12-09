@@ -136,6 +136,60 @@ void main() {
     expect(politica.esperaTras(30), const Duration(minutes: 1));
   });
 
+  test(
+    'PoliticaReintentos.intentosParaAcumular convierte un plazo en intentos',
+    () {
+      // Política por omisión: 5 s, ×2, tope de 30 min. Las esperas 1 a 9 suman
+      // 2,555 s y de la 10 en adelante son de 1,800 s.
+      const politica = PoliticaReintentos();
+      Duration antesDelIntento(int k) =>
+          [for (var n = 1; n < k; n++) politica.esperaTras(n)]
+              .fold(Duration.zero, (a, b) => a + b);
+      expect(
+        antesDelIntento(56),
+        const Duration(hours: 23, minutes: 42, seconds: 35),
+      );
+      expect(
+        antesDelIntento(57),
+        const Duration(hours: 24, minutes: 12, seconds: 35),
+      );
+
+      // 24 h: el primer intento que llega a las 24 h o más es el 57.
+      expect(politica.intentosParaAcumular(const Duration(hours: 24)), 57);
+      // Frontera: el intento 57 llega a las 24 h 12 min 35 s; con ese plazo
+      // exacto es el 57, y un segundo más es el 58.
+      expect(
+        politica.intentosParaAcumular(
+          const Duration(hours: 24, minutes: 12, seconds: 35),
+        ),
+        57,
+      );
+      expect(
+        politica.intentosParaAcumular(
+          const Duration(hours: 24, minutes: 12, seconds: 36),
+        ),
+        58,
+      );
+      // Plazos nulos o negativos: al primer intento.
+      expect(politica.intentosParaAcumular(Duration.zero), 1);
+      expect(politica.intentosParaAcumular(const Duration(seconds: -5)), 1);
+      // Una espera de 5 s alcanza 5 s en el 2.º intento.
+      expect(politica.intentosParaAcumular(const Duration(seconds: 5)), 2);
+      // Sin espera nunca llega al plazo: devuelve el tope.
+      const sinEspera = PoliticaReintentos(
+        esperaInicial: Duration.zero,
+        esperaMaxima: Duration.zero,
+      );
+      expect(
+        sinEspera.intentosParaAcumular(
+          const Duration(hours: 1),
+          topeDeIntentos: 50,
+        ),
+        50,
+      );
+    },
+  );
+
   test('idempotencia: el mismo id no se duplica ni se reenvía', () async {
     enviador.conSenal = true;
     await cola.encolar(tipo: 't', carga: {'v': 1}, id: 'uuid-fijo');

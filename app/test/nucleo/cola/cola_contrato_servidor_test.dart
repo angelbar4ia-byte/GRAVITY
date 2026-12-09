@@ -274,26 +274,29 @@ void main() {
     Map<String, Object?> abono(String id, int monto) =>
         mov(id, origen: 'c3', destino: 'c1', monto: monto, tipo: 'pago');
 
-    test('se reintenta como dependencia: no es rechazo y la ronda sigue', () async {
-      sembrarConTarjeta(10000);
-      await poner('finanzas.movimiento', mov('m1', monto: 18500)); // excede
-      await poner('finanzas.importacion', importacion('i1')); // no depende
+    test(
+      'se reintenta como dependencia: no es rechazo y la ronda sigue',
+      () async {
+        sembrarConTarjeta(10000);
+        await poner('finanzas.movimiento', mov('m1', monto: 18500)); // excede
+        await poner('finanzas.importacion', importacion('i1')); // no depende
 
-      final r = await cola.procesar();
-      expect((r.enviados, r.reintentos, r.rechazados), (1, 1, 0));
-      expect(servidor.idsDe('fin_importaciones'), ['i1']);
-      expect(servidor.idsDe('fin_movimientos'), isEmpty);
+        final r = await cola.procesar();
+        expect((r.enviados, r.reintentos, r.rechazados), (1, 1, 0));
+        expect(servidor.idsDe('fin_importaciones'), ['i1']);
+        expect(servidor.idsDe('fin_movimientos'), isEmpty);
 
-      final m1 = await registro('m1');
-      expect(m1.estado, EstadoPendiente.pendiente);
-      expect(m1.intentos, 1);
-      expect(m1.siguienteIntento, ahora.add(const Duration(seconds: 5)));
-      expect(await cola.requierenAtencion(), isEmpty);
-      // Lo guardado para mostrar no es el texto crudo del servidor.
-      expect(m1.ultimoError, motivoLimiteTarjetaExcedido);
-      expect(m1.ultimoError, isNot(contains('FN001')));
-      expect(m1.ultimoError, isNot(contains('limite_tarjeta_excedido')));
-    });
+        final m1 = await registro('m1');
+        expect(m1.estado, EstadoPendiente.pendiente);
+        expect(m1.intentos, 1);
+        expect(m1.siguienteIntento, ahora.add(const Duration(seconds: 5)));
+        expect(await cola.requierenAtencion(), isEmpty);
+        // Lo guardado para mostrar no es el texto crudo del servidor.
+        expect(m1.ultimoError, motivoLimiteTarjetaExcedido);
+        expect(m1.ultimoError, isNot(contains('FN001')));
+        expect(m1.ultimoError, isNot(contains('limite_tarjeta_excedido')));
+      },
+    );
 
     test('tras un abono que sube lo disponible, la compra pasa', () async {
       sembrarConTarjeta(10000);
@@ -320,54 +323,208 @@ void main() {
       expect(await cola.requierenAtencion(), isEmpty);
     });
 
-    test('agota los intentos: queda en Por revisar con su motivo, sin perderse '
-        'ni duplicarse', () async {
-      sembrarConTarjeta(10000);
-      final corta = colaCon(
-        enviadorNormal(),
-        intentosMaximosPorDependencia: 3,
-      );
-      await corta.encolar(
-        tipo: 'finanzas.movimiento',
-        carga: mov('m1', monto: 18500),
-        id: 'm1',
-      );
-      for (var i = 0; i < 3; i++) {
-        await corta.procesar();
-        ahora = ahora.add(const Duration(hours: 1));
+    // CAMBIO DE COMPORTAMIENTO (decisión del dueño, 10/dic/2026): antes `FN001`
+    // compartía el límite de las demás dependencias
+    // (`intentosMaximosPorDependencia`: 100 intentos, unos dos días). Ahora pasa
+    // a «Por revisar» a las 24 horas aproximadamente, con límite propio. Las dos
+    // pruebas que fijaban lo anterior («agota los intentos» con
+    // `intentosMaximosPorDependencia: 3` y «con límite por omisión sigue en la
+    // cola» tras 25 h) se reemplazan por estas, con el reloj simulado.
+
+    /// Reintenta la compra `m1` cada vez que le toca (siguiendo su
+    /// `siguienteIntento`, como lo haría el temporizador de la app) hasta que
+    /// deja de estar pendiente. Devuelve el tiempo transcurrido desde el primer
+    /// intento y el registro final.
+    Future<({Duration transcurrido, RegistroPendiente fin})> hastaQueSeResuelva(
+      ColaSinConexion c, {
+      int maximoDeRondas = 500,
+    }) async {
+      final inicio = ahora;
+      for (var ronda = 0; ronda < maximoDeRondas; ronda++) {
+        await c.procesar();
+        final r = await registro('m1');
+        if (r.estado != EstadoPendiente.pendiente) {
+          return (transcurrido: ahora.difference(inicio), fin: r);
+        }
+        ahora = r.siguienteIntento!;
       }
+      throw StateError('No se resolvió en $maximoDeRondas rondas');
+    }
+
+    test('pasa a Por revisar a las ~24 h (57 intentos con la espera por '
+        'omisión), con su motivo y sin perderse ni duplicarse', () async {
+      sembrarConTarjeta(10000);
+      await poner('finanzas.movimiento', mov('m1', monto: 18500));
+
+      // A las 23 h 42 min 35 s (intento 56) todavía sigue en la cola.
+      final inicio = ahora;
+      for (var i = 0; i < 56; i++) {
+        await cola.procesar();
+        final r = await registro('m1');
+        expect(r.estado, EstadoPendiente.pendiente, reason: 'intento ${i + 1}');
+        expect(r.intentos, i + 1);
+        ahora = r.siguienteIntento!;
+      }
+      expect(
+        ahora.difference(inicio),
+        const Duration(hours: 23, minutes: 42, seconds: 35) +
+            const Duration(minutes: 30), // el 57.º intento
+        reason: 'el intento 57 le toca 24 h 12 min 35 s después del primero',
+      );
+      expect(await cola.requierenAtencion(), isEmpty);
+
+      // El intento 57 (24 h 12 min 35 s después del primero) lo manda a revisar.
+      await cola.procesar();
       final fin = await registro('m1');
       expect(fin.estado, EstadoPendiente.rechazado);
-      expect(fin.intentos, 3);
+      expect(fin.intentos, 57);
+      expect(
+        ahora.difference(inicio),
+        const Duration(hours: 24, minutes: 12, seconds: 35),
+      );
       expect(fin.ultimoError, motivoLimiteTarjetaExcedido);
       expect(fin.ultimoError, isNot(contains('Falló')));
       expect(fin.ultimoError, isNot(contains('FN001')));
       expect(fin.ultimoError, isNot(contains('limite_tarjeta_excedido')));
-      expect(await corta.requierenAtencion(), hasLength(1));
+      expect(await cola.requierenAtencion(), hasLength(1));
       // No se perdió (sigue en la base local) ni subió al servidor.
-      expect(await corta.registros(), hasLength(1));
+      expect(await cola.registros(), hasLength(1));
       expect(servidor.idsDe('fin_movimientos'), isEmpty);
 
       // No se reintenta solo: ninguna petición más.
       final antes = servidor.peticiones.length;
       ahora = ahora.add(const Duration(days: 1));
-      await corta.procesar();
+      await cola.procesar();
       expect(servidor.peticiones, hasLength(antes));
     });
 
-    test('con límite de reintentos por omisión sigue en la cola, no en Por '
-        'revisar', () async {
+    test(
+      'el plazo es de 24 h y no de las 25 h ni de los dos días de antes',
+      () async {
+        sembrarConTarjeta(10000);
+        await poner('finanzas.movimiento', mov('m1', monto: 18500));
+        final r = await hastaQueSeResuelva(cola);
+        expect(r.fin.estado, EstadoPendiente.rechazado);
+        expect(
+          r.transcurrido,
+          greaterThanOrEqualTo(plazoLimiteTarjetaExcedido),
+        );
+        // Como mucho, una espera máxima (30 min) por encima de las 24 h.
+        expect(
+          r.transcurrido,
+          lessThanOrEqualTo(
+            plazoLimiteTarjetaExcedido +
+                const PoliticaReintentos().esperaMaxima,
+          ),
+        );
+      },
+    );
+
+    test('un abono que sube antes de las 24 h salva la compra', () async {
       sembrarConTarjeta(10000);
       await poner('finanzas.movimiento', mov('m1', monto: 18500));
-      for (var i = 0; i < 25; i++) {
+      // Pasan unas 20 horas rechazada por el límite.
+      final inicio = ahora;
+      while (ahora.difference(inicio) < const Duration(hours: 20)) {
         await cola.procesar();
-        ahora = ahora.add(const Duration(hours: 1));
+        ahora = (await registro('m1')).siguienteIntento!;
       }
-      final m1 = await registro('m1');
-      expect(m1.estado, EstadoPendiente.pendiente);
-      expect(m1.intentos, 25);
+      expect((await registro('m1')).estado, EstadoPendiente.pendiente);
+      // Llega el abono (otro dispositivo): sube el disponible.
+      servidor.disponiblePorTarjeta['c1'] = 20000;
+      await cola.procesar();
+      expect((await registro('m1')).estado, EstadoPendiente.enviado);
+      expect(servidor.idsDe('fin_movimientos'), ['m1']);
       expect(await cola.requierenAtencion(), isEmpty);
     });
+
+    test('el límite de FN001 es propio: intentosMaximosPorDependencia no lo '
+        'acorta ni lo alarga', () async {
+      sembrarConTarjeta(10000);
+      final conTope = colaCon(
+        enviadorNormal(),
+        intentosMaximosPorDependencia: 3,
+      );
+      await conTope.encolar(
+        tipo: 'finanzas.movimiento',
+        carga: mov('m1', monto: 18500),
+        id: 'm1',
+      );
+      for (var i = 0; i < 10; i++) {
+        await conTope.procesar();
+        ahora = (await registro('m1')).siguienteIntento!;
+      }
+      final r = await registro('m1');
+      expect(r.estado, EstadoPendiente.pendiente);
+      expect(r.intentos, 10);
+    });
+
+    test(
+      'las demás dependencias (23503) siguen con intentosMaximosPorDependencia '
+      'aunque haya una compra rechazada por el límite',
+      () async {
+        sembrarConTarjeta(10000);
+        final conTope = colaCon(
+          enviadorNormal(),
+          intentosMaximosPorDependencia: 3,
+        );
+        // m1: FN001 (cuentas c1 y c2 existen, excede el disponible).
+        await conTope.encolar(
+          tipo: 'finanzas.movimiento',
+          carga: mov('m1', monto: 18500),
+          id: 'm1',
+        );
+        // m2: 23503 (su cuenta de origen no existe en el servidor).
+        await conTope.encolar(
+          tipo: 'finanzas.movimiento',
+          carga: mov('m2', origen: 'no-existe', destino: 'c2'),
+          id: 'm2',
+        );
+        for (var i = 0; i < 3; i++) {
+          await conTope.procesar();
+          ahora = ahora.add(const Duration(hours: 1));
+        }
+        final m1 = (await conTope.registros()).singleWhere((r) => r.id == 'm1');
+        final m2 = (await conTope.registros()).singleWhere((r) => r.id == 'm2');
+        expect(m1.estado, EstadoPendiente.pendiente, reason: 'FN001: ~24 h');
+        expect(
+          m2.estado,
+          EstadoPendiente.rechazado,
+          reason: '23503: 3 intentos',
+        );
+        expect(
+          m2.ultimoError,
+          allOf(contains('Falló 3 veces'), contains('23503')),
+        );
+      },
+    );
+
+    test(
+      'el plazo sigue la política de espera de la cola (no un número fijo)',
+      () async {
+        sembrarConTarjeta(10000);
+        // Espera de 1 hora fija: 24 h = 25 intentos (el 25.º llega a las 24 h).
+        final fija = ColaSinConexion(
+          base: base,
+          enviador: enviadorNormal(),
+          reloj: () => ahora,
+          politica: const PoliticaReintentos(
+            esperaInicial: Duration(hours: 1),
+            factor: 1,
+            esperaMaxima: Duration(hours: 1),
+          ),
+        );
+        await fija.encolar(
+          tipo: 'finanzas.movimiento',
+          carga: mov('m1', monto: 18500),
+          id: 'm1',
+        );
+        final r = await hastaQueSeResuelva(fija);
+        expect(r.fin.estado, EstadoPendiente.rechazado);
+        expect(r.fin.intentos, 25);
+        expect(r.transcurrido, const Duration(hours: 24));
+      },
+    );
 
     test('un reenvío tras una respuesta perdida no duplica ni se reevalúa '
         'contra su propio monto', () async {
@@ -400,50 +557,56 @@ void main() {
       expect((await registro('m1')).estado, EstadoPendiente.pendiente);
     });
 
-    test('el enviador lanza FaltaDependenciaEnvio con motivo legible', () async {
-      sembrarCuentas();
-      servidor.fallar(
-        'fin_movimientos',
-        const ErrorForzado('FN001', 'limite_tarjeta_excedido'),
-      );
-      await expectLater(
-        enviadorNormal().enviar(
-          PeticionEnvio(
-            id: 'm1',
-            tipo: 'finanzas.movimiento',
-            carga: mov('m1'),
-            creadoEn: ahora,
-            intento: 1,
-          ),
-        ),
-        throwsA(
-          isA<FaltaDependenciaEnvio>()
-              .having((e) => e.motivo, 'motivo', motivoLimiteTarjetaExcedido)
-              .having((e) => e.motivoLegible, 'motivoLegible', isTrue),
-        ),
-      );
-    });
-
-    test('el resto de la clasificación no cambia (400/42P10, 23514…)', () async {
-      sembrarCuentas();
-      for (final codigo in ['42P10', '23514', '22023', '42501']) {
+    test(
+      'el enviador lanza FaltaDependenciaEnvio con motivo legible',
+      () async {
+        sembrarCuentas();
         servidor.fallar(
           'fin_movimientos',
-          ErrorForzado(codigo, 'texto del servidor'),
+          const ErrorForzado('FN001', 'limite_tarjeta_excedido'),
         );
-      }
-      for (final id in ['m1', 'm2', 'm3', 'm4']) {
-        await poner('finanzas.movimiento', mov(id));
-      }
-      final r = await cola.procesar();
-      expect((r.enviados, r.reintentos, r.rechazados), (0, 0, 4));
-      for (final id in ['m1', 'm2', 'm3', 'm4']) {
-        final m = await registro(id);
-        expect(m.estado, EstadoPendiente.rechazado);
-        expect(m.ultimoError, isNot(motivoLimiteTarjetaExcedido));
-      }
-      expect(clasificarErrorPostgrest('42P10'), ResultadoEnvio.rechazado);
-    });
+        await expectLater(
+          enviadorNormal().enviar(
+            PeticionEnvio(
+              id: 'm1',
+              tipo: 'finanzas.movimiento',
+              carga: mov('m1'),
+              creadoEn: ahora,
+              intento: 1,
+            ),
+          ),
+          throwsA(
+            isA<FaltaDependenciaEnvio>()
+                .having((e) => e.motivo, 'motivo', motivoLimiteTarjetaExcedido)
+                .having((e) => e.motivoLegible, 'motivoLegible', isTrue),
+          ),
+        );
+      },
+    );
+
+    test(
+      'el resto de la clasificación no cambia (400/42P10, 23514…)',
+      () async {
+        sembrarCuentas();
+        for (final codigo in ['42P10', '23514', '22023', '42501']) {
+          servidor.fallar(
+            'fin_movimientos',
+            ErrorForzado(codigo, 'texto del servidor'),
+          );
+        }
+        for (final id in ['m1', 'm2', 'm3', 'm4']) {
+          await poner('finanzas.movimiento', mov(id));
+        }
+        final r = await cola.procesar();
+        expect((r.enviados, r.reintentos, r.rechazados), (0, 0, 4));
+        for (final id in ['m1', 'm2', 'm3', 'm4']) {
+          final m = await registro(id);
+          expect(m.estado, EstadoPendiente.rechazado);
+          expect(m.ultimoError, isNot(motivoLimiteTarjetaExcedido));
+        }
+        expect(clasificarErrorPostgrest('42P10'), ResultadoEnvio.rechazado);
+      },
+    );
   });
 
   group('23505: mismo id', () {

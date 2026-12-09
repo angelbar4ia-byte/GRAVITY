@@ -11,9 +11,10 @@
 /// - **23503** (falta algo de lo que depende) se reintenta, sin detener la
 ///   ronda ([FaltaDependenciaEnvio]).
 /// - **FN001** (compra con tarjeta que excede lo disponible, D36) también se
-///   reintenta como [FaltaDependenciaEnvio]: un abono pudo subir después. Tras
-///   los intentos máximos pasa a "Por revisar" con
-///   [motivoLimiteTarjetaExcedido].
+///   reintenta como [FaltaDependenciaEnvio]: un abono pudo subir después. A las
+///   24 horas aproximadamente ([plazoLimiteTarjetaExcedido], límite propio:
+///   57 intentos con la espera por omisión; no usa el de las demás
+///   dependencias) pasa a "Por revisar" con [motivoLimiteTarjetaExcedido].
 /// - **23514, 22023, 55000 y 42501** son permanentes: requieren atención.
 /// - **Columnas que pone el servidor** (`recibido_en`, `libro_origen_id`,
 ///   `libro_destino_id`, las generadas…): nunca se mandan
@@ -170,11 +171,13 @@ class EnviadorSupabase implements EnviadorOrdenado {
       }
       if (error.code == codigoLimiteTarjetaExcedido) {
         // D36: no es un rechazo permanente; un abono encolado después (de este
-        // u otro dispositivo) pudo subir el disponible. Se reintenta y, agotados
-        // los intentos, queda en "Por revisar" con un motivo ya redactado.
+        // u otro dispositivo) pudo subir el disponible. Se reintenta y, a las
+        // ~24 horas (límite propio, sin afectar el de 23503), queda en "Por
+        // revisar" con un motivo ya redactado.
         throw const FaltaDependenciaEnvio(
           motivoLimiteTarjetaExcedido,
           motivoLegible: true,
+          plazoMaximo: plazoLimiteTarjetaExcedido,
         );
       }
       final resultado = clasificarErrorPostgrest(error.code);

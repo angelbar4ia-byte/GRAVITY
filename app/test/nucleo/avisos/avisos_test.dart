@@ -3,6 +3,7 @@
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:finanzas_dominio/finanzas_dominio.dart' as dom;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:gravity/nucleo/avisos/aviso.dart';
 import 'package:gravity/nucleo/avisos/catalogo_avisos.dart';
@@ -47,7 +48,8 @@ void main() {
 
     test('todo tipo tiene severidad y canal, y la lista es la de la especificación', () {
       expect(titulosDeAviso.keys.toSet(), severidadDeAviso.keys.toSet());
-      expect(titulosDeAviso, hasLength(35));
+      // 35 + los dos de la conciliación con el estado de cuenta (D36).
+      expect(titulosDeAviso, hasLength(37));
       // H-08: los cuatro avisos de fugas y deuda, con la severidad del servidor.
       expect(severidadDeAviso['deuda_se_volvio_mala'], SeveridadAviso.critica);
       expect(severidadDeAviso['fuga_por_reconocer'], SeveridadAviso.importante);
@@ -102,6 +104,40 @@ void main() {
         'Hábitos · Reservados',
         'Hábitos · Revisión',
       ]);
+    });
+
+    test('conciliación con el estado de cuenta: títulos discretos y de severidad '
+        'importante (D36)', () {
+      const esperados = {
+        'movimiento_fuera_de_estado': 'Revisa tu tarjeta',
+        'linea_sin_capturar': 'Revisa los cobros de tu tarjeta',
+      };
+      for (final e in esperados.entries) {
+        final t = titulosDeAviso[e.key];
+        expect(t, e.value);
+        expect(tituloDeAviso(e.key), e.value);
+        expect(t!.length, lessThanOrEqualTo(largoMaximoTituloAviso));
+        expect(textoDeAvisoEsDiscreto(t), isTrue, reason: t);
+        // Ni cifras ni comercios ni el nombre de la tarjeta en el título.
+        expect(RegExp(r'[0-9$]').hasMatch(t), isFalse, reason: t);
+        expect(t.toLowerCase(), isNot(contains('ejemplo')));
+        expect(severidadDe(e.key), SeveridadAviso.importante);
+        expect(canalDe(e.key), CanalAviso.avisos);
+        // No son de Papá ni de Cuidados: no se ocultan al desconectarlo.
+        expect(avisosDePapa, isNot(contains(e.key)));
+      }
+      // Los títulos del catálogo y los del dominio son los mismos, y la frase
+      // fija completa (más larga que el título) solo se ve dentro de Finanzas.
+      expect(
+        dom.TipoAlerta.movimientoFueraDeEstado.titulo,
+        esperados.values.first,
+      );
+      expect(dom.TipoAlerta.lineaSinCapturar.titulo, esperados.values.last);
+      for (final t in dom.TipoAvisoConciliacion.values) {
+        expect(titulosDeAviso[t.tipoDeAlerta], isNotNull);
+        expect(t.frase.length, greaterThan(largoMaximoTituloAviso));
+        expect(titulosDeAviso[t.tipoDeAlerta], isNot(t.frase));
+      }
     });
 
     test('los títulos de Alimentación no llevan dígitos ni nombres', () {

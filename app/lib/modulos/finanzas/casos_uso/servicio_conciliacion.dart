@@ -565,4 +565,25 @@ class ServicioConciliacionEstado {
     _tarjeta(deudaId);
     return avisosPendientesDeLaTarjeta(_d, deudaId, hoy: base.hoy);
   }
+
+  /// A quién llegan los avisos de la tarjeta de [deudaId] (P-C6, respuesta del
+  /// dueño del 10/dic/2026): a **todas las personas que escriben en su libro**,
+  /// no solo a quien registró el movimiento (antes, solo esta última). Quién
+  /// registró cada movimiento no entra en el cálculo.
+  ///
+  /// Es el espejo, en la app, de lo que el servidor decide al emitir (la
+  /// autoridad es el servidor, con RLS): nunca incluye a un lector, a la pareja
+  /// de un libro personal ni a la cuenta maestra (D19). Devuelve ids ordenados y
+  /// únicos; vacío si el libro está archivado. No lleva importes ni comercios.
+  List<String> destinatariosDeAvisos(String deudaId) {
+    final deuda = _tarjeta(deudaId);
+    final libro = _d.libro(deuda.libroId);
+    if (libro == null) return const [];
+    return destinatariosDeAvisoDeConciliacion(
+      libro,
+      hoy: base.hoy,
+      // La sesión de la cuenta maestra que no es la dueña nunca escribe.
+      sinEscritura: base.soloLectura ? {base.personaId} : const {},
+    );
+  }
 }

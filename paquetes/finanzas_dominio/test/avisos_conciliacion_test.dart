@@ -238,7 +238,12 @@ void main() {
         expect(t.esCritica, isFalse);
         expect(TextoAviso.esDiscreto(t.titulo), isTrue, reason: t.titulo);
         expect(TipoAlerta.deClave(t.clave), t);
-        expect(t.destino, DestinoAlerta.quienRegistro); // P-C6
+        // P-C6 (respuesta del dueño, 10/dic/2026): llegaba solo a quien
+        // registró el movimiento (`quienRegistro`); ahora llega a TODOS los que
+        // escriben en el libro de la tarjeta. Esta es la única aserción previa
+        // que cambia: fijaba el comportamiento anterior, que el dueño revocó.
+        expect(t.destino, DestinoAlerta.quienesEscribenEnElLibro);
+        expect(t.destino, isNot(DestinoAlerta.quienRegistro));
       }
       expect(
         {for (final t in TipoAvisoConciliacion.values) t.tipoDeAlerta},
@@ -448,6 +453,159 @@ void main() {
           ).porRevisar,
           0,
         );
+      },
+    );
+  });
+
+  group('P-C6 · a quién llega: todos los que escriben en el libro', () {
+    final hoy = Fecha(2027, 1, 20);
+    const ana = 'ana';
+    const alex = 'alex';
+    const lola = 'lola';
+    const papa = 'papa';
+
+    Libro compartido({
+      List<MiembroLibro>? miembros,
+      VisibilidadLibro v = VisibilidadLibro.privada,
+      bool activo = true,
+    }) => Libro(
+      id: libroId,
+      nombre: 'Casa',
+      tipo: TipoLibro.compartido,
+      activo: activo,
+      visibilidad: v,
+      miembros:
+          miembros ??
+          const [
+            MiembroLibro(personaId: ana, papel: PapelLibro.miembro),
+            MiembroLibro(personaId: alex, papel: PapelLibro.miembro),
+          ],
+    );
+
+    test('en un compartido llega a los dos, sin importar quién registró', () {
+      // El movimiento lo registró 'ana' (ver `mov`), pero 'alex' también
+      // escribe en el libro: los dos reciben el aviso (antes, solo 'ana').
+      expect(destinatariosDeAvisoDeConciliacion(compartido(), hoy: hoy), [
+        alex,
+        ana,
+      ]);
+    });
+
+    test(
+      'en un libro personal llega solo a su titular; la pareja no (D19)',
+      () {
+        final personal = Libro(
+          id: libroId,
+          nombre: 'Mío',
+          tipo: TipoLibro.personal,
+          titularId: ana,
+          miembros: const [
+            MiembroLibro(personaId: ana, papel: PapelLibro.titular),
+          ],
+        );
+        expect(destinatariosDeAvisoDeConciliacion(personal, hoy: hoy), [ana]);
+      },
+    );
+
+    test('un lector de un compartido público no es miembro y no lo recibe', () {
+      final publico = compartido(v: VisibilidadLibro.publica);
+      final r = destinatariosDeAvisoDeConciliacion(publico, hoy: hoy);
+      expect(r, isNot(contains(lola)));
+      expect(r, [alex, ana]);
+    });
+
+    test('quien ya no es miembro vigente, o aún no lo es, no lo recibe', () {
+      final libro = compartido(
+        miembros: [
+          const MiembroLibro(personaId: ana, papel: PapelLibro.miembro),
+          MiembroLibro(
+            personaId: alex,
+            papel: PapelLibro.miembro,
+            hasta: Fecha(2027, 1, 20), // exclusivo: hoy ya no es vigente
+          ),
+          MiembroLibro(
+            personaId: lola,
+            papel: PapelLibro.miembro,
+            desde: Fecha(2027, 1, 21),
+          ),
+        ],
+      );
+      expect(destinatariosDeAvisoDeConciliacion(libro, hoy: hoy), [ana]);
+      expect(
+        destinatariosDeAvisoDeConciliacion(libro, hoy: Fecha(2027, 1, 21)),
+        [ana, lola],
+      );
+    });
+
+    test(
+      'la cuenta maestra que no es la dueña y quien no tiene Finanzas no',
+      () {
+        final libro = compartido();
+        expect(
+          destinatariosDeAvisoDeConciliacion(
+            libro,
+            hoy: hoy,
+            sinEscritura: {alex},
+          ),
+          [ana],
+        );
+        expect(
+          destinatariosDeAvisoDeConciliacion(
+            libro,
+            hoy: hoy,
+            sinRolFinanzas: {ana},
+          ),
+          [alex],
+        );
+      },
+    );
+
+    test('un libro archivado no tiene a nadie que escriba: sin aviso', () {
+      expect(
+        destinatariosDeAvisoDeConciliacion(compartido(activo: false), hoy: hoy),
+        isEmpty,
+      );
+    });
+
+    test('libro de Papá: el albacea; el suplente solo sin albacea (D17)', () {
+      Libro papaCon(List<MiembroLibro> m) => Libro(
+        id: libroId,
+        nombre: 'Papá',
+        tipo: TipoLibro.representado,
+        titularId: papa,
+        miembros: m,
+      );
+      expect(
+        destinatariosDeAvisoDeConciliacion(
+          papaCon(const [
+            MiembroLibro(personaId: ana, papel: PapelLibro.albacea),
+            MiembroLibro(personaId: alex, papel: PapelLibro.albaceaSuplente),
+          ]),
+          hoy: hoy,
+        ),
+        [ana],
+      );
+      expect(
+        destinatariosDeAvisoDeConciliacion(
+          papaCon(const [
+            MiembroLibro(personaId: alex, papel: PapelLibro.albaceaSuplente),
+          ]),
+          hoy: hoy,
+        ),
+        [alex],
+      );
+    });
+
+    test(
+      'el resultado no cambia con el orden de los miembros ni repite ids',
+      () {
+        final a = compartido(
+          miembros: const [
+            MiembroLibro(personaId: alex, papel: PapelLibro.miembro),
+            MiembroLibro(personaId: ana, papel: PapelLibro.miembro),
+          ],
+        );
+        expect(destinatariosDeAvisoDeConciliacion(a, hoy: hoy), [alex, ana]);
       },
     );
   });

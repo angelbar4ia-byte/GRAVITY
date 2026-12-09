@@ -21,6 +21,12 @@ enum DestinoAlerta {
   otrosMiembros,
   cadaPersona,
   quienRegistro,
+
+  /// Todas las personas que **escriben** en el libro de la tarjeta (no solo la
+  /// que registró el movimiento). Un lector, la pareja de un libro personal, la
+  /// cuenta maestra, el familiar y el cuidador no reciben el aviso (D19). Ver
+  /// [destinatariosDeAvisoDeConciliacion].
+  quienesEscribenEnElLibro,
 }
 
 /// Catálogo de la Fase 2: un `tipo` por alerta.
@@ -99,14 +105,14 @@ enum TipoAlerta {
     'movimiento_fuera_de_estado',
     NivelAlerta.importante,
     OrigenAlerta.servidor,
-    DestinoAlerta.quienRegistro,
+    DestinoAlerta.quienesEscribenEnElLibro,
     'Revisa tu tarjeta',
   ),
   lineaSinCapturar(
     'linea_sin_capturar',
     NivelAlerta.importante,
     OrigenAlerta.servidor,
-    DestinoAlerta.quienRegistro,
+    DestinoAlerta.quienesEscribenEnElLibro,
     'Revisa los cobros de tu tarjeta',
   ),
   base80(

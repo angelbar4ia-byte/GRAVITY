@@ -89,24 +89,30 @@ void main() {
       expect(await ordenes.todas(), hasLength(2));
     });
 
-    test('si el servidor la cierra, la orden y la credencial se borran', () async {
-      await ordenes.anotar('persona-1', completa);
-      final recibidas = <String>[];
-      final resumen = await ordenes.ejecutar((credencial, {required alRenovar}) async {
-        recibidas.add(credencial);
-        return ResultadoRevocacion.cerrada;
-      });
-      expect((resumen.cerradas, resumen.pendientes), (1, 0));
-      expect(recibidas.single, contains(secreto));
-      expect(await ordenes.todas(), isEmpty);
-      expect(
-        almacen.datos.keys.where(
-          (k) => k.startsWith(RevocacionesPendientes.prefijo),
-        ),
-        isEmpty,
-        reason: 'no queda ningún secreto en el almacén',
-      );
-    });
+    test(
+      'si el servidor la cierra, la orden y la credencial se borran',
+      () async {
+        await ordenes.anotar('persona-1', completa);
+        final recibidas = <String>[];
+        final resumen = await ordenes.ejecutar((
+          credencial, {
+          required alRenovar,
+        }) async {
+          recibidas.add(credencial);
+          return ResultadoRevocacion.cerrada;
+        });
+        expect((resumen.cerradas, resumen.pendientes), (1, 0));
+        expect(recibidas.single, contains(secreto));
+        expect(await ordenes.todas(), isEmpty);
+        expect(
+          almacen.datos.keys.where(
+            (k) => k.startsWith(RevocacionesPendientes.prefijo),
+          ),
+          isEmpty,
+          reason: 'no queda ningún secreto en el almacén',
+        );
+      },
+    );
 
     test('si no se pudo, la orden espera y se reintenta', () async {
       await ordenes.anotar('persona-1', completa);
@@ -138,53 +144,72 @@ void main() {
       expect(await ordenes.todas(), isEmpty);
     });
 
-    test('una red que no contesta no atora: tiempo máximo y las demás esperan', () async {
-      await ordenes.anotar('persona-1', jsonEncode(sesionJson(uidDueno, 'a')));
-      await ordenes.anotar('persona-2', jsonEncode(sesionJson(uidDueno, 'b')));
-      var intentos = 0;
-      final resumen = await ordenes.ejecutar((c, {required alRenovar}) {
-        intentos++;
-        return Completer<ResultadoRevocacion>().future; // nunca contesta
-      }, tiempoMaximo: const Duration(milliseconds: 50));
-      expect(intentos, 1, reason: 'tras un tiempo agotado no insiste en la ronda');
-      expect(
-        (await ordenes.ejecutar(
-          (c, {required alRenovar}) async => ResultadoRevocacion.cerrada,
-        )).cerradas,
-        0,
-        reason: 'ni en el minuto siguiente',
-      );
-      expect((resumen.cerradas, resumen.pendientes), (0, 2));
-      expect(await ordenes.todas(), hasLength(2));
-    });
-
-    test('el refresh token que el servidor rota se guarda en lugar del anterior', () async {
-      await ordenes.anotar('persona-1', completa);
-      await ordenes.ejecutar((c, {required alRenovar}) async {
-        alRenovar(jsonEncode(sesionJson(uidDueno, 'rotado-2')));
-        return ResultadoRevocacion.reintentar;
-      });
-      final orden = (await ordenes.todas()).single;
-      expect(jsonDecode(orden.credencial), {'refresh_token': 'rotado-2'});
-      expect(
-        almacen.datos.values.join(),
-        isNot(contains(secreto)),
-        reason: 'el token viejo ya no se conserva',
-      );
-    });
-
-    test('una renovación que llega tarde no resucita una orden cumplida', () async {
-      await ordenes.anotar('persona-1', completa);
-      await ordenes.ejecutar((c, {required alRenovar}) async {
-        Future<void>.delayed(
-          const Duration(milliseconds: 20),
-          () => alRenovar(jsonEncode(sesionJson(uidDueno, 'tarde'))),
+    test(
+      'una red que no contesta no atora: tiempo máximo y las demás esperan',
+      () async {
+        await ordenes.anotar(
+          'persona-1',
+          jsonEncode(sesionJson(uidDueno, 'a')),
         );
-        return ResultadoRevocacion.cerrada;
-      });
-      await Future<void>.delayed(const Duration(milliseconds: 80));
-      expect(await ordenes.todas(), isEmpty);
-    });
+        await ordenes.anotar(
+          'persona-2',
+          jsonEncode(sesionJson(uidDueno, 'b')),
+        );
+        var intentos = 0;
+        final resumen = await ordenes.ejecutar((c, {required alRenovar}) {
+          intentos++;
+          return Completer<ResultadoRevocacion>().future; // nunca contesta
+        }, tiempoMaximo: const Duration(milliseconds: 50));
+        expect(
+          intentos,
+          1,
+          reason: 'tras un tiempo agotado no insiste en la ronda',
+        );
+        expect(
+          (await ordenes.ejecutar(
+            (c, {required alRenovar}) async => ResultadoRevocacion.cerrada,
+          )).cerradas,
+          0,
+          reason: 'ni en el minuto siguiente',
+        );
+        expect((resumen.cerradas, resumen.pendientes), (0, 2));
+        expect(await ordenes.todas(), hasLength(2));
+      },
+    );
+
+    test(
+      'el refresh token que el servidor rota se guarda en lugar del anterior',
+      () async {
+        await ordenes.anotar('persona-1', completa);
+        await ordenes.ejecutar((c, {required alRenovar}) async {
+          alRenovar(jsonEncode(sesionJson(uidDueno, 'rotado-2')));
+          return ResultadoRevocacion.reintentar;
+        });
+        final orden = (await ordenes.todas()).single;
+        expect(jsonDecode(orden.credencial), {'refresh_token': 'rotado-2'});
+        expect(
+          almacen.datos.values.join(),
+          isNot(contains(secreto)),
+          reason: 'el token viejo ya no se conserva',
+        );
+      },
+    );
+
+    test(
+      'una renovación que llega tarde no resucita una orden cumplida',
+      () async {
+        await ordenes.anotar('persona-1', completa);
+        await ordenes.ejecutar((c, {required alRenovar}) async {
+          Future<void>.delayed(
+            const Duration(milliseconds: 20),
+            () => alRenovar(jsonEncode(sesionJson(uidDueno, 'tarde'))),
+          );
+          return ResultadoRevocacion.cerrada;
+        });
+        await Future<void>.delayed(const Duration(milliseconds: 80));
+        expect(await ordenes.todas(), isEmpty);
+      },
+    );
 
     test('pasado el plazo se abandona y se borra: no se guarda un secreto para siempre', () async {
       await ordenes.anotar('persona-1', completa);
@@ -200,7 +225,8 @@ void main() {
     });
 
     test('una orden dañada se borra sin usarla', () async {
-      almacen.datos['${RevocacionesPendientes.prefijo}persona-1.x'] = 'no es json';
+      almacen.datos['${RevocacionesPendientes.prefijo}persona-1.x'] =
+          'no es json';
       expect(await ordenes.todas(), isEmpty);
       expect(almacen.datos, isEmpty);
     });
@@ -231,7 +257,9 @@ void main() {
   group('BandejaDeSalida anota la orden de revocar', () {
     test('al caducar el permiso', () async {
       await delegar(dueno);
-      ahora = ahora.add(vigenciaDelPermisoDeSubida + const Duration(minutes: 1));
+      ahora = ahora.add(
+        vigenciaDelPermisoDeSubida + const Duration(minutes: 1),
+      );
       expect(await bandeja.caducar(), [dueno.persona.id]);
       expect(await bandeja.leer(dueno.persona.id), isNull);
       final orden = (await bandeja.revocaciones.todas()).single;
@@ -246,28 +274,37 @@ void main() {
       expect(await bandeja.revocaciones.todas(), isEmpty);
     });
 
-    test('al descartarlo a mano (quitar a la persona o volver a agregarla)', () async {
-      await delegar(dueno);
-      await bandeja.descartarPermiso(dueno.persona.id);
-      expect(await bandeja.leer(dueno.persona.id), isNull);
-      expect(await bandeja.revocaciones.todas(), hasLength(1));
-    });
+    test(
+      'al descartarlo a mano (quitar a la persona o volver a agregarla)',
+      () async {
+        await delegar(dueno);
+        await bandeja.descartarPermiso(dueno.persona.id);
+        expect(await bandeja.leer(dueno.persona.id), isNull);
+        expect(await bandeja.revocaciones.todas(), hasLength(1));
+      },
+    );
 
-    test('idempotente: descartar o caducar otra vez no duplica ni inventa órdenes', () async {
-      await delegar(dueno);
-      await bandeja.descartarPermiso(dueno.persona.id);
-      await bandeja.descartarPermiso(dueno.persona.id);
-      ahora = ahora.add(const Duration(days: 9));
-      await bandeja.caducar();
-      expect(await bandeja.revocaciones.todas(), hasLength(1));
-    });
+    test(
+      'idempotente: descartar o caducar otra vez no duplica ni inventa órdenes',
+      () async {
+        await delegar(dueno);
+        await bandeja.descartarPermiso(dueno.persona.id);
+        await bandeja.descartarPermiso(dueno.persona.id);
+        ahora = ahora.add(const Duration(days: 9));
+        await bandeja.caducar();
+        expect(await bandeja.revocaciones.todas(), hasLength(1));
+      },
+    );
 
-    test('un permiso sellado no se revoca: no hay credencial en claro', () async {
-      await delegar(dueno);
-      await bandeja.sellarTodos();
-      await bandeja.descartarPermiso(dueno.persona.id);
-      expect(await bandeja.revocaciones.todas(), isEmpty);
-    });
+    test(
+      'un permiso sellado no se revoca: no hay credencial en claro',
+      () async {
+        await delegar(dueno);
+        await bandeja.sellarTodos();
+        await bandeja.descartarPermiso(dueno.persona.id);
+        expect(await bandeja.revocaciones.todas(), isEmpty);
+      },
+    );
 
     test('entrar con el PIN se lleva la credencial y NO la revoca', () async {
       await delegar(dueno);
@@ -391,58 +428,73 @@ void main() {
       expect(servicio.credencialesRevocadas, hasLength(1));
     });
 
-    test('descarte manual: quitar a la persona de la tablet cierra su sesión', () async {
-      await pendiente(dueno, 'g1');
-      await delegar(dueno);
-      final tablet = BandejaDeLaTabletConCola(bandeja, () => cola);
-      await tablet.alQuitarPersona(dueno.persona.id);
-      expect(await bandeja.leer(dueno.persona.id), isNull);
-      expect(servicio.credencialesRevocadas, isEmpty, reason: 'aún no hubo ronda');
+    test(
+      'descarte manual: quitar a la persona de la tablet cierra su sesión',
+      () async {
+        await pendiente(dueno, 'g1');
+        await delegar(dueno);
+        final tablet = BandejaDeLaTabletConCola(bandeja, () => cola);
+        await tablet.alQuitarPersona(dueno.persona.id);
+        expect(await bandeja.leer(dueno.persona.id), isNull);
+        expect(
+          servicio.credencialesRevocadas,
+          isEmpty,
+          reason: 'aún no hubo ronda',
+        );
 
-      await cola.procesar();
-      expect(servicio.credencialesRevocadas, [
-        ServicioSesionFalso.credencialDe(dueno),
-      ]);
-    });
+        await cola.procesar();
+        expect(servicio.credencialesRevocadas, [
+          ServicioSesionFalso.credencialDe(dueno),
+        ]);
+      },
+    );
 
-    test('descarte manual: volver a agregar a la persona cierra la sesión vieja', () async {
-      await delegar(dueno);
-      final tablet = BandejaDeLaTabletConCola(bandeja, () => cola);
-      await tablet.alAgregarDeNuevo(dueno.persona.id);
-      await cola.procesar();
-      expect(servicio.credencialesRevocadas, hasLength(1));
-    });
+    test(
+      'descarte manual: volver a agregar a la persona cierra la sesión vieja',
+      () async {
+        await delegar(dueno);
+        final tablet = BandejaDeLaTabletConCola(bandeja, () => cola);
+        await tablet.alAgregarDeNuevo(dueno.persona.id);
+        await cola.procesar();
+        expect(servicio.credencialesRevocadas, hasLength(1));
+      },
+    );
 
-    test('no cierra la sesión de otra persona ni la de un permiso vigente', () async {
-      await delegar(dueno);
-      // Solo el del dueño caduca: el de la pareja se crea 5 días después.
-      ahora = ahora.add(const Duration(days: 5));
-      await delegar(pareja);
-      ahora = ahora.add(const Duration(days: 3));
-      await cola.procesar();
+    test(
+      'no cierra la sesión de otra persona ni la de un permiso vigente',
+      () async {
+        await delegar(dueno);
+        // Solo el del dueño caduca: el de la pareja se crea 5 días después.
+        ahora = ahora.add(const Duration(days: 5));
+        await delegar(pareja);
+        ahora = ahora.add(const Duration(days: 3));
+        await cola.procesar();
 
-      expect(servicio.credencialesRevocadas, [
-        ServicioSesionFalso.credencialDe(dueno),
-      ]);
-      expect(
-        await bandeja.leer(pareja.persona.id),
-        isNotNull,
-        reason: 'el permiso de la pareja no caducó: sigue (sellado, sin nada por subir)',
-      );
-      expect(
-        [for (final o in await bandeja.revocaciones.todas()) o.personaId],
-        isEmpty,
-      );
-    });
+        expect(servicio.credencialesRevocadas, [
+          ServicioSesionFalso.credencialDe(dueno),
+        ]);
+        expect(
+          await bandeja.leer(pareja.persona.id),
+          isNotNull,
+          reason: 'el permiso de la pareja no caducó: sigue (sellado, sin nada por subir)',
+        );
+        expect([
+          for (final o in await bandeja.revocaciones.todas()) o.personaId,
+        ], isEmpty);
+      },
+    );
 
-    test('un permiso que se sube y se sella con normalidad no genera órdenes', () async {
-      await pendiente(dueno, 'g1');
-      await delegar(dueno);
-      await cola.procesar();
-      expect(servidor.idsDe(dueno.persona.id), ['g1']);
-      expect(await bandeja.revocaciones.todas(), isEmpty);
-      expect(servicio.vecesRevocar, 0);
-    });
+    test(
+      'un permiso que se sube y se sella con normalidad no genera órdenes',
+      () async {
+        await pendiente(dueno, 'g1');
+        await delegar(dueno);
+        await cola.procesar();
+        expect(servidor.idsDe(dueno.persona.id), ['g1']);
+        expect(await bandeja.revocaciones.todas(), isEmpty);
+        expect(servicio.vecesRevocar, 0);
+      },
+    );
 
     test('si revocar falla con una excepción, la ronda no se rompe', () async {
       await pendiente(dueno, 'g1');
@@ -540,14 +592,17 @@ void main() {
       expect(jsonDecode(renovadas.single), {'refresh_token': 'renovado-1'});
     });
 
-    test('sirve con la credencial mínima de la orden (solo el refresh token)', () async {
-      final resultado = await servicio.revocarSesion(
-        credencialMinima(credencialDelDueno),
-        alRenovar: (_) {},
-      );
-      expect(resultado, ResultadoRevocacion.cerrada);
-      expect(gotrue.cierres, hasLength(1));
-    });
+    test(
+      'sirve con la credencial mínima de la orden (solo el refresh token)',
+      () async {
+        final resultado = await servicio.revocarSesion(
+          credencialMinima(credencialDelDueno),
+          alRenovar: (_) {},
+        );
+        expect(resultado, ResultadoRevocacion.cerrada);
+        expect(gotrue.cierres, hasLength(1));
+      },
+    );
 
     test('sin señal no cierra nada y pide reintentar', () async {
       gotrue.sinRespuesta = true;
@@ -566,52 +621,64 @@ void main() {
       expect(gotrue.cierres, hasLength(1));
     });
 
-    test('si el servidor ya no conoce el refresh token, no hay nada que revocar', () async {
-      gotrue.revocados.add(secreto);
-      final resultado = await servicio.revocarSesion(
-        credencialDelDueno,
-        alRenovar: (_) {},
-      );
-      expect(resultado, ResultadoRevocacion.cerrada);
-      expect(gotrue.cierres, isEmpty);
-    });
-
-    test('el límite de peticiones (429) no cuenta como cerrada: se reintenta', () async {
-      gotrue.estadoFijoAlRenovar = 429;
-      expect(
-        await servicio.revocarSesion(credencialDelDueno, alRenovar: (_) {}),
-        ResultadoRevocacion.reintentar,
-      );
-      expect(gotrue.cierres, isEmpty);
-    });
-
-    test('si el cierre falla (500) se reintenta con el refresh token ya rotado', () async {
-      gotrue.estadoFijoAlCerrar = 500;
-      final renovadas = <String>[];
-      expect(
-        await servicio.revocarSesion(
+    test(
+      'si el servidor ya no conoce el refresh token, no hay nada que revocar',
+      () async {
+        gotrue.revocados.add(secreto);
+        final resultado = await servicio.revocarSesion(
           credencialDelDueno,
-          alRenovar: renovadas.add,
-        ),
-        ResultadoRevocacion.reintentar,
-      );
-      expect(jsonDecode(renovadas.single), {'refresh_token': 'renovado-1'});
+          alRenovar: (_) {},
+        );
+        expect(resultado, ResultadoRevocacion.cerrada);
+        expect(gotrue.cierres, isEmpty);
+      },
+    );
 
-      gotrue.estadoFijoAlCerrar = null;
-      expect(
-        await servicio.revocarSesion(renovadas.single, alRenovar: (_) {}),
-        ResultadoRevocacion.cerrada,
-      );
-      expect(gotrue.renovados, [secreto, 'renovado-1']);
-    });
+    test(
+      'el límite de peticiones (429) no cuenta como cerrada: se reintenta',
+      () async {
+        gotrue.estadoFijoAlRenovar = 429;
+        expect(
+          await servicio.revocarSesion(credencialDelDueno, alRenovar: (_) {}),
+          ResultadoRevocacion.reintentar,
+        );
+        expect(gotrue.cierres, isEmpty);
+      },
+    );
 
-    test('un 401 al cerrar significa que la sesión ya no existe: cerrada', () async {
-      gotrue.estadoFijoAlCerrar = 401;
-      expect(
-        await servicio.revocarSesion(credencialDelDueno, alRenovar: (_) {}),
-        ResultadoRevocacion.cerrada,
-      );
-    });
+    test(
+      'si el cierre falla (500) se reintenta con el refresh token ya rotado',
+      () async {
+        gotrue.estadoFijoAlCerrar = 500;
+        final renovadas = <String>[];
+        expect(
+          await servicio.revocarSesion(
+            credencialDelDueno,
+            alRenovar: renovadas.add,
+          ),
+          ResultadoRevocacion.reintentar,
+        );
+        expect(jsonDecode(renovadas.single), {'refresh_token': 'renovado-1'});
+
+        gotrue.estadoFijoAlCerrar = null;
+        expect(
+          await servicio.revocarSesion(renovadas.single, alRenovar: (_) {}),
+          ResultadoRevocacion.cerrada,
+        );
+        expect(gotrue.renovados, [secreto, 'renovado-1']);
+      },
+    );
+
+    test(
+      'un 401 al cerrar significa que la sesión ya no existe: cerrada',
+      () async {
+        gotrue.estadoFijoAlCerrar = 401;
+        expect(
+          await servicio.revocarSesion(credencialDelDueno, alRenovar: (_) {}),
+          ResultadoRevocacion.cerrada,
+        );
+      },
+    );
 
     test('una credencial que no es una sesión no llega al servidor', () async {
       expect(
@@ -652,16 +719,16 @@ void main() {
       await delegar(dueno, credencial: credencialDelDueno);
 
       gotrue.sinRespuesta = true;
-      ahora = ahora.add(vigenciaDelPermisoDeSubida + const Duration(minutes: 1));
+      ahora = ahora.add(
+        vigenciaDelPermisoDeSubida + const Duration(minutes: 1),
+      );
       await cola.procesar();
       expect(await bandeja.leer(dueno.persona.id), isNull);
       expect(gotrue.cierres, isEmpty);
       final orden = (await bandeja.revocaciones.todas()).single;
-      expect(
-        jsonDecode(orden.credencial),
-        {'refresh_token': secreto},
-        reason: 'solo lo mínimo para revocar',
-      );
+      expect(jsonDecode(orden.credencial), {
+        'refresh_token': secreto,
+      }, reason: 'solo lo mínimo para revocar');
 
       gotrue.sinRespuesta = false;
       ahora = ahora.add(esperaEntreIntentosDeRevocar);

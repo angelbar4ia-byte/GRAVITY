@@ -55,12 +55,13 @@ Future<_Mundo> _mundo({
   bool hayRed = true,
   int? limiteCredito,
   int? uso,
+  String libroDeLaTarjeta = _libro,
 }) async {
   final sesion = sesionDe(Rol.dueno);
   final repo = repositorioDe(sesion);
   final baseDueno = servicioDe(repo, sesion);
   final cuenta = await baseDueno.crearCuenta(
-    libroId: _libro,
+    libroId: libroDeLaTarjeta,
     nombre: 'Tarjeta de ejemplo',
     tipo: TipoCuenta.tarjeta,
     saldoInicial: 95000,
@@ -68,7 +69,7 @@ Future<_Mundo> _mundo({
   );
   final deuda = Deuda(
     id: baseDueno.nuevoId(),
-    libroId: _libro,
+    libroId: libroDeLaTarjeta,
     nombre: 'Tarjeta de ejemplo',
     tipo: TipoDeuda.conCosto,
     clase: ClaseDeuda.tarjeta,
@@ -84,7 +85,7 @@ Future<_Mundo> _mundo({
   await baseDueno.guardarDeuda(deuda);
   final estado = EstadoDeCuenta(
     id: 'estado-ejemplo-1',
-    libroId: _libro,
+    libroId: libroDeLaTarjeta,
     deudaId: deuda.id,
     fechaCorte: _corte,
     fechaLimitePago: Fecha(2026, 11, 4),
@@ -419,6 +420,43 @@ void main() {
       );
       expect(m.repo.datos.movimientos, hasLength(n + 1));
       expect(m.repo.datos.movimientos.last.tipo, isNot(TipoMovimiento.gasto));
+    });
+  });
+
+  group('P-C6 · a quién llega el aviso de la conciliación', () {
+    test('en el libro compartido llega a todos los que escriben, no solo a quien registró', () async {
+      final m = await _mundo(libroDeLaTarjeta: IdsDemostracion.libroCasa);
+      final esperado = [IdsDemostracion.dueno, IdsDemostracion.pareja]..sort();
+      // La tarjeta la maneja el dueño, pero la pareja también escribe en el
+      // libro compartido y recibe el aviso.
+      expect(m.servicio.destinatariosDeAvisos(m.deuda.id), esperado);
+    });
+
+    test('en el libro personal llega solo a su titular (D19)', () async {
+      final m = await _mundo();
+      expect(m.servicio.destinatariosDeAvisos(m.deuda.id), [
+        IdsDemostracion.dueno,
+      ]);
+    });
+
+    test(
+      'la cuenta maestra que no es la dueña no se cuenta aunque sea miembro',
+      () async {
+        final m = await _mundo(libroDeLaTarjeta: IdsDemostracion.libroCasa);
+        final pareja = sesionParejaMaestra();
+        final servicio = ServicioConciliacionEstado(servicioDe(m.repo, pareja));
+        expect(servicio.destinatariosDeAvisos(m.deuda.id), [
+          IdsDemostracion.dueno,
+        ]);
+      },
+    );
+
+    test('no es una tarjeta: se rechaza con frase fija', () async {
+      final m = await _mundo();
+      expect(
+        () => m.servicio.destinatariosDeAvisos('no-existe'),
+        throwsA(isA<ErrorFinanzas>()),
+      );
     });
   });
 

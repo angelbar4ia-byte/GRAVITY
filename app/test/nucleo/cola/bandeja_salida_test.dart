@@ -506,9 +506,7 @@ void main() {
       expect(registro.ultimoError, motivoBandejaCaducada);
       expect(await bandeja.leer(dueno.persona.id), isNull);
       expect(
-        almacen.datos.keys.where(
-          (k) => k.startsWith(BandejaDeSalida.prefijo),
-        ),
+        almacen.datos.keys.where((k) => k.startsWith(BandejaDeSalida.prefijo)),
         isEmpty,
         reason: 'ni permiso ni credencial en claro',
       );

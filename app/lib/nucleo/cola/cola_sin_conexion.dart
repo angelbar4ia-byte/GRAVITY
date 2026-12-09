@@ -23,9 +23,15 @@
 ///   No va a "requiere atención" por eso; solo si pasan
 ///   [ColaSinConexion.intentosMaximosPorDependencia] intentos.
 /// - **Compra que excede el límite de la tarjeta** (`FN001`, D36): se trata
-///   como falta de dependencia (un abono encolado después pudo subir). Al
-///   agotar los intentos pasa a "Por revisar" con [motivoLimiteTarjetaExcedido],
-///   sin perderse ni duplicarse y sin el texto crudo del servidor.
+///   como falta de dependencia (un abono encolado después pudo subir), pero con
+///   **su propio límite**: pasa a "Por revisar" con [motivoLimiteTarjetaExcedido]
+///   a las **24 horas aproximadamente** ([plazoLimiteTarjetaExcedido], decisión
+///   del dueño del 10/dic/2026), sin perderse ni duplicarse y sin el texto
+///   crudo del servidor. El plazo se convierte en un número de intentos con la
+///   espera creciente de la cola ([PoliticaReintentos.intentosParaAcumular]):
+///   con la política por omisión, **57 intentos** (el 57.º, 24 h 12 min 35 s
+///   después del primero). No cambia el límite de las demás dependencias
+///   ([ColaSinConexion.intentosMaximosPorDependencia]).
 /// - **Orden de subida por dependencia:** si el enviador sabe el nivel de
 ///   cada tipo ([EnviadorOrdenado]), cada ronda sube primero los de nivel
 ///   menor (cuentas, luego movimientos, luego conciliaciones…) y, dentro de
@@ -92,6 +98,15 @@ const motivoLimiteTarjetaExcedido =
     'Esta compra superó lo disponible de la tarjeta cuando se subió. Registra '
     'un abono y reintenta, o descártala.';
 
+/// Cuánto se reintenta una compra que el servidor rechaza por superar lo
+/// disponible de la tarjeta (`FN001`) antes de pasarla a "Por revisar":
+/// **24 horas aproximadamente** (decisión del dueño, 10/dic/2026). Da tiempo a
+/// que suba un abono encolado después, de este u otro dispositivo, sin dejar la
+/// compra en la cola para siempre. El enviador lo pasa en
+/// [FaltaDependenciaEnvio.plazoMaximo] y la cola lo convierte en intentos con su
+/// política de espera.
+const plazoLimiteTarjetaExcedido = Duration(hours: 24);
+
 /// Cuánto se conserva en la tablet lo que una persona quitada dejó sin subir
 /// (L1 de la revisión de la Fase 1b): ese registro (monto, concepto, cuentas)
 /// está en la base local en claro y, si la persona no vuelve, nadie lo
@@ -147,9 +162,20 @@ class RechazoEnvio implements Exception {
 /// espera creciente **sin detener la ronda**: los demás registros siguen, y el
 /// registro no pasa a "requiere atención" por esto.
 class FaltaDependenciaEnvio implements Exception {
-  const FaltaDependenciaEnvio(this.motivo, {this.motivoLegible = false});
+  const FaltaDependenciaEnvio(
+    this.motivo, {
+    this.motivoLegible = false,
+    this.plazoMaximo,
+  });
 
   final String motivo;
+
+  /// Si se da, este registro pasa a "Por revisar" cuando la espera creciente de
+  /// la cola acumula este plazo (aproximadamente), **en lugar de** al llegar a
+  /// [ColaSinConexion.intentosMaximosPorDependencia]. Es el límite propio de
+  /// `FN001` ([plazoLimiteTarjetaExcedido]); las demás dependencias (23503) no
+  /// lo piden y siguen con el suyo.
+  final Duration? plazoMaximo;
 
   /// `true` si [motivo] ya está redactado para la persona (sin códigos ni el
   /// texto del servidor): al agotarse los intentos pasa **tal cual** a "Por
@@ -196,6 +222,24 @@ class PoliticaReintentos {
     final exponente = max(0, intentos - 1);
     final ms = esperaInicial.inMilliseconds * pow(factor, exponente);
     return Duration(milliseconds: min(ms, esperaMaxima.inMilliseconds).round());
+  }
+
+  /// El menor número de intentos (el K-ésimo intento inclusive) tal que la
+  /// espera acumulada **antes** de ese intento sea al menos [plazo]: la suma de
+  /// [esperaTras] de 1 a K − 1. Sirve para convertir «a las 24 horas» en un
+  /// número de intentos de la cola. Con la política por omisión (5 s, ×2, tope
+  /// de 30 min) y 24 horas da **57**: las esperas 1 a 9 suman 2,555 s y las
+  /// siguientes son de 1,800 s, así que el intento 56 llega a las 23 h 42 min
+  /// 35 s y el 57, a las 24 h 12 min 35 s. Siempre devuelve al menos 1; si la
+  /// política no espera nada nunca alcanza el plazo y devuelve un tope de
+  /// [topeDeIntentos].
+  int intentosParaAcumular(Duration plazo, {int topeDeIntentos = 100000}) {
+    var acumulado = Duration.zero;
+    for (var intento = 1; intento < topeDeIntentos; intento++) {
+      if (acumulado >= plazo) return intento;
+      acumulado += esperaTras(intento);
+    }
+    return topeDeIntentos;
   }
 }
 
@@ -311,7 +355,9 @@ class ColaSinConexion {
   /// espera creciente (tope de 30 minutos), así que 100 intentos son unos dos
   /// días con la app abierta. Pasado eso, que lo vea la persona; antes no es
   /// un error permanente (lo que falta puede estar por subir desde otro
-  /// dispositivo).
+  /// dispositivo). **No aplica a `FN001`** (compra que excede el límite de la
+  /// tarjeta): esa tiene su propio límite de unas 24 horas
+  /// ([plazoLimiteTarjetaExcedido]).
   final int intentosMaximosPorDependencia;
 
   /// Nivel de subida de cada tipo (ver [EnviadorOrdenado]); por omisión, el
@@ -794,6 +840,7 @@ class ColaSinConexion {
       String? error;
       var faltaDependencia = false;
       var motivoLegible = false;
+      Duration? plazoMaximo;
       try {
         resultado = await enviador
             .enviar(
@@ -817,14 +864,19 @@ class ColaSinConexion {
         error = e.motivo;
         faltaDependencia = true;
         motivoLegible = e.motivoLegible;
+        plazoMaximo = e.plazoMaximo;
       } catch (e) {
         resultado = ResultadoEnvio.reintentar;
         error = '$e';
       }
       if (resultado == ResultadoEnvio.sinSesion) break;
-      final limite = faltaDependencia
-          ? intentosMaximosPorDependencia
-          : intentosMaximos;
+      final limite = !faltaDependencia
+          ? intentosMaximos
+          : plazoMaximo != null
+          // FN001: su propio límite (~24 h), sin tocar el de las demás
+          // dependencias.
+          ? politica.intentosParaAcumular(plazoMaximo)
+          : intentosMaximosPorDependencia;
       if (resultado == ResultadoEnvio.reintentar && intento >= limite) {
         // Demasiados intentos sin una respuesta clara: que lo vea la persona.
         resultado = ResultadoEnvio.rechazado;

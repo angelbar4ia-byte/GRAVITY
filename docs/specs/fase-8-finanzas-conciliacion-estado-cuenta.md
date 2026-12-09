@@ -4,6 +4,8 @@
 >
 > **Todas las cifras, fechas y nombres de este documento son INVENTADOS** («Banco Ejemplo», terminación 0000). Ninguno sale de un estado de cuenta del dueño. La excepción de D35 (compartir estados reales con Claude) no autoriza copiar nada real aquí, ni en pruebas, ni en commits.
 >
+> **Actualización del 10/dic/2026 (cierre de las respuestas del dueño):** (a) el aviso llega a **todos los que escriben en el libro** de la tarjeta (P-C6, sección 7 y CE29); (b) los títulos del push son discretos y la frase fija solo se ve al abrir el aviso (sección 6.3); (c) una compra rechazada por el límite en el servidor pasa a «Por revisar» en la cola a las 24 horas (caso 18); (d) **las compras a meses (MSI) entran en esta función** (cambia P-C10): sección 13. De (d) **solo está escrita la especificación; no hay código ni migración de MSI todavía**.
+>
 > Esta función **amplía** la sección 9.2 de la especificación del lector («falta en el banco») y la sección 6.3 (aviso de límite distinto); no las reemplaza. No confundir con `fin_conciliaciones` (la conciliación de **saldo** de una cuenta con ajuste, Fase 1): aquí se concilian **movimientos** contra un estado de cuenta, y esta función **nunca** crea ajustes.
 
 ## 1. Qué se pide y qué NO cambia
@@ -28,11 +30,12 @@
 |---|---|
 | **Corte `C`** | Fecha de corte de un estado de cuenta de una tarjeta. **Periodo** = (corte anterior, `C`]. Si no hay corte anterior capturado y el estado no trae «desde» (captura a mano), **el periodo es desconocido** y no se concilia (caso límite 1) |
 | **LDE** | `limite_disponible_centavos` del registro vigente de ese corte (más reciente por `registrado_en`, regla 12 de la Fase 2). Entero con signo |
-| **Movimiento comparable** | Movimiento **activo** (no anulado ni contraasiento) de la cuenta de la tarjeta, **confirmado**, de tipo: compra (`gasto` con origen la tarjeta), pago o transferencia **hacia** la tarjeta, o reembolso. **No comparables:** apertura o saldo inicial; anulaciones y su original; cargos del banco (intereses, comisiones, IVA: tienen su aviso de duplicado, R14); lo que nació de un estado de cuenta (`via = 'importacion'`, ya viene de él); compras a MSI (su origen es la cuenta del MSI: se concilian con F2 del lector, `sincronizar_msi`); movimientos pendientes de confirmar (5.0 ter) |
+| **Movimiento comparable** | Movimiento **activo** (no anulado ni contraasiento) de la cuenta de la tarjeta, **confirmado**, de tipo: compra (`gasto` con origen la tarjeta), pago o transferencia **hacia** la tarjeta, o reembolso. **No comparables:** apertura o saldo inicial; anulaciones y su original; cargos del banco (intereses, comisiones, IVA: tienen su aviso de duplicado, R14); lo que nació de un estado de cuenta (`via = 'importacion'`, ya viene de él); movimientos pendientes de confirmar (5.0 ter). **Las compras a MSI no son un movimiento** (su origen es la cuenta propia del MSI): entran como **elemento propio** (sección 13), no por esta definición |
 | **Línea del estado** | Una fila de B3 (fecha, importe con signo). Solo existe **en memoria** durante la conciliación con PDF (F3) |
 | **Vínculo** | Registro solo-agregar que dice qué pasó con un movimiento frente a un corte (sección 5.1). Es lo único que se guarda de la conciliación |
 | **Gracia `g`** | 3 días (igual a la tolerancia de compras). Un movimiento con fecha `> C − g` (es decir, los días `C−2`, `C−1` y `C`) puede publicarse legítimamente **después** del corte: no se espera en este estado |
 | **Pendiente de aparecer** | Un movimiento comparable que **todavía no tiene por qué estar** en el estado de cuenta vigente (sección 4.2) |
+| **Elemento MSI** | Una compra a meses (`Msi`) ligada a la tarjeta, comparada **como un todo** con su fila de la tabla de compras a meses del estado (B4); no es un movimiento (sección 13) |
 
 ## 3. Parte 1 · El límite disponible del estado de cuenta (LDE)
 
@@ -154,7 +157,7 @@ Sin líneas del estado **no hay emparejamiento automático**: una captura a mano
 
 ### 6.1 Qué cuenta como «fuera» y qué no
 
-Alerta **solo** por movimientos con resultado `fuera` y **no resueltos** (sección 4.2). Nunca por: `en_espera`, coincidencias débiles, «posibles con diferencia» sin decidir, movimientos no comparables (sección 2), ni por **líneas que faltan en la app** (eso es otra cosa: «el banco cobró algo que no capturaste»; se muestra en la vista de conciliación y no manda aviso al teléfono en esta versión, pregunta P-C3).
+Alerta **solo** por movimientos (y, desde la sección 13, por compras a meses) con resultado `fuera` y **no resueltos** (sección 4.2). Nunca por: `en_espera`, coincidencias débiles, «posibles con diferencia» sin decidir, movimientos no comparables (sección 2), ni por **líneas que faltan en la app** (eso es otra cosa: «el banco cobró algo que no capturaste»; se muestra en la vista de conciliación y no manda aviso al teléfono en esta versión, pregunta P-C3).
 
 ### 6.2 Cuándo avisa (después del corte, antes de la fecha límite)
 
@@ -172,7 +175,7 @@ Se respetan las horas silenciosas, el tope diario de tres avisos no críticos y 
 
 ### 6.3 Qué dice (voz de la casa, sin culpa, sin cifras)
 
-- **Aviso al teléfono:** «Revisa tu tarjeta: hay movimientos que registraste y no salen en el estado de cuenta.» **Sin importes, sin comercios y sin el nombre de la tarjeta**; al tocarlo abre Finanzas (en el teléfono, la lista en solo lectura con **Anular**; en la laptop, la conciliación completa).
+- **Aviso al teléfono (decisión del dueño, 10/dic/2026):** el **título del push es discreto** y sale del catálogo cerrado (regla 42: máximo 40 caracteres, sin cifras ni comercios): «Revisa tu tarjeta» para movimientos fuera del estado y «Revisa los cobros de tu tarjeta» para la línea que el banco cobró y no está capturada. **La frase fija completa** («Revisa tu tarjeta: hay movimientos que registraste y no salen en el estado de cuenta.», 85 caracteres, no cabe en el título) **solo se ve al abrir el aviso dentro de Finanzas**. **Sin importes, sin comercios y sin el nombre de la tarjeta**, ni en el título ni en la frase; al tocarlo abre Finanzas (en el teléfono, la lista en solo lectura con **Anular**; en la laptop, la conciliación completa).
 - **En la app:** «2 movimientos de tu libro no salen en tu estado de cuenta (corte 14/ene)». La lista muestra cada uno con sus cifras en el modo de montos de la app (**ocultas al abrir**, PIN o huella para mostrar, regla 66 de la Fase 1). Nunca solo color: cada fila lleva texto («Sin pareja en el estado», «Puede salir en el próximo»).
 
 ### 6.4 Cómo se resuelve (todo con confirmación, nada automático salvo «apareció»)
@@ -203,13 +206,14 @@ Resolver **no borra** la alerta del historial: el movimiento sigue visible con s
 
 | Quién | Qué ve y qué puede |
 |---|---|
-| Quien **escribe** en el libro de la tarjeta | Todo: rectificar, agregar pendientes, conciliar, resolver. Recibe los avisos de los movimientos **que registró** (pregunta P-C6) |
+| Quien **escribe** en el libro de la tarjeta | Todo: rectificar, agregar pendientes, conciliar, resolver. Recibe el aviso de la tarjeta **igual que todos los que escriben** en ese libro, haya o no registrado él el movimiento (P-C6, decidida el 10/dic/2026; antes solo recibía el de lo que registró) |
 | Otro miembro con **solo lectura** del libro (incluye el lector de un compartido público) | Ve la lista y la insignia, **sin** acciones y **sin** aviso al teléfono |
 | **Pareja** en un libro **personal** del dueño (y viceversa) | **Nada** (D19): ni lista, ni insignia, ni aviso; la política por libro lo impide en el servidor |
 | **Cuenta maestra** | No concilia ni rectifica (regla 55 de la Fase 1); ve solo con consulta vigente, y sin acciones |
 | **Familiar y cuidador** | Sin acceso a la función |
 | **Libro de Papá** | Solo con el módulo conectado (D32), con motivo de 3 caracteres visibles en cada anulación o rectificación |
 
+- **A quién llega el aviso (P-C6).** A **todas las personas que escriben en el libro de la tarjeta**: en un compartido, todos sus miembros vigentes; en un libro personal, solo su titular; en el libro de Papá, el albacea (o el suplente solo si no hay albacea vigente, D17). **No** lo reciben el lector de un compartido público, la pareja en un libro personal, la cuenta maestra, el familiar, el cuidador ni la tablet pública, ni nadie en un libro archivado. Cada destinatario recibe **su propio** aviso (la clave `fuera_ec:<deuda>:<corte>:<n>` es única por persona y clave), con **su propio** tope diario y sus horas silenciosas. **La alerta es del libro, no de la persona:** si cualquiera de los que escriben resuelve el movimiento, nadie más recibe el recordatorio (`:2`); quien pierde el acceso deja de recibir avisos y lo que ya escribió se queda (caso 23). En el dominio, la regla es `destinatariosDeAvisoDeConciliacion` y el destino del catálogo es `DestinoAlerta.quienesEscribenEnElLibro`.
 - **Todo en el dispositivo:** el emparejamiento corre en la laptop. El servidor solo ve vínculos (ids, resultado) y calcula la ventana del aviso; **no lee** importes ni texto de comercios para avisar.
 - **Nada a la IA ni a las bocinas:** ninguna herramienta de GRAVITY expone la lista, el LDE ni el `LDE_aj`; la pantalla no acepta voz; la tablet pública no la muestra. El aviso al teléfono es la frase fija de 6.3.
 - **Sin rastros:** ni el PDF, ni su texto, ni las descripciones, ni el nombre del archivo se guardan (R4 a R6 y R19 del lector); los errores son códigos cortos sin cifras.
@@ -227,7 +231,7 @@ Resolver **no borra** la alerta del historial: el movimiento sigue visible con s
 | 7 | Propina o redondeo (importe 15 % distinto) | «¿Es esta?»; no alerta mientras no se decida |
 | 8 | Compra anulada con contraasiento | Fuera de lo comparable; si ya estaba `fuera`, la alerta se cierra |
 | 9 | Compra con fecha económica antigua (retroactiva) | Se compara con el estado de **su** periodo; si ese corte ya se conciliaba antes de registrarlo, regla 6 de 6.5 |
-| 10 | Compra a MSI | No se concilia aquí: lo hace F2 del lector (`sincronizar_msi`) |
+| 10 | Compra a MSI | **Cambia (decisión del dueño, 10/dic/2026):** entra en esta función como elemento propio; ver sección 13 y los casos 25 a 38 |
 | 11 | Cargo del banco capturado a mano y luego importado | Lo cubre el aviso «posible duplicado» (R14); no entra a la lista de «fuera» |
 | 12 | Pago hecho hoy que el banco aplica en 4 días | Dentro de `t = 5`: empareja |
 | 13 | Reembolso | Se empareja con la línea de signo contrario; misma tolerancia que una compra |
@@ -235,7 +239,7 @@ Resolver **no borra** la alerta del historial: el movimiento sigue visible con s
 | 15 | Rectificar el LDE después de conciliar | Los vínculos van por corte: siguen válidos; `LDE_aj` y `Δ` se recalculan |
 | 16 | LDE negativo | Se guarda y se muestra con signo; D35 muestra `máximo(0, disponible)` |
 | 17 | Agregar un pendiente que excede lo disponible de D35 | Se bloquea con el mensaje de D35; el abono primero (P-C1) |
-| 18 | Movimiento encolado sin conexión que se rechaza con `FN001` en el servidor (D36) | Queda en «Por revisar» de la cola; **su vínculo no se sube** (depende del movimiento por llave foránea y se descarta con él): nunca queda un vínculo sin movimiento |
+| 18 | Movimiento encolado sin conexión que se rechaza con `FN001` en el servidor (D36) | La cola lo reintenta y, **a las 24 horas aproximadamente** (límite propio de `FN001`: 57 intentos con la espera por omisión, ver 10), queda en «Por revisar»; **su vínculo no se sube** (depende del movimiento por llave foránea y se descarta con él): nunca queda un vínculo sin movimiento |
 | 19 | Conciliación sin señal | No se permite (como la captura del estado); el diálogo lo dice y no guarda nada |
 | 20 | Dos dispositivos concilian el mismo movimiento | Gana el vínculo más reciente; no hay conflicto porque solo se agrega |
 | 21 | Estado importado dos veces | Mismos ids de vínculo derivables del movimiento y el corte: no se duplican (misma idea que R11 del lector) |
@@ -262,14 +266,14 @@ Pruebas del dominio en `paquetes/finanzas_dominio/test/` (`dart test`); de la ap
 | **CE9** | **Fronteras de fecha:** un movimiento del 11/ene (`C − 3`) sin pareja es `fuera`; del 12/ene, `en_espera`; con pareja a 3 días de diferencia empareja; a 4 días (importe exacto) es `debil` y no alerta; un pago con 5 días empareja | dominio |
 | **CE10** | **Uno a uno y duplicado:** dos compras de $100.00 el 05/ene y una línea → una `conciliado`, otra `fuera` con la pista de duplicado y el botón Anular; dos líneas y un movimiento → una «falta en la app» | dominio |
 | **CE11** | **Desempate:** con dos candidatos del mismo importe gana la fecha más cercana; con empate, el comercio parecido; con empate, el menor `id`; el resultado es siempre el mismo | dominio |
-| **CE12** | **No comparables:** apertura, anulación y su original, cargos del banco, `via = 'importacion'`, MSI y pendientes de confirmar nunca salen `fuera` | dominio |
+| **CE12** | **No comparables:** apertura, anulación y su original, cargos del banco, `via = 'importacion'` y pendientes de confirmar nunca salen `fuera` (los MSI **ya no** están en esta lista: tienen sus criterios CE30 a CE42) | dominio |
 | **CE13** | **Agregar pendiente desde la conciliación:** con fecha 12/ene (≤ corte) crea movimiento y vínculo `en_espera` en el mismo lote; pasa por permiso, reglas y límite de D35; si excede lo disponible no crea ni lo uno ni lo otro | app |
 | **CE14** | **Camino normal:** registrar una compra con fecha posterior al corte no pide ningún paso extra y aparece como «Pendiente de aparecer» (derivado, sin vínculo) | app |
 | **CE15** | **Fin de la espera:** aparece en el siguiente estado → `conciliado`; llega el siguiente estado sin ella → `fuera`; sin siguiente estado, a los 45 días «por revisar» sin aviso al teléfono; anulada → no alerta | dominio |
 | **CE16** | **Lista manual:** sin PDF, la persona marca los que no salen y «Todo lo demás sí sale» crea `conciliado` (`manual`) para el resto; una captura a mano sin lista no genera ninguna alerta | app |
 | **CE17** | **Cuándo avisa:** conciliado el 16/ene (L = 03/feb) con L4 `fuera` → un aviso; el 31/ene (L − 3) un recordatorio si sigue abierta; **ninguno** el 03/feb ni después; conciliado el 05/feb → sin aviso al teléfono, solo insignia; sin conciliación → nada | SQL (`avisos_generar_conciliacion_ec`) |
-| **CE18** | **Un aviso por tarjeta y corte:** con tres movimientos `fuera`, un solo aviso; la clave `fuera_ec:<deuda>:<corte>:n` impide repetirlo; horas silenciosas y tope diario se respetan | SQL |
-| **CE19** | **Texto sin cifras:** el aviso es exactamente la frase de 6.3; ni el aviso, ni los registros del servidor, ni los errores llevan importes, comercios ni el nombre de la tarjeta | SQL + app (recorrido de textos) |
+| **CE18** | **Un aviso por tarjeta, corte y persona:** con tres movimientos `fuera`, un solo aviso por destinatario (ver CE29); la clave `fuera_ec:<deuda>:<corte>:n` impide repetirlo; horas silenciosas y tope diario se respetan | SQL |
+| **CE19** | **Texto sin cifras:** el **título del push** es el del catálogo («Revisa tu tarjeta» o «Revisa los cobros de tu tarjeta»: máximo 40 caracteres, sin dígitos) y la frase de 6.3 solo se ve al abrir el aviso en Finanzas; ni el aviso, ni los registros del servidor, ni los errores llevan importes, comercios ni el nombre de la tarjeta | SQL + app (recorrido de textos) |
 | **CE20** | **Resolver:** *ya apareció*, *todavía no* (una vez), *error mío* (anulación con motivo ≥ 3 caracteres visibles; con motivo de 2 se rechaza), *no es de esta tarjeta* y *revisado* dejan el vínculo correcto, no borran nada del libro y cierran la alerta | app |
 | **CE21** | **Falsos positivos:** con 6 comparables y 4 `fuera` no hay aviso y la vista dice que no parece confiable; con C4 no cumplido o periodo desconocido no hay alerta; un retroactivo no alerta y ofrece volver a conciliar | dominio + app |
 | **CE22** | **Re-evaluación:** corregir el estado o reimportarlo cierra las alertas que ahora empatan y no duplica vínculos | dominio + app |
@@ -278,7 +282,8 @@ Pruebas del dominio en `paquetes/finanzas_dominio/test/` (`dart test`); de la ap
 | **CE25** | **Privacidad (D3, D6):** la función no hace llamadas de red durante el emparejamiento; ninguna herramienta de GRAVITY ni la voz la exponen; el PDF, su texto, descripciones y nombre de archivo no quedan en disco, cola, bitácora ni vínculos (la tabla no tiene columnas para ello) | app + revisión + SQL |
 | **CE26** | **Laptop solamente:** rectificar, conciliar y agregar desde la conciliación no existen en el teléfono; el aviso abre la lista en solo lectura con **Anular**; sin señal, el diálogo lo dice | widget por plataforma |
 | **CE27** | **Pantallas:** laptop (900 dp, letra al 150 %) y teléfono (360 dp, letra al 200 %) sin desbordes; cada estado con texto además de color; montos ocultos al abrir | widget |
-| **CE28** | **D36 en el servidor:** un movimiento pendiente que el disparador rechaza con `FN001` queda en «Por revisar» y su vínculo no se sube; reenviar el movimiento aceptado y su vínculo es idempotente | SQL + app (cola) |
+| **CE28** | **D36 en el servidor:** un movimiento pendiente que el disparador rechaza con `FN001` se reintenta y **a las ~24 horas** (intento 57 con la espera por omisión, 24 h 12 min 35 s después del primero; el 56 llega a las 23 h 42 min 35 s) queda en «Por revisar», y su vínculo no se sube; reenviar el movimiento aceptado y su vínculo es idempotente | SQL + app (cola) |
+| **CE29** | **A quién llega (P-C6):** en un compartido con `ana` y `alex` (escriben) y `lola` (lectora de un compartido público), un corte con un movimiento `fuera` genera un aviso para `ana` y otro para `alex`, **ninguno** para `lola`, aunque el movimiento lo registrara solo `ana`; si `ana` lo resuelve, `alex` no recibe el recordatorio (`:2`); en el libro personal de `ana` solo recibe ella (su pareja nada, D19); en un libro archivado, nadie; en el de Papá, el albacea, y el suplente solo sin albacea vigente; quien deja de ser miembro deja de recibir; cada persona tiene su propio tope diario de tres avisos | dominio (`destinatariosDeAvisoDeConciliacion`) + app (`destinatariosDeAvisos`) + SQL |
 
 ## 10. Quién construye qué y en qué orden
 
@@ -288,13 +293,14 @@ Pruebas del dominio en `paquetes/finanzas_dominio/test/` (`dart test`); de la ap
 | **E2. Pendientes de aparecer y lista manual** | **backend:** `fin_vinculos_estado_cuenta` con RLS por libro, disparador solo-agregar y pruebas SQL; **finanzas:** `emparejar_estado_cuenta.dart` (estados de 4.2, gracia, 45 días), vista de conciliación, «Agregar un movimiento que aún no sale» | E1; el disparador de límite de D36 (el pendiente pasa por él) |
 | **E3. Alerta** | **backend:** `avisos_generar_conciliacion_ec` (cron horario, claves, ventana `C`–`L`), tipo de aviso `movimiento_fuera_de_estado` (importante); **plataforma:** abrir la lista desde el aviso (sin cifras en la carga) y mapeo de la cola para vínculos; **finanzas:** insignia y lista de «por revisar» | E2 y el catálogo de alertas de la Fase 2 |
 | **E4. Relleno desde el PDF y emparejamiento automático** | **finanzas:** con F1 del lector, `limite_disponible_centavos` se rellena en la vista previa (R13: solo referencia); con F3, emparejamiento automático, «posible con diferencia» y «falta en la app» | **F1 y F3 del lector de PDF**, C4 cumplido y la librería aprobada (D36: `pdfrx_engine`, plan B Syncfusion) |
-| **Diseño** | **diseno:** maqueta de la vista de conciliación (lista, tres resultados, «¿Es esta?», diferencia explicada), del diálogo de rectificar y del aviso, con texto además de color | — |
+| **E5. Compras a meses (MSI) en la conciliación** (cambia P-C10; **solo especificación**, sección 13) | **finanzas:** dominio del elemento MSI (emparejamiento por monto total y meses, un corte extra de espera, término MSI de la diferencia explicada y de `LDE_aj`), filas de MSI en la lista manual y la vista, «Dar de baja el MSI»; **backend:** vínculo con `objeto_tipo`/`objeto_id`, conteo de MSI en `avisos_generar_conciliacion_ec` y **revisión en el servidor de un MSI nuevo contra la tarjeta** (D36, `FN001`, migración); **plataforma:** nivel de subida del vínculo de MSI y prueba de las 24 h de `FN001` para la ficha del MSI; **diseno:** fila de MSI | E2 y E3 construidas; el camino manual **no** necesita el lector de PDF; el emparejamiento automático con B4 necesita F2 del lector |
+| **Diseño** | **diseno:** maqueta de la vista de conciliación (lista, tres resultados, «¿Es esta?», diferencia explicada), del diálogo de rectificar y del aviso, con texto además de color (y la fila de compra a meses, 13.9) | — |
 | **Calidad** | **calidad:** revisión de D3/D6, D19, solo-agregar, ausencia de datos en disco y falsos positivos | Cada entrega |
 | **Arquitecto** | Registrar la decisión, actualizar `fase-8-finanzas-importar-estado-cuenta.md` (9.2 y 6.3), `fase-8-finanzas-limite-y-totales.md` (P-L7, 2.8) y el catálogo de la Fase 2; la clave de id en `ClavesId` | Aprobación del dueño |
 
 **Dependencias con el lector de PDF.** E1 a E3 **no** necesitan lector: funcionan con captura a mano y la lista manual. El lector aporta (a) el LDE sin teclear (F1) y (b) las líneas para emparejar solo (F3); cuando llegan, **no cambian** las reglas de arriba, solo quitan trabajo manual. Un PDF que no se reconoce o no cuadra deja la captura manual **en blanco** (D36) y la conciliación manual sigue disponible.
 
-**Dependencias con el disparador de servidor de D36 (límite).** (1) El pendiente agregado es una compra: pasa por el disparador y su excepción `FN001`; el vínculo se sube después del movimiento y se descarta con él (casos 18 y CE28). (2) La idempotencia por `id` (criterio B7 de límite-y-totales) se aplica igual a los vínculos. (3) Los vínculos **no** pasan por el disparador del límite: no son compras. (4) Nada de esta función cambia el cálculo de disponible del servidor.
+**Dependencias con el disparador de servidor de D36 (límite).** (1) El pendiente agregado es una compra: pasa por el disparador y su excepción `FN001`; el vínculo se sube después del movimiento y se descarta con él (casos 18 y CE28). **La cola lo reintenta y a las 24 horas aproximadamente lo pasa a «Por revisar»** (decisión del dueño): es un límite propio de `FN001` (`plazoLimiteTarjetaExcedido` en `cola_sin_conexion.dart`), convertido en intentos con la espera creciente de la cola (5 s, ×2, tope de 30 min): las esperas 1 a 9 suman 2,555 s y las siguientes son de 1,800 s, así que el intento 56 llega a las 23 h 42 min 35 s y **el 57 a las 24 h 12 min 35 s**; no cambia el límite de las demás dependencias (23503: 100 intentos). Es una aproximación: la cuenta avanza **mientras la app está abierta** (el temporizador de la cola corre cada 30 s) y la cuenta de intentos incluye los fallos de red anteriores del mismo registro. (2) La idempotencia por `id` (criterio B7 de límite-y-totales) se aplica igual a los vínculos. (3) Los vínculos **no** pasan por el disparador del límite: no son compras. (4) Nada de esta función cambia el cálculo de disponible del servidor.
 
 ## 11. Preguntas para el dueño
 
@@ -305,22 +311,176 @@ Pruebas del dominio en `paquetes/finanzas_dominio/test/` (`dart test`); de la ap
 | **P-C3** | ¿La alerta llega al **teléfono** (sin cifras) o solo se ve en la laptop? ¿Quieres también un aviso por las líneas que **faltan en la app**? | Teléfono con un aviso y un recordatorio, sin cifras; **no** avisar las líneas que faltan en la app (se ven al conciliar) |
 | **P-C4** | Conciliación a mano sin PDF: ¿todos «sin revisar» y tú marcas los que no salen, con «Todo lo demás sí sale»? | Sí |
 | **P-C5** | Si hay 6 o más comparables y más de la mitad salen `fuera`, no avisamos y decimos que la conciliación no parece confiable. ¿Aceptas ese tope? | Sí |
-| **P-C6** | En un libro compartido, ¿el aviso va solo a quien registró el movimiento o a todos los que escriben? | Solo a quien lo registró; los demás lo ven en la lista |
+| **P-C6** | En un libro compartido, ¿el aviso va solo a quien registró el movimiento o a todos los que escriben? | ~~Solo a quien lo registró~~ → **DECIDIDA (10/dic/2026): a todos los que escriben en el libro** (sección 7, CE29) |
 | **P-C7** | En el libro de Papá (cuando esté conectado), ¿rectificar el límite disponible pide motivo como los demás movimientos? | Sí, 3 caracteres visibles |
 | **P-C8** | ¿Permitimos rectificar un LDE que no cuadra con límite − uso, con una confirmación explícita? | Sí: la rectificación humana manda sobre una lectura equivocada, solo como referencia |
 | **P-C9** | ¿Algún mensaje por voz? | **Ninguno** por ahora (D3 y D6); si luego lo quieres, solo una frase fija sin cifras |
-| **P-C10** | MSI y tarjetas adicionales quedan fuera de esta función (los MSI van con F2 del lector). ¿De acuerdo? | Sí |
+| **P-C10** | MSI y tarjetas adicionales quedan fuera de esta función (los MSI van con F2 del lector). ¿De acuerdo? | ~~Sí~~ → **DECIDIDA (10/dic/2026): los MSI entran ya** (sección 13); las tarjetas adicionales siguen fuera (EC12 del lector) |
+| **P-C11** | (Nueva, por los MSI.) Una compra a meses del periodo actual que el banco aún no lista en su tabla de compras a meses, ¿se espera **un corte más** antes de alertar? (hipótesis R-M1: el banco puede listarla un corte después) | Sí, un corte más; una compra de un periodo **anterior** que no sale sí alerta |
+| **P-C12** | (Nueva.) «Fue un error mío» en una compra a meses: hoy **no existe** cómo darla de baja. ¿Agregamos «Dar de baja el MSI» (desactivarlo y anular la apertura de su cuenta con contraasiento y motivo de 3 caracteres visibles)? | Sí, solo para quien administra el libro, con confirmación |
+| **P-C13** | (Nueva.) Una compra a meses que sale en el estado pero con **otro saldo restante** (la app va un mes atrás), ¿solo se muestra en «Revisar», sin aviso al teléfono? | Sí: no alerta; la corrige la persona con un ajuste confirmado (F2) |
 
 ## 12. Fuera de alcance
 
-Conciliar el **saldo** de una cuenta (ya existe, Fase 1); crear ajustes automáticos; leer más de un emisor (F4 del lector); OCR; compras a MSI y pagos diferidos (F2 del lector); conciliar cuentas que no sean tarjeta de crédito; usar la IA o la voz con estas cifras; cambiar el límite desde esta pantalla; cambiar la regla de bloqueo de D35; tocar `data/personal/`.
+Conciliar el **saldo** de una cuenta (ya existe, Fase 1); crear ajustes automáticos; leer más de un emisor (F4 del lector); OCR; **pagos diferidos** (F2 del lector; los **MSI ya no están fuera**, sección 13); tarjetas adicionales; conciliar cuentas que no sean tarjeta de crédito; usar la IA o la voz con estas cifras; cambiar el límite desde esta pantalla; cambiar la regla de bloqueo de D35; tocar `data/personal/`.
+
+## 13. Compras a meses (MSI) en la conciliación (cambia P-C10; solo especificación)
+
+> **Estado:** decidido por el dueño el 10/dic/2026 («las compras a meses entran ya en la función de conciliación»). **No hay código ni migración de MSI todavía**: esta sección es lo que se construirá en la entrega **E5**. Las entregas E1 a E3 ya construidas **no** cambian: hoy `movimientosComparables` deja fuera a los MSI y así se queda hasta E5. Todas las cifras son **inventadas** (Banco Ejemplo, terminación 0000); la excepción de D35 no autoriza copiar nada real.
+
+### 13.1 Qué cambia y qué NO
+
+**Cambia:** una compra a meses ligada a la tarjeta (`Msi.tarjetaDeudaId`) se concilia con el estado de cuenta como cualquier movimiento: puede quedar `conciliado`, `en_espera`, `fuera` o `resuelto`; puede generar la alerta de «fuera del estado»; su fila del estado que no está en la app cuenta como «falta en la app»; entra en la lista manual, en la diferencia explicada, en `LDE_aj` y en el tope de «no parece confiable».
+
+**No cambia:**
+
+- El **disponible de D35** sigue siendo la única cifra que bloquea; los MSI ya ocupaban límite por su **saldo restante** (`fase-8-finanzas-limite-y-totales.md`, 2.1 y 2.4) y eso no se toca. La bandera P8 («los MSI ocupan límite») **no** afecta a esta función: se compara si el MSI **sale** en el estado, no si ocupa límite.
+- **Solo agregar.** Nada se corrige solo: una diferencia de saldo restante se resuelve con un ajuste con motivo y confirmación (regla 16 de la Fase 1, F2 del lector); un MSI nunca se crea, ajusta ni da de baja sin confirmación.
+- **Los avisos al teléfono** son los mismos (`movimiento_fuera_de_estado` y `linea_sin_capturar`), con los mismos títulos discretos y la misma frase fija sin cifras, comercios ni nombre de tarjeta (los MSI cuentan como «movimientos» de esa frase). Un solo aviso por tarjeta, corte y persona aunque haya MSI **y** movimientos.
+- **Sin datos de más:** el comercio y la descripción de una fila de B4 solo viven en memoria durante la conciliación (R19 del lector); lo único que se guarda es el vínculo (ids y resultado). Un MSI que la persona **confirma crear** («Crear este MSI», F2) guarda su comercio (≤ 80) y descripción (≤ 120) como dato del libro.
+- **Permisos (D19):** los de la sección 7. Conciliar un MSI exige escribir en el libro; «Dar de baja el MSI» exige **administrarlo** (igual que crearlo).
+
+### 13.2 Por qué es un «elemento» y no un movimiento
+
+Una compra a meses es una **ficha** (`fin_msi`: total, meses, fecha de compra, tarjeta) más una **cuenta propia** (su saldo es lo que falta pagar) más una **deuda** con sus ocurrencias (cada mensualidad). No es un `gasto` desde la tarjeta, así que la definición de movimiento comparable (sección 2) no la alcanza y **no se debe forzar**. Se compara **la ficha entera** con su fila de la tabla de compras a meses del estado (B4); la línea «Mensualidad n de m» de la lista de movimientos (B3) **corrobora** la misma compra y no es un elemento aparte (una sola «falta en la app» por MSI, aunque salga en B4 y en B3).
+
+**Qué compara cada lado (por cada MSI de la tarjeta):**
+
+| Del libro (app) | Del estado (B4, con PDF) |
+|---|---|
+| `montoTotal`, `mensualidades` (m), `fechaCompra`, mensualidades pagadas y **saldo restante** (saldo de su cuenta al corte, sale del libro) | Fila `{monto total, m, mes n, mensual, saldo restante}` y la línea «Mensualidad n de m» |
+
+**Comparable en un corte `C`** (periodo `(C_ant, C]`): MSI **activo**, ligado a **esta** tarjeta, con `fechaCompra ≤ C` y con saldo restante mayor que cero **o** liquidado dentro del periodo. No comparables: MSI sin tarjeta ligada o ligado a **otra**, desactivado (`activo = false`) y liquidado antes del periodo. Periodo desconocido (sin `C_ant`): no se concilia (caso 1), igual que los movimientos.
+
+### 13.3 Estados y fronteras (misma máquina que 4.2, con **un corte más** de espera)
+
+El banco puede tardar un corte en listar una compra a meses nueva (hipótesis **R-M1**, a verificar con un estado real en F0 del lector; por eso es el parámetro `esperaMsiEnCortes = 1`, ajustable, P-C11). Reglas, en este orden:
+
+1. `fechaCompra > C_ant` (la compra cae **en el periodo de este estado o después**) y **no sale** en B4 → `en_espera` (sin marcar nada). Cubre también la **gracia** de 3 días antes del corte. Si **sí sale**, `conciliado`.
+2. `fechaCompra ≤ C_ant` (compra de un periodo **anterior**) y **no sale** → `fuera` (**alerta**): ya debió salir y el MSI sigue activo en la app.
+3. Un MSI `en_espera` cuyo **estado siguiente** (corte `C2`) tampoco lo trae → `fuera` contra `C2`. Si el siguiente estado no se ha cargado, la espera termina a los **45 días del corte `C`** del periodo de la compra: «por revisar» en la app, **sin aviso al teléfono** (igual que 4.2, punto 3).
+4. **Emparejado con otro saldo restante:** `conciliado` con `como = 'difiere'` (sale en el estado, **no alerta**, P-C13); se lista en «Revisar» con las dos cifras y la diferencia, y **no modifica el libro**.
+5. Se **desactiva** el MSI (baja) o se **liquida** antes del periodo → deja de ser comparable y, si estaba `fuera`, su alerta se cierra.
+
+### 13.4 El emparejamiento (reglas de F2 del lector, sin cambiarlas)
+
+Se **reutiliza** la sección 9.1 del lector; esta función no inventa otra: **uno a uno**; por **monto total y número de meses exactos**; si hay más de uno igual, desempata la fecha aproximada y la descripción parecida (en memoria, **nunca obligatoria**); si sigue ambiguo, **pregunta** a la persona y **nunca elige al azar**: mientras no se decida, los candidatos quedan `en_espera`, no `fuera`. La mensualidad se compara **exacta en centavos** con la cuota que dicta R1 (la última absorbe la diferencia: $1,000.00 a 3 meses = $333.33, $333.33 y $333.34); una diferencia de un centavo es `difiere`, no alerta.
+
+- **Lo que sobra del estado** (fila de B4 o línea «n de m» sin MSI en la app) → **«falta en la app»** (cuenta en `lineas_sin_capturar` y en el aviso `linea_sin_capturar`) y ofrece **Crear este MSI** (F2: historia, con mensualidades pagadas, **no se bloquea** por límite, regla A9). Si hay un MSI **igual sin tarjeta ligada**, la pista dice «Tienes un MSI igual sin tarjeta: ligalo en su ficha»; no se liga solo.
+- **Sin PDF (camino manual, 5.3):** cada MSI comparable aparece en la lista «sin revisar» con su comercio, «mes n de m» (con su cuota) y los montos ocultos al abrir; «Todo lo demás sí sale» lo concilia (`manual`) igual que a los movimientos.
+
+### 13.5 Qué se guarda (propuesta para backend, sin migración en este bloque)
+
+`fin_vinculos_estado_cuenta` (5.1) deja de depender solo de un movimiento:
+
+| Columna | Cambio propuesto |
+|---|---|
+| `objeto_tipo` text | `movimiento` (por omisión, lo que hay hoy) o `msi`; check |
+| `objeto_id` uuid | El `movimiento_id` de hoy, o el `fin_msi.id`. La columna `movimiento_id` se conserva como alias de lectura mientras se migra (backend decide cómo; la app lee con tolerancia) |
+| Integridad | Un disparador valida que el objeto es del **mismo libro** (no hay llave foránea única para dos tablas). Mismos permisos, solo agregar y `ON CONFLICT (id) DO NOTHING` |
+| `como` | Se agrega `difiere` a los valores permitidos (valor exacto: `ComoVinculo.clave` en `finanzas_dominio`) |
+| `id` | UUID v5 derivable de `(deuda, corte, objeto_tipo, objeto_id, resultado, como, previo)`: reimportar el estado no duplica (caso 21) |
+
+`fin_cortes_conciliados.comparables` y `lineas_sin_capturar` **cuentan MSI** (solo cambia su significado; sin cifras de dinero). Orden de subida de la cola: el vínculo de un MSI sube **después** de la ficha del MSI (como el del movimiento, caso 18); si la ficha se rechaza, su vínculo **se descarta con ella**.
+
+### 13.6 La diferencia explicada y `LDE_aj` con MSI
+
+- **`Δ` con MSI.** El uso de la línea del banco incluye el **saldo restante** de sus compras a meses (R-5 del lector) y el disponible del libro resta `M` (MSI pendiente). El término nuevo de la diferencia es `Δ_MSI = Σ(saldo restante en el libro al corte) − Σ(saldo restante en B4)` y se explica por MSI: `+` restante de un MSI que el libro tiene y el estado no (`fuera` o `en_espera`), `−` restante de una fila que el estado tiene y el libro no («falta en la app»), `±` la diferencia de los `difiere`. Lo que no se explique sigue diciéndose «Quedan $X sin explicar» (nunca se inventa una causa). Sin PDF no hay B4: el término no se calcula y el residuo lo dice.
+- **`LDE_aj` con MSI.** Un MSI que **no está en el estado** (posterior al corte, o `en_espera`) resta su **saldo restante** aparte, como una compra; uno `conciliado` ya está dentro del LDE y **no se resta dos veces**. Las **mensualidades pagadas** después del corte **no** cambian `LDE_aj` en esta versión (hipótesis **R-M2**: cómo trata el banco la mensualidad frente al pago de la tarjeta se verifica con un estado real en F0; mientras, lo que no cuadre queda como residuo).
+- El **disponible de D35** y todo bloqueo **no cambian** (13.1).
+
+### 13.7 La alerta, el tope y los avisos con MSI
+
+- Un MSI `fuera` cuenta en el **mismo** aviso `fuera_ec:<deuda>:<corte>:<n>`: un aviso por tarjeta, corte y persona (sección 7), con las mismas ventanas (6.2) y la misma frase fija.
+- **«No parece confiable» (6.5, punto 4):** los MSI **cuentan como comparables** (cada MSI es uno). Con seis o más comparables y más de la mitad `fuera`, no se avisa.
+- **Resolver (6.4) para un MSI:** *ya apareció* (se empareja con su fila o se marca visto en un estado posterior), *todavía no, es reciente* (una sola vez por corte), *revisado, está bien* (nota ≤ 120) y **«Fue un error mío» → «Dar de baja el MSI»** (pregunta P-C12: desactivar el MSI y anular la apertura de su cuenta con contraasiento y motivo de 3 caracteres visibles, con confirmación; **hoy ese flujo no existe** y se especifica con la entrega E5). *«No es de esta tarjeta»* **no** se ofrece para MSI en esta entrega: se corrige en la ficha del MSI.
+- La pista de un MSI `fuera`: «¿Ya lo liquidaste?» con **Registrar el pago** (abre la hoja de pago de siempre, con confirmación; no se liquida solo).
+
+### 13.8 Revisión de un MSI nuevo en el servidor (D36, cierre)
+
+La creación de un MSI **nuevo** contra una tarjeta también se revisa en el servidor (decisión del dueño; cambia la recomendación de dejarlo para después), con la **misma excepción** `FN001` y los mismos casos que el disparador de compras: se rechaza si su **pendiente** excede lo disponible. Reglas que el backend debe cumplir:
+
+1. **Cuándo actúa:** un `fin_msi` nuevo con `tarjeta_deuda_id`, sin mensualidades pagadas (la cuenta del MSI abre con saldo igual al total: compra **nueva**, regla A9) y que **no** venga de una importación. Con pagadas, desde la ficha importada o desde «Crear este MSI» (F2) es **historia** y pasa.
+2. **Contar el pendiente una sola vez:** al ejecutarse el `BEFORE INSERT` de `fin_msi` el MSI **aún no está ligado**, así que `M` no lo incluye; el pendiente se suma **una** vez (si no, se rechazaría una compra que cabe justo).
+3. **Idempotencia:** reenviar el mismo `id` no falla ni vuelve a evaluar contra su propio monto (criterio B7 de límite-y-totales).
+4. **Cola:** `FN001` en la ficha del MSI se reintenta y a las **24 horas** aproximadamente pasa a «Por revisar» (mismo límite propio que el de un movimiento); su vínculo y la cuenta/deuda que dependan de ella siguen la regla de dependencias de la cola. El mensaje no lleva cifras.
+5. **Pruebas SQL:** igual al disponible pasa; un centavo más falla; abono previo habilita; con pagadas pasa; importación pasa; tarjeta sin límite pasa; sin tarjeta ligada pasa; dos MSI concurrentes (solo pasa uno).
+
+### 13.9 Casos límite de los MSI (continúan la numeración de la sección 8)
+
+| # | Caso | Resolución |
+|---|---|---|
+| 25 | MSI con fecha de compra **posterior al corte** | `en_espera` derivado, sin marca; ya ocupa límite (D35); resta de `LDE_aj` |
+| 26 | MSI del periodo actual que el banco aún no lista | `en_espera` un corte más (R-M1); sin alerta; si el siguiente estado lo trae, `conciliado`; si no, `fuera` |
+| 27 | MSI de un periodo **anterior**, activo en la app y sin fila en B4 | `fuera` con la pista «¿Ya lo liquidaste?»; nunca se desactiva ni se liquida solo |
+| 28 | Sale en B4 pero con otro saldo restante (la app va un mes atrás) | `conciliado` + `difiere`, sin alerta; en «Revisar» y explicado en `Δ`; el libro no se toca |
+| 29 | Dos MSI de igual total y meses, una sola fila de B4 | Se **pregunta** cuál; mientras tanto ambos `en_espera` (no `fuera`); al elegir, el otro pasa a `fuera` con «¿Lo registraste dos veces?» |
+| 30 | Fila de B4 que la app no tiene | «Falta en la app» (cuenta para `linea_sin_capturar`); ofrece **Crear este MSI** como historia, sin bloqueo por límite |
+| 31 | MSI sin tarjeta ligada, o ligado a otra tarjeta | No se concilia aquí; si coincide con una fila, la pista pide ligarlo en su ficha |
+| 32 | MSI liquidado dentro del periodo; liquidado antes del periodo | Dentro: se compara en ese corte. Antes: no comparable; si el banco aún lo lista, sale `difiere` con la pista «Lo liquidaste y el banco aún lo muestra» |
+| 33 | MSI desactivado después de estar `fuera` | Sale de lo comparable y su alerta se cierra (como anular un movimiento, caso 8) |
+| 34 | Estado con «Mensualidad n de m» pero sin tabla B4 | La línea se empareja por cuota y m con el MSI; sin pareja, una sola «falta en la app» por MSI |
+| 35 | Compra a MSI que el servidor rechaza con `FN001` | No se crea; la cola reintenta ~24 h y la pasa a «Por revisar»; su vínculo no se sube (caso 18) |
+| 36 | MSI en el libro de Papá | Mismas reglas, con motivo de 3 caracteres visibles en la baja o el ajuste; con el módulo desconectado (D32) no se ve ni avisa |
+| 37 | Estado capturado a mano **sin** lista de MSI | Camino manual (13.4): sin lista no hay alertas por sí solas (como los movimientos) |
+| 38 | Redondeo | La cuota se compara exacta con R1; $1,000.00 a 3 meses: la 3.ª es $333.34; una diferencia de un centavo es `difiere`, sin alerta |
+
+### 13.10 Criterios de aceptación de los MSI (cifras inventadas)
+
+**Escenario de referencia de MSI (inventado)**, sobre el de la sección 9 (corte `C` = 14/ene/2027, `C_ant` = 14/dic/2026, límite de pago 03/feb/2027). **Estado (B4):** compra A: total 720,000, 12 meses, mes 3, mensual 60,000, restante 540,000; compra B: total 200,000, 5 meses, mes 2, mensual 40,000, restante 120,000; compra F: total 480,000, 6 meses, mes 4, mensual 80,000, restante 160,000. **Libro (MSI ligados a la tarjeta):** A: 720,000, 12 meses, comprada el 15/oct/2026, 3 pagadas, restante 540,000; B: 200,000, 5 meses, 20/nov/2026, **1** pagada, restante 160,000; C: 300,000, 6 meses, **13/ene/2027** (`C − 1`), 0 pagadas, restante 300,000; D: 120,000, 3 meses, 10/nov/2026, 1 pagada, restante 80,000.
+
+| # | Criterio | Prueba |
+|---|---|---|
+| **CE30** | **Emparejamiento del escenario MSI:** A `conciliado` (exacto, mismo restante); B `conciliado` + `difiere` por 40,000 (sin alerta, en «Revisar»); C `en_espera` (fecha > `C_ant`); **D `fuera`** (10/nov ≤ `C_ant`, activo y sin fila); F «falta en la app» | `emparejar_msi_test.dart` |
+| **CE31** | **Fronteras:** compra del 14/dic/2026 (= `C_ant`) sin fila → `fuera`; del 15/dic (primer día del periodo) → `en_espera`; con el estado siguiente (corte 14/feb/2027) sin fila → `fuera`; sin estado siguiente, a los **45 días del corte** (28/feb/2027) pasa a «por revisar» **sin aviso al teléfono** | dominio |
+| **CE32** | **Δ con MSI:** libro `M` = 540,000 + 160,000 + 300,000 + 80,000 = **1,080,000**; B4 = 540,000 + 120,000 + 160,000 = **820,000**; `Δ_MSI` = **260,000** y se explica exacto: 40,000 (B `difiere`) + 300,000 (C `en_espera`) + 80,000 (D `fuera`) − 160,000 (F «falta en la app») = 260,000; residuo 0 | dominio |
+| **CE33** | **`LDE_aj` con MSI:** LDE 650,000; C (300,000, no está en el estado) y un MSI G comprado el 20/ene/2027 por 240,000 a 4 meses (0 pagadas) restan aparte → 650,000 − 300,000 − 240,000 = **110,000**; cuando C pasa a `conciliado` (lo trae el estado siguiente) deja de restarse aparte, y con el mismo LDE quedaría 650,000 − 240,000 = **410,000** mientras G siga fuera; una mensualidad de A pagada el 20/ene no cambia `LDE_aj` | dominio |
+| **CE34** | **Uno a uno y ambigüedad:** dos MSI de 240,000 a 6 meses y una sola fila de B4 → se pregunta cuál; ambos `en_espera` sin alerta; al elegir, el otro `fuera` con «¿Lo registraste dos veces?»; nunca se elige al azar; el resultado es siempre el mismo | dominio |
+| **CE35** | **Redondeo:** $1,000.00 a 3 meses → 33,333 / 33,333 / 33,334; la mensualidad 3 del banco por 33,334 coincide; por 33,333 es `difiere` (1 centavo) y no alerta | dominio |
+| **CE36** | **Lista manual con MSI:** sin PDF, la lista trae L1 a L7 **y** A, B, C, D; la persona marca L4, L7, C y D como «no salen» y «Todo lo demás sí sale» deja A y B `conciliado` (`manual`); resultado: L4 y D `fuera`, L7 y C `en_espera`; una captura a mano sin lista no genera alertas | app |
+| **CE37** | **Un aviso, dos tipos:** con L4 y D `fuera` hay **un** aviso `fuera_ec` por destinatario (no dos); con la línea de 130.00 y F sin capturar, **un** `falta_ec`; recordatorio el 31/ene; ninguno desde el 03/feb; sin cifras, comercios ni nombre de tarjeta | dominio + SQL |
+| **CE38** | **Tope de confiabilidad:** 3 movimientos y 3 MSI son 6 comparables; con 4 `fuera` no se avisa y la vista dice que no parece confiable; con 3 movimientos y 2 MSI (5) no aplica el tope | dominio |
+| **CE39** | **Resolver un MSI:** *ya apareció*, *todavía no* (una sola vez por corte), *revisado* y *dar de baja* (con motivo de 3 caracteres visibles; con 2 se rechaza) dejan el vínculo correcto; la baja desactiva el MSI y anula su apertura con contraasiento, **no borra nada**; «no es de esta tarjeta» no se ofrece | app |
+| **CE40** | **Servidor (D36):** tarjeta con límite 2,000,000, saldo 1,500,000 y `M` 100,000 → disponible **400,000**; un MSI nuevo (0 pagadas) por 400,000 **pasa** (cuenta una sola vez), por 400,001 se rechaza con `FN001`; con un abono previo de 100,000 pasa; con una pagada, importado o sin tarjeta pasa; reenviar el mismo `id` no falla; el mensaje no lleva cifras | SQL |
+| **CE41** | **Cola:** la ficha de un MSI rechazada con `FN001` se reintenta y a las ~24 h (intento 57) queda en «Por revisar» con su motivo; su vínculo no se sube; una cuenta del MSI que falla por 23503 sigue con el límite de las demás dependencias | app (cola, reloj simulado) |
+| **CE42** | **Sin regresiones y sin datos de más:** CE7 y CE8 (sin MSI) dan exactamente lo mismo; sin MSI ligados, nada cambia; ni el PDF, ni el texto de B4, ni comercios ni descripciones quedan en disco, cola ni vínculos; permisos y pantallas de CE23, CE26 y CE27 (fila «Compra a meses · mes n de m» con texto además de color, 360 dp a 200 % y 900 dp a 150 %, montos ocultos al abrir) | dominio + app + revisión |
+
+### 13.11 Quién construye qué (E5)
+
+| Agente | Trabajo |
+|---|---|
+| **finanzas** | **Dominio:** `emparejar_msi.dart` (elemento MSI, 13.3 y 13.4, reutilizando el emparejador de F2 sin duplicarlo); ampliar `situacionesDeLaTarjeta`, `confiabilidadDelCorte` (MSI cuenta), `explicarDiferencia` (término MSI), `disponibleAjustadoPorEstado` (MSI fuera resta aparte), `conciliarListaManual` (filas de MSI) y `ComoVinculo` (`difiere`); parámetro `esperaMsiEnCortes`. **App:** filas de MSI en la vista y la lista manual, «Dar de baja el MSI» (si P-C12 se aprueba), «Registrar el pago» desde la pista, lectura tolerante de `objeto_tipo`/`objeto_id`. **Pruebas:** CE30 a CE39, CE41 y CE42 |
+| **backend** | Migración del vínculo (13.5), `avisos_generar_conciliacion_ec` contando MSI, **revisión de un MSI nuevo contra la tarjeta** (13.8), pruebas SQL (CE37, CE40 y RLS: la pareja no ve nada del libro personal) |
+| **plataforma** | Nivel de subida del vínculo de MSI después de `finanzas.msi`; confirmar con prueba que `FN001` en la ficha del MSI usa el límite de 24 h (CE41). El catálogo de avisos **no cambia** |
+| **diseno** | La fila de «Compra a meses» (comercio, «mes n de m», cuota, estado con texto además de color) y la diferencia explicada con el término MSI |
+| **calidad** | Revisión de D3/D6, D19, solo-agregar, ausencia de datos en disco, falsos positivos con MSI |
+| **arquitecto** | Registrar la decisión y actualizar `fase-8-finanzas-importar-estado-cuenta.md` (9.1 y 9.2: ya no dicen que la conciliación deja fuera a los MSI), `fase-8-finanzas-limite-y-totales.md` (2.4: revisión en el servidor) y `ClavesId` (vínculo de MSI) |
+
+**Orden:** E5 va después de E3 (ya construidas). El **camino manual** no necesita el lector de PDF; el emparejamiento automático con B4 llega con F2 del lector. Hasta que el backend entregue 13.5 y 13.8, **nada de lo de esta sección se escribe en el servidor**.
+
+### 13.12 Riesgos y lo no verificado
+
+- **R-M1.** Que el banco tarde **un** corte en listar una compra a meses es una hipótesis (P-C11). Si el real la lista de inmediato, el parámetro baja a 0; si tarda más, sube.
+- **R-M2.** Cómo el banco refleja la mensualidad frente al pago de la tarjeta (y por lo tanto si una mensualidad pagada mueve `LDE_aj`) se verifica con un estado real en F0 del lector; por eso hoy **no** la mueve y el residuo lo dice.
+- **R-M3.** La app lleva las mensualidades como pagos desde otra cuenta hacia la cuenta del MSI, mientras el banco las cobra a la tarjeta (R-5 del lector). Esta función compara **la ficha con el estado**, no las mensualidades como movimientos, justo para no depender de ese detalle.
+- **R-M4.** Hoy no hay cómo dar de baja un MSI creado por error (P-C12): hasta E5 la salida «error mío» no existe para MSI.
 
 ## Decisiones del dueño (10/dic/2026)
 
 - **P-C1:** sin excepción; se registra un abono primero.
 - **P-C2:** las tolerancias quedan como están escritas.
 - **P-C3:** la alerta llega al **teléfono para ambos casos**, incluida la línea que el banco cobró y que no capturaste, siempre con frase fija sin cifras (esto cambia la recomendación original, que no avisaba las líneas que faltan en la app).
-- **P-C4 a P-C10:** siguen con la recomendación escrita, pendientes de confirmar.
+- **P-C4 a P-C10:** siguen con la recomendación escrita, pendientes de confirmar. *(Superado por las respuestas de más abajo.)*
+
+
+### Respuestas posteriores del dueño (10/dic/2026)
+
+- **P-C4, P-C5 y P-C8:** aceptadas como estaban escritas (lista manual con «Todo lo demás sí sale»; tope de «no parece confiable»; se puede rectificar un límite disponible que no cuadra con una confirmación explícita).
+- **P-C6 (cambia la recomendación):** el aviso llega a **todos los que escriben en el libro de la tarjeta**, no solo a quien registró el movimiento (sección 7, CE29).
+- **Cierre de la conciliación:** los títulos del push son discretos («Revisa tu tarjeta» y «Revisa los cobros de tu tarjeta») y la frase fija completa se ve al abrir el aviso en Finanzas (6.3).
+- **Cola sin conexión:** una compra rechazada por el límite (`FN001`) pasa a «Por revisar» a las **24 horas aproximadamente**, con límite propio (caso 18, sección 10).
+- **P-C10 (cambia la recomendación):** **las compras a meses (MSI) entran ya** en la conciliación (sección 13); la creación de un MSI nuevo contra una tarjeta también se revisa en el servidor (13.8).
+- **Siguen pendientes de confirmar:** P-C7 (motivo al rectificar en el libro de Papá), P-C9 (ningún mensaje por voz) y, nuevas por los MSI, **P-C11** (un corte más de espera para una compra a meses nueva), **P-C12** («Dar de baja el MSI») y **P-C13** («difiere» solo en «Revisar»).
 
 
 ## Estado de construcción de E1 a E3 y peticiones (agente finanzas, 10/dic/2026)
@@ -338,7 +498,18 @@ Conciliar el **saldo** de una cuenta (ya existe, Fase 1); crear ajustes automát
 1. Tabla `fin_vinculos_estado_cuenta` (solo agregar, RLS por libro como `fin_estados_cuenta`, sin UPDATE ni DELETE): `id uuid pk`, `hogar_id`, `libro_id`, `deuda_id`, `fecha_corte date`, `movimiento_id uuid`, `resultado` en (`conciliado`,`en_espera`,`fuera`,`resuelto`), `como` en (`manual`,`marcado_por_persona`,`emparejado`,`posible_confirmado`,`ya_aparecio`,`todavia_no`,`error_anulado`,`revisado_ok`,`sin_pareja`; el valor exacto de cada uno es `ComoVinculo.clave` en `finanzas_dominio`), `nota text null` (máx. 120), `registrado_por`, `registrado_en`, `recibido_en default now()`. Sin importes ni comercios.
 2. Tabla `fin_cortes_conciliados` (solo agregar, RLS por libro): `id`, `hogar_id`, `libro_id`, `deuda_id`, `fecha_corte`, `via` en (`manual`,`pdf`), `comparables int`, `lineas_sin_capturar int`, `registrado_por`, `registrado_en`, `recibido_en`. Es el resumen que alimenta «no parece confiable» y `falta_ec`; sin cifras de dinero.
 3. `fin_estados_cuenta`: columnas `limite_disponible_centavos bigint null` (con signo, puede ser negativo), `limite_disponible_origen` en (`manual`,`pdf`), `rectifica_a uuid null` (referencia a otro registro del mismo corte), `limite_credito_centavos bigint null`; ampliar `via` a (`manual`,`pdf`). La app ya escribe esas columnas solo cuando traen valor, y lee las dos tablas nuevas con tolerancia (si no existen, se cargan vacías).
-4. Catálogo de avisos del servidor: tipos `movimiento_fuera_de_estado` y `linea_sin_capturar` (importantes, destino quien registró), y la función `avisos_generar_conciliacion_ec` con las claves `fuera_ec:<deuda>:<corte>:<n>` y `falta_ec:<deuda>:<corte>:<n>` (n = 1 aviso, 2 recordatorio a `L−3`; sin aviso desde `L`; un aviso por tarjeta y corte; con la regla de «no parece confiable»). El texto de la notificación no lleva cifras ni nombres.
+4. Catálogo de avisos del servidor: tipos `movimiento_fuera_de_estado` y `linea_sin_capturar` (importantes, **destino: todas las personas que escriben en el libro de la tarjeta**, P-C6 del 10/dic/2026; el servidor calcula los destinatarios con la membresía y el permiso de escritura del libro, nunca los elige el cliente; ya no «quien registró»), y la función `avisos_generar_conciliacion_ec` con las claves `fuera_ec:<deuda>:<corte>:<n>` y `falta_ec:<deuda>:<corte>:<n>` (n = 1 aviso, 2 recordatorio a `L−3`; sin aviso desde `L`; un aviso por tarjeta y corte; con la regla de «no parece confiable»). El texto de la notificación no lleva cifras ni nombres.
 5. La cola sin conexión: el vínculo de un movimiento en cola no se sube hasta que suba el movimiento (el servicio ya lo hace así).
 
-**Peticiones para plataforma (`app/lib/nucleo/avisos`, fuera de las carpetas de finanzas):** añadir al catálogo cerrado `titulosDeAviso`/`severidadDeAviso` los tipos `movimiento_fuera_de_estado` y `linea_sin_capturar` con títulos de máximo 40 caracteres y sin dígitos (propuesta: «Revisa tu tarjeta» y «Revisa los cobros de tu tarjeta»); la frase fija completa se ve al abrir el aviso, porque la frase de la spec (85 caracteres) no cabe en el título del push (regla 42). Abrir Finanzas > Deudas desde el aviso ya funciona con el botón «Abrir en Finanzas» del detalle.
+**Peticiones para plataforma (`app/lib/nucleo/avisos`, fuera de las carpetas de finanzas) — ya aplicadas el 10/dic/2026 por indicación del dueño (ver la actualización al final):** añadir al catálogo cerrado `titulosDeAviso`/`severidadDeAviso` los tipos `movimiento_fuera_de_estado` y `linea_sin_capturar` con títulos de máximo 40 caracteres y sin dígitos (propuesta: «Revisa tu tarjeta» y «Revisa los cobros de tu tarjeta»); la frase fija completa se ve al abrir el aviso, porque la frase de la spec (85 caracteres) no cabe en el título del push (regla 42). Abrir Finanzas > Deudas desde el aviso ya funciona con el botón «Abrir en Finanzas» del detalle.
+
+### Actualización del 10/dic/2026 (ajustes por decisiones del dueño; agente finanzas)
+
+**Hecho y probado:**
+
+1. **P-C6, todos los que escriben.** Dominio: `DestinoAlerta.quienesEscribenEnElLibro` (los dos tipos de conciliación dejan de ser `quienRegistro`) y `destinatariosDeAvisoDeConciliacion(libro, hoy:, sinEscritura:, sinRolFinanzas:)`, que reutiliza `permisoEnLibro` (miembros vigentes que escriben; sin lectores, sin la pareja de un libro personal, sin libro archivado; suplente solo sin albacea). Servicio: `ServicioConciliacionEstado.destinatariosDeAvisos(deudaId)`. La prueba que fijaba `DestinoAlerta.quienRegistro` («P-C6») se cambió a `quienesEscribenEnElLibro`, con la explicación en el propio archivo; no se relajó ninguna otra.
+2. **Títulos discretos del push.** `app/lib/nucleo/avisos/catalogo_avisos.dart`: `movimiento_fuera_de_estado` («Revisa tu tarjeta») y `linea_sin_capturar` («Revisa los cobros de tu tarjeta»), importantes, canal «Finanzas · Avisos»; 17 y 31 caracteres, sin dígitos. La frase fija completa se ve solo al abrir el aviso (`detalle_aviso.dart`, ya existía). La prueba de conteo del catálogo pasa de 35 a 37 tipos.
+3. **Cola sin conexión.** `FN001` tiene límite propio de 24 h (`plazoLimiteTarjetaExcedido`, `PoliticaReintentos.intentosParaAcumular`, `FaltaDependenciaEnvio.plazoMaximo`): **57 intentos** con la política por omisión; no cambia `intentosMaximosPorDependencia` (23503). Pruebas con reloj simulado. Las dos pruebas que fijaban que `FN001` usaba `intentosMaximosPorDependencia` se reemplazaron (la regla cambió por decisión del dueño).
+4. **MSI:** solo la sección 13 de esta especificación; sin código ni migración.
+
+**Peticiones nuevas:** backend, 13.5 y 13.8 (vínculo con `objeto_tipo`/`objeto_id`, conteo de MSI en el aviso y revisión de un MSI nuevo contra la tarjeta); plataforma, nivel de subida del vínculo de MSI (13.11).

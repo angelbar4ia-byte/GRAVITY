@@ -21,6 +21,7 @@ import 'datos_finanzas.dart';
 import 'emparejar_estado_cuenta.dart';
 import 'fecha.dart';
 import 'libro.dart';
+import 'libros.dart';
 import 'limite_disponible_estado.dart';
 import 'limite_tarjeta.dart';
 import 'motivo.dart';
@@ -993,6 +994,43 @@ List<AvisoDeConciliacion> avisosDeConciliacion({
   agregar(TipoAvisoConciliacion.movimientoFuera, fueraSinResolver);
   agregar(TipoAvisoConciliacion.lineaSinCapturar, lineasSinCapturar);
   return lista;
+}
+
+/// A quién llega el aviso de la conciliación (P-C6, respuesta del dueño del
+/// 10/dic/2026): a **todas las personas que escriben en el libro** de la
+/// tarjeta, no solo a quien registró el movimiento. Quién lo registró no
+/// importa: dos personas que escriben en un compartido reciben el mismo aviso.
+///
+/// Lo que **no** cambia (D19, regla 41):
+/// - un lector (el que ve un compartido público sin ser miembro), la pareja en
+///   un libro personal, la cuenta maestra, el familiar y el cuidador no lo
+///   reciben (no escriben en ese libro);
+/// - un libro archivado no tiene a nadie que escriba, así que no hay aviso;
+/// - en el libro de Papá, el albacea (o el suplente solo si no hay albacea
+///   vigente, D17).
+///
+/// [sinEscritura] son las personas que, aun siendo miembros, no escriben (la
+/// cuenta maestra que no es la dueña: [permisoEnLibro] con `soloLectura`);
+/// [sinRolFinanzas] las que no tienen el rol de Finanzas. Devuelve ids
+/// únicos, ordenados, para que el resultado sea siempre el mismo.
+List<String> destinatariosDeAvisoDeConciliacion(
+  Libro libro, {
+  required Fecha hoy,
+  Set<String> sinEscritura = const {},
+  Set<String> sinRolFinanzas = const {},
+}) {
+  final ids = <String>{};
+  for (final m in libro.vigentes(hoy)) {
+    final permiso = permisoEnLibro(
+      libro,
+      m.personaId,
+      hoy: hoy,
+      rolConFinanzas: !sinRolFinanzas.contains(m.personaId),
+      soloLectura: sinEscritura.contains(m.personaId),
+    );
+    if (permiso.escribir) ids.add(m.personaId);
+  }
+  return ids.toList()..sort();
 }
 
 /// Los avisos de conciliación de la tarjeta de [deudaId] con lo guardado hoy:

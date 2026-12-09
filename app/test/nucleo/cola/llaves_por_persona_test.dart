@@ -103,7 +103,10 @@ void main() {
       tipo: TipoColaHabitos.objetivo,
       id: 'obj-$persona-$ids',
       personaId: persona,
-      carga: {'titulo': 'Entrenamiento', 'modificado_en': '2026-11-28T00:00:00Z'},
+      carga: {
+        'titulo': 'Entrenamiento',
+        'modificado_en': '2026-11-28T00:00:00Z',
+      },
     );
     await c.encolar(
       tipo: TipoColaHabitos.registro,
@@ -136,23 +139,25 @@ void main() {
       'hab_objetivos': 'persona_id,id',
     };
 
-    test('la cola sube cada tabla con su llave, y el servidor la acepta',
-        () async {
-      await sembrarTodo(cola, ana);
-      final r = await cola.procesar();
-      expect(r.rechazados, 0, reason: '${await cola.requierenAtencion()}');
-      expect(r.reintentos, 0);
-      for (final e in esperado.entries) {
-        if (e.key == 'hab_ent_plan_dias' || e.key == 'hab_ent_inventario') {
-          continue; // llaves naturales: no cambiaron (las prueba el contrato)
+    test(
+      'la cola sube cada tabla con su llave, y el servidor la acepta',
+      () async {
+        await sembrarTodo(cola, ana);
+        final r = await cola.procesar();
+        expect(r.rechazados, 0, reason: '${await cola.requierenAtencion()}');
+        expect(r.reintentos, 0);
+        for (final e in esperado.entries) {
+          if (e.key == 'hab_ent_plan_dias' || e.key == 'hab_ent_inventario') {
+            continue; // llaves naturales: no cambiaron (las prueba el contrato)
+          }
+          final posts = servidor.posts(e.key);
+          expect(posts, isNotEmpty, reason: e.key);
+          for (final p in posts) {
+            expect(p.onConflict, e.value, reason: e.key);
+          }
         }
-        final posts = servidor.posts(e.key);
-        expect(posts, isNotEmpty, reason: e.key);
-        for (final p in posts) {
-          expect(p.onConflict, e.value, reason: e.key);
-        }
-      }
-    });
+      },
+    );
 
     test('el mapa del contrato coincide con el de arriba', () {
       final deLaApp = {
@@ -198,7 +203,10 @@ void main() {
         );
       }
       expect(EnviadorSupabase.onConflictDeInsercion('fin_movimientos'), 'id');
-      expect(onConflictDeHabitos.keys.any((t) => t.startsWith('fin_')), isFalse);
+      expect(
+        onConflictDeHabitos.keys.any((t) => t.startsWith('fin_')),
+        isFalse,
+      );
     });
 
     test('un on_conflict=id solo lo rechaza el servidor (42P10): la prueba '
@@ -217,12 +225,10 @@ void main() {
         'hab_marcas_biblia',
       ]) {
         await expectLater(
-          clienteAna
-              .from(tabla)
-              .upsert({
-                'id': 'x',
-                'modificado_en': '2026-11-28T00:00:00Z',
-              }, onConflict: 'id'),
+          clienteAna.from(tabla).upsert({
+            'id': 'x',
+            'modificado_en': '2026-11-28T00:00:00Z',
+          }, onConflict: 'id'),
           throwsA(
             isA<PostgrestException>().having((e) => e.code, 'código', '42P10'),
           ),
@@ -297,53 +303,69 @@ void main() {
       }
       // Cada quien conserva LO SUYO: subir el id de la otra persona no pisó ni
       // reveló nada.
-      expect(servidor.de('hab_bici_bicicletas', ana).single['nombre'], 'Bici de $ana');
-      expect(servidor.de('hab_bici_bicicletas', beto).single['nombre'], 'Bici de $beto');
+      expect(
+        servidor.de('hab_bici_bicicletas', ana).single['nombre'],
+        'Bici de $ana',
+      );
+      expect(
+        servidor.de('hab_bici_bicicletas', beto).single['nombre'],
+        'Bici de $beto',
+      );
       expect(servidor.de('hab_ent_bandas', ana).single['cantidad'], 2);
       expect(servidor.de('hab_ent_bandas', beto).single['cantidad'], 3);
     });
 
-    test('lo que cambia una persona no toca la fila de la otra con el mismo id',
-        () async {
-      final id = bici.bicicleta().id;
-      Map<String, Object?> carga(String nombre, String t) => {
-        'id': id,
-        'nombre': nombre,
-        'odometro_inicial_m': 0,
-        'activa': true,
-        'modificado_en': t,
-      };
-      await cola.encolar(
-        tipo: TipoColaBici.bicicleta,
-        personaId: ana,
-        carga: carga('De Ana', '2026-11-28T10:00:00Z'),
-      );
-      await cola.procesar();
-      final baseBeto = BaseLocal.enMemoria();
-      addTearDown(baseBeto.close);
-      final colaBeto = ColaSinConexion(
-        base: baseBeto,
-        enviador: enviador(clienteBeto),
-        reloj: () => ahora,
-      );
-      addTearDown(colaBeto.cerrar);
-      await colaBeto.encolar(
-        tipo: TipoColaBici.bicicleta,
-        personaId: beto,
-        carga: carga('De Beto', '2026-11-29T10:00:00Z'), // más nueva
-      );
-      await colaBeto.procesar();
-      expect(servidor.de('hab_bici_bicicletas', ana).single['nombre'], 'De Ana');
-      expect(servidor.de('hab_bici_bicicletas', beto).single['nombre'], 'De Beto');
-    });
+    test(
+      'lo que cambia una persona no toca la fila de la otra con el mismo id',
+      () async {
+        final id = bici.bicicleta().id;
+        Map<String, Object?> carga(String nombre, String t) => {
+          'id': id,
+          'nombre': nombre,
+          'odometro_inicial_m': 0,
+          'activa': true,
+          'modificado_en': t,
+        };
+        await cola.encolar(
+          tipo: TipoColaBici.bicicleta,
+          personaId: ana,
+          carga: carga('De Ana', '2026-11-28T10:00:00Z'),
+        );
+        await cola.procesar();
+        final baseBeto = BaseLocal.enMemoria();
+        addTearDown(baseBeto.close);
+        final colaBeto = ColaSinConexion(
+          base: baseBeto,
+          enviador: enviador(clienteBeto),
+          reloj: () => ahora,
+        );
+        addTearDown(colaBeto.cerrar);
+        await colaBeto.encolar(
+          tipo: TipoColaBici.bicicleta,
+          personaId: beto,
+          carga: carga('De Beto', '2026-11-29T10:00:00Z'), // más nueva
+        );
+        await colaBeto.procesar();
+        expect(
+          servidor.de('hab_bici_bicicletas', ana).single['nombre'],
+          'De Ana',
+        );
+        expect(
+          servidor.de('hab_bici_bicicletas', beto).single['nombre'],
+          'De Beto',
+        );
+      },
+    );
 
-    test('los ids derivados incluyen a la persona, así que tampoco coinciden',
-        () {
-      expect(
-        IdsBici.salida(ana, bici.sabado),
-        isNot(IdsBici.salida(beto, bici.sabado)),
-      );
-    });
+    test(
+      'los ids derivados incluyen a la persona, así que tampoco coinciden',
+      () {
+        expect(
+          IdsBici.salida(ana, bici.sabado),
+          isNot(IdsBici.salida(beto, bici.sabado)),
+        );
+      },
+    );
   });
 
   group('idempotencia propia', () {
@@ -374,23 +396,26 @@ void main() {
       expect(servidor.de('hab_bici_bicicletas', ana), hasLength(1));
     });
 
-    test('hab_objetivos «insertar y no pisar» tampoco duplica ni pisa', () async {
-      for (final titulo in ['Entrenamiento', 'Otro título']) {
-        await cola.encolar(
-          tipo: TipoColaHabitos.objetivo,
-          id: 'el-mismo-objetivo',
-          personaId: ana,
-          carga: {'titulo': titulo, 'modificado_en': '2026-11-28T10:00:00Z'},
-        );
-        await cola.procesar();
-      }
-      final f = servidor.de('hab_objetivos', ana);
-      expect(f, hasLength(1));
-      expect(f.single['titulo'], 'Entrenamiento');
-      final p = servidor.posts('hab_objetivos').first;
-      expect(p.onConflict, 'persona_id,id');
-      expect(p.prefer, contains('resolution=ignore-duplicates'));
-    });
+    test(
+      'hab_objetivos «insertar y no pisar» tampoco duplica ni pisa',
+      () async {
+        for (final titulo in ['Entrenamiento', 'Otro título']) {
+          await cola.encolar(
+            tipo: TipoColaHabitos.objetivo,
+            id: 'el-mismo-objetivo',
+            personaId: ana,
+            carga: {'titulo': titulo, 'modificado_en': '2026-11-28T10:00:00Z'},
+          );
+          await cola.procesar();
+        }
+        final f = servidor.de('hab_objetivos', ana);
+        expect(f, hasLength(1));
+        expect(f.single['titulo'], 'Entrenamiento');
+        final p = servidor.posts('hab_objetivos').first;
+        expect(p.onConflict, 'persona_id,id');
+        expect(p.prefer, contains('resolution=ignore-duplicates'));
+      },
+    );
   });
 
   group('los repositorios de Hábitos con la llave nueva', () {
@@ -408,29 +433,31 @@ void main() {
       modificadoEn: DateTime.utc(2026, 11, 28, 10),
     );
 
-    test('guardarBloque y guardarMarca: persona_id,id; dos personas, mismo id',
-        () async {
-      for (final (c, persona) in [(clienteAna, ana), (clienteBeto, beto)]) {
-        final repo = RepositorioAgendaSupabase(() => c);
-        await repo.guardarBloque(bloque('mismo-bloque'));
-        await repo.guardarMarca(
-          MarcaBiblia(
-            id: 'misma-marca',
-            tipo: 'subrayado',
-            referencia: '43:3:16',
-            color: 'amarillo',
-            modificadoEn: DateTime.utc(2026, 11, 28, 10),
-          ),
-        );
-        expect(servidor.de('hab_bloques', persona), hasLength(1));
-        expect(servidor.de('hab_marcas_biblia', persona), hasLength(1));
-      }
-      for (final t in ['hab_bloques', 'hab_marcas_biblia']) {
-        for (final p in servidor.posts(t)) {
-          expect(p.onConflict, 'persona_id,id', reason: t);
+    test(
+      'guardarBloque y guardarMarca: persona_id,id; dos personas, mismo id',
+      () async {
+        for (final (c, persona) in [(clienteAna, ana), (clienteBeto, beto)]) {
+          final repo = RepositorioAgendaSupabase(() => c);
+          await repo.guardarBloque(bloque('mismo-bloque'));
+          await repo.guardarMarca(
+            MarcaBiblia(
+              id: 'misma-marca',
+              tipo: 'subrayado',
+              referencia: '43:3:16',
+              color: 'amarillo',
+              modificadoEn: DateTime.utc(2026, 11, 28, 10),
+            ),
+          );
+          expect(servidor.de('hab_bloques', persona), hasLength(1));
+          expect(servidor.de('hab_marcas_biblia', persona), hasLength(1));
         }
-      }
-    });
+        for (final t in ['hab_bloques', 'hab_marcas_biblia']) {
+          for (final p in servidor.posts(t)) {
+            expect(p.onConflict, 'persona_id,id', reason: t);
+          }
+        }
+      },
+    );
 
     test('guardarObjetivo y guardarRegistro: persona_id,id', () async {
       final repo = RepositorioHabitosSupabase(() => clienteAna);
@@ -453,8 +480,14 @@ void main() {
           modificadoEn: DateTime.utc(2026, 11, 28, 10),
         ),
       );
-      expect(servidor.posts('hab_objetivos').single.onConflict, 'persona_id,id');
-      expect(servidor.posts('hab_registros').single.onConflict, 'persona_id,id');
+      expect(
+        servidor.posts('hab_objetivos').single.onConflict,
+        'persona_id,id',
+      );
+      expect(
+        servidor.posts('hab_registros').single.onConflict,
+        'persona_id,id',
+      );
       expect(servidor.de('hab_objetivos', ana), hasLength(1));
     });
 
@@ -467,8 +500,12 @@ void main() {
         estado: EstadoRevision.pendiente,
         modificadoEn: t,
       );
-      await repo.guardarRevision(rev('id-viejo', DateTime.utc(2026, 11, 28, 9)));
-      await repo.guardarRevision(rev('id-nuevo', DateTime.utc(2026, 11, 28, 10)));
+      await repo.guardarRevision(
+        rev('id-viejo', DateTime.utc(2026, 11, 28, 9)),
+      );
+      await repo.guardarRevision(
+        rev('id-nuevo', DateTime.utc(2026, 11, 28, 10)),
+      );
       final f = servidor.de('hab_revisiones', ana);
       expect(f, hasLength(1), reason: 'una revisión por semana y persona');
       expect(f.single['id'], 'id-nuevo');
