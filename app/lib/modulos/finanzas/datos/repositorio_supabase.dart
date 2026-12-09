@@ -418,8 +418,9 @@ class RepositorioFinanzasSupabase implements RepositorioFinanzas {
       for (var i = 0; i < _tablasDeLectura.length; i++) {
         filas[_tablasDeLectura[i]] = lecturas[i];
       }
-      // Las tablas de la conciliación con el estado de cuenta son propuesta para
-      // backend: mientras no existan en el servidor, la carga no se detiene.
+      // Las tablas de la conciliación con el estado de cuenta (migración
+      // 20261161): mientras el servidor no la tenga aplicada, la carga no se
+      // detiene.
       for (final t in _tablasOpcionales) {
         filas[t] = await _leerOpcional(t);
       }

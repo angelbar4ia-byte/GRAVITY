@@ -45,12 +45,12 @@ abstract final class TablasFinanzas {
   static const msi = 'fin_msi';
   static const estadosCuenta = 'fin_estados_cuenta';
 
-  /// **Propuesta para backend** (spec de conciliación, 5.1): vínculos solo
-  /// agregar del libro con un corte, sin importes ni texto.
+  /// Vínculos solo agregar del libro con un corte, sin importes ni texto
+  /// (migración 20261161; spec de conciliación, 5.1).
   static const vinculosEstadoCuenta = 'fin_vinculos_estado_cuenta';
 
-  /// **Propuesta para backend**: resumen sin cifras de cada conciliación de un
-  /// corte (cuándo, cuántos comparables, cuántas líneas sin capturar).
+  /// Resumen sin cifras de cada conciliación de un corte (cuándo, cuántos
+  /// comparables, cuántas líneas sin capturar; migración 20261161).
   static const cortesConciliados = 'fin_cortes_conciliados';
   static const bolsasAhorro = 'fin_bolsas_ahorro';
   static const aportacionesAhorro = 'fin_aportaciones_ahorro';

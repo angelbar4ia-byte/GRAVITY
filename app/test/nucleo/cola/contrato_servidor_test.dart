@@ -170,8 +170,14 @@ void main() {
   final conInsert = _conInsert(sql);
   final agregadas = _columnasAgregadas(sql);
 
-  test('se leyeron las 29 tablas de escritura de Finanzas y sus INSERT', () {
-    expect(tablas, hasLength(29));
+  // 29 hasta la migración 20261160; las migraciones 20261161 (D36) agregaron
+  // `fin_vinculos_estado_cuenta` y `fin_cortes_conciliados`: 31.
+  test('se leyeron las 31 tablas de escritura de Finanzas y sus INSERT', () {
+    expect(tablas, hasLength(31));
+    expect(
+      tablas.keys,
+      containsAll(['fin_vinculos_estado_cuenta', 'fin_cortes_conciliados']),
+    );
     expect(conInsert.keys.toSet(), tablas.keys.toSet());
   });
 
@@ -222,6 +228,22 @@ void main() {
         isNot(contains('activada_por')),
       );
       expect(columnasQuePoneElServidor['fin_dias_inhabiles'], isNull);
+      // Conciliación (20261161): solo `recibido_en`; el resto va con permiso.
+      expect(columnasQuePoneElServidor['fin_vinculos_estado_cuenta'], {
+        'recibido_en',
+      });
+      expect(columnasQuePoneElServidor['fin_cortes_conciliados'], {
+        'recibido_en',
+      });
+      // Columnas nuevas con permiso de INSERT (20261160 y 20261163): la app las
+      // manda, no las pone el servidor.
+      expect(
+        columnasQuePoneElServidor['fin_estados_cuenta'],
+        isNot(contains('rectifica_a')),
+      );
+      expect(columnasQuePoneElServidor['fin_msi'], isNull);
+      expect(conInsert['fin_msi'], containsAll(['via', 'pagadas_al_crear']));
+      expect(conInsert['fin_deudas'], contains('terminacion'));
     });
 
     test('sinColumnasDelServidor quita solo esas y no cambia la carga', () {
@@ -438,6 +460,16 @@ void main() {
       expect(n('fin_cierre_partidas'), lessThan(cerrar));
       expect(n('fin_cierre_abonos'), lessThan(cerrar));
       expect(n('fin_semanas'), lessThan(cerrar));
+      // Conciliación (20261161): el vínculo y el resumen del corte suben después
+      // del estado de cuenta, de la ficha del MSI y del libro de movimientos.
+      for (final t in ['fin_vinculos_estado_cuenta', 'fin_cortes_conciliados']) {
+        expect(n('fin_estados_cuenta'), lessThan(n(t)), reason: t);
+        expect(n('fin_msi'), lessThan(n(t)), reason: t);
+        expect(n('fin_movimientos'), lessThan(n(t)), reason: t);
+      }
+      // 20261163: el MSI sube antes que los movimientos (por eso el servidor
+      // descuenta lo declarado por los MSI sin apertura todavía).
+      expect(n('fin_msi'), lessThan(n('fin_movimientos')));
     });
 
     test('la única llave circular es categoría → cuenta de gasto', () {

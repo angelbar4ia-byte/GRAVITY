@@ -21,6 +21,16 @@ class Msi {
   final int mensualidades;
   final bool activo;
 
+  /// De dónde viene la ficha (`fin_msi.via`, migración 20261163, D36): una compra
+  /// **nueva** que registró una persona o historia importada. Solo la primera se
+  /// revisa contra el límite de su tarjeta en el servidor.
+  final ViaMsi via;
+
+  /// Mensualidades que ya estaban pagadas al registrar la compra
+  /// (`fin_msi.pagadas_al_crear`). 0 = compra nueva; una o más = compra en curso
+  /// (historia: el servidor no la revisa contra el límite).
+  final int pagadasAlCrear;
+
   const Msi({
     required this.id,
     required this.libroId,
@@ -33,7 +43,24 @@ class Msi {
     required this.montoTotal,
     required this.mensualidades,
     this.activo = true,
+    this.via = ViaMsi.manual,
+    this.pagadasAlCrear = 0,
   });
+}
+
+/// Cómo nació la ficha de una compra a meses (`fin_msi.via`): `manual` es una
+/// compra nueva registrada por una persona (el servidor la revisa contra el
+/// límite de su tarjeta, D36); `importacion` viene de la ficha importada
+/// (historia: no se revisa). Lo más estricto es `manual`.
+enum ViaMsi {
+  manual('manual'),
+  importacion('importacion');
+
+  const ViaMsi(this.clave);
+  final String clave;
+
+  static ViaMsi deClave(Object? clave) =>
+      clave == 'importacion' ? importacion : manual;
 }
 
 /// De dónde salió el límite disponible de un estado de cuenta

@@ -21,6 +21,11 @@ Map<String, Object?> filaMsi(Msi m, {required String hogarId}) => {
   'monto_total_centavos': m.montoTotal,
   'mensualidades': m.mensualidades,
   'activo': m.activo,
+  // Migración 20261163 (D36): sin estas dos, el servidor toma `manual` y 0
+  // pagadas (lo más estricto) y rechaza con FN001 toda ficha que no quepa en el
+  // límite de su tarjeta, también la de un MSI en curso o importado.
+  'via': m.via.clave,
+  'pagadas_al_crear': m.pagadasAlCrear,
 };
 
 Msi msiDeFila(Map<String, dynamic> f) => Msi(
@@ -35,6 +40,9 @@ Msi msiDeFila(Map<String, dynamic> f) => Msi(
   montoTotal: entero(f['monto_total_centavos']),
   mensualidades: entero(f['mensualidades']),
   activo: booleano(f['activo'], true),
+  // Sin las columnas (servidor anterior a 20261163) se lee lo más estricto.
+  via: ViaMsi.deClave(f['via']),
+  pagadasAlCrear: entero(f['pagadas_al_crear']),
 );
 
 Map<String, Object?> filaEstadoDeCuenta(
@@ -57,13 +65,17 @@ Map<String, Object?> filaEstadoDeCuenta(
   'via': e.via.clave,
   'registrado_en': horaIso(e.registradoEn),
   // Solo cuando hay límite disponible: un estado sin él se guarda igual que
-  // antes (la columna `limite_disponible_centavos` ya existe; `..._origen` y
-  // `rectifica_a` son propuesta para backend, fase-8 de conciliación, 5.1).
+  // antes (`limite_disponible_centavos` es de la migración 20261159; `..._origen`
+  // y `rectifica_a`, de la 20261160).
   if (e.limiteDisponible != null) ...{
     'limite_disponible_centavos': e.limiteDisponible,
     'limite_disponible_origen': e.limiteDisponibleOrigen?.clave,
   },
   if (e.rectificaA != null) 'rectifica_a': e.rectificaA,
+  // Migración 20261160: el límite de crédito que trae el lector de PDF (o que
+  // una rectificación copia del vigente). Pago mínimo con mensualidades, IVA y
+  // plantilla esperan al lector de PDF (E4): el dominio aún no los tiene.
+  if (e.limiteCredito != null) 'limite_credito_centavos': e.limiteCredito,
 };
 
 EstadoDeCuenta estadoDeCuentaDeFila(Map<String, dynamic> f) => EstadoDeCuenta(
@@ -93,8 +105,8 @@ EstadoDeCuenta estadoDeCuentaDeFila(Map<String, dynamic> f) => EstadoDeCuenta(
       horaDe(f['registrado_en']) ?? DateTime.fromMillisecondsSinceEpoch(0),
 );
 
-/// Un vínculo del libro con un corte (`fin_vinculos_estado_cuenta`, propuesta
-/// para backend). **Sin** importes, comercios, texto ni nombre de archivo
+/// Un vínculo del libro con un corte (`fin_vinculos_estado_cuenta`, migración
+/// 20261161). **Sin** importes, comercios, texto ni nombre de archivo
 /// (R19 del lector): solo ids, fecha del corte y resultado. `registrado_por` y
 /// `recibido_en` los pone el servidor.
 Map<String, Object?> filaVinculoEstadoCuenta(
@@ -130,7 +142,7 @@ VinculoEstadoCuenta vinculoEstadoCuentaDeFila(Map<String, dynamic> f) =>
     );
 
 /// El resumen sin cifras de la conciliación de un corte (`fin_cortes_
-/// conciliados`, propuesta para backend).
+/// conciliados`, migración 20261161).
 Map<String, Object?> filaCorteConciliado(
   CorteConciliado c, {
   required String hogarId,
