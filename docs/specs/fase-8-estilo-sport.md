@@ -1,6 +1,6 @@
 # Fase 8 · Estilo «Sport»
 
-> **Estado (9/dic/2026): construido, falta aprobación con capturas.** El dueño respondió las preguntas el mismo día (sección 9) y eligió la **Opción A**. El estilo `sport` está construido y probado (sección 11); **no se da por bueno ni se deja ofrecido hasta que el dueño apruebe las capturas** (criterio 9 de la sección 9). Nada se probó en aparato.
+> **Estado (9/dic/2026): construido y aprobado por el dueño con capturas (9/dic/2026), sin cambiar el neón de día ni las cifras.** El dueño respondió las preguntas el mismo día (sección 9) y eligió la **Opción A**. El estilo `sport` está construido y probado (sección 11); **no se da por bueno ni se deja ofrecido hasta que el dueño apruebe las capturas** (criterio 9 de la sección 9). Nada se probó en aparato.
 >
 > **Versión 0.2.** Hasta la 0.1 fue solo especificación (propuesta). No se agregó ningún paquete ni ninguna fuente, y no se tocó `pubspec.yaml`. Escribe el agente `diseno`.
 >

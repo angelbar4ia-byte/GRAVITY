@@ -630,10 +630,11 @@ El papá del dueño falleció (7/dic/2026). El dueño decidió **dejar todo lo d
 
 ---
 
-## D34. Estilo Sport (opción A) construido; falta tu aprobación con capturas (9/dic/2026)
+## D34. Estilo Sport (opción A) construido y aprobado (9/dic/2026)
 
 - **Decidido por el dueño:** estilo `sport` con las fuentes que ya están (Chakra Petch e Inter), sin fuentes ni paquetes nuevos; nombre «Sport» (no «Swagger», que sigue eliminado, D27); sin etiquetas sticker, sin esmerilado ni sombras pesadas; las pestañas de módulos de la laptop suben de 40 a 48 dp.
 - **Construido:** `app/lib/diseno/estilos/sport.dart`, ofrecido en Ajustes › Apariencia y en «Elegir otro estilo» por módulo. Pasa las pruebas de contraste con todas las personalidades; la bici, el entrenamiento y Cuidados conservan alto contraste.
 - **Desviaciones respecto a lo pedido (por decidir):** de día el neón no se dibuja como relleno (el acento de día es el verde oscuro `#356000`; hacerlo exigiría un valor nuevo del tema); el borde de día es gris medio de 2 dp, no negro; los tamaños de las cifras los fijan las pantallas.
-- **Pendiente:** aprobación del dueño viendo las capturas (puerta de la Fase 4) y prueba en aparato. Nada se probó en el Galaxy A52, la tablet ni la laptop.
+- **Aprobado por el dueño (9/dic/2026) viendo las capturas (puerta de la Fase 4), SIN los otros dos cambios:** el neón de día no se dibuja como relleno (el acento de día sigue siendo el verde oscuro) y los tamaños de las cifras no cambian. Con esto los estilos quedan cerrados: Futurista, Glass, Bento y Sport, con elección por módulo.
+- **Pendiente:** prueba en aparato. Nada se probó en el Galaxy A52, la tablet ni la laptop.
 
