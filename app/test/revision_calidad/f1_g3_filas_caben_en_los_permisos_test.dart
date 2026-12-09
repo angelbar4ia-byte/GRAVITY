@@ -171,17 +171,30 @@ void main() {
     filas['fin_vinculos_estado_cuenta'] = [
       for (final como in ComoVinculo.values)
         filaVinculoEstadoCuenta(
-          VinculoEstadoCuenta(
-            id: 'v-${como.clave}',
-            libroId: 'l1',
-            deudaId: 'd1',
-            fechaCorte: Fecha(2026, 11, 10),
-            movimientoId: 'm1',
-            resultado: ResultadoVinculo.conciliado,
-            como: como,
-            registradoPor: 'p1',
-            registradoEn: hora,
-          ),
+          // `difiere` solo existe para una compra a meses (`msi_id`).
+          como == ComoVinculo.difiere
+              ? VinculoEstadoCuenta.deMsi(
+                  id: 'v-${como.clave}',
+                  libroId: 'l1',
+                  deudaId: 'd1',
+                  fechaCorte: Fecha(2026, 11, 10),
+                  msiId: 'msi1',
+                  resultado: ResultadoVinculo.conciliado,
+                  como: como,
+                  registradoPor: 'p1',
+                  registradoEn: hora,
+                )
+              : VinculoEstadoCuenta(
+                  id: 'v-${como.clave}',
+                  libroId: 'l1',
+                  deudaId: 'd1',
+                  fechaCorte: Fecha(2026, 11, 10),
+                  movimientoId: 'm1',
+                  resultado: ResultadoVinculo.conciliado,
+                  como: como,
+                  registradoPor: 'p1',
+                  registradoEn: hora,
+                ),
           hogarId: h,
         ),
     ];

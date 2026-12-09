@@ -205,6 +205,10 @@ void main() {
         'finanzas.movimiento': 'fin_movimientos',
         'finanzas.conciliacion': 'fin_conciliaciones',
         'finanzas.importacion': 'fin_importaciones',
+        // La compra a meses sube entera (con su cuenta y su deuda) y su vínculo
+        // de conciliación después de ella.
+        'finanzas.msi': 'fin_msi',
+        'finanzas.vinculo_estado_cuenta': 'fin_vinculos_estado_cuenta',
       });
     },
   );
