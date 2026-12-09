@@ -126,7 +126,8 @@ class _ResolverState extends ConsumerState<DialogoResolverAlerta> {
               deudaId: widget.deuda.id,
               movimientoId: widget.situacion.movimientoId,
               salida: _salida,
-              nota: _salida == SalidaDeAlerta.revisadoOk && _nota.text.isNotEmpty
+              nota:
+                  _salida == SalidaDeAlerta.revisadoOk && _nota.text.isNotEmpty
                   ? _nota.text
                   : null,
               motivo: _salida == SalidaDeAlerta.errorMio

@@ -17,6 +17,7 @@ import 'package:finanzas_dominio/finanzas_dominio.dart'
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../conciliacion/bloque_conciliacion.dart';
 import '../../../../diseno/diseno.dart';
 import '../../casos_uso/servicio_fase2.dart';
 import '../../estado/proveedores.dart';
@@ -237,6 +238,8 @@ class _TarjetaDeDeuda extends ConsumerWidget {
         if (calidad != null)
           TarjetaCalidadDeuda(item: calidad!, contexto: c, telefono: telefono),
         if (resumen.tarjeta != null) _DisponibleParaComprar(resumen: resumen),
+        if (resumen.tarjeta != null)
+          BloqueConciliacionTarjeta(deuda: d, telefono: telefono),
         if (resumen.uso != null)
           Padding(
             padding: const EdgeInsets.only(top: 8),

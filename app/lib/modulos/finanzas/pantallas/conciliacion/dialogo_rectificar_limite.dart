@@ -78,7 +78,8 @@ class _RectificarState extends ConsumerState<DialogoRectificarLimite> {
     final limiteFicha = widget.deuda.cuentaPasivoId == null
         ? null
         : disponibleDeTarjeta(datos, widget.deuda.cuentaPasivoId!)?.limite;
-    final excede = escrito != null &&
+    final excede =
+        escrito != null &&
         limiteDisponibleExcedeElLimite(
           escrito,
           vigente.limiteCredito ?? limiteFicha,

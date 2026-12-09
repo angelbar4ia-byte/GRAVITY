@@ -4,10 +4,11 @@
 library;
 
 import 'package:finanzas_dominio/finanzas_dominio.dart'
-    show Deuda, Fecha, LineaGasto, TipoLibro;
+    show Deuda, Fecha, TipoLibro;
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../casos_uso/servicio_finanzas.dart' show LineaGasto;
 import '../../estado/proveedores.dart';
 import '../../estado/proveedores_conciliacion.dart';
 import '../comunes.dart';

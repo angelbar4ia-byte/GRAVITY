@@ -97,7 +97,8 @@ abstract final class ClavesId {
     String fechaCorte,
     String rectificaA,
     int limiteDisponible,
-  ) => 'estado-cuenta:$deudaId:$fechaCorte:rectifica:$rectificaA:lde:$limiteDisponible';
+  ) =>
+      'estado-cuenta:$deudaId:$fechaCorte:rectifica:$rectificaA:lde:$limiteDisponible';
 
   /// Un vínculo del libro con un corte (solo agregar): el movimiento, el corte,
   /// el resultado, cómo se llegó a él y el vínculo vigente que sustituye. El

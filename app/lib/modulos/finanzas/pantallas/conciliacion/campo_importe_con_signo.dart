@@ -31,7 +31,9 @@ class CampoImporteConSigno extends StatelessWidget {
       decimal: true,
       signed: true,
     ),
-    inputFormatters: [FilteringTextInputFormatter.allow(RegExp(r'[\d.,$ ()\-]'))],
+    inputFormatters: [
+      FilteringTextInputFormatter.allow(RegExp(r'[\d.,$ ()\-]')),
+    ],
     decoration: InputDecoration(
       labelText: etiqueta,
       prefixText: r'$ ',

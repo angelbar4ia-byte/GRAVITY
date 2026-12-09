@@ -248,7 +248,10 @@ class ServicioConciliacionEstado {
         'anterior o escribe la fecha de inicio.',
       );
     }
-    final previo = cortesConciliadosVigentes(_d.cortesConciliados, deudaId)[corte];
+    final previo = cortesConciliadosVigentes(
+      _d.cortesConciliados,
+      deudaId,
+    )[corte];
     final r = _dominio(
       () => conciliarListaManual(
         lista: lista,
@@ -395,7 +398,10 @@ class ServicioConciliacionEstado {
     final deuda = _tarjeta(deudaId);
     base.exigirEscribir(deuda.libroId);
     base.quienDe(deuda.libroId, motivo);
-    final previo = cortesConciliadosVigentes(_d.cortesConciliados, deudaId)[corte];
+    final previo = cortesConciliadosVigentes(
+      _d.cortesConciliados,
+      deudaId,
+    )[corte];
     final r = conciliarConEmparejamiento(
       lista: lista,
       resultado: resultado,
@@ -527,7 +533,9 @@ class ServicioConciliacionEstado {
     await base.registrarGasto(
       libroId: nueva.libroId!,
       cuentaOrigenId: nueva.id,
-      lineas: [LineaGasto(monto: original.monto, categoriaId: original.categoriaId)],
+      lineas: [
+        LineaGasto(monto: original.monto, categoriaId: original.categoriaId),
+      ],
       fecha: original.fecha,
       comercio: original.comercio,
       nota: original.nota,
