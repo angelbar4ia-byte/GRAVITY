@@ -74,12 +74,15 @@ begin
                                  frecuencia, tasa_anual_pb)
   values (v_deuda, 'b0000000-0000-4000-8000-000000000001', v_libro, 'MSI ' || p_n, 'msi', 'msi', v_cuenta, 50000,
           'mensual', 0);
+  -- Estos MSI son «en curso» (historia: el saldo restante es lo que falta, y el total puede ser otro): se registran con via
+  -- 'importacion' para que la revisión de la CREACIÓN de un MSI nuevo (migración 20261163, prueba 149) no cambie lo que estas
+  -- pruebas miden, que es el disparador de las compras. Es el único cambio de este archivo por esa migración.
   insert into public.fin_msi (id, hogar_id, libro_id, deuda_id, tarjeta_deuda_id, cuenta_pasivo_id, fecha_compra,
-                              monto_total_centavos, mensualidades, activo)
+                              monto_total_centavos, mensualidades, activo, via)
   values (('f8d00000-0000-4000-8000-' || lpad(p_n::text, 12, '0'))::uuid, 'b0000000-0000-4000-8000-000000000001',
           v_libro, v_deuda,
           case when p_ligado then (select d.id from public.fin_deudas d where d.cuenta_pasivo_id = p_tarjeta) end,
-          v_cuenta, '2026-10-05', coalesce(p_total, p_saldo), 12, p_activo);
+          v_cuenta, '2026-10-05', coalesce(p_total, p_saldo), 12, p_activo, 'importacion');
   if p_saldo > 0 then
     perform pruebas.mov('apertura', v_cuenta, pruebas.cuenta_sistema(v_libro, 'apertura'), p_saldo);
   end if;

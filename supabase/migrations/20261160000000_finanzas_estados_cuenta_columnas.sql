@@ -21,7 +21,9 @@
 -- 3. Rectificar es solo agregar y SOLO del límite disponible, a mano: `rectifica_a` exige un límite disponible con origen 'manual',
 --    no puede apuntarse a sí mismo y debe apuntar a un estado de la MISMA tarjeta y el MISMO corte (disparador fin_c_rectifica,
 --    security definer: no deja leer nada del libro ajeno; un id que no existe lo rechaza la llave foránea con 23503, y la cola
---    ya sabe reintentar eso). La tabla no cambia de reglas: sigue sin UPDATE ni DELETE para nadie.
+--    ya sabe reintentar eso). El mismo disparador exige que un origen del límite disponible vaya con un límite disponible. (Esas dos
+--    reglas viven en el disparador y no en un CHECK: el límite disponible puede ser negativo y la tabla no debe tener ningún check
+--    sobre esa columna, como afirma la prueba 145.) La tabla no cambia de reglas: sigue sin UPDATE ni DELETE para nadie.
 -- 4. `fin_deudas.terminacion` (4 dígitos, nula): la terminación de la tarjeta en su ficha, solo para una deuda de clase `tarjeta`
 --    (R5: del número de cuenta solo se conserva la terminación). Se puede poner al crear la deuda o después («Recordar la
 --    terminación en la ficha»), como el resto de la ficha. La bitácora no la copia.
@@ -43,7 +45,6 @@ alter table public.fin_estados_cuenta
 
 alter table public.fin_estados_cuenta
   add constraint fin_estados_cuenta_ldo_origen check (limite_disponible_origen is null or limite_disponible_origen in ('manual', 'pdf')),
-  add constraint fin_estados_cuenta_ldo_con_dato check (limite_disponible_origen is null or limite_disponible_centavos is not null),
   add constraint fin_estados_cuenta_ldo_pdf_via check (limite_disponible_origen is distinct from 'pdf' or via = 'pdf'),
   add constraint fin_estados_cuenta_limite_credito check (limite_credito_centavos is null or limite_credito_centavos >= 0),
   add constraint fin_estados_cuenta_minimo_msi check (pago_minimo_con_msi_centavos is null or pago_minimo_con_msi_centavos >= 0),
@@ -51,8 +52,6 @@ alter table public.fin_estados_cuenta
   add constraint fin_estados_cuenta_plantilla check (
     plantilla is null or (plantilla ~ '^[a-z0-9_]{1,40}/[a-z0-9_]{1,40}@[0-9]{1,3}$' and via = 'pdf')),
   add constraint fin_estados_cuenta_rectifica_otro check (rectifica_a is null or rectifica_a <> id),
-  add constraint fin_estados_cuenta_rectifica_manual check (
-    rectifica_a is null or (limite_disponible_centavos is not null and limite_disponible_origen = 'manual')),
   add constraint fin_estados_cuenta_rectifica_fk foreign key (rectifica_a) references public.fin_estados_cuenta (id);
 create index fin_estados_cuenta_rectifica_idx on public.fin_estados_cuenta (rectifica_a) where rectifica_a is not null;
 
@@ -86,8 +85,23 @@ as $$
 declare
   v_destino public.fin_estados_cuenta%rowtype;
 begin
+  -- El origen del límite disponible solo tiene sentido con un límite disponible puesto. (Va aquí y no en un CHECK: el límite disponible
+  -- puede ser negativo y la tabla no debe tener ningún check sobre esa columna.)
+  if new.limite_disponible_origen is not null and new.limite_disponible_centavos is null then
+    raise exception using errcode = '23514', message = 'El origen del límite disponible solo va con un límite disponible.';
+  end if;
   if new.rectifica_a is null then
     return new;
+  end if;
+  -- Rectificar es del límite disponible y a mano.
+  if new.limite_disponible_centavos is null or new.limite_disponible_origen is distinct from 'manual' then
+    raise exception using errcode = '23514', message = 'Una rectificación lleva el límite disponible, con origen manual.';
+  end if;
+  -- Este disparador corre ANTES de la RLS: quien no escribe en el libro recibe lo mismo que daría la política (sin pistas de si el
+  -- estado existe ni de qué corte es). Sin sesión de persona (servicio, migraciones) pasa.
+  if public.persona_actual() is not null and not public.fin_puede(new.libro_id, 'escribir') then
+    raise exception using errcode = '42501',
+      message = 'new row violates row-level security policy for table "fin_estados_cuenta"';
   end if;
   select * into v_destino from public.fin_estados_cuenta e where e.id = new.rectifica_a;
   -- Un id que no existe lo rechaza la llave foránea (23503: la cola lo reintenta). Aquí no se dice nada del libro ajeno.
