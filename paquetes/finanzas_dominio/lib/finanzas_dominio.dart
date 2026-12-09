@@ -19,6 +19,9 @@
 /// - Fugas silenciosas ([analizarFugas]) y deuda buena o mala
 ///   ([evaluarDeuda]) con todos sus umbrales en [ParametrosFugas] (Fase 8,
 ///   bloque 6; solo reglas locales, D3).
+/// - Tarjeta al límite ([excesoDeCompras]): una compra con tarjeta que
+///   exceda lo disponible no se registra; y totales de deudas por persona y
+///   libro ([totalesDeDeudas]) sobre los libros que la persona puede leer.
 /// - Configuración por libro ([Ingreso], [Compromiso], [Sobre], [Deuda]),
 ///   categorías e importador de la plantilla ([planearImportacionCategorias])
 ///   y seguimiento de la semana ([vistaSemana]).
@@ -45,6 +48,7 @@ export 'src/fugas.dart';
 export 'src/indicadores.dart';
 export 'src/libro.dart';
 export 'src/libros.dart';
+export 'src/limite_tarjeta.dart';
 export 'src/motivo.dart';
 export 'src/parametros_fugas.dart';
 export 'src/plan_guardado.dart';
@@ -55,4 +59,5 @@ export 'src/resumen_cuidado.dart';
 export 'src/semana.dart';
 export 'src/seguimiento.dart';
 export 'src/tarjetas.dart';
+export 'src/totales_deuda.dart';
 export 'src/totales_por_tipo.dart';

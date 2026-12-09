@@ -1,0 +1,16 @@
+name: alimentacion_dominio
+description: >-
+  Lógica pura del módulo Alimentación de GRAVITY (Dart sin Flutter):
+  presupuesto de comida simple (monto semanal del hogar y lista con precios),
+  restante, sobregiro, semana en lunes y permisos por cuenta.
+version: 0.1.0
+publish_to: none
+
+environment:
+  sdk: ^3.13.5
+
+dependencies:
+
+dev_dependencies:
+  lints: ^6.0.0
+  test: ^1.25.6
