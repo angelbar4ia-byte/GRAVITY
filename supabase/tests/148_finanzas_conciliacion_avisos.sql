@@ -122,6 +122,9 @@ select pruebas.t148_tarjeta(12, pruebas.libro_personal('ana@ejemplo.test'), '202
 update public.fin_deudas set activa = false where id = 'f9b00000-0000-4000-8000-000000000012';
 select pruebas.t148_tarjeta(13, pruebas.libro_personal('ana@ejemplo.test'), '2027-01-16 10:00-06', 'manual', 5, 0, 3, 1);   -- O
 select pruebas.t148_tarjeta(14, pruebas.libro_personal('ana@ejemplo.test'), '2027-01-16 10:00-06', 'manual', 5, 0, 3, 1);   -- P
+-- Papá CONECTADO en el servidor (20261164): este archivo prueba el generador con el libro de Papá activo (escenario D); que con la bandera
+-- apagada no genere nada lo prueba 150_hogar_conexion_papa.sql. (Es solo preparación del escenario: ninguna afirmación cambia.)
+insert into public.hogar_conexion_papa (hogar_id, conectado) values ('b0000000-0000-4000-8000-000000000001', true);
 
 -- ================================================================= 1. Los tipos nuevos
 select pruebas.igual(public.avisos_severidad('movimiento_fuera_de_estado'), 'importante', '1: «movimiento fuera de estado» es importante');
