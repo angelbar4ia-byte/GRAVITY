@@ -61,6 +61,7 @@ import '../nucleo/sensibles/subida_diferida.dart'
     show funcionSubirSobres, tipoColaSobres;
 import '../nucleo/apariencia/almacen_apariencia_persistente.dart';
 import '../nucleo/papa/modo_papa.dart';
+import '../nucleo/papa/sincronia_modo_papa.dart';
 import '../nucleo/conectividad/conectividad.dart';
 import '../nucleo/conectividad/conectividad_plus.dart';
 import '../nucleo/conectividad/tipo_de_red.dart' show fuenteTipoDeRedProvider;
@@ -296,6 +297,7 @@ Future<List<Override>> prepararArranque({
   Override? salidaSinPin;
   Override? clienteAsistente;
   RepositorioAvisos? avisos;
+  FuenteConexionPapa? conexionPapa;
   if (await supabaseListo) {
     try {
       final servicio = ServicioSesionSupabase(
@@ -312,6 +314,9 @@ Future<List<Override>> prepararArranque({
       clienteAsistente = clienteAsistenteProvider.overrideWithValue(
         ClienteAsistenteSupabase(() => servicio.clienteActivo),
       );
+      // Bandera «Papá conectado» del servidor: se lee con la sesión de quien
+      // está dentro (la escribe solo el dueño, por la cola).
+      conexionPapa = FuenteConexionPapaSupabase(() => servicio.clienteActivo);
       // Avisos (Fase 2, D20): se leen con la sesión de quien está dentro.
       avisos = RepositorioAvisosSupabase(() => servicio.clienteActivo);
       // Invitaciones (cuenta maestra): con la sesión de quien está dentro.
@@ -451,6 +456,8 @@ Future<List<Override>> prepararArranque({
       repositorioPersonasHogarProvider.overrideWithValue(personasDelHogar),
     ?salidaSinPin,
     ?clienteAsistente,
+    if (conexionPapa != null)
+      fuenteConexionPapaProvider.overrideWithValue(conexionPapa),
     // Avisos (Fase 2, D20): notificaciones del sistema en Android (teléfono y
     // tablets) y Windows (laptop, con la app abierta) y push solo en Android
     // con Firebase configurado. Sin servidor, todo queda en memoria.

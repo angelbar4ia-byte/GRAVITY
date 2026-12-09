@@ -512,6 +512,20 @@ class ServicioFinanzas {
     }
     _exigirEscribir(libroId);
     if (saldo <= 0) return;
+    await repositorio.agregarMovimientos([
+      _movimientoDeApertura(cuenta, saldo: saldo, fecha: fecha, motivo: motivo),
+    ]);
+  }
+
+  /// El movimiento de apertura de [cuenta] (sin guardarlo): del lado de la
+  /// cuenta, contra la cuenta técnica «Apertura» del libro.
+  Movimiento _movimientoDeApertura(
+    Cuenta cuenta, {
+    required int saldo,
+    required Fecha fecha,
+    String? motivo,
+  }) {
+    final libroId = cuenta.libroId!;
     final apertura = _cuentaTecnica(libroId, TipoCuenta.apertura);
     if (apertura == null) {
       throw const ErrorFinanzas('El libro no tiene su cuenta de apertura.');
@@ -524,21 +538,49 @@ class ServicioFinanzas {
               ? 'Saldo inicial'
               : null),
     );
-    await repositorio.agregarMovimientos([
-      Movimiento(
-        id: _generarId(),
-        tipo: TipoMovimiento.apertura,
-        fecha: fecha,
-        registradoEn: _ahora,
-        cuentaOrigenId: pasivo ? cuentaId : apertura,
-        cuentaDestinoId: pasivo ? apertura : cuentaId,
-        monto: saldo,
-        realizadoPor: quien.realizadoPor,
-        registradoPor: personaId,
-        motivo: quien.enNombreDe == null ? null : (motivo ?? 'Saldo inicial'),
-        enNombreDe: quien.enNombreDe,
-      ),
-    ]);
+    return Movimiento(
+      id: _generarId(),
+      tipo: TipoMovimiento.apertura,
+      fecha: fecha,
+      registradoEn: _ahora,
+      cuentaOrigenId: pasivo ? cuenta.id : apertura,
+      cuentaDestinoId: pasivo ? apertura : cuenta.id,
+      monto: saldo,
+      realizadoPor: quien.realizadoPor,
+      registradoPor: personaId,
+      motivo: quien.enNombreDe == null ? null : (motivo ?? 'Saldo inicial'),
+      enNombreDe: quien.enNombreDe,
+    );
+  }
+
+  /// Arma, **sin guardar nada**, la cuenta pasivo de una compra a meses y la
+  /// apertura de su saldo, para que suban juntas con el MSI por la cola
+  /// ([RepositorioFinanzas.crearMsiCompleto]).
+  ({Cuenta cuenta, Movimiento? apertura}) armarCuentaConApertura({
+    required String libroId,
+    required String nombre,
+    required TipoCuenta tipo,
+    required int saldoInicial,
+    required Fecha fechaSaldo,
+  }) {
+    _exigirAdministrar(libroId);
+    _exigirEscribir(libroId);
+    final cuenta = Cuenta(
+      id: _generarId(),
+      nombre: nombre.trim(),
+      tipo: tipo,
+      libroId: libroId,
+    );
+    return (
+      cuenta: cuenta,
+      apertura: saldoInicial > 0
+          ? _movimientoDeApertura(
+              cuenta,
+              saldo: saldoInicial,
+              fecha: fechaSaldo,
+            )
+          : null,
+    );
   }
 
   /// Crea una cuenta del libro y, si se da, su saldo inicial.

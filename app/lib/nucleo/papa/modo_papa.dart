@@ -9,8 +9,11 @@
 /// todo vuelve como estaba.
 ///
 /// - Es **local por equipo** (`shared_preferences`, como las demás preferencias
-///   del equipo): no es una decisión del servidor y **no cambia permisos ni
-///   RLS**.
+///   del equipo) y **no cambia permisos ni RLS**. Desde la migración
+///   `20261164` el servidor tiene su propia bandera por hogar
+///   (`hogar_conexion_papa`): el dueño la escribe por la cola al cambiar el
+///   interruptor y los demás equipos la leen al abrir
+///   (`sincronia_modo_papa.dart`).
 /// - Por omisión está **desconectado** (es la configuración real de la app).
 /// - Lo que depende de él lo lee con [modoPapaConectadoProvider]; las
 ///   funciones puras reciben el valor como parámetro (`papaConectado`).
@@ -24,11 +27,14 @@
 /// de esos tipos, y lo que «Hoy» diría de Papá.
 library;
 
+import 'dart:async' show unawaited;
+
 import 'package:flutter/foundation.dart' show debugPrint, visibleForTesting;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../contratos/roles.dart';
+import 'sincronia_modo_papa.dart';
 
 /// Dónde se guarda el interruptor en el equipo.
 abstract interface class AlmacenModoPapa {
@@ -112,8 +118,19 @@ class ModoPapaConectado extends Notifier<bool> {
   @override
   bool build() => ref.read(almacenModoPapaProvider).leer();
 
-  /// Enciende o apaga el módulo y lo recuerda en este equipo.
+  /// Enciende o apaga el módulo, lo recuerda en este equipo y, si quien lo
+  /// cambia es el dueño del hogar, lo sube por la cola a la bandera del servidor
+  /// (`hogar_conexion_papa`, ver `sincronia_modo_papa.dart`).
   void fijar(bool conectado) {
+    if (state == conectado) return;
+    state = conectado;
+    ref.read(almacenModoPapaProvider).guardar(conectado);
+    unawaited(ref.read(sincroniaModoPapaProvider).subir(conectado));
+  }
+
+  /// Adopta el valor que dice el servidor: se guarda en este equipo y **no**
+  /// se vuelve a subir.
+  void adoptarDelServidor(bool conectado) {
     if (state == conectado) return;
     state = conectado;
     ref.read(almacenModoPapaProvider).guardar(conectado);

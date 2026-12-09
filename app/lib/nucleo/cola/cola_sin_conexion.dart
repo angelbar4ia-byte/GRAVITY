@@ -98,6 +98,14 @@ const motivoLimiteTarjetaExcedido =
     'Esta compra superó lo disponible de la tarjeta cuando se subió. Registra '
     'un abono y reintenta, o descártala.';
 
+/// Lo mismo para una **compra a meses (MSI)** nueva contra una tarjeta: se
+/// reintenta ~24 horas y, si el límite no la deja pasar, queda aquí. No quedó
+/// nada a medias en el servidor (ni cuenta ni deuda) y no se registró nada en el
+/// libro.
+const motivoLimiteMsiExcedido =
+    'Esta compra a meses superó lo disponible de la tarjeta cuando se subió. '
+    'No quedó nada registrado: registra un abono y reintenta, o descártala.';
+
 /// Cuánto se reintenta una compra que el servidor rechaza por superar lo
 /// disponible de la tarjeta (`FN001`) antes de pasarla a "Por revisar":
 /// **24 horas aproximadamente** (decisión del dueño, 10/dic/2026). Da tiempo a
@@ -1010,6 +1018,28 @@ class ColaSinConexion {
       siguienteIntento: Value(_reloj().add(conservarDescartados)),
     ),
   );
+
+  /// Descarta registros que dependen de otro que ya no va a subir (p. ej. el
+  /// vínculo de un MSI cuya ficha quedó en "Por revisar" o se descartó): no
+  /// suben nunca y se conservan [conservarDescartados] como lo descartado. Solo
+  /// toca los que siguen **pendientes** o en "Por revisar".
+  Future<void> descartarPorDependencia(Iterable<String> ids) async {
+    final lista = ids.toList();
+    if (lista.isEmpty) return;
+    await (_base.update(_tabla)..where(
+          (t) =>
+              t.id.isIn(lista) &
+              (t.estado.equalsValue(EstadoPendiente.pendiente) |
+                  t.estado.equalsValue(EstadoPendiente.rechazado)),
+        ))
+        .write(
+          PendientesCompanion(
+            estado: const Value(EstadoPendiente.descartado),
+            siguienteIntento: Value(_reloj().add(conservarDescartados)),
+          ),
+        );
+    _avisar();
+  }
 
   Future<void> _cambiarAtencion(String id, PendientesCompanion cambio) async {
     await (_base.update(_tabla)..where(

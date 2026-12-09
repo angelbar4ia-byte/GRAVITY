@@ -35,6 +35,7 @@ import '../sesion/errores_red.dart';
 import 'cola_sin_conexion.dart';
 import 'contrato_gimnasio.dart';
 import 'contrato_habitos.dart' show onConflictDeHabitos;
+import 'contrato_hogar.dart';
 import 'contrato_pareja_bici.dart';
 import 'contrato_servidor.dart';
 
@@ -52,6 +53,7 @@ class EnviadorSupabase implements EnviadorOrdenado {
     this.alResponderFuncion,
     this.upserts = const {},
     this.borrados = const {},
+    this.banderas = banderasPorHogar,
     this.niveles = nivelesDeSubidaDeLaApp,
     this.columnasDelServidor = columnasQuePoneElServidorDeLaApp,
   }) : _cliente = (() => cliente);
@@ -66,6 +68,7 @@ class EnviadorSupabase implements EnviadorOrdenado {
     this.alResponderFuncion,
     this.upserts = const {},
     this.borrados = const {},
+    this.banderas = banderasPorHogar,
     this.niveles = nivelesDeSubidaDeLaApp,
     this.columnasDelServidor = columnasQuePoneElServidorDeLaApp,
   }) : _cliente = cliente;
@@ -106,6 +109,12 @@ class EnviadorSupabase implements EnviadorOrdenado {
   /// lo que ya no está no es un error).
   final Map<String, String> borrados;
 
+  /// Tipos que fijan una **bandera del hogar** (una fila por `hogar_id`, sin
+  /// `id`): tipo → tabla, p. ej. `{'hogar.conexion_papa': 'hogar_conexion_papa'}`.
+  /// La carga es `{hogar_id, conectado}`. Se fija con «actualizar y, si no
+  /// existe, crear» (ver [_fijarBandera]); es idempotente.
+  final Map<String, String> banderas;
+
   /// Nivel de subida por tabla (ver [nivelesDeSubidaFinanzas] y
   /// [nivelesDeSubidaGimnasio]).
   final Map<String, int> niveles;
@@ -125,6 +134,8 @@ class EnviadorSupabase implements EnviadorOrdenado {
     if (cambia != null) {
       return niveles[claveDeActualizacion(cambia)] ?? niveles[cambia] ?? 0;
     }
+    final bandera = banderas[tipo];
+    if (bandera != null) return niveles[bandera] ?? 0;
     final tabla = tablas[tipo];
     return tabla == null ? 0 : (niveles[tabla] ?? 0);
   }
@@ -138,7 +149,9 @@ class EnviadorSupabase implements EnviadorOrdenado {
     final cambia = actualizaciones[peticion.tipo];
     final upsert = upserts[peticion.tipo];
     final borra = borrados[peticion.tipo];
-    final tabla = upsert?.tabla ?? borra ?? cambia ?? tablas[peticion.tipo];
+    final bandera = banderas[peticion.tipo];
+    final tabla =
+        upsert?.tabla ?? borra ?? cambia ?? bandera ?? tablas[peticion.tipo];
     if (tabla == null) {
       throw RechazoEnvio(
         'La app no sabe a dónde subir "${peticion.tipo}" (falta su tabla).',
@@ -154,8 +167,18 @@ class EnviadorSupabase implements EnviadorOrdenado {
         'solo con el nombre (D14).',
       );
     }
+    // La bandera del hogar es del dueño: nunca sale con el origen «tablet de la
+    // casa» (solo el nombre, sin PIN).
+    if (bandera != null && peticion.origen == OrigenRegistro.tabletCasa) {
+      throw const RechazoEnvio(
+        'La conexión de Papá la cambia el dueño con su sesión: no se sube desde '
+        'la tablet de la casa solo con el nombre (D14).',
+      );
+    }
     try {
-      if (upsert != null) {
+      if (bandera != null) {
+        await _fijarBandera(cliente, bandera, peticion);
+      } else if (upsert != null) {
         await _upsertar(cliente, upsert, peticion);
       } else if (borra != null) {
         await _borrar(cliente, borra, peticion);
@@ -174,8 +197,10 @@ class EnviadorSupabase implements EnviadorOrdenado {
         // u otro dispositivo) pudo subir el disponible. Se reintenta y, a las
         // ~24 horas (límite propio, sin afectar el de 23503), queda en "Por
         // revisar" con un motivo ya redactado.
-        throw const FaltaDependenciaEnvio(
-          motivoLimiteTarjetaExcedido,
+        throw FaltaDependenciaEnvio(
+          tabla == 'fin_msi'
+              ? motivoLimiteMsiExcedido
+              : motivoLimiteTarjetaExcedido,
           motivoLegible: true,
           plazoMaximo: plazoLimiteTarjetaExcedido,
         );
@@ -237,33 +262,114 @@ class EnviadorSupabase implements EnviadorOrdenado {
   }
 
   /// `INSERT … ON CONFLICT (llave) DO NOTHING`, sin las columnas del servidor.
+  ///
+  /// Si la carga trae [claveFilasAntes] o [claveFilasDespues] (un MSI con su
+  /// cuenta pasivo, su deuda y la apertura de su cuenta), es un **alta con
+  /// dependencias**: primero se intenta la fila principal sola, y solo si el
+  /// servidor dice que falta algo de lo que depende (`23503`) se crean las filas
+  /// de "antes" y se repite. Un rechazo propio del servidor (`FN001`) llega
+  /// antes que cualquier otra cosa y **no deja nada creado**. Las filas de
+  /// "después" se crean al final, todas idempotentes.
   Future<void> _insertar(
     SupabaseClient cliente,
     String tabla,
     PeticionEnvio peticion,
   ) async {
+    final antes = _pasos(peticion.carga[claveFilasAntes]);
+    final despues = _pasos(peticion.carga[claveFilasDespues]);
+    final cuerpo = {
+      for (final MapEntry(:key, :value) in peticion.carga.entries)
+        if (key != claveFilasAntes && key != claveFilasDespues) key: value,
+    };
     final fila = {
-      ...sinColumnasDelServidor(
-        tabla,
-        peticion.carga,
-        columnas: columnasDelServidor,
-      ),
+      ...sinColumnasDelServidor(tabla, cuerpo, columnas: columnasDelServidor),
       'id': peticion.id,
     };
-    // Si faltara, el servidor pondría la hora de cada intento y un reenvío
-    // tras una respuesta perdida sería "otro contenido" (23505). La hora en
-    // que se registró es la del dispositivo y no cambia entre reintentos.
+    _conValoresPorOmision(tabla, fila, peticion);
+    if (antes.isEmpty) {
+      await _insertarFila(cliente, tabla, fila);
+    } else {
+      try {
+        await _insertarFila(cliente, tabla, fila);
+      } on PostgrestException catch (error) {
+        if (error.code != '23503') rethrow;
+        for (final paso in antes) {
+          await _insertarPaso(cliente, paso, peticion);
+        }
+        await _insertarFila(cliente, tabla, fila);
+      }
+    }
+    for (final paso in despues) {
+      await _insertarPaso(cliente, paso, peticion);
+    }
+  }
+
+  /// Si faltara, el servidor pondría la hora de cada intento y un reenvío
+  /// tras una respuesta perdida sería "otro contenido" (23505). La hora en
+  /// que se registró es la del dispositivo y no cambia entre reintentos.
+  void _conValoresPorOmision(
+    String tabla,
+    Map<String, Object?> fila,
+    PeticionEnvio peticion,
+  ) {
     for (final MapEntry(:key, :value)
         in (_valoresPorOmision[tabla] ?? const {}).entries) {
       fila[key] ??= value(peticion);
     }
-    await cliente
-        .from(tabla)
-        .upsert(
-          fila,
-          onConflict: onConflictDeInsercion(tabla),
-          ignoreDuplicates: true,
+  }
+
+  Future<void> _insertarFila(
+    SupabaseClient cliente,
+    String tabla,
+    Map<String, Object?> fila,
+  ) => cliente
+      .from(tabla)
+      .upsert(
+        fila,
+        onConflict: onConflictDeInsercion(tabla),
+        ignoreDuplicates: true,
+      );
+
+  /// Una fila de [claveFilasAntes] o [claveFilasDespues]: solo de las tablas
+  /// permitidas y siempre con `id`.
+  Future<void> _insertarPaso(
+    SupabaseClient cliente,
+    ({String tabla, Map<String, Object?> fila}) paso,
+    PeticionEnvio peticion,
+  ) async {
+    final fila = sinColumnasDelServidor(
+      paso.tabla,
+      paso.fila,
+      columnas: columnasDelServidor,
+    );
+    _conValoresPorOmision(paso.tabla, fila, peticion);
+    await _insertarFila(cliente, paso.tabla, fila);
+  }
+
+  /// Lee [claveFilasAntes] / [claveFilasDespues]. Una forma o una tabla que no
+  /// se espera no se manda: [RechazoEnvio].
+  static List<({String tabla, Map<String, Object?> fila})> _pasos(
+    Object? crudo,
+  ) {
+    if (crudo == null) return const [];
+    if (crudo is! List) {
+      throw const RechazoEnvio('Las filas de dependencia no tienen la forma esperada.');
+    }
+    final pasos = <({String tabla, Map<String, Object?> fila})>[];
+    for (final p in crudo) {
+      final tabla = p is Map ? p['tabla'] : null;
+      final fila = p is Map ? p['fila'] : null;
+      if (tabla is! String || fila is! Map || fila['id'] is! String) {
+        throw const RechazoEnvio(
+          'Una fila de dependencia no trae su tabla o su id.',
         );
+      }
+      if (!tablasEnAltaConDependencias.contains(tabla)) {
+        throw RechazoEnvio('La tabla $tabla no admite filas de dependencia.');
+      }
+      pasos.add((tabla: tabla, fila: fila.cast<String, Object?>()));
+    }
+    return pasos;
   }
 
   /// `on_conflict` del «insertar y no pisar» de [tabla]: `persona_id,id` en
@@ -272,6 +378,42 @@ class EnviadorSupabase implements EnviadorOrdenado {
   /// libro de Finanzas).
   static String onConflictDeInsercion(String tabla) =>
       onConflictDeHabitos[tabla] ?? 'id';
+
+  /// Fija una bandera del hogar (`hogar_conexion_papa`): primero `UPDATE
+  /// conectado WHERE hogar_id = …`; si la fila no existe, `INSERT … ON CONFLICT
+  /// DO NOTHING` y, por si otro equipo la creó en ese instante con otro valor,
+  /// se vuelve a actualizar. No usa el `upsert` de PostgREST porque este
+  /// también cambiaría `hogar_id`, que solo tiene permiso de INSERT. Solo manda
+  /// las columnas con permiso ([columnasQueSeMandanBanderas]); lo que pone el
+  /// servidor (`cambiado_por`, `cambiado_en`) nunca va. Idempotente: un reenvío
+  /// con el mismo valor no cambia nada.
+  Future<void> _fijarBandera(
+    SupabaseClient cliente,
+    String tabla,
+    PeticionEnvio peticion,
+  ) async {
+    final hogar = peticion.carga['hogar_id'];
+    final valor = peticion.carga[columnaDeLaBandera];
+    if (hogar is! String || valor is! bool) {
+      throw const RechazoEnvio(
+        'La bandera del hogar no trae el hogar o su valor.',
+      );
+    }
+    Future<List<Map<String, dynamic>>> actualizar() => cliente
+        .from(tabla)
+        .update({columnaDeLaBandera: valor})
+        .eq('hogar_id', hogar)
+        .select('hogar_id');
+    if ((await actualizar()).isNotEmpty) return;
+    await cliente
+        .from(tabla)
+        .upsert(
+          {'hogar_id': hogar, columnaDeLaBandera: valor},
+          onConflict: 'hogar_id',
+          ignoreDuplicates: true,
+        );
+    await actualizar();
+  }
 
   /// `INSERT … ON CONFLICT (llave) DO UPDATE`, sin las columnas del servidor.
   /// La fila lleva **su** llave ([DestinoUpsert.llevaId]: el `id` v4 o v5 de la

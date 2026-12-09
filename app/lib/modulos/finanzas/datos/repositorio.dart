@@ -256,9 +256,20 @@ abstract interface class RepositorioFinanzas {
 
   // ------------------------------------------------ deudas y ahorro (Fase 2)
 
-  /// Guarda una compra a meses sin intereses (su deuda y su cuenta pasivo ya
-  /// existen).
-  Future<void> guardarMsi(Msi msi);
+  /// Crea una compra a meses sin intereses **completa** y de una vez: su cuenta
+  /// pasivo, su deuda, la ficha ([msi]) y la apertura del saldo de la cuenta
+  /// ([apertura]). Con servidor sube **por la cola sin conexión como un solo
+  /// registro** (`finanzas.msi`): sin señal queda en el teléfono; si el servidor
+  /// la rechaza por el límite de la tarjeta (`FN001`) se reintenta hasta ~24 h
+  /// y después pasa a «Por revisar», **sin dejar cuenta pasivo, deuda ni
+  /// apertura** en el servidor (el enviador prueba la ficha antes de crear nada).
+  /// No hay camino directo: así no quedan restos si el servidor rechaza.
+  Future<ResultadoEscritura> crearMsiCompleto({
+    required Cuenta cuentaPasivo,
+    required Deuda deuda,
+    required Msi msi,
+    Movimiento? apertura,
+  });
 
   /// Agrega un estado de cuenta (solo agregar; se corrige con otro).
   Future<void> agregarEstadoDeCuenta(EstadoDeCuenta estado);

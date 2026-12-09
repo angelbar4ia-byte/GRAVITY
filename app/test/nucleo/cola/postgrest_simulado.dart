@@ -20,7 +20,8 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
-import 'package:gravity/nucleo/cola/contrato_servidor.dart';
+import 'package:gravity/nucleo/cola/contrato_gimnasio.dart'
+    show columnasQuePoneElServidorDeLaApp;
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 String _b64(Object json) =>
@@ -74,10 +75,16 @@ class PeticionRecibida {
   String? get id {
     final cuerpo = this.cuerpo;
     if (cuerpo is Map && cuerpo['id'] != null) return '${cuerpo['id']}';
-    final filtro = uri.queryParameters['id'];
-    return filtro != null && filtro.startsWith('eq.')
-        ? filtro.substring(3)
-        : null;
+    // Las banderas del hogar (`hogar_conexion_papa`) no tienen `id`: su llave
+    // es `hogar_id`.
+    for (final llave in const ['id', 'hogar_id']) {
+      final filtro = uri.queryParameters[llave];
+      if (filtro != null && filtro.startsWith('eq.')) return filtro.substring(3);
+    }
+    if (cuerpo is Map && cuerpo['hogar_id'] != null && tabla == 'hogar_conexion_papa') {
+      return '${cuerpo['hogar_id']}';
+    }
+    return null;
   }
 
   String get bearer =>
@@ -286,7 +293,7 @@ class PostgrestSimulado {
       throw _ErrorDelServidor('22P02', 'Se esperaba un objeto');
     }
     final nueva = fila.cast<String, Object?>();
-    final prohibidas = columnasQuePoneElServidor[p.tabla];
+    final prohibidas = columnasQuePoneElServidorDeLaApp[p.tabla];
     if (prohibidas != null) {
       final enviadas = nueva.keys.where(prohibidas.contains).toList();
       if (enviadas.isNotEmpty) {
@@ -298,7 +305,7 @@ class PostgrestSimulado {
         );
       }
     }
-    final id = '${nueva['id']}';
+    final id = '${nueva['id'] ?? nueva['hogar_id']}';
     final existente = filas[p.tabla]?[id];
     if (existente != null) {
       if (_mismoContenido(p.tabla, existente, nueva)) return (201, null);
@@ -407,7 +414,10 @@ class PostgrestSimulado {
     Map<String, Object?> guardada,
     Map<String, Object?> nueva,
   ) {
-    final ignoradas = {..._noSeComparan, ...?columnasQuePoneElServidor[tabla]};
+    final ignoradas = {
+      ..._noSeComparan,
+      ...?columnasQuePoneElServidorDeLaApp[tabla],
+    };
     Map<String, Object?> comparable(Map<String, Object?> m) => _ordenado({
       for (final e in m.entries)
         if (!ignoradas.contains(e.key)) e.key: e.value,

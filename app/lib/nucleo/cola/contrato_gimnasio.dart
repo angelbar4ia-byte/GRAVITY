@@ -33,6 +33,8 @@ import 'contrato_bici.dart'
         columnasQuePoneElServidorBici,
         destinosUpsertBici,
         nivelesDeSubidaBici;
+import 'contrato_hogar.dart'
+    show columnasQuePoneElServidorHogar, nivelesDeSubidaHogar;
 import 'contrato_habitos.dart'
     show destinosUpsertHabitos, nivelesDeSubidaHabitos;
 import 'contrato_pareja_bici.dart'
@@ -248,6 +250,7 @@ const List<String> raicesProhibidasEnCarga = [
 /// bicicleta): lo que usa el enviador por omisión.
 const Map<String, int> nivelesDeSubidaDeLaApp = {
   ...nivelesDeSubidaFinanzas,
+  ...nivelesDeSubidaHogar,
   ...nivelesDeSubidaGimnasio,
   ...nivelesDeSubidaHabitos,
   ...nivelesDeSubidaBici,
@@ -277,6 +280,7 @@ const Map<String, String> borradosDeLaApp = {
 /// Columnas que pone el servidor en **todas** las tablas que sube la cola.
 const Map<String, Set<String>> columnasQuePoneElServidorDeLaApp = {
   ...columnasQuePoneElServidor,
+  ...columnasQuePoneElServidorHogar,
   ...columnasQuePoneElServidorGimnasio,
   ...columnasQuePoneElServidorBici,
   ...columnasQuePoneElServidorPareja,

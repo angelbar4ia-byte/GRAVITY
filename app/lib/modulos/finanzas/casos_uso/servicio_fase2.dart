@@ -345,13 +345,17 @@ class ServicioDeudasAhorro {
     ) {
       nombreCuenta = 'MSI ${comercio.trim()} ($n)';
     }
-    final pasivo = await base.crearCuenta(
+    // Cuenta pasivo, deuda, ficha y apertura se arman aquí y suben **juntas**
+    // por la cola como un solo registro (`finanzas.msi`): si el servidor
+    // rechaza la compra por el límite de la tarjeta, no queda nada a medias.
+    final armada = base.armarCuentaConApertura(
       libroId: libroId,
       nombre: nombreCuenta,
       tipo: TipoCuenta.prestamo,
       saldoInicial: pendiente,
       fechaSaldo: fechaCompra.despuesDe(base.hoy) ? base.hoy : fechaCompra,
     );
+    final pasivo = armada.cuenta;
     final deuda = Deuda(
       id: id == null ? base.nuevoId() : idEstable('$id:deuda'),
       libroId: libroId,
@@ -368,7 +372,11 @@ class ServicioDeudasAhorro {
       ], regla: ReglaDiaInhabil.sinCambio),
       permitePagoAnticipado: false,
     );
-    await base.guardarDeuda(deuda);
+    try {
+      deuda.validar();
+    } on ArgumentError catch (e) {
+      throw ErrorFinanzas('${e.message}');
+    }
     final msi = Msi(
       id: id ?? base.nuevoId(),
       libroId: libroId,
@@ -389,7 +397,12 @@ class ServicioDeudasAhorro {
       via: revisarLimite ? ViaMsi.manual : ViaMsi.importacion,
       pagadasAlCrear: pagadas,
     );
-    await base.repositorio.guardarMsi(msi);
+    await base.repositorio.crearMsiCompleto(
+      cuentaPasivo: pasivo,
+      deuda: deuda,
+      msi: msi,
+      apertura: armada.apertura,
+    );
     return msi;
   }
 

@@ -348,9 +348,33 @@ class RepositorioFinanzasEnMemoria implements RepositorioFinanzas {
   }
 
   @override
-  Future<void> guardarMsi(Msi msi) async {
-    _requiereConexion();
-    _publicar(_d.copiar(msi: _reemplazar(_d.msi, msi, (x) => x.id == msi.id)));
+  Future<ResultadoEscritura> crearMsiCompleto({
+    required Cuenta cuentaPasivo,
+    required Deuda deuda,
+    required Msi msi,
+    Movimiento? apertura,
+  }) async {
+    final antes = _d;
+    _publicar(
+      _d.copiar(
+        cuentas: _reemplazar(
+          _d.cuentas,
+          cuentaPasivo,
+          (c) => c.id == cuentaPasivo.id,
+        ),
+        deudas: _reemplazar(_d.deudas, deuda, (x) => x.id == deuda.id),
+        msi: _reemplazar(_d.msi, msi, (x) => x.id == msi.id),
+      ),
+    );
+    try {
+      return apertura == null
+          ? ResultadoEscritura.guardado
+          : await agregarMovimientos([apertura]);
+    } catch (_) {
+      // Todo o nada: si la apertura no entra, no queda la cuenta ni la deuda.
+      _publicar(antes);
+      rethrow;
+    }
   }
 
   @override

@@ -30,6 +30,7 @@ import '../../nucleo/contratos/dispositivo.dart';
 import '../../nucleo/contratos/roles.dart';
 import '../../nucleo/contratos/rutas.dart';
 import '../../nucleo/papa/modo_papa.dart';
+import '../../nucleo/papa/sincronia_modo_papa.dart';
 import '../../nucleo/permisos/permisos.dart' show puedeUsarHabitos;
 import '../../nucleo/seguridad/pin.dart' show rolVeDinero;
 import '../../nucleo/seguridad/proveedores_seguridad.dart';
@@ -274,6 +275,9 @@ class _ConAvisosState extends ConsumerState<ConAvisos> {
             if (mounted) return reprogramarCuidadosDeEsteEquipo(ref);
           }),
     );
+    // El interruptor de Papá se pone al día con la bandera del servidor al
+    // abrir (el dueño la escribe; los demás equipos la leen).
+    unawaited(ref.read(sincroniaModoPapaProvider).sincronizar());
     // La tarea diaria de los recordatorios de Hábitos (cada 12 h con la app
     // abierta; al reiniciar el teléfono los reprograma la biblioteca).
     _diaria = Timer.periodic(const Duration(hours: 12), (_) {
@@ -313,6 +317,12 @@ class _ConAvisosState extends ConsumerState<ConAvisos> {
         // sonar para la siguiente.
         await ref.read(servicioAvisoDescansoProvider).cancelar();
       }());
+    });
+    // Entra otra persona o cambia la sesión: se vuelve a leer la bandera.
+    ref.listen(sesionActualProvider.select((s) => s?.persona.id), (a, b) {
+      if (a != b && b != null) {
+        unawaited(ref.read(sincroniaModoPapaProvider).sincronizar());
+      }
     });
     // Cambia el turno o las tomas del día (se marcó, se pospuso, se guardó un
     // turno): se vuelve a programar.

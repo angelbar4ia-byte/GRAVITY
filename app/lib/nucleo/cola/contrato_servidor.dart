@@ -144,3 +144,31 @@ const Map<String, int> nivelesDeSubidaFinanzas = {
   // Marcar la semana cerrada: al final.
   'fin_semanas#actualizar': 8,
 };
+
+// ---------------------------------------------------------------------------
+// Alta con dependencias en un solo registro de la cola (compra a meses, MSI)
+// ---------------------------------------------------------------------------
+
+/// Clave reservada de la carga de un alta: filas que deben existir **antes** que
+/// la fila principal (para un MSI, su cuenta pasivo y su deuda). Es una lista de
+/// `{'tabla': …, 'fila': {…}}` en el orden en que se crean.
+///
+/// El enviador **primero intenta la fila principal sola**: si el servidor la
+/// rechaza por una regla propia (p. ej. `FN001`, la tarjeta ya no tiene lugar
+/// para el MSI, D36), **no se creó nada**. Solo si responde `23503` (falta algo
+/// de lo que depende) crea estas filas y repite la principal. Así un MSI que no
+/// pasa no deja una cuenta pasivo ni una deuda huérfanas. Todo es idempotente
+/// (`INSERT … ON CONFLICT (id) DO NOTHING`), así que un reintento no duplica.
+const String claveFilasAntes = '_antes';
+
+/// Clave reservada: filas que se crean **después** de la principal (para un MSI,
+/// la apertura de su cuenta). Mismo formato que [claveFilasAntes].
+const String claveFilasDespues = '_despues';
+
+/// Tablas que un alta con dependencias puede crear además de la principal. Lo
+/// demás se rechaza (la carga no puede mandar el registro a cualquier tabla).
+const Set<String> tablasEnAltaConDependencias = {
+  'fin_cuentas',
+  'fin_deudas',
+  'fin_movimientos',
+};
