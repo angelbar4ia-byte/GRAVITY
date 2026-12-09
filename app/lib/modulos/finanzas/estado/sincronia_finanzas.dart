@@ -61,7 +61,6 @@ class ServicioSincroniaFinanzas {
   StreamSubscription<EventoSincronia>? _suscripcion;
   Timer? _temporizadorAviso;
   Timer? _temporizadorHoja;
-
   /// El cierre se difiere a un microtask (no a un Timer): al cambiar de sección una
   /// pantalla sale y otra entra en el mismo cuadro, y un Timer pendiente deja
   /// colgado cualquier árbol que se desmonte al terminar (p. ej. las pruebas).
