@@ -648,3 +648,18 @@ El papá del dueño falleció (7/dic/2026). El dueño decidió **dejar todo lo d
 - **Estados de cuenta (excepción del dueño a D3, solo para esta conversación):** el dueño decidió compartir sus estados de cuenta reales «tal cual» con Claude para mejorar la lectura automática del importador. **La app no cambia:** el dinero sigue sin enviarse a la IA en la nube. Claude no escribe esos datos en el repositorio, en documentos, en pruebas ni en mensajes de commit; las pruebas usan datos inventados con la misma forma. El dueño puede revocar la excepción cuando quiera.
 - **Pendiente:** hacer cumplir el bloqueo también en el servidor sin romper la cola sin conexión (propuesta del agente de Finanzas, decisión del dueño); registrar el gasto de la lista de compras en Finanzas (propuesta, decisión del dueño).
 
+---
+
+## D36. Límite de tarjeta en el servidor, conciliación con el estado de cuenta, lector de PDF y presupuesto de Alimentación (10/dic/2026)
+
+Decididas por el dueño al cerrar la tarjeta al límite (D35) y la lectura de estados de cuenta.
+
+- **Límite de tarjeta (P-L5, P-L6):** la regla se hace cumplir también en el servidor (disparador `BEFORE INSERT`), no solo en la app. Una compra encolada cuyo abono subió después se reintenta como falta de dependencia y, tras los intentos máximos, pasa a «Por revisar». El límite se edita solo en la laptop (D4).
+- **D19 sin cambios (P-T1):** el total de deudas de la pareja no se ve si su libro es personal.
+- **Límite disponible del estado de cuenta (P-L7), decisión ampliada del dueño:** **ambas vías.** Se puede (a) rectificar a mano y (b) rellenarlo cuando el lector de PDF lo extraiga. Además:
+  - se puede **agregar un movimiento que todavía no aparece en el estado de cuenta actual**;
+  - la app **alerta si algún movimiento registrado quedó fuera del estado de cuenta** (conciliación libro contra estado de cuenta).
+  - Esto es una función nueva de Finanzas: se especifica antes de construirla.
+- **Lector de PDF (P1 a P4, P5):** se prueba primero `pdfrx_engine` y, si falla, `syncfusion_flutter_pdf` como plan B; Modo de desarrollador de Windows en la laptop; se acepta el tamaño extra en el APK si es pequeño. La casilla de «registrar intereses, comisiones e IVA como gasto financiero» va **sin marcar**; si el PDF no cuadra o no se reconoce, la captura manual sale **en blanco**. P6 a P11 siguen con la recomendación con la que se escribió la especificación, pendientes de confirmar.
+- **Alimentación, presupuesto simple (preguntas 1 y 2 y 3):** al cerrar la compra se **ofrece** un solo movimiento de Alimentación en el libro compartido de la casa, con confirmación. La lista resta **todo lo anotado** del monto semanal y muestra aparte lo ya gastado. Lo no comprado se conserva y pasa a la semana de hoy. Preguntas 4 a 9 siguen con la propuesta de la especificación, pendientes de confirmar.
+
