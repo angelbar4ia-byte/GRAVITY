@@ -530,6 +530,9 @@ class RepositorioFinanzasSupabase implements RepositorioFinanzas {
       }
       nuevos.add(m);
     }
+    // Tarjeta al límite: con lo local (la cola incluida), antes de encolar
+    // nada. Una compra bloqueada no entra a la cola.
+    exigirLimiteDeTarjeta(carga.datos, nuevos);
     for (final m in nuevos) {
       await cola.encolar(
         tipo: TiposCola.movimiento,

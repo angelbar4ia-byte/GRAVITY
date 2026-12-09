@@ -28,6 +28,7 @@ import '../comunes.dart';
 import 'ayuda_fase2.dart';
 import 'dialogos_fase2.dart';
 import 'hoja_pago.dart';
+import 'totales_deudas.dart';
 
 class VistaDeudas extends ConsumerWidget {
   const VistaDeudas({super.key, required this.contexto, this.telefono = false});
@@ -60,6 +61,8 @@ class VistaDeudas extends ConsumerWidget {
       return ListView(
         padding: const EdgeInsets.all(16),
         children: [
+          // Aunque este libro no tenga deudas, otros que ve la persona sí.
+          TarjetaTotalesDeudas(contexto: c),
           EstadoVacio(
             mensaje: 'Sin deudas registradas.',
             detalle: c.puedeAdministrar
@@ -111,6 +114,8 @@ class VistaDeudas extends ConsumerWidget {
               ],
             ),
           ),
+        TarjetaTotalesDeudas(contexto: c),
+        hueco,
         TarjetaModulo(
           key: const ValueKey('deudas-costo'),
           titulo: 'Cuánto cuesta deber',
@@ -228,8 +233,10 @@ class _TarjetaDeDeuda extends ConsumerWidget {
                 )
               : null,
         ),
+        DatosDeLaDeuda(contexto: c, deuda: d, saldo: resumen.saldo),
         if (calidad != null)
           TarjetaCalidadDeuda(item: calidad!, contexto: c, telefono: telefono),
+        if (resumen.tarjeta != null) _DisponibleParaComprar(resumen: resumen),
         if (resumen.uso != null)
           Padding(
             padding: const EdgeInsets.only(top: 8),
@@ -240,7 +247,9 @@ class _TarjetaDeDeuda extends ConsumerWidget {
               etiqueta: 'Uso del límite',
             ),
           ),
-        if (puedeRegistrar || (!telefono && c.puedeAdministrar))
+        if (puedeRegistrar ||
+            (!telefono && c.puedeAdministrar) ||
+            (!telefono && c.puedeAdministrar && resumen.tarjeta != null))
           Padding(
             padding: const EdgeInsets.only(top: 4),
             child: Wrap(
@@ -256,6 +265,25 @@ class _TarjetaDeDeuda extends ConsumerWidget {
                     ),
                     onPressed: () => mostrarHojaPago(context, deuda: d),
                     child: const Text('Registrar pago'),
+                  ),
+                // El límite solo se edita aquí, en la ficha de la tarjeta.
+                if (!telefono && c.puedeAdministrar && resumen.tarjeta != null)
+                  TextButton(
+                    key: ValueKey('limite-editar-${d.id}'),
+                    onPressed: () => showDialog<void>(
+                      context: context,
+                      builder: (_) => DialogoLimiteTarjeta(
+                        deuda: d,
+                        limiteActual: resumen.tarjeta!.sinLimite
+                            ? null
+                            : resumen.tarjeta!.limite,
+                      ),
+                    ),
+                    child: Text(
+                      resumen.tarjeta!.sinLimite
+                          ? 'Definir límite'
+                          : 'Cambiar límite',
+                    ),
                   ),
                 if (!telefono &&
                     c.puedeEscribir &&
@@ -273,6 +301,39 @@ class _TarjetaDeDeuda extends ConsumerWidget {
             ),
           ),
       ],
+    );
+  }
+}
+
+/// Lo disponible para comprar con la tarjeta (decisión del 10/dic/2026), o el
+/// aviso de que sin límite definido la app no revisa nada.
+class _DisponibleParaComprar extends StatelessWidget {
+  const _DisponibleParaComprar({required this.resumen});
+
+  final ResumenDeuda resumen;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = resumen.tarjeta!;
+    final v = ValoresDiseno.de(context);
+    final estilo = v.lectura(tamano: 13, color: v.texto);
+    return Padding(
+      padding: EdgeInsets.only(top: v.espacio * 0.5),
+      child: t.sinLimite
+          ? Text(
+              'Sin límite definido: la app no revisa lo disponible. '
+              'Defínelo en la ficha de la tarjeta.',
+              key: ValueKey('disponible-${resumen.deuda.id}'),
+              style: estilo,
+            )
+          : Wrap(
+              key: ValueKey('disponible-${resumen.deuda.id}'),
+              crossAxisAlignment: WrapCrossAlignment.center,
+              children: [
+                Text('Disponible para comprar: ', style: estilo),
+                Monto(t.disponible ?? 0),
+              ],
+            ),
     );
   }
 }

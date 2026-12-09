@@ -191,6 +191,8 @@ class RepositorioFinanzasEnMemoria implements RepositorioFinanzas {
       }
       nuevos.add(m);
     }
+    // Tarjeta al límite: después de las reglas del libro y antes de guardar.
+    exigirLimiteDeTarjeta(_d, nuevos);
     if (nuevos.isNotEmpty) {
       _publicar(_d.copiar(movimientos: [..._d.movimientos, ...nuevos]));
     }

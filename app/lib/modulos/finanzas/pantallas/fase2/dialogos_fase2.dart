@@ -331,6 +331,63 @@ class _TasaState extends ConsumerState<DialogoTasa> {
   );
 }
 
+// ------------------------------------------------------------------- límite
+
+/// Define o cambia el límite de crédito de una tarjeta. **Solo se edita aquí**,
+/// en la ficha de la tarjeta, nunca desde el flujo de una compra (decisión del
+/// dueño, 10/dic/2026). Vale de ahí en adelante; lo ya registrado no cambia.
+class DialogoLimiteTarjeta extends ConsumerStatefulWidget {
+  const DialogoLimiteTarjeta({
+    super.key,
+    required this.deuda,
+    this.limiteActual,
+  });
+
+  final Deuda deuda;
+  final int? limiteActual;
+
+  @override
+  ConsumerState<DialogoLimiteTarjeta> createState() => _LimiteState();
+}
+
+class _LimiteState extends ConsumerState<DialogoLimiteTarjeta> {
+  final _forma = GlobalKey<FormState>();
+  late final _limite = TextEditingController(
+    text: widget.limiteActual == null
+        ? ''
+        : (widget.limiteActual! / 100).toStringAsFixed(2),
+  );
+
+  @override
+  void dispose() {
+    _limite.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => _Forma(
+    titulo: widget.limiteActual == null
+        ? 'Límite de ${widget.deuda.titulo}'
+        : 'Cambiar el límite de ${widget.deuda.titulo}',
+    forma: _forma,
+    campos: [
+      KeyedSubtree(
+        key: const ValueKey('limite-campo'),
+        child: CampoMonto(
+          controlador: _limite,
+          etiqueta: 'Límite de crédito',
+          ayuda:
+              'Con el límite, la app revisa lo disponible antes de cada compra '
+              'con esta tarjeta. Vale de hoy en adelante.',
+        ),
+      ),
+    ],
+    alGuardar: () => ref
+        .read(servicioFase2Provider)
+        .cambiarLimite(widget.deuda.id, centavosDeTexto(_limite.text)!),
+  );
+}
+
 // ---------------------------------------------------------------------- MSI
 
 class DialogoMsi extends ConsumerStatefulWidget {

@@ -26,6 +26,7 @@ import '../../../diseno/diseno.dart';
 import '../datos/repositorio.dart';
 import '../estado/proveedores.dart';
 import '../estado/proveedores_fugas.dart' show avisosFugasRevisadosProvider;
+import 'registro/aviso_limite_tarjeta.dart' show avisarLimiteExcedido;
 import 'sincronia_finanzas.dart';
 
 // ------------------------------------------------------------------ fechas
@@ -715,10 +716,17 @@ void avisar(BuildContext context, String mensaje) =>
     ScaffoldMessenger.maybeOf(context)
         ?.showSnackBar(SnackBar(content: Text(mensaje)));
 
-void avisarError(BuildContext context, Object error) => avisar(
-  context,
-  error is ErrorFinanzas ? error.mensaje : 'No se pudo: $error',
-);
+void avisarError(BuildContext context, Object error) {
+  // Una compra que supera lo disponible de la tarjeta ofrece "Registrar pago".
+  if (error is ErrorLimiteTarjeta) {
+    avisarLimiteExcedido(context, error);
+    return;
+  }
+  avisar(
+    context,
+    error is ErrorFinanzas ? error.mensaje : 'No se pudo: $error',
+  );
+}
 
 /// Ejecuta [accion] y avisa del error (sin lanzar).
 Future<bool> intentar(
@@ -958,16 +966,19 @@ class CampoMonto extends StatelessWidget {
     required this.etiqueta,
     this.obligatorio = true,
     this.ayuda,
+    this.alCambiar,
   });
 
   final TextEditingController controlador;
   final String etiqueta;
   final bool obligatorio;
   final String? ayuda;
+  final ValueChanged<String>? alCambiar;
 
   @override
   Widget build(BuildContext context) => TextFormField(
     controller: controlador,
+    onChanged: alCambiar,
     keyboardType: const TextInputType.numberWithOptions(decimal: true),
     inputFormatters: [FilteringTextInputFormatter.allow(RegExp(r'[\d.,$ ]'))],
     decoration: InputDecoration(

@@ -74,6 +74,14 @@ class FuenteConBitacora implements FuenteTablas {
   }
 }
 
+/// Un enviador sin señal: todo se reintenta después (la cola conserva el
+/// orden de creación).
+class EnviadorSinSenal implements Enviador {
+  @override
+  Future<ResultadoEnvio> enviar(PeticionEnvio peticion) async =>
+      ResultadoEnvio.reintentar;
+}
+
 class EnviadorGuarda implements Enviador {
   final Map<String, PeticionEnvio> enviados = {};
 
@@ -1003,6 +1011,96 @@ void main() {
       );
       final permiso = carga.permisosServidor[IdsDemostracion.libroPapa]!;
       expect((permiso.escribir, permiso.administrar), (true, false));
+    });
+  });
+
+  group('Tarjeta al límite y la cola sin conexión (fase 8)', () {
+    test('una compra bloqueada no entra a la cola ni se envía', () async {
+      await repo.cargar();
+      final tarjeta = demo
+          .cuentasDe(libroCasa)
+          .firstWhere((c) => c.tipo == TipoCuenta.tarjeta);
+      final usado = disponibleDeTarjeta(demo, tarjeta.id)!.usado;
+      await repo.guardarCuentas([
+        tarjeta.copiar(limiteCentavos: usado + 10000),
+      ]);
+      final servicio = servicioDe(repo, dueno);
+      await expectLater(
+        servicio.registrarGasto(
+          libroId: libroCasa,
+          cuentaOrigenId: tarjeta.id,
+          lineas: const [LineaGasto(monto: 10001)],
+        ),
+        throwsA(isA<ErrorLimiteTarjeta>()),
+      );
+      expect(await cola.registros(), isEmpty);
+      expect(enviador.enviados, isEmpty);
+      // Igual al disponible: pasa.
+      await servicio.registrarGasto(
+        libroId: libroCasa,
+        cuentaOrigenId: tarjeta.id,
+        lineas: const [LineaGasto(monto: 10000)],
+      );
+      expect(enviador.enviados, hasLength(1));
+    });
+
+    test('sin señal: la compra encolada ya ocupa límite, el abono encolado '
+        'después la libera y la cola conserva el orden', () async {
+      final cola2 = ColaSinConexion(base: base, enviador: EnviadorSinSenal());
+      final sinSenal = RepositorioFinanzasSupabase(
+        fuente: fuente,
+        cola: cola2,
+        hogarId: hogar,
+        personaId: dueno.persona.id,
+        esperaSubida: const Duration(milliseconds: 10),
+      );
+      addTearDown(sinSenal.cerrar);
+      await sinSenal.cargar();
+      final tarjeta = demo
+          .cuentasDe(libroCasa)
+          .firstWhere((c) => c.tipo == TipoCuenta.tarjeta);
+      final banco = demo
+          .cuentasDe(libroCasa)
+          .firstWhere((c) => c.tipo == TipoCuenta.banco);
+      final usado = disponibleDeTarjeta(demo, tarjeta.id)!.usado;
+      await sinSenal.guardarCuentas([
+        tarjeta.copiar(limiteCentavos: usado + 10000),
+      ]);
+      final servicio = servicioDe(sinSenal, dueno);
+
+      final primera = await servicio.registrarGasto(
+        libroId: libroCasa,
+        cuentaOrigenId: tarjeta.id,
+        lineas: const [LineaGasto(monto: 10000)],
+      );
+      expect(primera.enCola, isTrue);
+      // La compra encolada ya no está disponible.
+      await expectLater(
+        servicio.registrarGasto(
+          libroId: libroCasa,
+          cuentaOrigenId: tarjeta.id,
+          lineas: const [LineaGasto(monto: 1)],
+        ),
+        throwsA(isA<ErrorLimiteTarjeta>()),
+      );
+      // Un abono (también sin señal) la libera para las siguientes.
+      final abono = await servicio.registrarMovimiento(
+        tipo: TipoMovimiento.pagoDeuda,
+        cuentaOrigenId: banco.id,
+        cuentaDestinoId: tarjeta.id,
+        monto: 4000,
+      );
+      final tercera = await servicio.registrarGasto(
+        libroId: libroCasa,
+        cuentaOrigenId: tarjeta.id,
+        lineas: const [LineaGasto(monto: 4000)],
+      );
+      final ids = [for (final r in await cola2.registros()) r.id];
+      expect(ids, [
+        primera.movimientos.single.id,
+        abono.movimientos.single.id,
+        tercera.movimientos.single.id,
+      ]);
     });
   });
 

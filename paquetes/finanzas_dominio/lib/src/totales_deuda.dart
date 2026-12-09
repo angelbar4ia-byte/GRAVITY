@@ -148,7 +148,9 @@ TotalesDeDeudas totalesDeDeudas(
   final grupos = [for (final c in orden) porClave[c]!]
     ..sort((a, b) {
       final r = rango(a).compareTo(rango(b));
-      return r != 0 ? r : orden.indexOf(a.clave).compareTo(orden.indexOf(b.clave));
+      return r != 0
+          ? r
+          : orden.indexOf(a.clave).compareTo(orden.indexOf(b.clave));
     });
   return TotalesDeDeudas(
     total: grupos.fold(0, (s, g) => s + g.total),

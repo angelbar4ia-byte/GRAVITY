@@ -16,6 +16,7 @@ import '../../casos_uso/sugerencias.dart';
 import '../../estado/proveedores.dart';
 import '../comunes.dart';
 import '../fugas/campos_comercio.dart';
+import '../registro/aviso_limite_tarjeta.dart';
 import '../registro/hoja_gasto.dart';
 
 Future<void> mostrarDialogoMovimiento(
@@ -208,6 +209,41 @@ class _DialogoMovimientoState extends ConsumerState<DialogoMovimiento> {
     }
   }
 
+  /// Tarjeta al límite (fase 8): el aviso sale mientras se teclea; el gasto
+  /// que supera lo disponible no se guarda.
+  ExcesoDeLimite? get _exceso {
+    if (_tipo != TipoMovimiento.gasto || _origen == null) return null;
+    final total = _lineas.fold<int>(
+      0,
+      (s, l) => s + (centavosDeTexto(l.monto.text) ?? 0),
+    );
+    if (total <= 0) return null;
+    return excesoDeCompra(d, cuentaId: _origen!, monto: total);
+  }
+
+  Widget? _avisoDeLimite() {
+    final e = _exceso;
+    if (e != null) {
+      return Padding(
+        padding: const EdgeInsets.symmetric(vertical: 8),
+        child: AvisoLimiteTarjeta(exceso: e),
+      );
+    }
+    final sin = _origen == null
+        ? false
+        : (disponibleDeTarjeta(d, _origen!)?.sinLimite ?? false);
+    if (!sin) return null;
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 4),
+      child: Text(
+        'Esta tarjeta no tiene límite definido: no se puede revisar lo '
+        'disponible. Puedes ponerlo en su ficha, en Deudas.',
+        key: const ValueKey('movimiento-tarjeta-sin-limite'),
+        style: Theme.of(context).textTheme.bodySmall,
+      ),
+    );
+  }
+
   List<Widget> _campos() {
     final pagar = cuentasParaPagar(d, c.libroId);
     final recibir = cuentasParaRecibir(d, c.libroId);
@@ -239,6 +275,7 @@ class _DialogoMovimientoState extends ConsumerState<DialogoMovimiento> {
                     key: ValueKey('movimiento-linea-$i-monto'),
                     controlador: _lineas[i].monto,
                     etiqueta: 'Monto',
+                    alCambiar: (_) => setState(() {}),
                   ),
                 ),
                 if (_lineas.length > 1)
@@ -249,6 +286,7 @@ class _DialogoMovimientoState extends ConsumerState<DialogoMovimiento> {
                   ),
               ],
             ),
+          ?_avisoDeLimite(),
           Align(
             alignment: AlignmentDirectional.centerStart,
             child: TextButton.icon(
@@ -478,7 +516,7 @@ class _DialogoMovimientoState extends ConsumerState<DialogoMovimiento> {
                 ),
                 FilledButton(
                   key: const ValueKey('movimiento-guardar'),
-                  onPressed: _guardando ? null : _guardar,
+                  onPressed: _guardando || _exceso != null ? null : _guardar,
                   child: const Text('Guardar'),
                 ),
               ],

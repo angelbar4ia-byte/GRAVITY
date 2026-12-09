@@ -162,6 +162,39 @@ class ErrorFinanzas implements Exception {
   String toString() => mensaje;
 }
 
+/// Una compra con tarjeta que **supera lo disponible** (decisión del dueño,
+/// 10/dic/2026; `docs/specs/fase-8-finanzas-limite-y-totales.md`). La compra no
+/// se registra: ni al libro ni a la cola. Lleva el [exceso] para que la
+/// pantalla ofrezca **Registrar pago** (sin cambiar el límite ni «registrar de
+/// todos modos»).
+class ErrorLimiteTarjeta extends ErrorFinanzas {
+  ErrorLimiteTarjeta(this.exceso) : super(exceso.mensaje);
+
+  final ExcesoDeLimite exceso;
+
+  /// El mensaje con otra cifra (por ejemplo `••••` con los montos ocultos).
+  String mensajeCon(String monto) => ExcesoDeLimite.textoCon(monto);
+}
+
+/// Revisa los movimientos [nuevos] (que **aún no están** en [datos]) contra lo
+/// disponible de cada tarjeta que tocan y lanza [ErrorLimiteTarjeta] si una
+/// compra no cabe. Los dos repositorios la llaman antes de guardar o encolar
+/// nada, así que ningún camino (gasto, recibo, cuidados, movimiento de la
+/// laptop) puede saltársela. Apertura, anulaciones, reembolsos, pagos, cargos
+/// del banco e importaciones no son compras y pasan.
+void exigirLimiteDeTarjeta(
+  DatosFinanzas datos,
+  Iterable<Movimiento> nuevos, {
+  bool msiOcupanLimite = true,
+}) {
+  final exceso = excesoDeCompras(
+    datos,
+    nuevos,
+    msiOcupanLimite: msiOcupanLimite,
+  );
+  if (exceso != null) throw ErrorLimiteTarjeta(exceso);
+}
+
 /// Todo lo que la app lee y escribe de Finanzas.
 abstract interface class RepositorioFinanzas {
   /// Lo último cargado (o `null` si aún no se carga).

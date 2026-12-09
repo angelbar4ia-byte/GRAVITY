@@ -29,12 +29,17 @@ class ResumenDeuda {
     required this.saldo,
     this.estado,
     this.uso,
+    this.tarjeta,
   });
 
   final Deuda deuda;
   final int? saldo;
   final EstadoDeCuenta? estado;
   final UsoDelLimite? uso;
+
+  /// Lo disponible para comprar (solo en una tarjeta de crédito): con límite,
+  /// el disponible; sin límite, `sinLimite` (no se revisa nada).
+  final DisponibleTarjeta? tarjeta;
 }
 
 /// Una bolsa con su saldo y su avance.
@@ -107,7 +112,9 @@ class ServicioDeudasAhorro {
       final cuenta = d.cuentaPasivoId == null
           ? null
           : _d.cuenta(d.cuentaPasivoId!);
-      if (d.clase == ClaseDeuda.tarjeta && cuenta?.limiteCentavos != null) {
+      final esTarjeta =
+          d.clase == ClaseDeuda.tarjeta || cuenta?.tipo == TipoCuenta.tarjeta;
+      if (esTarjeta && cuenta?.limiteCentavos != null) {
         var msiPendiente = 0;
         for (final m in _d.msiDe(libroId)) {
           if (m.tarjetaDeudaId != d.id) continue;
@@ -126,6 +133,9 @@ class ServicioDeudasAhorro {
           saldo: saldo,
           estado: _d.ultimoEstadoDeCuenta(d.id),
           uso: uso,
+          tarjeta: cuenta == null || !esTarjeta
+              ? null
+              : disponibleDeTarjeta(_d, cuenta.id),
         ),
       );
     }
@@ -197,6 +207,26 @@ class ServicioDeudasAhorro {
     );
   }
 
+  /// Cambia el límite de una tarjeta de crédito. **Solo se hace aquí, en la
+  /// ficha de la tarjeta** (nunca desde el flujo de una compra) y solo quien
+  /// administra el libro. El monto es mayor que cero: quitar el límite no se
+  /// ofrece. Vale de ahí en adelante; lo ya registrado no cambia.
+  Future<void> cambiarLimite(String deudaId, int limiteCentavos) async {
+    final d = _deuda(deudaId);
+    base.exigirAdministrar(d.libroId);
+    final cuentaId = d.cuentaPasivoId;
+    final cuenta = cuentaId == null ? null : _d.cuenta(cuentaId);
+    if (cuenta == null || cuenta.tipo != TipoCuenta.tarjeta) {
+      throw const ErrorFinanzas('Solo una tarjeta de crédito tiene límite.');
+    }
+    if (limiteCentavos <= 0) {
+      throw const ErrorFinanzas('Escribe un límite mayor que cero.');
+    }
+    await base.repositorio.guardarCuentas([
+      cuenta.copiar(limiteCentavos: limiteCentavos),
+    ]);
+  }
+
   Deuda _deuda(String id) =>
       _d.deudas.where((d) => d.id == id).firstOrNull ??
       (throw const ErrorFinanzas('No existe esa deuda.'));
@@ -265,6 +295,7 @@ class ServicioDeudasAhorro {
     String? tarjetaDeudaId,
     int pagadas = 0,
     String? id,
+    bool revisarLimite = true,
   }) async {
     base.exigirAdministrar(libroId);
     if (comercio.trim().isEmpty) {
@@ -279,6 +310,18 @@ class ServicioDeudasAhorro {
     }
     final cuotas = mensualidadesMsi(total, meses);
     final pendiente = pendienteDeMsi(cuotas, pagadas);
+    // Tarjeta al límite (spec 2.4): una compra a MSI **nueva** (0 mensualidades
+    // pagadas) ligada a una tarjeta ocupa su pendiente del límite y debe caber.
+    // Con mensualidades ya pagadas es una compra en curso (historia) y la
+    // importación de la ficha tampoco se revisa. Antes de crear nada.
+    if (revisarLimite && pagadas == 0) {
+      final exceso = excesoDeMsiNuevo(
+        _d,
+        tarjetaDeudaId: tarjetaDeudaId,
+        pendiente: pendiente,
+      );
+      if (exceso != null) throw ErrorLimiteTarjeta(exceso);
+    }
     var nombreCuenta = 'MSI ${comercio.trim()}';
     for (
       var n = 2;
@@ -1023,6 +1066,8 @@ extension ImportarFicha on ServicioDeudasAhorro {
         diaPago: m.fechaCompra.dia > 28 ? 28 : m.fechaCompra.dia,
         pagadas: m.pagadas,
         id: id,
+        // Lo importado de la ficha es historia: no se revisa contra el límite.
+        revisarLimite: false,
         tarjetaDeudaId: m.idTarjeta == null
             ? null
             : (base.datos.deudas.any(

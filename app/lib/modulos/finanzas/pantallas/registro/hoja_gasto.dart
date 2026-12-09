@@ -24,6 +24,7 @@ import '../../casos_uso/sugerencias.dart';
 import '../../estado/proveedores.dart';
 import '../comunes.dart';
 import '../fugas/campos_comercio.dart';
+import 'aviso_limite_tarjeta.dart';
 import 'marco_hoja.dart';
 import 'nueva_cuenta_en_hoja.dart';
 
@@ -185,9 +186,18 @@ class _HojaRegistrarGastoState extends ConsumerState<HojaRegistrarGasto> {
           !sugerencias.categorias.any((x) => x.id == _categoriaId))
         ?c.datos.arbol.porId(_categoriaId),
     ];
+    // Tarjeta al límite (fase 8): la compra que supera lo disponible no se
+    // registra; el aviso sale mientras se teclea y Guardar queda apagado.
+    final exceso = _cuentaId == null || _monto <= 0
+        ? null
+        : excesoDeCompra(c.datos, cuentaId: _cuentaId!, monto: _monto);
+    final sinLimite = _cuentaId == null
+        ? false
+        : (disponibleDeTarjeta(c.datos, _cuentaId!)?.sinLimite ?? false);
     final puedeGuardar =
         _monto > 0 &&
         _cuentaId != null &&
+        exceso == null &&
         !_guardando &&
         (!representado || motivoValido(_motivo.text));
     final v = ValoresDiseno.de(context);
@@ -338,6 +348,18 @@ class _HojaRegistrarGastoState extends ConsumerState<HojaRegistrarGasto> {
                   ),
               ],
             ),
+          if (exceso != null) ...[
+            const SizedBox(height: 8),
+            AvisoLimiteTarjeta(exceso: exceso),
+          ] else if (sinLimite) ...[
+            const SizedBox(height: 4),
+            Text(
+              'Esta tarjeta no tiene límite definido: no se puede revisar lo '
+              'disponible. Puedes ponerlo en su ficha, en Deudas.',
+              key: const ValueKey('gasto-tarjeta-sin-limite'),
+              style: Theme.of(context).textTheme.bodySmall,
+            ),
+          ],
           const SizedBox(height: 8),
           Wrap(
             spacing: 8,

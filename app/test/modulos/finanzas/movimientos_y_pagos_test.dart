@@ -64,6 +64,18 @@ void main() {
       await montar(tester, TipoDispositivo.telefono);
       await ir(tester, SeccionFinanzas.deudas.ruta);
       final boton = find.byKey(ValueKey('pagar-${tarjeta.id}'));
+      // La tarjeta de totales va arriba (fase 8): el botón se alcanza con un
+      // desplazamiento corto, sin abrir nada más.
+      await tester.scrollUntilVisible(
+        boton,
+        200,
+        scrollable: find
+            .descendant(
+              of: find.byKey(const ValueKey('deudas-lista')),
+              matching: find.byType(Scrollable),
+            )
+            .first,
+      );
       expect(boton, findsOneWidget);
       expect(find.text('Registrar pago'), findsWidgets);
 
