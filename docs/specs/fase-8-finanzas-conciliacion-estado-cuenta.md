@@ -314,3 +314,11 @@ Pruebas del dominio en `paquetes/finanzas_dominio/test/` (`dart test`); de la ap
 ## 12. Fuera de alcance
 
 Conciliar el **saldo** de una cuenta (ya existe, Fase 1); crear ajustes automáticos; leer más de un emisor (F4 del lector); OCR; compras a MSI y pagos diferidos (F2 del lector); conciliar cuentas que no sean tarjeta de crédito; usar la IA o la voz con estas cifras; cambiar el límite desde esta pantalla; cambiar la regla de bloqueo de D35; tocar `data/personal/`.
+
+## Decisiones del dueño (10/dic/2026)
+
+- **P-C1:** sin excepción; se registra un abono primero.
+- **P-C2:** las tolerancias quedan como están escritas.
+- **P-C3:** la alerta llega al **teléfono para ambos casos**, incluida la línea que el banco cobró y que no capturaste, siempre con frase fija sin cifras (esto cambia la recomendación original, que no avisaba las líneas que faltan en la app).
+- **P-C4 a P-C10:** siguen con la recomendación escrita, pendientes de confirmar.
+
