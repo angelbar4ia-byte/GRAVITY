@@ -4,6 +4,7 @@
 // cambia en la ficha. Datos de ejemplo inventados (nunca cifras reales).
 import 'package:finanzas_dominio/finanzas_dominio.dart'
     hide Semaforo, formatearCentavos, TipoLibro, puntosBaseEnCien;
+import 'package:finanzas_dominio/finanzas_dominio.dart' as dom show formatearCentavos;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:gravity/modulos/finanzas/casos_uso/servicio_fase2.dart';
 import 'package:gravity/modulos/finanzas/casos_uso/servicio_finanzas.dart';
@@ -104,7 +105,7 @@ void main() {
       },
     );
 
-    test('A3 el mensaje es el de la decisión, con la cifra', () async {
+    test('A3 el mensaje es el de la decisión y las cifras van aparte', () async {
       final t = await tarjeta(limite: 100000, saldo: 99000);
       try {
         await comprar(t, 5000);
@@ -112,10 +113,62 @@ void main() {
       } on ErrorLimiteTarjeta catch (e) {
         expect(
           e.mensaje,
-          'Esta compra supera lo disponible de la tarjeta (disponible '
-          r'$10.00). Registra un abono primero.',
+          'Esta compra supera lo disponible de la tarjeta. '
+          'Registra un abono primero.',
         );
+        expect(e.exceso.cifras((c) => r'$' + dom.formatearCentavos(c)), [
+          r'Disponible: $10.00.',
+        ]);
       }
+    });
+
+    test('A3b sobregiro: la tarjeta pasó el límite por un cargo del banco; '
+        'toda compra espera a los abonos', () async {
+      final t = await tarjeta(limite: 100000, saldo: 99000);
+      // El banco cobró $30.00 de intereses: no es compra, se registra.
+      await base.registrarMovimiento(
+        tipo: TipoMovimiento.gasto,
+        cuentaOrigenId: t.cuentaPasivoId!,
+        cuentaDestinoId: repo.datos.cuentas
+            .firstWhere((c) => c.tipo == TipoCuenta.gastoFinanciero)
+            .id,
+        monto: 3000,
+      );
+      final disp = disponibleDeTarjeta(repo.datos, t.cuentaPasivoId!)!;
+      expect(disp.disponible, 0);
+      expect(disp.sobreLimite, 2000);
+      try {
+        await comprar(t, 1);
+        fail('Debió bloquearse');
+      } on ErrorLimiteTarjeta catch (e) {
+        expect(e.exceso.sobreLimite, 2000);
+        expect(e.exceso.cifras((c) => r'$' + dom.formatearCentavos(c)), [
+          r'Disponible: $0.00.',
+          r'Tu tarjeta está $20.00 sobre el límite.',
+        ]);
+      }
+      // Un abono de $20.00 apenas la lleva al límite: sigue sin disponible.
+      await abonar(t, 2000);
+      await expectLater(comprar(t, 1), throwsA(isA<ErrorLimiteTarjeta>()));
+      // Otro de $5.00 y entonces sí: pasa $5.00, no un centavo más.
+      await abonar(t, 500);
+      await expectLater(comprar(t, 501), throwsA(isA<ErrorLimiteTarjeta>()));
+      await comprar(t, 500);
+    });
+
+    test('A3c reintentar el mismo movimiento (misma id) no se rechaza aunque '
+        'ya no quede disponible', () async {
+      final t = await tarjeta(limite: 100000, saldo: 30000);
+      final r = await comprar(t, 70000);
+      expect(disponible(t), 0);
+      // La misma compra otra vez (un reintento de la cola o un doble envío):
+      // ya está en el libro, es idempotente y no se reevalúa contra sí misma.
+      final resultado = await repo.agregarMovimientos(r.movimientos);
+      expect(resultado, ResultadoEscritura.guardado);
+      expect(
+        repo.datos.movimientos.where((m) => m.id == r.movimientos.single.id),
+        hasLength(1),
+      );
     });
 
     test(

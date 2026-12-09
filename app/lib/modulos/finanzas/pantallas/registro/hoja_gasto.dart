@@ -359,7 +359,8 @@ class _HojaRegistrarGastoState extends ConsumerState<HojaRegistrarGasto> {
             const SizedBox(height: 4),
             Text(
               'Esta tarjeta no tiene límite definido: no se puede revisar lo '
-              'disponible. Puedes ponerlo en su ficha, en Deudas.',
+              'disponible. El límite se pone en la ficha de la tarjeta, en '
+              'Deudas (en la laptop).',
               key: const ValueKey('gasto-tarjeta-sin-limite'),
               style: Theme.of(context).textTheme.bodySmall,
             ),
