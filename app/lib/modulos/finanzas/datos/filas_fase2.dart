@@ -71,6 +71,9 @@ EstadoDeCuenta estadoDeCuentaDeFila(Map<String, dynamic> f) => EstadoDeCuenta(
   cargos: entero(f['cargos_centavos']),
   tasaDeclaradaPb: enteroONulo(f['tasa_declarada_pb']),
   catPb: enteroONulo(f['cat_pb']),
+  // Solo se lee: la columna no existe todavía (propuesta para backend en
+  // fase-8-finanzas-limite-y-totales.md, 2.8); sin ella queda nulo.
+  limiteDisponible: enteroONulo(f['limite_disponible_centavos']),
   registradoEn:
       horaDe(f['registrado_en']) ?? DateTime.fromMillisecondsSinceEpoch(0),
 );

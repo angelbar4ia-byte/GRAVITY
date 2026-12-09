@@ -317,6 +317,7 @@ class _DisponibleParaComprar extends StatelessWidget {
     final t = resumen.tarjeta!;
     final v = ValoresDiseno.de(context);
     final estilo = v.lectura(tamano: 13, color: v.texto);
+    final referencia = t.limiteDisponibleDelEstado;
     return Padding(
       padding: EdgeInsets.only(top: v.espacio * 0.5),
       child: t.sinLimite
@@ -326,12 +327,51 @@ class _DisponibleParaComprar extends StatelessWidget {
               key: ValueKey('disponible-${resumen.deuda.id}'),
               style: estilo,
             )
-          : Wrap(
-              key: ValueKey('disponible-${resumen.deuda.id}'),
-              crossAxisAlignment: WrapCrossAlignment.center,
+          : Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text('Disponible para comprar: ', style: estilo),
-                Monto(t.disponible ?? 0),
+                Wrap(
+                  key: ValueKey('disponible-${resumen.deuda.id}'),
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  children: [
+                    Text('Disponible para comprar: ', style: estilo),
+                    // Nunca negativo: si se rebasó el límite se ve 0 y el aviso.
+                    Monto(t.disponible ?? 0),
+                  ],
+                ),
+                if (t.estaSobreElLimite)
+                  Wrap(
+                    key: ValueKey('sobre-limite-${resumen.deuda.id}'),
+                    crossAxisAlignment: WrapCrossAlignment.center,
+                    children: [
+                      Text('Tu tarjeta está ', style: estilo),
+                      Monto(t.sobreLimite),
+                      Text(
+                        ' sobre el límite. Las compras nuevas esperan a que '
+                        'tus abonos lo levanten.',
+                        style: estilo,
+                      ),
+                    ],
+                  ),
+                // El límite disponible que imprimió el banco en el último
+                // estado de cuenta: solo referencia, no sustituye al libro.
+                if (referencia != null)
+                  Wrap(
+                    key: ValueKey('referencia-estado-${resumen.deuda.id}'),
+                    crossAxisAlignment: WrapCrossAlignment.center,
+                    children: [
+                      Text(
+                        'Según tu estado de cuenta'
+                        '${t.corteDelEstado == null ? '' : ' (corte ${textoFecha(t.corteDelEstado!)})'}'
+                        ': ',
+                        style: v.lectura(tamano: 12, color: v.textoTenue),
+                      ),
+                      Monto(
+                        referencia < 0 ? 0 : referencia,
+                        estilo: v.numero(tamano: 12, color: v.textoTenue),
+                      ),
+                    ],
+                  ),
               ],
             ),
     );

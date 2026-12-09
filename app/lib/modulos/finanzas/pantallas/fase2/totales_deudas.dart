@@ -134,9 +134,9 @@ class TarjetaTotalesDeudas extends ConsumerWidget {
                 : 'Suma de ${totales.deudasConSaldo} deudas con saldo.',
             style: v.lectura(tamano: 13, color: v.textoTenue),
           ),
-          if (totales.grupos.length > 1 ||
-              (totales.grupos.length == 1 &&
-                  totales.grupos.first.tipo != dom.TipoGrupoDeuda.persona)) ...[
+          // Cuánto debe cada quien: tú, tu pareja (si su libro se puede ver) y
+          // los libros compartidos. Siempre, aunque sea una sola fila.
+          if (totales.grupos.isNotEmpty) ...[
             SizedBox(height: e * 1.5),
             for (final g in totales.grupos)
               Padding(
