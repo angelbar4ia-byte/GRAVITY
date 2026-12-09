@@ -638,3 +638,13 @@ El papá del dueño falleció (7/dic/2026). El dueño decidió **dejar todo lo d
 - **Aprobado por el dueño (9/dic/2026) viendo las capturas (puerta de la Fase 4), SIN los otros dos cambios:** el neón de día no se dibuja como relleno (el acento de día sigue siendo el verde oscuro) y los tamaños de las cifras no cambian. Con esto los estilos quedan cerrados: Futurista, Glass, Bento y Sport, con elección por módulo.
 - **Pendiente:** prueba en aparato. Nada se probó en el Galaxy A52, la tablet ni la laptop.
 
+---
+
+## D35. Tarjeta al límite, totales de deuda, presupuesto simple de alimentación y estados de cuenta — confirmada (10/dic/2026)
+
+- **Tarjeta al límite:** una compra con tarjeta que excede lo disponible (límite menos saldo, contando las compras a MSI que ocupan límite) **se bloquea sin excepciones**; un abono sube lo disponible y entonces sí se puede comprar. El límite solo se edita en la ficha de la tarjeta. Sin límite definido no se bloquea. No se bloquean los cargos del banco, la apertura, las anulaciones ni lo importado de un estado de cuenta.
+- **Deudas:** arriba, el total general y cuánto debe cada persona (tú, tu pareja y los libros compartidos); cada deuda muestra su total de deuda, de quién es y a quién se le debe. Respeta los permisos por libro (D19) y la desconexión de Papá (D32).
+- **Alimentación sin receta:** presupuesto simple con un **monto semanal del hogar** y una **lista de compras con precios** que resta de ese monto. Cada persona con acceso a Alimentación puede agregar un producto, pero es gasto del hogar. Los precios los escribe el usuario; la lista con precios nunca va a la IA en la nube ni a las bocinas (D3, D6). Especificación en `docs/specs/fase-8-alimentacion-presupuesto-simple.md`.
+- **Estados de cuenta (excepción del dueño a D3, solo para esta conversación):** el dueño decidió compartir sus estados de cuenta reales «tal cual» con Claude para mejorar la lectura automática del importador. **La app no cambia:** el dinero sigue sin enviarse a la IA en la nube. Claude no escribe esos datos en el repositorio, en documentos, en pruebas ni en mensajes de commit; las pruebas usan datos inventados con la misma forma. El dueño puede revocar la excepción cuando quiera.
+- **Pendiente:** hacer cumplir el bloqueo también en el servidor sin romper la cola sin conexión (propuesta del agente de Finanzas, decisión del dueño); registrar el gasto de la lista de compras en Finanzas (propuesta, decisión del dueño).
+
