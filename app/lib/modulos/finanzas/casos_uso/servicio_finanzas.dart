@@ -83,6 +83,9 @@ class ServicioFinanzas {
   static String idAnulacionDe(String movimientoId) =>
       idEstable(ClavesId.anulacion(movimientoId));
 
+  /// Avisa que el libro cambió (recordatorios y avisos se vuelven a armar).
+  void avisarCambioDeLibro(String libroId) => _cambio([libroId]);
+
   void _cambio(Iterable<String> libroIds) {
     final alCambiar = alCambiarLibro;
     if (alCambiar == null) return;

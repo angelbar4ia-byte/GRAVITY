@@ -10,6 +10,7 @@ import 'package:finanzas_dominio/finanzas_dominio.dart';
 import 'package:uuid/uuid.dart';
 
 import 'demostracion.dart' show datosDeLibros;
+import 'baja_msi.dart';
 import 'repositorio.dart';
 
 class RepositorioFinanzasEnMemoria implements RepositorioFinanzas {
@@ -375,6 +376,76 @@ class RepositorioFinanzasEnMemoria implements RepositorioFinanzas {
       _publicar(antes);
       rethrow;
     }
+  }
+
+  @override
+  Future<bool> darDeBajaMsi({
+    required String msiId,
+    required String motivo,
+    required String anulacionId,
+  }) async {
+    _requiereConexion();
+    final msi = _d.msi.where((m) => m.id == msiId).firstOrNull;
+    if (msi == null) {
+      throw const ErrorFinanzas(mensajeBajaMsiSinPermiso);
+    }
+    final libro = _d.nuevoLibroHogar();
+    bool deLaCuenta(Movimiento m) =>
+        m.cuentaOrigenId == msi.cuentaPasivoId ||
+        m.cuentaDestinoId == msi.cuentaPasivoId;
+    final aperturas = [
+      for (final m in _d.movimientos)
+        if (m.tipo == TipoMovimiento.apertura &&
+            deLaCuenta(m) &&
+            libro.contraasientoDe(m.id) == null)
+          m,
+    ];
+    final deuda = _d.deudas.where((d) => d.id == msi.deudaId).firstOrNull;
+    if (aperturas.isEmpty && !msi.activo && !(deuda?.activa ?? false)) {
+      return true;
+    }
+    final vivos = _d.movimientos.any(
+      (m) =>
+          deLaCuenta(m) &&
+          m.tipo != TipoMovimiento.apertura &&
+          m.tipo != TipoMovimiento.anulacion &&
+          libro.contraasientoDe(m.id) == null,
+    );
+    if (vivos) throw const ErrorFinanzas(mensajeBajaMsiConPagos);
+    final nuevos = <Movimiento>[];
+    for (final apertura in aperturas) {
+      try {
+        nuevos.add(
+          libro.anular(
+            apertura.id,
+            nuevoId: anulacionId,
+            motivo: motivo,
+            registradoPor: personaId ?? apertura.registradoPor,
+            registradoEn: _reloj(),
+          ),
+        );
+      } on ErrorLibro catch (e) {
+        throw ErrorFinanzas(e.mensaje);
+      }
+    }
+    _publicar(
+      _d.copiar(
+        movimientos: [..._d.movimientos, ...nuevos],
+        msi: _reemplazar(
+          _d.msi,
+          msi.copiar(activo: false),
+          (x) => x.id == msi.id,
+        ),
+        deudas: deuda == null
+            ? _d.deudas
+            : _reemplazar(
+                _d.deudas,
+                deuda.copiar(activa: false),
+                (x) => x.id == deuda.id,
+              ),
+      ),
+    );
+    return false;
   }
 
   @override

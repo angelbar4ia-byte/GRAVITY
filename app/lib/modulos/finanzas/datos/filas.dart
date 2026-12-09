@@ -74,6 +74,9 @@ abstract final class TablasFinanzas {
   /// en un libro (la que usa la RLS).
   static const puede = 'fin_puede';
 
+  /// RPC «Dar de baja el MSI» (migración 20261167, P-C12).
+  static const msiDarDeBaja = 'fin_msi_dar_de_baja';
+
   /// Función que crea el libro de una persona representada (papá).
   static const crearLibroRepresentado = 'fin_crear_libro_representado';
 

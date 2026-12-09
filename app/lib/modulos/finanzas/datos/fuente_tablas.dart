@@ -60,6 +60,8 @@ class FuenteTablasSupabase implements FuenteTablas {
         // `fin_emitir_aviso`: 22023 "se llegó al tope de 60 avisos al día".
         topeAlcanzado: e.code == '22023' && e.message.contains('tope'),
         repartoCambio: cambio,
+        codigoServidor: e.code,
+        mensajeServidor: e.message,
       );
     } catch (e) {
       if (esErrorDeRed(e)) throw ErrorFinanzas.conexion;

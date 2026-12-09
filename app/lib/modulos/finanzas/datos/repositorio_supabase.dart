@@ -24,6 +24,7 @@ import '../../../nucleo/cola/contrato_servidor.dart'
 import '../../../nucleo/contratos/roles.dart' show Modulo;
 import '../../../nucleo/seguridad/limpieza_local.dart' show claveCopiaLocal;
 import '../../../nucleo/seguridad/almacen_seguro.dart';
+import 'baja_msi.dart';
 import 'filas.dart';
 import 'filas_fase2.dart';
 import 'fuente_tablas.dart';
@@ -1015,6 +1016,35 @@ class RepositorioFinanzasSupabase implements RepositorioFinanzas {
     return siguen.isEmpty
         ? ResultadoEscritura.guardado
         : ResultadoEscritura.enCola;
+  }
+
+  @override
+  Future<bool> darDeBajaMsi({
+    required String msiId,
+    required String motivo,
+    required String anulacionId,
+  }) async {
+    final Object? respuesta;
+    try {
+      respuesta = await fuente.rpc(TablasFinanzas.msiDarDeBaja, {
+        'p_msi_id': msiId,
+        'p_motivo': motivo,
+        'p_anulacion_id': anulacionId,
+      });
+    } on ErrorFinanzas catch (e) {
+      // Sin señal se avisa tal cual; lo demás se traduce (sin códigos).
+      if (e.sinConexion) rethrow;
+      throw ErrorFinanzas(
+        mensajeDeBajaDeMsi(e.codigoServidor, e.mensajeServidor),
+      );
+    }
+    // El servidor cambió el MSI, su deuda y el libro: se vuelve a cargar.
+    try {
+      await cargar();
+    } catch (_) {
+      // La baja ya está hecha; la siguiente carga la trae.
+    }
+    return respuesta is Map && respuesta['ya_estaba'] == true;
   }
 
   @override

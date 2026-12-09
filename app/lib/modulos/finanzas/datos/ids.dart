@@ -78,6 +78,11 @@ abstract final class ClavesId {
   static String ficha(String libroId, String hoja, String idFicha) =>
       'ficha:$libroId:$hoja:${idFicha.trim().toLowerCase()}';
 
+  /// El contraasiento con que se da de baja una compra a meses (MSI). Una baja
+  /// por MSI: repetir la llamada (doble clic, reintento sin señal) manda el
+  /// mismo id y el servidor responde «ya estaba» en lugar de duplicar.
+  static String msiBaja(String msiId) => 'msi-baja:$msiId';
+
   /// El movimiento de una aportación de ahorro (reintentar no duplica).
   static String aportacion(String bolsaId, String semanaId) =>
       'aportacion:$bolsaId:$semanaId';

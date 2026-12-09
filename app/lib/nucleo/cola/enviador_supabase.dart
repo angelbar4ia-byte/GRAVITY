@@ -197,10 +197,8 @@ class EnviadorSupabase implements EnviadorOrdenado {
         // u otro dispositivo) pudo subir el disponible. Se reintenta y, a las
         // ~24 horas (límite propio, sin afectar el de 23503), queda en "Por
         // revisar" con un motivo ya redactado.
-        throw FaltaDependenciaEnvio(
-          tabla == 'fin_msi'
-              ? motivoLimiteMsiExcedido
-              : motivoLimiteTarjetaExcedido,
+        throw const FaltaDependenciaEnvio(
+          motivoLimiteTarjetaExcedido,
           motivoLegible: true,
           plazoMaximo: plazoLimiteTarjetaExcedido,
         );

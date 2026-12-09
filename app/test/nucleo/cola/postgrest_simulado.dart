@@ -168,6 +168,24 @@ class PostgrestSimulado {
     'fin_cierre_abonos': {'cierre_id': 'fin_cierres'},
   };
 
+  /// Llaves foráneas de la compra a meses (MSI) y de su vínculo con el estado de
+  /// cuenta. Solo se aplican con [exigirDependenciasDeMsi]: las pruebas que
+  /// mandan una ficha suelta no siembran su cuenta ni su deuda.
+  static const referenciasDeMsi = {
+    'fin_msi': {
+      'cuenta_pasivo_id': 'fin_cuentas',
+      'deuda_id': 'fin_deudas',
+      'tarjeta_deuda_id': 'fin_deudas',
+    },
+    'fin_deudas': {'cuenta_pasivo_id': 'fin_cuentas'},
+    'fin_vinculos_estado_cuenta': {'msi_id': 'fin_msi'},
+  };
+
+  /// `true`: el servidor exige que existan la cuenta y la deuda de un MSI (y el
+  /// MSI de su vínculo) como las llaves foráneas reales. El disparador del
+  /// límite (`FN001`) se evalúa **antes** que las llaves, como en Postgres.
+  bool exigirDependenciasDeMsi = false;
+
   /// No se comparan al decidir si un reenvío es el mismo contenido (el
   /// servidor las pone o las acepta distintas).
   static const _noSeComparan = {'creado_en', 'cerrado_en', 'libro_id'};
@@ -322,12 +340,25 @@ class PostgrestSimulado {
     // Disparador BEFORE INSERT del límite de tarjeta (D36): después de la
     // idempotencia (arriba: el mismo id no se reevalúa) y antes de las llaves
     // foráneas. Sin cifras en el mensaje.
+    // Una sentencia que falla se deshace entera (también lo que el disparador
+    // del límite descontó): se guarda para restaurarlo si falla una llave.
+    final disponibleAntes = {...disponiblePorTarjeta};
+    final disponibleMsiAntes = {...disponiblePorTarjetaDeuda};
     if (p.tabla == 'fin_movimientos') _revisarLimiteDeTarjeta(nueva);
     if (p.tabla == 'fin_msi') _revisarLimiteDeMsi(nueva);
     for (final MapEntry(key: columna, value: destino)
-        in (referencias[p.tabla] ?? const <String, String>{}).entries) {
+        in {
+          ...?referencias[p.tabla],
+          if (exigirDependenciasDeMsi) ...?referenciasDeMsi[p.tabla],
+        }.entries) {
       final valor = nueva[columna];
       if (valor != null && filas[destino]?['$valor'] == null) {
+        disponiblePorTarjeta
+          ..clear()
+          ..addAll(disponibleAntes);
+        disponiblePorTarjetaDeuda
+          ..clear()
+          ..addAll(disponibleMsiAntes);
         throw _ErrorDelServidor(
           '23503',
           'Falta ${destino.replaceFirst('fin_', '')} $valor '

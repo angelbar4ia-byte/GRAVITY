@@ -98,14 +98,6 @@ const motivoLimiteTarjetaExcedido =
     'Esta compra superó lo disponible de la tarjeta cuando se subió. Registra '
     'un abono y reintenta, o descártala.';
 
-/// Lo mismo para una **compra a meses (MSI)** nueva contra una tarjeta: se
-/// reintenta ~24 horas y, si el límite no la deja pasar, queda aquí. No quedó
-/// nada a medias en el servidor (ni cuenta ni deuda) y no se registró nada en el
-/// libro.
-const motivoLimiteMsiExcedido =
-    'Esta compra a meses superó lo disponible de la tarjeta cuando se subió. '
-    'No quedó nada registrado: registra un abono y reintenta, o descártala.';
-
 /// Cuánto se reintenta una compra que el servidor rechaza por superar lo
 /// disponible de la tarjeta (`FN001`) antes de pasarla a "Por revisar":
 /// **24 horas aproximadamente** (decisión del dueño, 10/dic/2026). Da tiempo a

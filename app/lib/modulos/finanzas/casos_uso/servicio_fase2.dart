@@ -7,6 +7,7 @@ library;
 
 import 'package:finanzas_dominio/finanzas_dominio.dart';
 
+import '../datos/baja_msi.dart';
 import '../datos/repositorio.dart';
 import '../importacion/lector_ficha.dart';
 import 'servicio_finanzas.dart';
@@ -404,6 +405,40 @@ class ServicioDeudasAhorro {
       apertura: armada.apertura,
     );
     return msi;
+  }
+
+  /// «Dar de baja el MSI» (P-C12, aprobada el 10/dic/2026): la compra a meses
+  /// se creó por error o ya no existe. El servidor agrega el contraasiento de
+  /// la apertura de su cuenta con el [motivo] (3 a 200 caracteres) y desactiva
+  /// el MSI y su deuda; **no borra nada**. Solo quien administra el libro.
+  /// **Necesita señal.** Si el MSI tiene pagos o ajustes vivos se rechaza: hay
+  /// que anular primero los pagos del MSI (decisión del dueño, 10/dic/2026; la
+  /// baja no anula pagos por su cuenta). Repetir la llamada no duplica nada
+  /// (el id del contraasiento es estable por MSI). Devuelve `true` si el MSI ya
+  /// estaba dado de baja.
+  Future<bool> darDeBajaMsi({
+    required String msiId,
+    required String motivo,
+  }) async {
+    final msi = _d.msi.where((m) => m.id == msiId).firstOrNull;
+    if (msi == null) {
+      throw const ErrorFinanzas('No existe esa compra a meses.');
+    }
+    base.exigirAdministrar(msi.libroId);
+    final limpio = motivo.trim();
+    if (limpio.length < motivoBajaMsiMinimo ||
+        limpio.length > motivoBajaMsiMaximo ||
+        !motivoValido(limpio)) {
+      throw const ErrorFinanzas(mensajeBajaMsiMotivo);
+    }
+    _exigirSenal();
+    final yaEstaba = await base.repositorio.darDeBajaMsi(
+      msiId: msiId,
+      motivo: limpio,
+      anulacionId: idEstable(ClavesId.msiBaja(msiId)),
+    );
+    base.avisarCambioDeLibro(msi.libroId);
+    return yaEstaba;
   }
 
   /// Pago de una deuda desde una cuenta (la hoja corta del teléfono). Si viene

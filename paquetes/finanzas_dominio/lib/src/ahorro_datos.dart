@@ -46,6 +46,23 @@ class Msi {
     this.via = ViaMsi.manual,
     this.pagadasAlCrear = 0,
   });
+
+  /// La misma ficha con [activo] cambiado (lo usa «Dar de baja el MSI»).
+  Msi copiar({bool? activo}) => Msi(
+    id: id,
+    libroId: libroId,
+    deudaId: deudaId,
+    tarjetaDeudaId: tarjetaDeudaId,
+    cuentaPasivoId: cuentaPasivoId,
+    comercio: comercio,
+    descripcion: descripcion,
+    fechaCompra: fechaCompra,
+    montoTotal: montoTotal,
+    mensualidades: mensualidades,
+    activo: activo ?? this.activo,
+    via: via,
+    pagadasAlCrear: pagadasAlCrear,
+  );
 }
 
 /// Cómo nació la ficha de una compra a meses (`fin_msi.via`): `manual` es una

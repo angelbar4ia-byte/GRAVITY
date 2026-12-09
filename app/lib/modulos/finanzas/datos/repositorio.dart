@@ -123,9 +123,19 @@ class ErrorFinanzas implements Exception {
     this.sinConexion = false,
     this.topeAlcanzado = false,
     this.repartoCambio = false,
+    this.codigoServidor,
+    this.mensajeServidor,
   });
 
   final String mensaje;
+
+  /// Código (SQLSTATE) con que el servidor rechazó la llamada, si fue él. **No
+  /// se muestra**: sirve para que quien llama traduzca el error a su propio
+  /// mensaje (p. ej. `mensajeDeBajaDeMsi`).
+  final String? codigoServidor;
+
+  /// Texto del servidor (tampoco se muestra).
+  final String? mensajeServidor;
 
   /// No hubo conexión con el servidor.
   final bool sinConexion;
@@ -269,6 +279,22 @@ abstract interface class RepositorioFinanzas {
     required Deuda deuda,
     required Msi msi,
     Movimiento? apertura,
+  });
+
+  /// «Dar de baja el MSI» (P-C12, migración 20261167): el servidor, en una sola
+  /// transacción, agrega el contraasiento de la apertura de la cuenta del MSI
+  /// con el [motivo] y desactiva el MSI y su deuda. **Necesita señal** (no va
+  /// por la cola: la persona confirma y el servidor responde de inmediato).
+  /// [anulacionId] lo genera el cliente: repetir la llamada con el mismo id no
+  /// duplica nada. Devuelve `true` si el MSI **ya estaba** dado de baja.
+  ///
+  /// Con pagos o ajustes vivos el servidor rechaza (22023): primero hay que
+  /// anular los pagos del MSI. Los errores llegan como [ErrorFinanzas] con un
+  /// mensaje en español y sin códigos.
+  Future<bool> darDeBajaMsi({
+    required String msiId,
+    required String motivo,
+    required String anulacionId,
   });
 
   /// Agrega un estado de cuenta (solo agregar; se corrige con otro).
