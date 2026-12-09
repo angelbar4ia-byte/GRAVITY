@@ -664,3 +664,15 @@ Decididas por el dueño al cerrar la tarjeta al límite (D35) y la lectura de es
 - **Alimentación, presupuesto simple (preguntas 1 y 2 y 3):** al cerrar la compra se **ofrece** un solo movimiento de Alimentación en el libro compartido de la casa, con confirmación. La lista resta **todo lo anotado** del monto semanal y muestra aparte lo ya gastado. Lo no comprado se conserva y pasa a la semana de hoy. Preguntas 4 a 9 siguen con la propuesta de la especificación, pendientes de confirmar.
 - **Conciliación con el estado de cuenta (10/dic/2026, P-C1 a P-C3):** una compra ya hecha que el banco autorizó pero que la regla de límite bloquea **no tiene excepción** (se registra un abono primero). Las tolerancias del emparejamiento quedan como propuso la especificación: gracia de 3 días antes del corte, ±3 días en compras y ±5 en pagos, 45 días de espera máxima y 20 % para «posible con diferencia». Las alertas llegan **al teléfono para ambos casos** (movimiento registrado que quedó fuera del estado y línea cobrada por el banco que no se capturó), siempre con frase fija sin cifras, comercios ni nombre de tarjeta. P-C4 a P-C10 siguen con la recomendación de la especificación, pendientes de confirmar.
 
+### D36 (continuación, 10/dic/2026): respuestas del dueño a las preguntas faltantes
+
+- **Conciliación (P-C4 a P-C8):**
+  - El aviso de «movimiento fuera del estado» llega a **todos los que escriben en el libro** (no solo a quien lo registró; esto cambia la recomendación de la especificación).
+  - Se acepta el tope de «no parece confiable» (6 o más comparables y más de la mitad fuera: no se avisa).
+  - La conciliación a mano sin PDF es «todos sin revisar» con «Todo lo demás sí sale», y se permite rectificar un límite disponible que no cuadra con una confirmación explícita.
+  - P-C7, P-C9 y P-C10 siguen con la recomendación escrita, pendientes de confirmar.
+- **Cola sin conexión:** una compra rechazada por el límite (`FN001`) pasa a «Por revisar» a las **24 horas** (límite propio para este caso).
+- **Servidor del límite:** se endurece `via='importacion'` con un vínculo real entre movimiento e importación, y se permite que el lector de PDF marque sus estados con otra vía, **en la misma tanda que el lector de PDF** (migración).
+- **Alimentación, presupuesto simple (preguntas 4 a 9):** el familiar ve solo el indicador «Cabe / Ya casi / Se pasó» y los precios de los renglones; la cuenta maestra lee en solo lectura. La tablet de la casa no agrega productos en esta tanda y el umbral de «Ya casi» es 10 % editable. **La lista del menú por ingrediente también resta del monto semanal** cuando exista menú (cambia la propuesta de la especificación; hay que evitar contar doble).
+- **Lector de PDF (P6 a P11):** **se aprueba el OCR local de Windows** para PDFs escaneados (cambia la recomendación, que era captura manual). Se aprueban las columnas nuevas informativas con cada corte (pago mínimo con mensualidades, IVA y límite de crédito) y la terminación de la tarjeta en su ficha. El orden de los otros bancos lo define el dueño después.
+

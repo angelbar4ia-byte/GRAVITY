@@ -20,6 +20,24 @@ class DetalleAvisoFinanzas extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    // Conciliación con el estado de cuenta (P-C3): frase fija, sin cifras,
+    // comercios ni nombre de tarjeta; el detalle se ve dentro de Finanzas.
+    for (final t in dom.TipoAvisoConciliacion.values) {
+      if (aviso.tipo == t.tipoDeAlerta) {
+        return Column(
+          key: ValueKey('detalle-aviso-${t.prefijoDeClave}'),
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(t.frase),
+            TextButton(
+              key: const ValueKey('detalle-aviso-abrir'),
+              onPressed: () => context.go('${Rutas.finanzas}/deudas'),
+              child: const Text('Abrir en Finanzas'),
+            ),
+          ],
+        );
+      }
+    }
     final datos = ref.watch(cargaFinanzasProvider).value?.datos;
     final ocultos = ref.watch(montosOcultosProvider);
     if (datos == null) return const _SinDetalle();

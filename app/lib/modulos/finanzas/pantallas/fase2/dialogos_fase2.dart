@@ -280,10 +280,6 @@ class _EstadoCuentaState extends ConsumerState<DialogoEstadoDeCuenta> {
         etiqueta: 'Intereses del periodo',
         obligatorio: false,
       ),
-      CampoPorcentaje(
-        controlador: _tasa,
-        etiqueta: 'Tasa anual (si la dice el estado)',
-      ),
       KeyedSubtree(
         key: const ValueKey('ec-limite-disponible'),
         child: CampoImporteConSigno(
@@ -291,6 +287,10 @@ class _EstadoCuentaState extends ConsumerState<DialogoEstadoDeCuenta> {
           etiqueta: 'Límite disponible (si lo dice el estado)',
           obligatorio: false,
         ),
+      ),
+      CampoPorcentaje(
+        controlador: _tasa,
+        etiqueta: 'Tasa anual (si la dice el estado)',
       ),
     ],
     alGuardar: () async {

@@ -80,6 +80,21 @@ class ServicioConciliacionEstado {
     }
   }
 
+  /// La hora de un vínculo nuevo: nunca antes ni igual al vínculo más reciente
+  /// de la tarjeta (con el reloj atrasado o dos cambios en el mismo instante, el
+  /// «más reciente» seguiría siendo el anterior).
+  DateTime _ahoraParaVinculos(String deudaId) {
+    var ultimo = base.ahora;
+    var hayMasNuevo = false;
+    for (final v in _d.vinculosEstadoCuenta) {
+      if (v.deudaId == deudaId && !v.registradoEn.isBefore(ultimo)) {
+        ultimo = v.registradoEn;
+        hayMasNuevo = true;
+      }
+    }
+    return hayMasNuevo ? ultimo.add(const Duration(milliseconds: 1)) : ultimo;
+  }
+
   Deuda _tarjeta(String deudaId) {
     final deuda = _d.deudas.where((d) => d.id == deudaId).firstOrNull;
     final cuenta = deuda?.cuentaPasivoId == null
@@ -260,7 +275,7 @@ class ServicioConciliacionEstado {
         deudaId: deudaId,
         corte: corte,
         registradoPor: base.personaId,
-        registradoEn: base.ahora,
+        registradoEn: _ahoraParaVinculos(deudaId),
         idVinculo: _idsDe(deudaId),
         idCorte: idEstable(
           ClavesId.corteConciliado(
@@ -409,7 +424,7 @@ class ServicioConciliacionEstado {
       deudaId: deudaId,
       corte: corte,
       registradoPor: base.personaId,
-      registradoEn: base.ahora,
+      registradoEn: _ahoraParaVinculos(deudaId),
       idVinculo: _idsDe(deudaId),
       idCorte: idEstable(
         ClavesId.corteConciliado(
@@ -469,7 +484,7 @@ class ServicioConciliacionEstado {
           (v) => v.deudaId == deudaId,
         ),
         registradoPor: base.personaId,
-        registradoEn: base.ahora,
+        registradoEn: _ahoraParaVinculos(deudaId),
         idVinculo: _idsDe(deudaId),
         nota: nota,
       ),

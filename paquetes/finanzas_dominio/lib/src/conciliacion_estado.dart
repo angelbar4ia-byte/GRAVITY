@@ -580,6 +580,14 @@ ConciliacionLista conciliarListaManual({
         ? ResultadoVinculo.enEspera
         : ResultadoVinculo.fuera;
     final como = marcado ? ComoVinculo.marcadoPorPersona : ComoVinculo.manual;
+    final previo = s.vinculo;
+    // Nada cambió frente a lo ya decidido en este corte: no se agrega otro.
+    if (previo != null &&
+        previo.fechaCorte == corte &&
+        previo.resultado == resultado &&
+        previo.como == como) {
+      continue;
+    }
     vinculos.add(
       VinculoEstadoCuenta(
         id: idVinculo(s.movimientoId, corte, resultado, como, s.vinculo?.id),

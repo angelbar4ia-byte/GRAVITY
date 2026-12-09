@@ -338,7 +338,7 @@ void main() {
       await m.servicio.conciliarManual(
         deudaId: m.deuda.id,
         corte: _corte,
-        noSalen: {idB, idC},
+        noSalen: {idB},
         desdeManual: Fecha(2026, 10, 1),
       );
       expect(m.repo.datos.vinculosEstadoCuenta, hasLength(n));

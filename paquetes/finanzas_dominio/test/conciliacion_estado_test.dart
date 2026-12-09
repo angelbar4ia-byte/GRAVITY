@@ -464,6 +464,39 @@ void main() {
       );
     });
 
+    test('repetir la misma conciliación no agrega vínculos nuevos', () {
+      final d = datos(extra: extra, estados: [estadoCorte]);
+      final lista = listaManualDeCorte(d, deudaId, corte, hoy: hoyTras);
+      final r = conciliarListaManual(
+        lista: lista,
+        noSalen: {'c'},
+        libroId: libroId,
+        deudaId: deudaId,
+        corte: corte,
+        registradoPor: 'ana',
+        registradoEn: DateTime.utc(2027, 1, 16, 10),
+        idVinculo: idVinculoDePrueba,
+        idCorte: 'corte-1',
+      );
+      final despues = d.copiar(
+        vinculosEstadoCuenta: r.vinculos,
+        cortesConciliados: [r.corte],
+      );
+      final otra = listaManualDeCorte(despues, deudaId, corte, hoy: hoyTras);
+      final r2 = conciliarListaManual(
+        lista: otra,
+        noSalen: {'c'},
+        libroId: libroId,
+        deudaId: deudaId,
+        corte: corte,
+        registradoPor: 'ana',
+        registradoEn: DateTime.utc(2027, 1, 16, 11),
+        idVinculo: idVinculoDePrueba,
+        idCorte: 'corte-2',
+      );
+      expect(r2.vinculos, isEmpty);
+    });
+
     test(
       '«Todo lo demás sí sale» sin marcar nada concilia todo y no alerta',
       () {
