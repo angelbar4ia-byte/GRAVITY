@@ -116,6 +116,10 @@ insert into public.fin_categorias (id, hogar_id, padre_id, nivel, nombre, natura
 insert into public.fin_cuentas (id, hogar_id, libro_id, nombre, tipo, categoria_id) values
   ('f8a00000-0000-4000-8000-000000000090', 'b0000000-0000-4000-8000-000000000001', null, 'Cuota anual de prueba', 'de_gasto', 'f8e00000-0000-4000-8000-000000000007');
 
+-- Una cuenta de gasto financiero SIN categoría: solo por ser de gasto financiero, su cargo es del banco (IVA, por ejemplo).
+insert into public.fin_cuentas (id, hogar_id, libro_id, nombre, tipo) values
+  ('f8a00000-0000-4000-8000-000000000095', 'b0000000-0000-4000-8000-000000000001', null, 'Gasto financiero de prueba', 'gasto_financiero');
+
 -- Nombres cortos para lo que se usa seguido (cuentas del seed y del escenario).
 -- Alimentación (gasto del hogar): c2000…0001; Intereses y comisiones (gasto financiero): c2000…0012.
 select pruebas.ok(
@@ -192,6 +196,18 @@ select pruebas.ok(pruebas.mov('gasto', 'f8a00000-0000-4000-8000-000000000031', '
 select pruebas.ok(pruebas.mov('gasto', 'f8a00000-0000-4000-8000-000000000041', 'c2000000-0000-4000-8000-000000000001', 1000000) is not null,
   '3: un MSI sin tarjeta ligada no resta de esta tarjeta');
 
+-- T3b: un MSI pagado de más (saldo negativo) no suma disponible: resta solo si su saldo es positivo.
+select pruebas.como_postgres();
+select pruebas.f_tarjeta(23, pruebas.libro_personal('ana@ejemplo.test'), 1000000);
+select pruebas.f_msi(24, 'f8a00000-0000-4000-8000-000000000023', 100000);
+select pruebas.como('ana@ejemplo.test');
+select pruebas.ok(pruebas.mov('pago_deuda', 'f8a00000-0000-4000-8000-000000000001', 'f8a00000-0000-4000-8000-000000000024', 150000) is not null,
+  '3: se paga de más un MSI de $1,000.00 (queda con saldo negativo de $500.00)');
+select pruebas.falla($$select pruebas.mov('gasto', 'f8a00000-0000-4000-8000-000000000023', 'c2000000-0000-4000-8000-000000000001', 1000001)$$,
+  '3: el saldo negativo de un MSI no aumenta lo disponible: $10,000.01 no cabe', 'FN001');
+select pruebas.ok(pruebas.mov('gasto', 'f8a00000-0000-4000-8000-000000000023', 'c2000000-0000-4000-8000-000000000001', 1000000) is not null,
+  '3: … y $10,000.00 sí');
+
 -- ================================================================= 4. Sobregiro (disponible negativo)
 -- T5: límite $10,000.00, saldo $9,900.00; el banco cobra $300.00 de intereses (un cargo del banco pasa): $200.00 sobre el límite.
 select pruebas.como_postgres();
@@ -249,6 +265,18 @@ select pruebas.ok(pruebas.mov('pago_deuda', 'f8a00000-0000-4000-8000-00000000000
 select pruebas.falla($$select pruebas.mov('gasto', 'f8a00000-0000-4000-8000-000000000081', 'c2000000-0000-4000-8000-000000000001', 1)$$,
   '6: … pero no libera nada hasta confirmarse', 'FN001');
 
+-- T7b: un abono pendiente ni libera ni ocupa: una tarjeta vacía con un abono pendiente sigue teniendo exactamente su límite.
+select pruebas.como_postgres();
+select pruebas.f_tarjeta(82, pruebas.libro_personal('ana@ejemplo.test'), 1000000);
+select pruebas.como('ana@ejemplo.test');
+select pruebas.ok(pruebas.mov('pago_deuda', 'f8a00000-0000-4000-8000-000000000001', 'f8a00000-0000-4000-8000-000000000082', 500000,
+                              p_estado => 'pendiente') is not null,
+  '6: un abono pendiente a una tarjeta sin saldo se registra');
+select pruebas.falla($$select pruebas.mov('gasto', 'f8a00000-0000-4000-8000-000000000082', 'c2000000-0000-4000-8000-000000000001', 1000001)$$,
+  '6: el abono pendiente no libera nada: $10,000.01 no cabe', 'FN001');
+select pruebas.ok(pruebas.mov('gasto', 'f8a00000-0000-4000-8000-000000000082', 'c2000000-0000-4000-8000-000000000001', 1000000) is not null,
+  '6: … ni ocupa nada: el límite completo ($10,000.00) se puede comprar');
+
 -- ================================================================= 7. Excepciones del dominio
 -- T8: disponible cero (saldo = límite). Todo lo que NO es compra pasa por encima del límite.
 select pruebas.como_postgres();
@@ -261,8 +289,8 @@ select pruebas.falla($$select pruebas.mov('gasto', 'f8a00000-0000-4000-8000-0000
   '7: control: una categoría que no es de cargos (Mascotas) tampoco pasa', 'FN001');
 select pruebas.ok(pruebas.mov('gasto', 'f8a00000-0000-4000-8000-000000000091', 'c2000000-0000-4000-8000-000000000012', 45000) is not null,
   '7: intereses (cuenta de gasto financiero) pasan');
-select pruebas.ok(pruebas.mov('gasto', 'f8a00000-0000-4000-8000-000000000091', 'c2000000-0000-4000-8000-000000000012', 7200) is not null,
-  '7: el IVA de los intereses (también contra la cuenta de gasto financiero) pasa');
+select pruebas.ok(pruebas.mov('gasto', 'f8a00000-0000-4000-8000-000000000091', 'f8a00000-0000-4000-8000-000000000095', 7200) is not null,
+  '7: el IVA de los intereses, contra una cuenta de gasto financiero sin categoría, pasa solo por ser gasto financiero');
 select pruebas.ok(pruebas.mov('gasto', 'f8a00000-0000-4000-8000-000000000091', 'c2000000-0000-4000-8000-000000000001', 20000,
                               p_categoria => 'f8e00000-0000-4000-8000-000000000002') is not null,
   '7: una comisión por la categoría (Banco de ejemplo › Comisión por manejo) pasa aunque el destino sea una cuenta común');
@@ -331,6 +359,25 @@ select pruebas.ok(pruebas.mov('gasto', 'f8a00000-0000-4000-8000-000000000101', '
   '8: … tampoco sin ON CONFLICT: el servidor devuelve la fila ya guardada sin insertar y sin error');
 select pruebas.igual((select count(*)::int from public.fin_movimientos where id = 'f8f00000-0000-4000-8000-000000000101'), 1,
   '8: sigue una sola fila con ese id');
+-- Defensa en profundidad: aunque fin_a_validar no estuviera, este disparador tampoco reevalúa un id que ya existe
+-- (sin ese disparador los libros los pondría el servidor: aquí se mandan a mano, como postgres).
+select pruebas.como_postgres();
+alter table public.fin_movimientos disable trigger fin_a_validar;
+select pruebas.igual(pruebas.afecta($$insert into public.fin_movimientos (id, hogar_id, tipo, fecha, registrado_en, cuenta_origen_id,
+    cuenta_destino_id, libro_origen_id, monto_centavos, realizado_por, registrado_por)
+  values ('f8f00000-0000-4000-8000-000000000101', 'b0000000-0000-4000-8000-000000000001', 'gasto', '2026-12-09', '2026-12-09 12:00-06',
+          'f8a00000-0000-4000-8000-000000000101', 'c2000000-0000-4000-8000-000000000001', pruebas.libro_personal('ana@ejemplo.test'),
+          600000, pruebas.id_persona('ana@ejemplo.test'), pruebas.id_persona('ana@ejemplo.test'))
+  on conflict (id) do nothing$$), 0,
+  '8: sin fin_a_validar, el reenvío idéntico con ON CONFLICT tampoco se rechaza por el límite');
+select pruebas.falla($$insert into public.fin_movimientos (id, hogar_id, tipo, fecha, registrado_en, cuenta_origen_id,
+    cuenta_destino_id, libro_origen_id, monto_centavos, realizado_por, registrado_por)
+  values ('f8f00000-0000-4000-8000-000000000101', 'b0000000-0000-4000-8000-000000000001', 'gasto', '2026-12-09', '2026-12-09 12:00-06',
+          'f8a00000-0000-4000-8000-000000000101', 'c2000000-0000-4000-8000-000000000001', pruebas.libro_personal('ana@ejemplo.test'),
+          1, pruebas.id_persona('ana@ejemplo.test'), pruebas.id_persona('ana@ejemplo.test'))$$,
+  '8: … y el mismo id sin ON CONFLICT lo detiene la llave primaria (23505), no se cuela', '23505');
+alter table public.fin_movimientos enable trigger fin_a_validar;
+select pruebas.como('ana@ejemplo.test');
 -- El mismo id con OTRO contenido no es un reenvío: no se cuela ni se reevalúa (23505 antes que el límite).
 select pruebas.falla($$select pruebas.mov('gasto', 'f8a00000-0000-4000-8000-000000000101', 'c2000000-0000-4000-8000-000000000001', 1,
                                           p_id => 'f8f00000-0000-4000-8000-000000000101')$$,
