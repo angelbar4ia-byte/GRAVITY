@@ -1,6 +1,7 @@
 // Ayudas para las pruebas por estilo (Fase 4). No es una prueba.
 
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/misc.dart' show Override;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:gravity/diseno/diseno.dart';
 
@@ -15,12 +16,14 @@ Future<void> montarConEstilo(
   required Brightness brillo,
   bool altoContraste = false,
   Densidad? densidad,
+  List<Override> overrides = const [],
 }) async {
   await montar(
     tester,
     home,
     overrides: [
       if (densidad != null) densidadBaseProvider.overrideWithValue(densidad),
+      ...overrides,
     ],
   );
   final c = contenedorDe(tester, find.byWidget(home));

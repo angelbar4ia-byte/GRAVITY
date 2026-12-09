@@ -13,10 +13,14 @@ void main() {
 
   group('Estilo Glass: catálogo y valores', () {
     test(
-      'se ofrece con día y noche; Bento está en pausa y Swagger no existe',
+      'se ofrece con día y noche; Bento se ofrece también y Swagger no existe',
       () {
-        expect(estilosIncluidos.map((e) => e.id), ['futurista', 'glass']);
-        expect(estilosEnPausa.map((e) => e.id), ['bento']);
+        expect(estilosIncluidos.map((e) => e.id), [
+          'futurista',
+          'glass',
+          'bento',
+        ]);
+        expect(estilosEnPausa, isEmpty);
         expect(estiloPorId('glass'), estiloGlass);
         expect(estiloPorId('swagger'), estiloPorDefecto);
         expect(estiloGlass.dia.brillo, Brightness.light);

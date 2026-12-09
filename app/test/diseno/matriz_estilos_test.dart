@@ -9,7 +9,11 @@ import 'ayuda_pruebas.dart';
 /// de noche, sin desbordes con letra al doble a 360 dp y a 900 dp, y con las
 /// guías de accesibilidad de Flutter (zona táctil de 48 dp, etiquetas y
 /// contraste del texto).
+///
+/// Las pantallas de Apariencia se montan con una persona en pantalla: sin ella
+/// es la tablet de la casa, que no muestra el estilo por módulo.
 void main() {
+  final persona = personaEnPantallaProvider.overrideWithValue('ana');
   final pantallas = <(String, Widget Function())>[
     ('gadgets', () => Scaffold(body: muestraDeGadgets())),
     (
@@ -18,6 +22,15 @@ void main() {
         body: SingleChildScrollView(
           padding: EdgeInsets.all(16),
           child: SeccionApariencia(),
+        ),
+      ),
+    ),
+    (
+      'estilo por módulo',
+      () => const Scaffold(
+        body: SingleChildScrollView(
+          padding: EdgeInsets.all(16),
+          child: SeccionEstiloPorModulo(),
         ),
       ),
     ),
@@ -46,6 +59,7 @@ void main() {
                 densidad: tamano.width >= 900
                     ? Densidad.compacta
                     : Densidad.comoda,
+                overrides: [persona],
               );
               await tester.pump(const Duration(milliseconds: 300));
             });
@@ -66,6 +80,7 @@ void main() {
             crear(),
             estilo: estilo,
             brillo: brillo,
+            overrides: [persona],
           );
           await expectLater(tester, meetsGuideline(androidTapTargetGuideline));
           await expectLater(tester, meetsGuideline(labeledTapTargetGuideline));

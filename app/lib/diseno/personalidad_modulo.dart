@@ -26,14 +26,84 @@ enum Submodulo {
 }
 
 /// Opción de Ajustes › Apariencia para cada módulo (sección 5).
-///
-/// "Elegir otro estilo" llega con los demás estilos en la Fase 4.
 enum OpcionPersonalidad {
   /// La de la tabla de la sección 5.
   automatica,
 
   /// Igual al estilo global; conserva las excepciones por función.
   igualAlEstilo,
+
+  /// Otro estilo del catálogo solo para este módulo (decisión del dueño,
+  /// 9/dic/2026). Como "igual al estilo", no lleva el acento ni el ritmo de la
+  /// personalidad y conserva las excepciones por función (alto contraste de la
+  /// bici, Cuidados siempre claro); el estilo elegido es [EleccionModulo.estiloId].
+  otroEstilo,
+}
+
+/// A qué se aplica una elección: un módulo entero o uno de sus submódulos.
+@immutable
+class DestinoPersonalidad {
+  const DestinoPersonalidad(this.modulo, [this.submodulo]);
+
+  /// Módulo; si hay [submodulo], es el suyo (`submodulo.modulo`).
+  final Modulo modulo;
+  final Submodulo? submodulo;
+
+  /// Identificador estable para guardar la elección (`finanzas`,
+  /// `habitos.bici`).
+  String get id =>
+      submodulo == null ? modulo.name : '${modulo.name}.${submodulo!.name}';
+
+  /// La personalidad automática de la sección 5 de este destino.
+  PersonalidadModulo get automatica =>
+      PersonalidadModulo.automatica(modulo, submodulo);
+
+  /// Todos los destinos: cada módulo y cada submódulo.
+  static final List<DestinoPersonalidad> todos = List.unmodifiable([
+    for (final m in Modulo.values) DestinoPersonalidad(m),
+    for (final s in Submodulo.values) DestinoPersonalidad(s.modulo, s),
+  ]);
+
+  @override
+  bool operator ==(Object other) =>
+      other is DestinoPersonalidad &&
+      other.modulo == modulo &&
+      other.submodulo == submodulo;
+
+  @override
+  int get hashCode => Object.hash(modulo, submodulo);
+
+  @override
+  String toString() => 'DestinoPersonalidad($id)';
+}
+
+/// Lo que se eligió para un destino: la [opcion] y, con
+/// [OpcionPersonalidad.otroEstilo], el id del estilo.
+@immutable
+class EleccionModulo {
+  const EleccionModulo(this.opcion, {this.estiloId})
+    : assert(
+        (opcion == OpcionPersonalidad.otroEstilo) == (estiloId != null),
+        'Solo "otro estilo" lleva el id del estilo',
+      );
+
+  static const automatica = EleccionModulo(OpcionPersonalidad.automatica);
+  static const igualAlEstilo = EleccionModulo(OpcionPersonalidad.igualAlEstilo);
+
+  final OpcionPersonalidad opcion;
+  final String? estiloId;
+
+  @override
+  bool operator ==(Object other) =>
+      other is EleccionModulo &&
+      other.opcion == opcion &&
+      other.estiloId == estiloId;
+
+  @override
+  int get hashCode => Object.hash(opcion, estiloId);
+
+  @override
+  String toString() => 'EleccionModulo($opcion, $estiloId)';
 }
 
 @immutable
@@ -230,7 +300,8 @@ class PersonalidadModulo {
     final auto = automatica(modulo, submodulo);
     return switch (opcion) {
       OpcionPersonalidad.automatica => auto,
-      OpcionPersonalidad.igualAlEstilo => auto.soloExcepciones(),
+      OpcionPersonalidad.igualAlEstilo ||
+      OpcionPersonalidad.otroEstilo => auto.soloExcepciones(),
     };
   }
 

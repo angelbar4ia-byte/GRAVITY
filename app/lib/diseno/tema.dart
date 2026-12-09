@@ -10,6 +10,7 @@ import 'package:flutter/material.dart';
 
 import 'contraste.dart';
 import 'estilo.dart';
+import 'garantia_contraste.dart';
 import 'personalidad_modulo.dart';
 import 'superficies.dart';
 import 'valores_diseno.dart';
@@ -39,9 +40,15 @@ ValoresDiseno valoresPara({
   final valores = personalidad.aplicar(base);
   // Modo alto (P6): 7:1 en todo, sin adornos; después de la personalidad, para
   // que su acento tampoco baje el contraste.
-  return altoContrasteGlobal
-      ? valoresAltoContraste(valores).copyWith(decoracion: false)
-      : valores;
+  if (altoContrasteGlobal) {
+    return valoresAltoContraste(valores).copyWith(decoracion: false);
+  }
+  // Sección 20: si un estilo (o su combinación con la personalidad) no llega
+  // al contraste mínimo, ese módulo usa su variante de alto contraste.
+  if (!cumpleContrasteMinimo(valores)) {
+    return valoresAltoContraste(valores).copyWith(decoracion: false);
+  }
+  return valores;
 }
 
 /// Atajo: valores + tema en un paso.

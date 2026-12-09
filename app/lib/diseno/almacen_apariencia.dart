@@ -12,6 +12,7 @@ library;
 import 'package:flutter/material.dart';
 
 import 'modo_claro_oscuro.dart';
+import 'personalidad_modulo.dart';
 import 'solar.dart';
 
 abstract interface class AlmacenApariencia {
@@ -50,6 +51,11 @@ abstract final class CampoApariencia {
   static const horario = 'horario';
   static const lugar = 'lugar';
   static const altoContraste = 'alto_contraste';
+
+  /// Elección de personalidad de un módulo o submódulo (`personalidad.<id>`,
+  /// por ejemplo `personalidad.finanzas` o `personalidad.habitos.bici`). Se
+  /// guarda solo si no es la automática. Ver `eleccionATexto`.
+  static String personalidad(String idDestino) => 'personalidad.$idDestino';
 }
 
 String horarioATexto(HorarioClaro h) {
@@ -106,4 +112,28 @@ void guardarPreferenciaClaroOscuro(
     ..guardar(clave, CampoApariencia.modo, p.modo.name)
     ..guardar(clave, CampoApariencia.horario, horarioATexto(p.horario))
     ..guardar(clave, CampoApariencia.lugar, p.lugar.id);
+}
+
+/// Texto que se guarda de una elección: `igual`, `otro:<estilo>`; la
+/// automática no se guarda (`null`).
+String? eleccionATexto(EleccionModulo e) => switch (e.opcion) {
+  OpcionPersonalidad.automatica => null,
+  OpcionPersonalidad.igualAlEstilo => 'igual',
+  OpcionPersonalidad.otroEstilo => 'otro:${e.estiloId}',
+};
+
+/// Lee una elección guardada; `null` si falta o no se entiende (se queda la
+/// automática).
+EleccionModulo? eleccionDeTexto(String? texto) {
+  if (texto == null) return null;
+  if (texto == 'igual') {
+    return const EleccionModulo(OpcionPersonalidad.igualAlEstilo);
+  }
+  if (texto.startsWith('otro:') && texto.length > 5) {
+    return EleccionModulo(
+      OpcionPersonalidad.otroEstilo,
+      estiloId: texto.substring(5),
+    );
+  }
+  return null;
 }

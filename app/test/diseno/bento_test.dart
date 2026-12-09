@@ -10,12 +10,11 @@ import 'ayuda_pruebas.dart';
 
 void main() {
   group('Estilo Bento: valores', () {
-    test('está en pausa (D27): existe pero no se ofrece', () {
-      expect(estilosIncluidos.map((e) => e.id), isNot(contains('bento')));
-      expect(estilosEnPausa, [estiloBento]);
-      // Quien lo tuviera guardado vuelve al Futurista.
-      expect(estiloPorId('bento'), estiloFuturista);
-      expect(estiloPorId('bento', catalogo: estilosEnPausa), estiloBento);
+    test('se ofrece (retomado el 9/dic/2026) y ya no hay estilos en pausa', () {
+      expect(estilosIncluidos.map((e) => e.id), contains('bento'));
+      expect(estilosEnPausa, isEmpty);
+      // Quien lo tuviera guardado lo conserva.
+      expect(estiloPorId('bento'), estiloBento);
       expect(estiloBento.dia.brillo, Brightness.light);
       expect(estiloBento.noche.brillo, Brightness.dark);
       expect(estiloPorDefecto, estiloFuturista);
@@ -253,9 +252,8 @@ void main() {
       expect(find.byType(CuadriculaBento), findsNothing);
     });
 
-    testWidgets('Apariencia: la vista previa de Bento es una cuadrícula', (
-      tester,
-    ) async {
+    testWidgets('Apariencia: Bento se ofrece y su vista previa, de día y de '
+        'noche, es una cuadrícula', (tester) async {
       fijarVentana(tester, const Size(1000, 1400));
       await montarConEstilo(
         tester,
@@ -263,8 +261,23 @@ void main() {
         estilo: estiloBento,
         brillo: Brightness.light,
       );
-      expect(find.byType(CuadriculaBento), findsOneWidget);
-      expect(find.text('Bento'), findsNothing); // no se ofrece
+      expect(find.byKey(const ValueKey('estilo-bento')), findsOneWidget);
+      expect(find.text('Bento'), findsOneWidget);
+      // Una cuadrícula en la vista previa de día y otra en la de noche.
+      expect(
+        find.descendant(
+          of: find.byKey(const ValueKey('vista-previa-dia')),
+          matching: find.byType(CuadriculaBento),
+        ),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(
+          of: find.byKey(const ValueKey('vista-previa-noche')),
+          matching: find.byType(CuadriculaBento),
+        ),
+        findsOneWidget,
+      );
     });
 
     testWidgets('el núcleo de Bento respira y se detiene con reducir '

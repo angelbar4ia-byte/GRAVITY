@@ -38,7 +38,9 @@ class TemaModulo extends ConsumerWidget {
         ? ref.watch(personalidadSubmoduloProvider(sub))
         : ref.watch(personalidadProvider(modulo));
     final tema = temaPara(
-      estilo: ref.watch(estiloProvider),
+      estilo: ref.watch(
+        estiloDestinoProvider(DestinoPersonalidad(modulo, sub)),
+      ),
       brillo: brilloGlobal(context, ref),
       personalidad: personalidad,
       densidadBase: ref.watch(densidadBaseProvider),

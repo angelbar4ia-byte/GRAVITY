@@ -618,3 +618,13 @@ El papá del dueño falleció (7/dic/2026). El dueño decidió **dejar todo lo d
 
 **Pendiente menor:** «Personalidad por módulo» y «Personas y roles» siguen nombrando Cuidados; el control de la laptop conserva «cuidados» en su lista cerrada; la documentación generada de la API sigue describiendo las funciones de Papá; el interruptor no está sincronizado por el servidor (reactivar en el teléfono de la cuidadora exige hacerlo desde un equipo con el dueño). Especificaciones relacionadas en pausa: `docs/specs/fase-8-cuidados-ejercicio-en-cama.md`.
 
+---
+
+## D33. Bento retomado y «Elegir otro estilo» por módulo — confirmada (9/dic/2026)
+
+- **Bento vuelve a ofrecerse** (revierte la pausa de D27): aparece en Ajustes › Apariencia junto a Futurista y Glass, con vista previa de día y de noche. Cumple la misma regla de contraste y letra grande; no esmerila en ningún equipo.
+- **Elegir otro estilo por módulo:** cada módulo y submódulo tiene tres opciones: Automática, Igual al estilo global y Elegir otro estilo (se guarda por persona, sin datos sensibles). El estilo elegido no lleva el acento de la personalidad, y se conservan las excepciones por función (la bici y el entrenamiento, alto contraste; Cuidados, claro y sin decoración, mientras esté conectado). Si un estilo no llega al contraste en un módulo, ese módulo cae a alto contraste. La tablet de la casa no ve esta pantalla.
+- **«El sport» queda por definir:** el dueño pidió «el sport» sin más detalle. La especificación `docs/specs/fase-8-estilo-sport.md` propone tres formas y recomienda la A (estilo `sport` con las fuentes que ya hay); trae 9 preguntas para el dueño. **No se construye hasta que las responda.** El estilo Swagger sigue eliminado (D27).
+- **Sin aprobar:** una fuente condensada nueva (Barlow Condensed, licencia sin verificar).
+- **No verificado:** nada se probó en el Galaxy A52, la tablet ni la laptop.
+

@@ -4,6 +4,7 @@
 /// `import 'package:gravity/diseno/diseno.dart';`
 library;
 
+export 'ajustes/pantalla_estilo_por_modulo.dart';
 export 'ajustes/seccion_apariencia.dart';
 export 'almacen_apariencia.dart';
 export 'componentes/aviso_deshacer.dart';
@@ -35,6 +36,7 @@ export 'estilos/bento.dart';
 export 'estilos/futurista.dart';
 export 'estilos/glass.dart';
 export 'formato.dart';
+export 'garantia_contraste.dart';
 export 'gadgets/barra_limite.dart';
 export 'gadgets/bolsa_ahorro.dart';
 export 'gadgets/escalera_fondo.dart';

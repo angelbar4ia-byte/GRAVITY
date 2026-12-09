@@ -5,6 +5,9 @@ import 'package:gravity/nucleo/contratos/roles.dart';
 
 import 'ayuda_pruebas.dart';
 
+/// Una persona frente a la pantalla (sin ella, es la tablet de la casa).
+final _ana = personaEnPantallaProvider.overrideWithValue('ana');
+
 const _pantalla = Scaffold(
   body: SingleChildScrollView(
     padding: EdgeInsets.all(16),
@@ -22,6 +25,7 @@ void main() {
       expect(tester.takeException(), isNull);
       expect(find.text('Futurista'), findsOneWidget);
       expect(find.text('Glass'), findsOneWidget);
+      expect(find.text('Bento'), findsOneWidget);
       expect(find.byKey(const ValueKey('texto-sol')), findsOneWidget);
       await tester.ensureVisible(
         find.byKey(const ValueKey('modo-automaticoPorHora')),
@@ -51,9 +55,17 @@ void main() {
     expect(find.byKey(const ValueKey('horario-inicio')), findsNothing);
   });
 
-  testWidgets('la personalidad por módulo se puede fijar', (tester) async {
-    fijarVentana(tester, const Size(1440, 900));
-    await montar(tester, _pantalla);
+  testWidgets('la personalidad por módulo se fija en su propia pantalla', (
+    tester,
+  ) async {
+    fijarVentana(tester, const Size(1440, 1200));
+    await montar(tester, _pantalla, overrides: [_ana]);
+    await tester.ensureVisible(
+      find.byKey(const ValueKey('abrir-estilo-por-modulo')),
+    );
+    await tester.tap(find.byKey(const ValueKey('abrir-estilo-por-modulo')));
+    await tester.pumpAndSettle();
+    expect(find.byType(PantallaEstiloPorModulo), findsOneWidget);
     expect(
       find.text('Clara y cálida · siempre en alto contraste'),
       findsOneWidget,
@@ -64,10 +76,12 @@ void main() {
     await tester.tap(find.text('Igual al estilo').last);
     await tester.pumpAndSettle();
 
-    final c = contenedorDe(tester, find.byType(SeccionApariencia));
+    final c = contenedorDe(tester, find.byType(PantallaEstiloPorModulo));
     expect(
-      c.read(opcionesPersonalidadProvider)[Modulo.finanzas],
-      OpcionPersonalidad.igualAlEstilo,
+      c.read(opcionesPersonalidadProvider)[const DestinoPersonalidad(
+        Modulo.finanzas,
+      )],
+      EleccionModulo.igualAlEstilo,
     );
     expect(
       c.read(personalidadProvider(Modulo.finanzas)),

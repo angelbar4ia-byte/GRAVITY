@@ -21,6 +21,7 @@ import '../nucleo/contratos/roles.dart';
 import 'almacen_apariencia.dart';
 import 'estilo.dart';
 import 'estilos/catalogo.dart';
+import 'garantia_contraste.dart';
 import 'modo_claro_oscuro.dart';
 import 'personalidad_modulo.dart';
 import 'solar.dart';
@@ -101,9 +102,19 @@ final claveAparienciaProvider = Provider<String>(
   (ref) => ref.watch(personaEnPantallaProvider) ?? claveHogar,
 );
 
-/// Estilos que se pueden elegir (Futurista y Glass).
+/// Estilos que se pueden elegir (Futurista, Glass y Bento).
 final estilosDisponiblesProvider = Provider<List<Estilo>>(
   (ref) => estilosIncluidos,
+);
+
+/// Estilos que se pueden dar a **un módulo** («Elegir otro estilo»): los
+/// disponibles que cumplen el contraste mínimo de día y de noche
+/// ([estiloCumpleContraste]). Ningún módulo puede quedar con uno que no.
+final estilosParaModulosProvider = Provider<List<Estilo>>(
+  (ref) => [
+    for (final estilo in ref.watch(estilosDisponiblesProvider))
+      if (estiloCumpleContraste(estilo)) estilo,
+  ],
 );
 
 /// Estilo global. Cambiarlo no reinicia la app: los temas se recalculan.
@@ -239,18 +250,93 @@ Brightness brilloGlobal(BuildContext context, WidgetRef ref) =>
 
 // --- Capa 3: personalidad ----------------------------------------------------
 
-/// Opción elegida por módulo en Ajustes › Apariencia (por defecto, automática).
+/// Lo elegido en Ajustes › Apariencia para cada módulo y submódulo (por
+/// defecto, automática). Es **por persona**: se guarda en el mismo almacén de
+/// apariencia que el estilo global y no lleva nada sensible (una opción y el id
+/// de un estilo).
+///
+/// Un submódulo sin elección propia hereda la de su módulo
+/// ([eleccionEfectiva]).
 final opcionesPersonalidadProvider =
-    NotifierProvider<OpcionesPersonalidad, Map<Modulo, OpcionPersonalidad>>(
-      OpcionesPersonalidad.new,
-    );
+    NotifierProvider<
+      OpcionesPersonalidad,
+      Map<DestinoPersonalidad, EleccionModulo>
+    >(OpcionesPersonalidad.new);
 
-class OpcionesPersonalidad extends Notifier<Map<Modulo, OpcionPersonalidad>> {
+/// La elección que rige en [destino]: la propia o, en un submódulo, la de su
+/// módulo; sin ninguna, la automática.
+EleccionModulo eleccionEfectiva(
+  Map<DestinoPersonalidad, EleccionModulo> elecciones,
+  DestinoPersonalidad destino,
+) {
+  final propia = elecciones[destino];
+  if (propia != null) return propia;
+  if (destino.submodulo != null) {
+    return elecciones[DestinoPersonalidad(destino.modulo)] ??
+        EleccionModulo.automatica;
+  }
+  return EleccionModulo.automatica;
+}
+
+class OpcionesPersonalidad
+    extends Notifier<Map<DestinoPersonalidad, EleccionModulo>> {
   @override
-  Map<Modulo, OpcionPersonalidad> build() => const {};
+  Map<DestinoPersonalidad, EleccionModulo> build() {
+    final almacen = ref.watch(almacenAparienciaProvider);
+    final clave = ref.watch(claveAparienciaProvider);
+    final estilos = ref.watch(estilosParaModulosProvider);
+    final elecciones = <DestinoPersonalidad, EleccionModulo>{};
+    for (final destino in DestinoPersonalidad.todos) {
+      final guardada = eleccionDeTexto(
+        almacen.leer(clave, CampoApariencia.personalidad(destino.id)),
+      );
+      if (guardada == null) continue;
+      if (guardada.opcion == OpcionPersonalidad.otroEstilo &&
+          !estilos.any((e) => e.id == guardada.estiloId)) {
+        // El estilo ya no existe o ya no cumple el contraste: el módulo vuelve
+        // al estilo global (no se pierde la elección de "otro estilo" a medias).
+        elecciones[destino] = EleccionModulo.igualAlEstilo;
+        continue;
+      }
+      elecciones[destino] = guardada;
+    }
+    return elecciones;
+  }
 
-  void fijar(Modulo modulo, OpcionPersonalidad opcion) =>
-      state = {...state, modulo: opcion};
+  /// Fija la opción de un módulo o, con [submodulo], de uno de sus submódulos,
+  /// y la guarda para la persona en pantalla.
+  ///
+  /// Con [OpcionPersonalidad.otroEstilo] hace falta [estiloId] de un estilo de
+  /// [estilosParaModulosProvider]; si no lo es, no cambia nada y regresa
+  /// `false`. GRAVITY (la pantalla principal) es el estilo global y no admite
+  /// otro estilo.
+  bool fijar(
+    Modulo modulo,
+    OpcionPersonalidad opcion, {
+    Submodulo? submodulo,
+    String? estiloId,
+  }) {
+    if (opcion == OpcionPersonalidad.otroEstilo) {
+      final valido =
+          modulo != Modulo.gravity &&
+          ref.read(estilosParaModulosProvider).any((e) => e.id == estiloId);
+      if (!valido) return false;
+    }
+    final destino = DestinoPersonalidad(modulo, submodulo);
+    final eleccion = EleccionModulo(
+      opcion,
+      estiloId: opcion == OpcionPersonalidad.otroEstilo ? estiloId : null,
+    );
+    state = {...state, destino: eleccion};
+    ref
+        .read(almacenAparienciaProvider)
+        .guardar(
+          ref.read(claveAparienciaProvider),
+          CampoApariencia.personalidad(destino.id),
+          eleccionATexto(eleccion),
+        );
+    return true;
+  }
 }
 
 /// Personalidad de un módulo.
@@ -258,28 +344,47 @@ final personalidadProvider = Provider.family<PersonalidadModulo, Modulo>((
   ref,
   modulo,
 ) {
-  final opcion = ref.watch(
-    opcionesPersonalidadProvider.select(
-      (m) => m[modulo] ?? OpcionPersonalidad.automatica,
-    ),
+  final destino = DestinoPersonalidad(modulo);
+  final eleccion = ref.watch(
+    opcionesPersonalidadProvider.select((m) => eleccionEfectiva(m, destino)),
   );
-  return PersonalidadModulo.resolver(modulo, opcion: opcion);
+  return PersonalidadModulo.resolver(modulo, opcion: eleccion.opcion);
 });
 
-/// Personalidad de un submódulo (usa la opción de su módulo).
+/// Personalidad de un submódulo (si no tiene elección propia, la de su módulo).
 final personalidadSubmoduloProvider =
     Provider.family<PersonalidadModulo, Submodulo>((ref, submodulo) {
-      final opcion = ref.watch(
+      final destino = DestinoPersonalidad(submodulo.modulo, submodulo);
+      final eleccion = ref.watch(
         opcionesPersonalidadProvider.select(
-          (m) => m[submodulo.modulo] ?? OpcionPersonalidad.automatica,
+          (m) => eleccionEfectiva(m, destino),
         ),
       );
       return PersonalidadModulo.resolver(
         submodulo.modulo,
         submodulo: submodulo,
-        opcion: opcion,
+        opcion: eleccion.opcion,
       );
     });
+
+/// Estilo que rige en un módulo o submódulo: el global o, con «Elegir otro
+/// estilo», el elegido (siempre uno que cumple el contraste; si ya no existe,
+/// el global). La bici y Cuidados conservan sus excepciones por función con
+/// cualquier estilo (las pone la personalidad, no el estilo).
+final estiloDestinoProvider = Provider.family<Estilo, DestinoPersonalidad>((
+  ref,
+  destino,
+) {
+  final global = ref.watch(estiloProvider);
+  final eleccion = ref.watch(
+    opcionesPersonalidadProvider.select((m) => eleccionEfectiva(m, destino)),
+  );
+  if (eleccion.opcion != OpcionPersonalidad.otroEstilo) return global;
+  for (final estilo in ref.watch(estilosParaModulosProvider)) {
+    if (estilo.id == eleccion.estiloId) return estilo;
+  }
+  return global;
+});
 
 // --- Densidad por dispositivo -----------------------------------------------
 

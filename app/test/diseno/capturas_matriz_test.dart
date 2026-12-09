@@ -1,5 +1,5 @@
-// Genera capturas PNG de las pantallas con el estilo Glass (y el Futurista de
-// referencia) para que el dueño las revise. No compara nada: solo escribe los
+// Genera capturas PNG de las pantallas con los estilos Glass y Bento (y el
+// Futurista de referencia) para que el dueño las revise. No compara nada: solo escribe los
 // archivos y solo cuando se pide con la variable CAPTURAS_DIR.
 //
 //   CAPTURAS_DIR=/ruta flutter test test/diseno/capturas_matriz_test.dart
@@ -89,6 +89,17 @@ void main() {
       ),
     ),
     (
+      'estilo-por-modulo-412',
+      const Size(412, 2600),
+      1,
+      () => const Scaffold(
+        body: SingleChildScrollView(
+          padding: EdgeInsets.all(16),
+          child: SeccionEstiloPorModulo(),
+        ),
+      ),
+    ),
+    (
       'gadgets-412',
       const Size(412, 3600),
       1,
@@ -103,6 +114,8 @@ void main() {
   for (final (estilo, brillo) in [
     (estiloGlass, Brightness.light),
     (estiloGlass, Brightness.dark),
+    (estiloBento, Brightness.light),
+    (estiloBento, Brightness.dark),
     (estiloFuturista, Brightness.dark),
   ]) {
     for (final (nombre, tamano, letra, crear) in pantallas) {
@@ -123,6 +136,9 @@ void main() {
             brillo: brillo,
             // Laptop y tablet esmerilan el vidrio; el teléfono no.
             densidad: tamano.width >= 800 ? Densidad.compacta : Densidad.comoda,
+            // Con una persona en pantalla (la tablet de la casa no muestra el
+            // estilo por módulo).
+            overrides: [personaEnPantallaProvider.overrideWithValue('ana')],
           );
           await tester.pump(const Duration(milliseconds: 500));
           await tester.runAsync(() async {
