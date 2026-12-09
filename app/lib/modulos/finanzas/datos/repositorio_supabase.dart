@@ -179,6 +179,21 @@ class RepositorioFinanzasSupabase implements RepositorioFinanzas {
     TablasFinanzas.retirosAhorro,
   ];
 
+  /// Tablas que la carga lee sin fallar si el servidor aún no las tiene.
+  static const _tablasOpcionales = [
+    TablasFinanzas.vinculosEstadoCuenta,
+    TablasFinanzas.cortesConciliados,
+  ];
+
+  Future<List<Map<String, dynamic>>> _leerOpcional(String tabla) async {
+    try {
+      return await fuente.leer(tabla);
+    } on ErrorFinanzas catch (e) {
+      if (e.sinConexion) rethrow;
+      return const [];
+    }
+  }
+
   static List<Map<String, dynamic>> _de(
     Map<String, List<Map<String, dynamic>>> f,
     String tabla,
@@ -241,6 +256,14 @@ class RepositorioFinanzasSupabase implements RepositorioFinanzas {
       ],
       retiros: [
         for (final r in _de(f, TablasFinanzas.retirosAhorro)) retiroDeFila(r),
+      ],
+      vinculosEstadoCuenta: [
+        for (final v in _de(f, TablasFinanzas.vinculosEstadoCuenta))
+          vinculoEstadoCuentaDeFila(v),
+      ],
+      cortesConciliados: [
+        for (final c in _de(f, TablasFinanzas.cortesConciliados))
+          corteConciliadoDeFila(c),
       ],
       diasInhabiles: [
         for (final d in _de(f, TablasFinanzas.diasInhabiles))
@@ -394,6 +417,11 @@ class RepositorioFinanzasSupabase implements RepositorioFinanzas {
       ]);
       for (var i = 0; i < _tablasDeLectura.length; i++) {
         filas[_tablasDeLectura[i]] = lecturas[i];
+      }
+      // Las tablas de la conciliación con el estado de cuenta son propuesta para
+      // backend: mientras no existan en el servidor, la carga no se detiene.
+      for (final t in _tablasOpcionales) {
+        filas[t] = await _leerOpcional(t);
       }
       final personas = await fuente.leer(
         'personas',
@@ -758,6 +786,37 @@ class RepositorioFinanzasSupabase implements RepositorioFinanzas {
       (d) => d.estadosDeCuenta.any((x) => x.id == estado.id)
           ? d
           : d.copiar(estadosDeCuenta: [...d.estadosDeCuenta, estado]),
+    );
+  }
+
+  @override
+  Future<void> agregarVinculosEstadoCuenta(
+    List<VinculoEstadoCuenta> vinculos,
+  ) async {
+    if (vinculos.isEmpty) return;
+    await fuente.guardar(TablasFinanzas.vinculosEstadoCuenta, [
+      for (final v in vinculos) filaVinculoEstadoCuenta(v, hogarId: hogarId),
+    ], ignorarDuplicados: true);
+    _local(
+      (d) => d.copiar(
+        vinculosEstadoCuenta: [
+          ...d.vinculosEstadoCuenta,
+          for (final v in vinculos)
+            if (!d.vinculosEstadoCuenta.any((x) => x.id == v.id)) v,
+        ],
+      ),
+    );
+  }
+
+  @override
+  Future<void> agregarCorteConciliado(CorteConciliado corte) async {
+    await fuente.guardar(TablasFinanzas.cortesConciliados, [
+      filaCorteConciliado(corte, hogarId: hogarId),
+    ], ignorarDuplicados: true);
+    _local(
+      (d) => d.cortesConciliados.any((x) => x.id == corte.id)
+          ? d
+          : d.copiar(cortesConciliados: [...d.cortesConciliados, corte]),
     );
   }
 

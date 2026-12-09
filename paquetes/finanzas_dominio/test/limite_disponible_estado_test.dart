@@ -64,28 +64,31 @@ void main() {
       origen: OrigenLimiteDisponible.pdf,
     );
 
-    test('de 650,000 (PDF) a 605,000 (manual): registro nuevo con rectifica_a', () {
-      final nuevo = rectificarLimiteDisponible(
-        leido,
-        limiteDisponible: 605000,
-        id: 'ec-2',
-        registradoEn: DateTime.utc(2027, 1, 17),
-      );
-      expect(nuevo.id, 'ec-2');
-      expect(nuevo.rectificaA, 'ec-1');
-      expect(nuevo.limiteDisponible, 605000);
-      expect(nuevo.limiteDisponibleOrigen, OrigenLimiteDisponible.manual);
-      // Todo lo demás se copia del vigente.
-      expect(nuevo.fechaCorte, leido.fechaCorte);
-      expect(nuevo.fechaLimitePago, leido.fechaLimitePago);
-      expect(nuevo.saldoAlCorte, leido.saldoAlCorte);
-      expect(nuevo.pagoMinimo, leido.pagoMinimo);
-      expect(nuevo.pagoSinIntereses, leido.pagoSinIntereses);
-      // El anterior no se toca.
-      expect(leido.limiteDisponible, 650000);
-      expect(leido.limiteDisponibleOrigen, OrigenLimiteDisponible.pdf);
-      expect(leido.rectificaA, isNull);
-    });
+    test(
+      'de 650,000 (PDF) a 605,000 (manual): registro nuevo con rectifica_a',
+      () {
+        final nuevo = rectificarLimiteDisponible(
+          leido,
+          limiteDisponible: 605000,
+          id: 'ec-2',
+          registradoEn: DateTime.utc(2027, 1, 17),
+        );
+        expect(nuevo.id, 'ec-2');
+        expect(nuevo.rectificaA, 'ec-1');
+        expect(nuevo.limiteDisponible, 605000);
+        expect(nuevo.limiteDisponibleOrigen, OrigenLimiteDisponible.manual);
+        // Todo lo demás se copia del vigente.
+        expect(nuevo.fechaCorte, leido.fechaCorte);
+        expect(nuevo.fechaLimitePago, leido.fechaLimitePago);
+        expect(nuevo.saldoAlCorte, leido.saldoAlCorte);
+        expect(nuevo.pagoMinimo, leido.pagoMinimo);
+        expect(nuevo.pagoSinIntereses, leido.pagoSinIntereses);
+        // El anterior no se toca.
+        expect(leido.limiteDisponible, 650000);
+        expect(leido.limiteDisponibleOrigen, OrigenLimiteDisponible.pdf);
+        expect(leido.rectificaA, isNull);
+      },
+    );
 
     test('quedan dos registros del corte y el nuevo es el vigente', () {
       final nuevo = rectificarLimiteDisponible(
@@ -95,18 +98,24 @@ void main() {
         registradoEn: DateTime.utc(2027, 1, 17),
       );
       final d = datos(estados: [leido, nuevo]);
-      expect(d.estadosDeCuenta.where((e) => e.fechaCorte == corte), hasLength(2));
-      expect(estadoVigenteDelCorte(d.estadosDeCuenta, deudaId, corte)!.id, 'ec-2');
+      expect(
+        d.estadosDeCuenta.where((e) => e.fechaCorte == corte),
+        hasLength(2),
+      );
+      expect(
+        estadoVigenteDelCorte(d.estadosDeCuenta, deudaId, corte)!.id,
+        'ec-2',
+      );
       expect(d.ultimoEstadoDeCuenta(deudaId)!.limiteDisponible, 605000);
       final historial = historialDeLimiteDisponible(
         d.estadosDeCuenta,
         deudaId,
         corte,
       );
-      expect([for (final e in historial) e.limiteDisponibleOrigen], [
-        OrigenLimiteDisponible.pdf,
-        OrigenLimiteDisponible.manual,
-      ]);
+      expect(
+        [for (final e in historial) e.limiteDisponibleOrigen],
+        [OrigenLimiteDisponible.pdf, OrigenLimiteDisponible.manual],
+      );
     });
 
     test('repetir el mismo valor no crea otro registro', () {
@@ -137,45 +146,58 @@ void main() {
     });
 
     test('a igual registradoEn gana el id mayor (determinista)', () {
-      final a = estadoDe('ec-a', corte, lde: 1, registradoEn: DateTime.utc(2027, 1, 20));
-      final b = estadoDe('ec-b', corte, lde: 2, registradoEn: DateTime.utc(2027, 1, 20));
+      final a = estadoDe(
+        'ec-a',
+        corte,
+        lde: 1,
+        registradoEn: DateTime.utc(2027, 1, 20),
+      );
+      final b = estadoDe(
+        'ec-b',
+        corte,
+        lde: 2,
+        registradoEn: DateTime.utc(2027, 1, 20),
+      );
       expect(estadoVigenteDelCorte([a, b], deudaId, corte)!.id, 'ec-b');
       expect(estadoVigenteDelCorte([b, a], deudaId, corte)!.id, 'ec-b');
     });
   });
 
   group('CE4 · aviso de cuadre (no puerta)', () {
-    test('con datos del PDF que no cuadran pide confirmar; con confirmación pasa', () {
-      final e = estadoDe(
-        'ec-1',
-        corte,
-        lde: 650000,
-        origen: OrigenLimiteDisponible.pdf,
-        limiteCredito: 2000000,
-        uso: 1350000,
-      );
-      final c = cuadreDeLimiteDisponible(e, 605000)!;
-      expect(c.segunElEstado, 650000);
-      expect(c.escrito, 605000);
-      expect(c.difiere, isTrue);
-      expect(
-        () => rectificarLimiteDisponible(
+    test(
+      'con datos del PDF que no cuadran pide confirmar; con confirmación pasa',
+      () {
+        final e = estadoDe(
+          'ec-1',
+          corte,
+          lde: 650000,
+          origen: OrigenLimiteDisponible.pdf,
+          limiteCredito: 2000000,
+          uso: 1350000,
+        );
+        final c = cuadreDeLimiteDisponible(e, 605000)!;
+        expect(c.segunElEstado, 650000);
+        expect(c.escrito, 605000);
+        expect(c.difiere, isTrue);
+        expect(
+          () => rectificarLimiteDisponible(
+            e,
+            limiteDisponible: 605000,
+            id: 'ec-2',
+            registradoEn: DateTime.utc(2027, 1, 17),
+          ),
+          throwsA(isA<ErrorConciliacion>()),
+        );
+        final ok = rectificarLimiteDisponible(
           e,
           limiteDisponible: 605000,
           id: 'ec-2',
           registradoEn: DateTime.utc(2027, 1, 17),
-        ),
-        throwsA(isA<ErrorConciliacion>()),
-      );
-      final ok = rectificarLimiteDisponible(
-        e,
-        limiteDisponible: 605000,
-        id: 'ec-2',
-        registradoEn: DateTime.utc(2027, 1, 17),
-        confirmoCuadre: true,
-      );
-      expect(ok.limiteDisponible, 605000);
-    });
+          confirmoCuadre: true,
+        );
+        expect(ok.limiteDisponible, 605000);
+      },
+    );
 
     test('si cuadra, o no hay datos del PDF, no pide nada', () {
       final cuadra = estadoDe(
@@ -263,7 +285,10 @@ void main() {
       final a = disponibleDeTarjeta(sin, tarjeta)!;
       final b = disponibleDeTarjeta(con, tarjeta)!;
       expect(b.disponibleExacto, a.disponibleExacto);
-      expect(excesoDeCompra(con, cuentaId: tarjeta, monto: a.disponibleExacto!), isNull);
+      expect(
+        excesoDeCompra(con, cuentaId: tarjeta, monto: a.disponibleExacto!),
+        isNull,
+      );
       expect(
         excesoDeCompra(con, cuentaId: tarjeta, monto: a.disponibleExacto! + 1),
         isNotNull,

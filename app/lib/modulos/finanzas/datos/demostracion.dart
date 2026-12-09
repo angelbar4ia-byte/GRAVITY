@@ -768,6 +768,20 @@ DatosFinanzas datosDeLibros(
       for (final c in d.conciliaciones)
         if (delLibro(c.libroId)) c,
     ],
+    // La conciliación con el estado de cuenta es del libro de la tarjeta (D19):
+    // la pareja no ve nada de un libro personal ajeno.
+    estadosDeCuenta: [
+      for (final e in d.estadosDeCuenta)
+        if (delLibro(e.libroId)) e,
+    ],
+    vinculosEstadoCuenta: [
+      for (final v in d.vinculosEstadoCuenta)
+        if (delLibro(v.libroId)) v,
+    ],
+    cortesConciliados: [
+      for (final c in d.cortesConciliados)
+        if (delLibro(c.libroId)) c,
+    ],
     movimientos: [
       for (final m in d.movimientos)
         if (movVisible(m)) m,

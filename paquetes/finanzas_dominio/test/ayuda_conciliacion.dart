@@ -28,7 +28,8 @@ String idVinculoDePrueba(
   ResultadoVinculo resultado,
   ComoVinculo como,
   String? previoId,
-) => 'v:$movimientoId:$corte:${resultado.clave}:${como.clave}:${previoId ?? '-'}';
+) =>
+    'v:$movimientoId:$corte:${resultado.clave}:${como.clave}:${previoId ?? '-'}';
 
 Movimiento mov(
   TipoMovimiento tipo,
@@ -76,14 +77,8 @@ Movimiento compra(
   registradoEn: registradoEn,
 );
 
-Movimiento pago(int monto, Fecha fecha, {String? id}) => mov(
-  TipoMovimiento.pagoDeuda,
-  banco,
-  tarjeta,
-  monto,
-  fecha: fecha,
-  id: id,
-);
+Movimiento pago(int monto, Fecha fecha, {String? id}) =>
+    mov(TipoMovimiento.pagoDeuda, banco, tarjeta, monto, fecha: fecha, id: id);
 
 EstadoDeCuenta estadoDe(
   String id,
@@ -105,7 +100,9 @@ EstadoDeCuenta estadoDe(
   pagoMinimo: 50000,
   pagoSinIntereses: 400000,
   limiteDisponible: lde,
-  limiteDisponibleOrigen: lde == null ? null : (origen ?? OrigenLimiteDisponible.manual),
+  limiteDisponibleOrigen: lde == null
+      ? null
+      : (origen ?? OrigenLimiteDisponible.manual),
   rectificaA: rectificaA,
   limiteCredito: limiteCredito,
   usoDeLaLinea: uso,
@@ -184,7 +181,8 @@ DatosFinanzas datos({
     ),
   ],
   estadosDeCuenta: [
-    if (conCorteAnterior) estadoDe('ec-0', corteAnterior, limite: Fecha(2027, 1, 3)),
+    if (conCorteAnterior)
+      estadoDe('ec-0', corteAnterior, limite: Fecha(2027, 1, 3)),
     ...estados,
   ],
   vinculosEstadoCuenta: vinculos,

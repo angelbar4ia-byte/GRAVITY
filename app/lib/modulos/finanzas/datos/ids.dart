@@ -87,6 +87,46 @@ abstract final class ClavesId {
   static String aportacionFila(String bolsaId, String semanaId) =>
       'aportacion-fila:$bolsaId:$semanaId';
 
+  /// Un registro del estado de cuenta que **rectifica** el límite disponible
+  /// (spec de conciliación, 3.2): el corte, el registro que rectifica y el valor
+  /// nuevo. Repetir el clic desde el mismo vigente da el mismo id (no hace nada);
+  /// otro valor es otra corrección; volver a un valor anterior pasa por otro
+  /// registro vigente y por eso tiene otro id.
+  static String estadoCuentaRectificado(
+    String deudaId,
+    String fechaCorte,
+    String rectificaA,
+    int limiteDisponible,
+  ) => 'estado-cuenta:$deudaId:$fechaCorte:rectifica:$rectificaA:lde:$limiteDisponible';
+
+  /// Un vínculo del libro con un corte (solo agregar): el movimiento, el corte,
+  /// el resultado, cómo se llegó a él y el vínculo vigente que sustituye. El
+  /// mismo cambio da el mismo id (reenviar o reimportar no duplica, caso 21 de la
+  /// spec); un cambio de opinión posterior parte de otro vínculo y da otro id.
+  static String vinculoEstadoCuenta(
+    String deudaId,
+    String fechaCorte,
+    String movimientoId,
+    String resultado,
+    String como,
+    String? previoId,
+  ) =>
+      'vinculo-ec:$deudaId:$fechaCorte:$movimientoId:$resultado:$como:'
+      '${previoId ?? 'inicio'}';
+
+  /// El resumen sin cifras de una conciliación de un corte: la conciliación
+  /// vigente que sustituye, de dónde vino y qué contó.
+  static String corteConciliado(
+    String deudaId,
+    String fechaCorte,
+    String via,
+    int comparables,
+    int lineasSinCapturar,
+    String? previoId,
+  ) =>
+      'corte-conciliado:$deudaId:$fechaCorte:$via:$comparables:'
+      '$lineasSinCapturar:${previoId ?? 'inicio'}';
+
   /// Un día inhábil del hogar (único `(hogar_id, fecha)`).
   static String diaInhabil(String hogarId, String fecha) =>
       '$hogarId:dia-inhabil:$fecha';

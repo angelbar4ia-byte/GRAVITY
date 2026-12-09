@@ -257,6 +257,15 @@ abstract interface class RepositorioFinanzas {
   /// Agrega un estado de cuenta (solo agregar; se corrige con otro).
   Future<void> agregarEstadoDeCuenta(EstadoDeCuenta estado);
 
+  /// Agrega vínculos del libro con un corte (solo agregar, idempotente por id;
+  /// conciliación con el estado de cuenta, Fase 8). Se guardan **después** del
+  /// movimiento del que dependen y nunca sin señal.
+  Future<void> agregarVinculosEstadoCuenta(List<VinculoEstadoCuenta> vinculos);
+
+  /// Agrega el resumen sin cifras de la conciliación de un corte (solo agregar,
+  /// idempotente por id).
+  Future<void> agregarCorteConciliado(CorteConciliado corte);
+
   Future<void> guardarBolsa(BolsaAhorro bolsa);
 
   /// Guarda la aportación de una bolsa en una semana (propuesta, confirmada,

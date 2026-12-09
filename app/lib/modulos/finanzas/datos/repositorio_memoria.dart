@@ -361,6 +361,28 @@ class RepositorioFinanzasEnMemoria implements RepositorioFinanzas {
   }
 
   @override
+  Future<void> agregarVinculosEstadoCuenta(
+    List<VinculoEstadoCuenta> vinculos,
+  ) async {
+    _requiereConexion();
+    final nuevos = [
+      for (final v in vinculos)
+        if (!_d.vinculosEstadoCuenta.any((x) => x.id == v.id)) v,
+    ];
+    if (nuevos.isEmpty) return;
+    _publicar(
+      _d.copiar(vinculosEstadoCuenta: [..._d.vinculosEstadoCuenta, ...nuevos]),
+    );
+  }
+
+  @override
+  Future<void> agregarCorteConciliado(CorteConciliado corte) async {
+    _requiereConexion();
+    if (_d.cortesConciliados.any((x) => x.id == corte.id)) return;
+    _publicar(_d.copiar(cortesConciliados: [..._d.cortesConciliados, corte]));
+  }
+
+  @override
   Future<void> guardarBolsa(BolsaAhorro bolsa) async {
     _requiereConexion();
     _publicar(
