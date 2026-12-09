@@ -33,10 +33,8 @@ List<String> cifrasDeLimite(ExcesoDeLimite exceso, {required bool ocultos}) =>
 
 /// El mensaje completo en un solo texto (aviso emergente y lectores de
 /// pantalla): la decisión y luego las cifras.
-String textoDeLimite(ExcesoDeLimite exceso, {required bool ocultos}) => [
-  exceso.mensaje,
-  ...cifrasDeLimite(exceso, ocultos: ocultos),
-].join(' ');
+String textoDeLimite(ExcesoDeLimite exceso, {required bool ocultos}) =>
+    [exceso.mensaje, ...cifrasDeLimite(exceso, ocultos: ocultos)].join(' ');
 
 /// La deuda (ficha) de la tarjeta del [exceso], solo si la persona puede
 /// registrar un pago en su libro; si no, no hay botón útil que ofrecer.

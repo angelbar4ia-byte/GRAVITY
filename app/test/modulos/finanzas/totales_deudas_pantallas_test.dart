@@ -131,10 +131,9 @@ DatosFinanzas _hogar() {
 }
 
 /// El saldo de las deudas de la casa del ejemplo (libro compartido).
-int _casa(DatosFinanzas d) => [
-  for (final x in d.deudasDe(IdsDemostracion.libroCasa))
-    ?saldoDeDeuda(d, x),
-].fold(0, (s, x) => s + (x > 0 ? x : 0));
+int _casa(DatosFinanzas d) =>
+    [for (final x in d.deudasDe(IdsDemostracion.libroCasa)) ?saldoDeDeuda(d, x)]
+        .fold(0, (s, x) => s + (x > 0 ? x : 0));
 
 Future<RepositorioFinanzasEnMemoria> _montar(
   WidgetTester tester,
@@ -199,15 +198,15 @@ String _pesos(int centavos) {
 /// El texto de la cifra del [Monto] que cuelga de la llave [llave].
 String _cifra(WidgetTester tester, Key llave) => tester
     .widget<Text>(
-      find.descendant(of: find.byKey(llave), matching: find.byType(Text)).first,
+      find.descendant(of: find.byKey(llave), matching: find.byType(Text)).last,
     )
     .data!;
 
 Finder _texto(String t) => find.text(t);
 
 void main() {
-  const dueno = IdsDemostracion.dueno;
-  const pareja = IdsDemostracion.pareja;
+  final dueno = IdsDemostracion.dueno;
+  final pareja = IdsDemostracion.pareja;
 
   group('Totales de deudas', () {
     testWidgets('el total general y cuánto debe cada quien suman exacto; Papá '
@@ -222,7 +221,10 @@ void main() {
       );
       final casa = _casa(todo);
       final propio = 200000 + 50000;
-      expect(_cifra(tester, const ValueKey('deudas-total')), _pesos(propio + casa));
+      expect(
+        _cifra(tester, const ValueKey('deudas-total')),
+        _pesos(propio + casa),
+      );
       // Una fila por persona y una por libro compartido.
       expect(
         _cifra(tester, ValueKey('deudas-grupo-persona-$dueno')),
@@ -290,7 +292,10 @@ void main() {
         todo: todo,
       );
       final casa = _casa(todo);
-      expect(_cifra(tester, const ValueKey('deudas-total')), _pesos(700000 + casa));
+      expect(
+        _cifra(tester, const ValueKey('deudas-total')),
+        _pesos(700000 + casa),
+      );
       expect(
         _cifra(tester, ValueKey('deudas-grupo-persona-$pareja')),
         _pesos(700000),
@@ -308,6 +313,23 @@ void main() {
         dispositivo: TipoDispositivo.laptop,
         tamano: _laptop,
       );
+      for (final llave in [
+        'deuda-de-deuda-dueno-1',
+        'deuda-acreedor-deuda-dueno-1',
+        'deuda-acreedor-deuda-dueno-2',
+        'deuda-datos-deuda-dueno-1',
+      ]) {
+        await tester.scrollUntilVisible(
+          find.byKey(ValueKey(llave)),
+          200,
+          scrollable: find
+              .descendant(
+                of: find.byKey(const ValueKey('deudas-lista')),
+                matching: find.byType(Scrollable),
+              )
+              .first,
+        );
+      }
       Text dato(String llave) =>
           tester.widget<Text>(find.byKey(ValueKey(llave)));
       expect(dato('deuda-de-deuda-dueno-1').data, 'De: Tú');
@@ -325,10 +347,7 @@ void main() {
         findsOneWidget,
       );
       expect(
-        find.descendant(
-          of: datos,
-          matching: _texto('Total de esta deuda: '),
-        ),
+        find.descendant(of: datos, matching: _texto('Total de esta deuda: ')),
         findsOneWidget,
       );
     });
@@ -344,10 +363,7 @@ void main() {
         verMontos: false,
       );
       expect(_cifra(tester, const ValueKey('deudas-total')), '••••');
-      expect(
-        _cifra(tester, ValueKey('deudas-grupo-persona-$dueno')),
-        '••••',
-      );
+      expect(_cifra(tester, ValueKey('deudas-grupo-persona-$dueno')), '••••');
       final tarjeta = find.byKey(const ValueKey('deudas-totales'));
       expect(
         find.descendant(of: tarjeta, matching: find.textContaining(r'$')),
@@ -377,9 +393,10 @@ void main() {
         librosSinConsulta(c, papaConectado: true) + sumados.length,
         c.libros.where((l) => c.permisoEn(l).leer).length,
       );
-      if (librosSinConsulta(c, papaConectado: true) > 0) {
-        expect(find.byKey(const ValueKey('deudas-ajenos')), findsOneWidget);
-      }
+      // Sin abrir ningún libro no hay nada que sumar: los tres se nombran sin
+      // cifras (la tarjeta del total no se pinta sin un libro abierto).
+      expect(sumados, isEmpty);
+      expect(librosSinConsulta(c, papaConectado: true), 3);
     });
   });
 

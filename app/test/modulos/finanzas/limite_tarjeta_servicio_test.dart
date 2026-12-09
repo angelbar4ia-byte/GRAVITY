@@ -4,7 +4,9 @@
 // cambia en la ficha. Datos de ejemplo inventados (nunca cifras reales).
 import 'package:finanzas_dominio/finanzas_dominio.dart'
     hide Semaforo, formatearCentavos, TipoLibro, puntosBaseEnCien;
-import 'package:finanzas_dominio/finanzas_dominio.dart' as dom show formatearCentavos;
+import 'package:finanzas_dominio/finanzas_dominio.dart'
+    as dom
+    show formatearCentavos;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:gravity/modulos/finanzas/casos_uso/servicio_fase2.dart';
 import 'package:gravity/modulos/finanzas/casos_uso/servicio_finanzas.dart';
@@ -105,22 +107,25 @@ void main() {
       },
     );
 
-    test('A3 el mensaje es el de la decisión y las cifras van aparte', () async {
-      final t = await tarjeta(limite: 100000, saldo: 99000);
-      try {
-        await comprar(t, 5000);
-        fail('Debió bloquearse');
-      } on ErrorLimiteTarjeta catch (e) {
-        expect(
-          e.mensaje,
-          'Esta compra supera lo disponible de la tarjeta. '
-          'Registra un abono primero.',
-        );
-        expect(e.exceso.cifras((c) => r'$' + dom.formatearCentavos(c)), [
-          r'Disponible: $10.00.',
-        ]);
-      }
-    });
+    test(
+      'A3 el mensaje es el de la decisión y las cifras van aparte',
+      () async {
+        final t = await tarjeta(limite: 100000, saldo: 99000);
+        try {
+          await comprar(t, 5000);
+          fail('Debió bloquearse');
+        } on ErrorLimiteTarjeta catch (e) {
+          expect(
+            e.mensaje,
+            'Esta compra supera lo disponible de la tarjeta. '
+            'Registra un abono primero.',
+          );
+          expect(e.exceso.cifras((c) => r'$' + dom.formatearCentavos(c)), [
+            r'Disponible: $10.00.',
+          ]);
+        }
+      },
+    );
 
     test('A3b sobregiro: la tarjeta pasó el límite por un cargo del banco; '
         'toda compra espera a los abonos', () async {

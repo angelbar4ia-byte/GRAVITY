@@ -109,9 +109,10 @@ Future<void> _elegirCuenta(WidgetTester tester, Deuda tarjeta) async {
   await tester.pump();
 }
 
-bool _guardaHabilitado(WidgetTester tester) => tester
-    .widget<FilledButton>(find.byKey(const ValueKey('gasto-guardar')))
-    .onPressed !=
+bool _guardaHabilitado(WidgetTester tester) =>
+    tester
+        .widget<FilledButton>(find.byKey(const ValueKey('gasto-guardar')))
+        .onPressed !=
     null;
 
 void main() {
@@ -130,9 +131,14 @@ void main() {
       await _elegirCuenta(tester, tarjeta);
 
       // El mensaje de la decisión, las cifras aparte, sin culpa.
-      expect(find.byKey(const ValueKey('aviso-limite-tarjeta')), findsOneWidget);
       expect(
-        tester.widget<Text>(find.byKey(const ValueKey('aviso-limite-texto'))).data,
+        find.byKey(const ValueKey('aviso-limite-tarjeta')),
+        findsOneWidget,
+      );
+      expect(
+        tester
+            .widget<Text>(find.byKey(const ValueKey('aviso-limite-texto')))
+            .data,
         _mensaje,
       );
       expect(
@@ -244,7 +250,9 @@ void main() {
       expect(cifras, isNot(contains(r'$')));
       expect(cifras, contains('••••'));
       expect(
-        tester.widget<Text>(find.byKey(const ValueKey('aviso-limite-texto'))).data,
+        tester
+            .widget<Text>(find.byKey(const ValueKey('aviso-limite-texto')))
+            .data,
         _mensaje,
       );
     });
@@ -298,9 +306,14 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      expect(find.byKey(const ValueKey('aviso-limite-tarjeta')), findsOneWidget);
       expect(
-        tester.widget<Text>(find.byKey(const ValueKey('aviso-limite-texto'))).data,
+        find.byKey(const ValueKey('aviso-limite-tarjeta')),
+        findsOneWidget,
+      );
+      expect(
+        tester
+            .widget<Text>(find.byKey(const ValueKey('aviso-limite-texto')))
+            .data,
         _mensaje,
       );
       final guardar = tester.widget<FilledButton>(
@@ -318,7 +331,10 @@ void main() {
       expect(
         tester
             .widget<FilledButton>(
-              find.byKey(const ValueKey('movimiento-guardar'), skipOffstage: false),
+              find.byKey(
+                const ValueKey('movimiento-guardar'),
+                skipOffstage: false,
+              ),
             )
             .onPressed,
         isNotNull,

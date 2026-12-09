@@ -1102,6 +1102,38 @@ void main() {
         tercera.movimientos.single.id,
       ]);
     });
+
+    test('reenviar una compra que ya estaba en la cola no se rechaza aunque '
+        'ya no quede disponible; no se duplica en la cola', () async {
+      final cola2 = ColaSinConexion(base: base, enviador: EnviadorSinSenal());
+      final sinSenal = RepositorioFinanzasSupabase(
+        fuente: fuente,
+        cola: cola2,
+        hogarId: hogar,
+        personaId: dueno.persona.id,
+        esperaSubida: const Duration(milliseconds: 10),
+      );
+      addTearDown(sinSenal.cerrar);
+      await sinSenal.cargar();
+      final tarjeta = demo
+          .cuentasDe(libroCasa)
+          .firstWhere((c) => c.tipo == TipoCuenta.tarjeta);
+      final usado = disponibleDeTarjeta(demo, tarjeta.id)!.usado;
+      await sinSenal.guardarCuentas([
+        tarjeta.copiar(limiteCentavos: usado + 10000),
+      ]);
+      final servicio = servicioDe(sinSenal, dueno);
+      final compra = await servicio.registrarGasto(
+        libroId: libroCasa,
+        cuentaOrigenId: tarjeta.id,
+        lineas: const [LineaGasto(monto: 10000)],
+      );
+      // Disponible en cero. El mismo movimiento (misma id, mismo contenido) no
+      // se reevalúa contra sí mismo: la regla solo mira lo nuevo.
+      await sinSenal.agregarMovimientos(compra.movimientos);
+      final ids = [for (final r in await cola2.registros()) r.id];
+      expect(ids.where((i) => i == compra.movimientos.single.id), hasLength(1));
+    });
   });
 
   group('Sin señal', () {
