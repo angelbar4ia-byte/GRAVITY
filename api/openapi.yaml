@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: GRAVITY · APIs del sistema
-  version: 0.10.0
+  version: 0.11.0
   summary: Herramientas de GRAVITY, base de datos, funciones del servidor y puente de casa (D16).
   description: |
     Especificación de las APIs de GRAVITY (decisión D16). Se consulta en la laptop, en
@@ -64,6 +64,13 @@ info:
     `hab_musica_listas` la columna `actividades` (una lista para varias de las diez actividades; la
     primera es la principal y es igual a `actividad`) y suma el alcance `musica` (y recoge el
     alcance `bicicleta` con lo compartido) a `habBorrarMisDatos`. Sigue siendo todo solo local (D3).
+
+    Fase 8 (Finanzas, dar de baja una compra a meses; versión 0.11.0): la migración `20261167` agrega
+    la RPC `fin_msi_dar_de_baja` (solo quien administra el libro): agrega el contraasiento de la apertura
+    de la cuenta del MSI con motivo, desactiva el MSI y su deuda en una transacción, es idempotente por
+    `p_anulacion_id`, rechaza con 22023 si el MSI tiene pagos o ajustes vivos y deja la entrada de bitácora
+    `finanzas.msi_baja` (sin motivo ni cifras, D20). Un disparador en `fin_msi` impide desactivar un MSI
+    con la apertura viva o reactivar uno dado de baja (23514). Todo es solo local (D3).
 
     Las llaves (Supabase, Home Assistant) entran por `--dart-define` o archivos ignorados
     por git; nunca se escriben aquí.
@@ -239,12 +246,24 @@ tags:
         envía cifras en avisos, a la IA ni a las bocinas (D3, D6, D20); las acciones de bitácora
         nuevas son `finanzas.dispersion_anulada`, `finanzas.dispersion_parametros`,
         `finanzas.dispersion_cambiada` y `finanzas.dispersion_anulada_deshecha`.
+      - **Fase 8, dar de baja una compra a meses (`20261167`, versión 0.11.0):** la RPC
+        `fin_msi_dar_de_baja(p_msi_id, p_motivo, p_anulacion_id)` solo la ejecuta
+        `authenticated` y exige administrar el libro del MSI (D19; el mismo 42501 con un id que no
+        existe). En una transacción agrega el contraasiento de la apertura de la cuenta del MSI con
+        motivo (23514 si tiene menos de 3 caracteres visibles; 22023 si pasa de 200), desactiva el
+        MSI y su deuda y deja `finanzas.msi_baja` en la bitácora, sin motivo ni cifras (D20).
+        Rechaza con 22023 si el MSI tiene movimientos vivos además de la apertura (pagos o
+        ajustes: se anulan antes), con 23505 si `p_anulacion_id` ya es de otro movimiento y con
+        55000 si el libro está archivado o una cuenta no está activa. Es idempotente por
+        `p_anulacion_id`. El disparador `fin_msi_baja_proteger` (interno, sin operación) rechaza
+        con 23514 desactivar un MSI con la apertura viva y reactivar uno dado de baja. Nada de
+        esto va a la IA, a los avisos ni a las bocinas (D3, D6, D20).
       - **Funciones internas:** `fin_vigencia_consulta_maestra`, `fin_adulto_con_finanzas` y
         las de los triggers (`fin_libro_miembros_proteger`, `fin_libros_proteger`,
         `fin_libro_miembros_sin_maestra`, `fin_categorias_archivar_cuenta`,
         `bitacora_tope_por_persona`, `fin_motivo_valido`, `fin_motivo_validar`,
         `fin_libro_asegurar_administrador`, `fin_membresia_relevo_administrador`,
-        `avisos_insertar`, `avisos_generar_vencimientos`, `avisos_reclamar`…) no son
+        `fin_msi_baja_proteger`, `avisos_insertar`, `avisos_generar_vencimientos`, `avisos_reclamar`…) no son
         llamables desde la API (se les quitó `EXECUTE` a todos los roles); por eso no
         tienen operación aquí. De la migración de endurecimiento, la app solo llama
         `fin_nombrar_albacea`. Sí lo son `fin_solo_lectura` y `fin_puede_salir`, que las
@@ -5610,7 +5629,8 @@ paths:
         cambió un reparto confirmado; `detalle` lleva el reparto anterior, las versiones, cuántos movimientos se
         anularon, `en_nombre_de` y `motivo`) y `finanzas.dispersion_anulada_deshecha` (se deshicieron los movimientos
         de un reparto de un ingreso anulado; `detalle` lleva el libro, el ingreso, cuántos se anularon, `en_nombre_de` y
-        `motivo`). Las tablas nuevas de fugas y repartos (`fin_fuga_*`, `fin_patrones_cobro`, `fin_deuda_*`,
+        `motivo`). De las compras a meses (Fase 8, sin motivo ni cifras, D20): `finanzas.msi_baja` (se dio de baja un MSI
+        con `fin_msi_dar_de_baja`; `detalle` lleva solo `libro_id` y `anulacion_id`). Las tablas nuevas de fugas y repartos (`fin_fuga_*`, `fin_patrones_cobro`, `fin_deuda_*`,
         `fin_dispersion*`) dejan además su entrada automática (`insertar`, `actualizar`), que omite sus campos sensibles:
         comercio, clave, motivo, folio, texto del objetivo, precio y monto al decidir en las de fugas, y la etiqueta en los
         renglones de un reparto. La bitácora solo la ven quienes pueden leer el libro (D3).
@@ -8118,10 +8138,14 @@ paths:
     patch:
       tags: [Base de datos · Finanzas]
       operationId: cambiarMsi
-      summary: Cambiar o desactivar una compra a MSI
+      summary: Cambiar los datos de una compra a MSI
       description: >-
-        Datos de la compra o `activo`. Las llaves (libro, deuda, cuenta pasivo) no cambian
-        (42501).
+        Datos de la compra. Las llaves (libro, deuda, cuenta pasivo) no cambian (42501).
+        **Dar de baja no se hace aquí:** un disparador (`20261167`) rechaza con 400 (23514)
+        poner `activo: false` mientras la apertura de la cuenta del MSI siga viva («usa
+        "Dar de baja el MSI"») y también reactivar (`activo: true`) un MSI cuya apertura ya
+        fue anulada («no se reactiva: regístrala de nuevo»). Para darlo de baja, con su
+        contraasiento y su motivo, usa `fin_msi_dar_de_baja`.
       x-roles: [dueno, coadministrador]
       x-escribe: true
       x-solo-local: true
@@ -8138,7 +8162,7 @@ paths:
                 - $ref: '#/components/schemas/FinMsi'
                 - minProperties: 1
             example:
-              activo: false
+              descripcion: Compra a meses (ejemplo)
       responses:
         '200':
           $ref: '#/components/responses/Actualizado'
@@ -8706,6 +8730,114 @@ paths:
                   $ref: '#/components/schemas/FinEstadoCuenta'
         '401':
           $ref: '#/components/responses/SinSesion'
+  /rest/v1/rpc/fin_msi_dar_de_baja:
+    post:
+      tags: [Base de datos · Finanzas]
+      operationId: finMsiDarDeBaja
+      summary: Dar de baja una compra a meses (MSI) con su contraasiento
+      description: >-
+        Fase 8 (migración `20261167`, P-C12 de `docs/specs/fase-8-finanzas-conciliacion-estado-cuenta.md`, D19 y D20). Una compra a meses
+        creada por error no se borra (el libro es solo agregar): en **una sola transacción** esta RPC agrega el contraasiento
+        (`anulacion`) de la apertura de la cuenta del MSI, con el mismo monto, el origen y el destino invertidos, la fecha de la apertura
+        y el motivo (por todas las reglas de siempre de `fin_movimientos`: permiso de escribir, libro activo, cuentas no cerradas), y
+        deja inactivos el MSI (`fin_msi.activo = false`) y su deuda (`fin_deudas.activa = false`: sin avisos de pago próximo). Nada se
+        borra y el saldo de la cuenta del MSI queda en cero. En el libro de Papá el contraasiento va en su nombre (`en_nombre_de`).
+
+
+        **Quién:** quien **administra** el libro del MSI (D19): el titular del personal, un miembro del compartido o el albacea del de
+        Papá (el suplente solo si no hay albacea). Responde **403 (42501)** a quien no puede, a una sesión sin persona y a un `p_msi_id`
+        que no existe, con el **mismo** mensaje («No puedes dar de baja compras a meses de este libro.»): no revela qué MSI existen. El
+        permiso se revisa antes que todo lo demás.
+
+
+        **Errores** (PostgREST traduce 42501 a 403, 22023 y 23514 a 400, 23505 a 409 y 55000 a 500): **23514** (400) si `p_motivo` no
+        tiene al menos 3 caracteres visibles (los espacios Unicode y los invisibles no cuentan); **22023** (400) si `p_motivo` pasa de 200
+        caracteres, si `p_anulacion_id` es nulo explícito o si el MSI tiene **movimientos vivos además de la apertura** (mensualidades
+        pagadas, ajustes): «Anúlalos primero y vuelve a darla de baja»; la baja nunca anula pagos por su cuenta porque mueven dinero entre
+        cuentas; **23505** (409) si `p_anulacion_id` ya es de otro movimiento que no es el contraasiento de la apertura de este MSI; **55000**
+        (500) si el libro está archivado («no admite movimientos nuevos») o una de las cuentas del contraasiento no está activa
+        (congelada, cerrada o archivada) o su semana está cerrada.
+
+
+        **Idempotente:** repetir con el mismo `p_anulacion_id` (cola sin conexión, doble clic) no duplica ni falla y responde `ya_estaba:
+        true`; un MSI que ya estaba dado de baja (sin apertura viva, MSI y deuda inactivos) responde `ya_estaba: true` y
+        `anulacion_id: null` sin cambiar nada. **Un MSI dado de baja no se reactiva** (`PATCH` de `activo: true` da 400, 23514): se registra
+        de nuevo. El conteo del límite de la tarjeta no cambia (ya ignora los MSI inactivos) y, en la conciliación, un MSI dado de baja
+        sale de lo comparable y su alerta se cierra.
+
+
+        **Bitácora:** `finanzas.msi_baja` (solo si cambió algo): quién, `libro_id` y `anulacion_id`, **sin el motivo ni cifras** (D20); el
+        motivo vive en el contraasiento, donde lo ve quien lee el libro. Devuelve solo ids y un booleano; nada de dinero. Es de Finanzas:
+        nunca va a la IA en la nube, a los avisos ni a las bocinas (D3, D6).
+      x-roles: [dueno, coadministrador]
+      x-escribe: true
+      x-solo-local: true
+      x-fase: 8
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [p_msi_id, p_motivo]
+              properties:
+                p_msi_id:
+                  $ref: '#/components/schemas/Uuid'
+                p_motivo:
+                  type: string
+                  minLength: 3
+                  maxLength: 200
+                  description: >-
+                    Por qué se da de baja: de 3 a 200 caracteres, al menos 3 visibles (23514 y 22023). Se guarda en el contraasiento.
+                p_anulacion_id:
+                  $ref: '#/components/schemas/Uuid'
+                  description: >-
+                    Id del contraasiento que genera el dispositivo, para que reintentar no duplique. Si se omite lo genera el servidor
+                    (`gen_random_uuid()`), pero entonces un reintento no es idempotente.
+            example:
+              p_msi_id: 5a000000-0000-4000-8000-000000000001
+              p_motivo: Capturé la compra dos veces
+              p_anulacion_id: 7b000000-0000-4000-8000-000000000001
+      responses:
+        '200':
+          description: >-
+            El MSI y su contraasiento. `ya_estaba` es `true` si no cambió nada (reintento del mismo contraasiento o MSI ya dado de baja).
+            `anulacion_id` es nulo solo si el MSI ya estaba dado de baja sin apertura viva.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [msi_id, anulacion_id, ya_estaba]
+                properties:
+                  msi_id:
+                    $ref: '#/components/schemas/Uuid'
+                  anulacion_id:
+                    $ref: '#/components/schemas/UuidONulo'
+                  ya_estaba:
+                    type: boolean
+              examples:
+                baja:
+                  summary: Primera baja
+                  value:
+                    msi_id: 5a000000-0000-4000-8000-000000000001
+                    anulacion_id: 7b000000-0000-4000-8000-000000000001
+                    ya_estaba: false
+                reintento:
+                  summary: Reintento con el mismo id (sin cambios)
+                  value:
+                    msi_id: 5a000000-0000-4000-8000-000000000001
+                    anulacion_id: 7b000000-0000-4000-8000-000000000001
+                    ya_estaba: true
+        '400':
+          $ref: '#/components/responses/ReglaFinanzas'
+        '401':
+          $ref: '#/components/responses/SinSesion'
+        '403':
+          $ref: '#/components/responses/Prohibido'
+        '409':
+          $ref: '#/components/responses/ConflictoFinanzas'
+        '500':
+          $ref: '#/components/responses/EstadoFinanzas'
   /rest/v1/rpc/fin_emitir_aviso:
     post:
       tags: [Base de datos · Finanzas]
@@ -16416,7 +16548,10 @@ components:
             `reparto_anterior`, `version_anterior`, `version_nueva`, `movimientos_anulados`,
             `en_nombre_de` y `motivo`) y `finanzas.dispersion_anulada_deshecha` (se deshicieron los
             movimientos de un reparto de un ingreso anulado; `detalle` lleva `libro_id`,
-            `movimiento_id`, `movimientos_anulados`, `en_nombre_de` y `motivo`).
+            `movimiento_id`, `movimientos_anulados`, `en_nombre_de` y `motivo`). De las compras a
+            meses (Fase 8, sin motivo ni cifras, D20): `finanzas.msi_baja` (se dio de baja un MSI con
+            `fin_msi_dar_de_baja`; `tabla` es `fin_msi`, `registro_id` el id del MSI y `detalle`
+            lleva solo `libro_id` y `anulacion_id`; el motivo vive en el contraasiento del libro).
           examples:
             - finanzas.consulta_maestra
             - finanzas.maestra_asignada
@@ -16427,6 +16562,7 @@ components:
             - finanzas.dispersion_parametros
             - finanzas.dispersion_cambiada
             - finanzas.dispersion_anulada_deshecha
+            - finanzas.msi_baja
         tabla:
           type: [string, 'null']
         registro_id:
@@ -18160,6 +18296,9 @@ components:
         activo:
           type: boolean
           default: true
+          description: >-
+            `false` = dado de baja. Solo cambia por `fin_msi_dar_de_baja` (que anula antes la apertura de su cuenta): desactivar con la
+            apertura viva o reactivar uno dado de baja da 23514.
         precio_contado_centavos:
           type: [integer, 'null']
           format: int64

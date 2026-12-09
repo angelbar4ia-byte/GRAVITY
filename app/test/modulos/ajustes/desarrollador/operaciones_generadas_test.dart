@@ -1332,6 +1332,99 @@ void main() {
       });
     });
 
+    group('Fase 8: dar de baja una compra a meses (20261167)', () {
+      final baja = File(
+        '${raiz.path}/supabase/migrations/'
+        '20261167000000_finanzas_msi_dar_de_baja.sql',
+      ).readAsStringSync();
+
+      test('fin_msi_dar_de_baja es una operación que escribe, de Finanzas y '
+          'solo local, igual que la migración', () {
+        expect(
+          baja,
+          contains(
+            'create function public.fin_msi_dar_de_baja(p_msi_id uuid, p_motivo text, p_anulacion_id uuid default gen_random_uuid())',
+          ),
+        );
+        expect(
+          baja,
+          contains(
+            'grant execute on function public.fin_msi_dar_de_baja(uuid, text, uuid) to authenticated;',
+          ),
+        );
+        final o = operaciones.singleWhere(
+          (o) => o.ruta == '/rest/v1/rpc/fin_msi_dar_de_baja',
+        );
+        expect(o.id, 'finMsiDarDeBaja');
+        expect(o.metodo, MetodoHttp.post);
+        expect(o.roles, {Rol.dueno, Rol.coadministrador});
+        expect(o.escribe, isTrue);
+        expect(o.soloLocal, isTrue);
+        expect(o.fase, 8);
+        final bloque = _plano(
+          _bloque(yaml, '/rest/v1/rpc/fin_msi_dar_de_baja'),
+        );
+        expect(bloque, contains('required: [p_msi_id, p_motivo]'));
+        expect(bloque, contains('maxLength: 200'));
+        expect(bloque, contains('msi_id'));
+        expect(bloque, contains('anulacion_id'));
+        expect(bloque, contains('ya_estaba'));
+      });
+
+      test('los errores documentados son los que la migración levanta', () {
+        for (final codigo in ['42501', '23514', '22023', '55000', '23505']) {
+          expect(baja, contains("errcode = '$codigo'"), reason: codigo);
+        }
+        final bloque = _plano(
+          _bloque(yaml, '/rest/v1/rpc/fin_msi_dar_de_baja'),
+        );
+        for (final codigo in ['42501', '23514', '22023', '55000', '23505']) {
+          expect(bloque, contains(codigo), reason: codigo);
+        }
+        expect(bloque, contains('mismo** mensaje'));
+        expect(bloque, contains('movimientos vivos además de la apertura'));
+        expect(bloque, contains('Idempotente'));
+        for (final r in ['400', '401', '403', '409', '500']) {
+          expect(bloque, contains("'$r':"), reason: r);
+        }
+      });
+
+      test('la bitácora documenta finanzas.msi_baja sin motivo ni cifras', () {
+        expect(baja, contains("'finanzas.msi_baja'"));
+        expect(
+          baja,
+          contains(
+            "jsonb_build_object('libro_id', v_msi.libro_id, 'anulacion_id', v_anul)",
+          ),
+        );
+        final bitacora = _plano(_bloque(yaml, '/rest/v1/bitacora'));
+        expect(bitacora, contains('`finanzas.msi_baja`'));
+        expect(_plano(yaml), contains('- finanzas.msi_baja'));
+        expect(
+          _plano(_bloque(yaml, '/rest/v1/rpc/fin_msi_dar_de_baja')),
+          contains('`finanzas.msi_baja`'),
+        );
+      });
+
+      test('el disparador de fin_msi es interno y el PATCH avisa que no se da '
+          'de baja por ahí', () {
+        expect(
+          baja,
+          contains('create function public.fin_msi_baja_proteger()'),
+        );
+        expect(
+          baja,
+          contains(
+            'revoke execute on function public.fin_msi_baja_proteger() from public, anon, authenticated, service_role;',
+          ),
+        );
+        expect(yaml, isNot(contains('/rpc/fin_msi_baja_proteger')));
+        final patch = _plano(_bloque(yaml, '/rest/v1/fin_msi'));
+        expect(patch, contains('fin_msi_dar_de_baja'));
+        expect(patch, contains('23514'));
+      });
+    });
+
     group('Fase 3: Hábitos (habitos y habitos_sensibles)', () {
       String leer(String n) =>
           File('${raiz.path}/supabase/migrations/$n').readAsStringSync();
