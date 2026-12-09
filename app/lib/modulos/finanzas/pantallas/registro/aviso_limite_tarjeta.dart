@@ -25,12 +25,18 @@ import '../../datos/repositorio.dart' show ErrorLimiteTarjeta;
 import '../../estado/proveedores.dart';
 import '../fase2/hoja_pago.dart';
 
-/// El texto del [exceso] con la cifra a la vista o, con los montos ocultos,
-/// oculta igual que el resto de Finanzas.
-String textoDeLimite(ExcesoDeLimite exceso, {required bool ocultos}) =>
-    ExcesoDeLimite.textoCon(
-      ocultos ? montoOculto : formatearCentavos(exceso.disponible),
-    );
+/// Las cifras del [exceso] (lo disponible y, si se rebasó el límite, cuánto)
+/// con el formato de siempre o, con los montos ocultos, ocultas igual que el
+/// resto de Finanzas. El mensaje de la decisión no lleva cifras.
+List<String> cifrasDeLimite(ExcesoDeLimite exceso, {required bool ocultos}) =>
+    exceso.cifras((c) => ocultos ? montoOculto : formatearCentavos(c));
+
+/// El mensaje completo en un solo texto (aviso emergente y lectores de
+/// pantalla): la decisión y luego las cifras.
+String textoDeLimite(ExcesoDeLimite exceso, {required bool ocultos}) => [
+  exceso.mensaje,
+  ...cifrasDeLimite(exceso, ocultos: ocultos),
+].join(' ');
 
 /// La deuda (ficha) de la tarjeta del [exceso], solo si la persona puede
 /// registrar un pago en su libro; si no, no hay botón útil que ofrecer.
@@ -55,11 +61,11 @@ class AvisoLimiteTarjeta extends ConsumerWidget {
     final ocultos = ref.watch(montosOcultosProvider);
     final c = ref.watch(contextoFinanzasProvider).value;
     final deuda = c == null ? null : deudaParaPagar(c, exceso);
-    final texto = textoDeLimite(exceso, ocultos: ocultos);
+    final cifras = cifrasDeLimite(exceso, ocultos: ocultos);
     return Semantics(
       container: true,
       liveRegion: true,
-      label: '${exceso.nombreTarjeta}. $texto',
+      label: '${exceso.nombreTarjeta}. ${exceso.mensaje} ${cifras.join(' ')}',
       child: DecoratedBox(
         key: const ValueKey('aviso-limite-tarjeta'),
         decoration: BoxDecoration(
@@ -92,9 +98,15 @@ class AvisoLimiteTarjeta extends ConsumerWidget {
               ),
               SizedBox(height: e * 0.5),
               Text(
-                texto,
+                exceso.mensaje,
                 key: const ValueKey('aviso-limite-texto'),
                 style: v.lectura(tamano: 14, color: v.texto),
+              ),
+              SizedBox(height: e * 0.5),
+              Text(
+                cifras.join(' '),
+                key: const ValueKey('aviso-limite-cifras'),
+                style: v.lectura(tamano: 13, color: v.textoTenue),
               ),
               if (deuda != null)
                 Align(

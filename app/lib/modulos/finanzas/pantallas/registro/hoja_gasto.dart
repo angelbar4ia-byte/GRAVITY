@@ -190,7 +190,11 @@ class _HojaRegistrarGastoState extends ConsumerState<HojaRegistrarGasto> {
     // registra; el aviso sale mientras se teclea y Guardar queda apagado.
     final exceso = _cuentaId == null || _monto <= 0
         ? null
-        : excesoDeCompra(c.datos, cuentaId: _cuentaId!, monto: _monto);
+        : excesoDeGasto(
+            c.datos,
+            cuentaId: _cuentaId!,
+            lineas: [(monto: _monto, categoriaId: _categoriaId)],
+          );
     final sinLimite = _cuentaId == null
         ? false
         : (disponibleDeTarjeta(c.datos, _cuentaId!)?.sinLimite ?? false);

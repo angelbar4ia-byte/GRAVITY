@@ -178,30 +178,63 @@ void main() {
       expect(excesoDeCompras(d, [compra(1249901)]), isNotNull);
     });
 
-    test('disponible cero: toda compra se bloquea y dice \$0.00', () {
+    String pesos(int c) => '\$${formatearCentavos(c)}';
+
+    test('disponible cero: toda compra se bloquea y la cifra dice \$0.00', () {
       final d = datos(saldo: 3000000);
       expect(excesoDeCompra(d, cuentaId: tarjeta, monto: 1), isNotNull);
       final e = excesoDeCompra(d, cuentaId: tarjeta, monto: 100)!;
       expect(e.disponible, 0);
-      expect(
-        e.mensaje,
-        'Esta compra supera lo disponible de la tarjeta (disponible '
-        '\$0.00). Registra un abono primero.',
-      );
+      expect(e.sobreLimite, 0);
+      expect(e.cifras(pesos), ['Disponible: \$0.00.']);
     });
 
-    test('disponible negativo: nunca se muestra una cifra negativa', () {
-      final d = datos(saldo: 3100000);
+    test('sobregiro: el disponible es negativo, se muestra 0 y se avisa cuánto '
+        'se rebasó (sin cifra negativa)', () {
+      final d = datos(saldo: 3100000); // $1,000.00 sobre el límite
       final disp = disponibleDeTarjeta(d, tarjeta)!;
       expect(disp.disponibleExacto, -100000);
       expect(disp.disponible, 0);
+      expect(disp.sobreLimite, 100000);
+      expect(disp.estaSobreElLimite, isTrue);
+      // Toda compra se bloquea, hasta de un centavo.
       final e = excesoDeCompra(d, cuentaId: tarjeta, monto: 1)!;
       expect(e.disponible, 0);
-      expect(e.mensaje, contains('(disponible \$0.00)'));
+      expect(e.sobreLimite, 100000);
+      expect(e.cifras(pesos), [
+        'Disponible: \$0.00.',
+        'Tu tarjeta está \$1,000.00 sobre el límite.',
+      ]);
+      // Un abono que apenas la regresa al límite: disponible cero, sin sobregiro.
+      final alLimite = datos(
+        saldo: 3100000,
+        extra: [mov(TipoMovimiento.pagoDeuda, banco, tarjeta, 100000)],
+      );
+      expect(disponibleDeTarjeta(alLimite, tarjeta)!.sobreLimite, 0);
+      expect(excesoDeCompra(alLimite, cuentaId: tarjeta, monto: 1), isNotNull);
+      // Con $1,000.01 de abono hay un centavo disponible: pasa uno, no dos.
+      final sobra = datos(
+        saldo: 3100000,
+        extra: [mov(TipoMovimiento.pagoDeuda, banco, tarjeta, 100001)],
+      );
+      expect(disponibleDeTarjeta(sobra, tarjeta)!.disponible, 1);
+      expect(excesoDeCompra(sobra, cuentaId: tarjeta, monto: 1), isNull);
+      expect(excesoDeCompra(sobra, cuentaId: tarjeta, monto: 2), isNotNull);
     });
 
-    test('el mensaje es el de la decisión del dueño, con la cifra a la vista '
-        'o con otra cifra (montos ocultos)', () {
+    test('un lote con un abono lleva la tarjeta de sobregiro a disponible '
+        'positivo', () {
+      final d = datos(saldo: 3100000);
+      final abono = mov(TipoMovimiento.pagoDeuda, banco, tarjeta, 150000);
+      // Disponible tras el abono: $500.00.
+      expect(excesoDeCompras(d, [abono, compra(50000)]), isNull);
+      final e = excesoDeCompras(d, [abono, compra(50001)])!;
+      expect(e.disponible, 50000);
+      expect(e.sobreLimite, 0);
+    });
+
+    test('el mensaje es el de la decisión del dueño y no lleva cifras; las '
+        'cifras van aparte y se pueden ocultar', () {
       final e = excesoDeCompra(
         datos(saldo: 2998000),
         cuentaId: tarjeta,
@@ -209,14 +242,12 @@ void main() {
       )!;
       expect(
         e.mensaje,
-        'Esta compra supera lo disponible de la tarjeta (disponible '
-        '\$20.00). Registra un abono primero.',
-      );
-      expect(
-        ExcesoDeLimite.textoCon('••••'),
-        'Esta compra supera lo disponible de la tarjeta (disponible ••••). '
+        'Esta compra supera lo disponible de la tarjeta. '
         'Registra un abono primero.',
       );
+      expect(e.mensaje, isNot(contains('\$')));
+      expect(e.cifras(pesos), ['Disponible: \$20.00.']);
+      expect(e.cifras((_) => '••••'), ['Disponible: ••••.']);
     });
 
     test('un abono sube el disponible y entonces sí se puede comprar', () {
@@ -497,6 +528,251 @@ void main() {
       expect(disponibleDeTarjeta(d, tarjeta)!.disponible, 25000);
       expect(excesoDeCompra(d, cuentaId: tarjeta, monto: 25000), isNull);
       expect(excesoDeCompra(d, cuentaId: tarjeta, monto: 25001), isNotNull);
+    });
+  });
+
+  // Lo que enseñó un estado de cuenta real de un emisor mexicano (D35). Todas
+  // las cifras de aquí son inventadas.
+  group('Uso del límite como lo cuenta el emisor', () {
+    test('un MSI ocupa su saldo restante, no su mensualidad', () {
+      // MSI de $12,000.00 a 12 meses: mensualidad $1,000.00; quedan 9 por
+      // pagar, o sea $9,000.00 que siguen ocupando el límite.
+      final d = datos(saldo: 500000, msiPendiente: 900000);
+      final disp = disponibleDeTarjeta(d, tarjeta)!;
+      expect(disp.msiPendiente, 900000);
+      expect(disp.usado, 1400000);
+      expect(disp.disponible, 1600000);
+      expect(excesoDeCompra(d, cuentaId: tarjeta, monto: 1600000), isNull);
+      expect(excesoDeCompra(d, cuentaId: tarjeta, monto: 1600001), isNotNull);
+    });
+
+    test('saldo + saldo restante de los MSI + intereses, comisiones e IVA '
+        'cobrados', () {
+      // Saldo $10,000.00; el banco cobró intereses $450.00, comisión $200.00
+      // e IVA $104.00 (cargos del banco: se registran aunque rebasen); un MSI
+      // con $6,000.00 por pagar.
+      final cargos = [
+        mov(TipoMovimiento.gasto, tarjeta, intereses, 45000),
+        mov(TipoMovimiento.gasto, tarjeta, intereses, 20000),
+        mov(TipoMovimiento.gasto, tarjeta, intereses, 10400),
+      ];
+      final d = datos(saldo: 1000000, msiPendiente: 600000, extra: cargos);
+      final disp = disponibleDeTarjeta(d, tarjeta)!;
+      expect(disp.saldo, 1075400);
+      expect(disp.usado, 1675400);
+      expect(disp.disponible, 1324600);
+      expect(excesoDeCompra(d, cuentaId: tarjeta, monto: 1324600), isNull);
+      expect(excesoDeCompra(d, cuentaId: tarjeta, monto: 1324601), isNotNull);
+    });
+
+    test('los cargos del banco se registran aunque rebasen el límite y dejan '
+        'la tarjeta en sobregiro hasta que los abonos la levanten', () {
+      var d = datos(
+        saldo: 2990000,
+        extra: [mov(TipoMovimiento.gasto, tarjeta, intereses, 50000)],
+      );
+      // Los cargos no pasan por la regla de compra...
+      expect(
+        excesoDeCompras(datos(saldo: 2990000), [
+          mov(TipoMovimiento.gasto, tarjeta, intereses, 50000),
+        ]),
+        isNull,
+      );
+      // ...pero dejan $400.00 sobre el límite: nada de comprar.
+      var disp = disponibleDeTarjeta(d, tarjeta)!;
+      expect(disp.disponible, 0);
+      expect(disp.sobreLimite, 40000);
+      expect(excesoDeCompra(d, cuentaId: tarjeta, monto: 1), isNotNull);
+      // Un abono de $300.00 no alcanza; sigue en sobregiro por $100.00.
+      d = datos(
+        saldo: 2990000,
+        extra: [
+          mov(TipoMovimiento.gasto, tarjeta, intereses, 50000),
+          mov(TipoMovimiento.pagoDeuda, banco, tarjeta, 30000),
+        ],
+      );
+      disp = disponibleDeTarjeta(d, tarjeta)!;
+      expect(disp.sobreLimite, 10000);
+      expect(excesoDeCompra(d, cuentaId: tarjeta, monto: 1), isNotNull);
+      // Un abono de $900.00 la levanta y sobran $500.00.
+      d = datos(
+        saldo: 2990000,
+        extra: [
+          mov(TipoMovimiento.gasto, tarjeta, intereses, 50000),
+          mov(TipoMovimiento.pagoDeuda, banco, tarjeta, 90000),
+        ],
+      );
+      disp = disponibleDeTarjeta(d, tarjeta)!;
+      expect(disp.sobreLimite, 0);
+      expect(disp.disponible, 50000);
+      expect(excesoDeCompra(d, cuentaId: tarjeta, monto: 50000), isNull);
+      expect(excesoDeCompra(d, cuentaId: tarjeta, monto: 50001), isNotNull);
+    });
+
+    test('un MSI nuevo cuyo saldo restante no cabe se bloquea; con el mismo '
+        'importe exacto, no', () {
+      final d = datos(saldo: 1000000, msiPendiente: 600000); // disp $14,000.00
+      expect(
+        excesoDeMsiNuevo(
+          d,
+          tarjetaDeudaId: 'deuda-tarjeta',
+          pendiente: 1400000,
+        ),
+        isNull,
+      );
+      final e = excesoDeMsiNuevo(
+        d,
+        tarjetaDeudaId: 'deuda-tarjeta',
+        pendiente: 1400001,
+      )!;
+      expect(e.disponible, 1400000);
+    });
+
+    test('el límite disponible del estado de cuenta es solo una referencia: '
+        'no cambia el cálculo del libro', () {
+      final base = datos(saldo: 1000000, msiPendiente: 600000);
+      expect(
+        disponibleDeTarjeta(base, tarjeta)!.limiteDisponibleDelEstado,
+        isNull,
+      );
+      final estado = EstadoDeCuenta(
+        id: 'e1',
+        libroId: libroId,
+        deudaId: 'deuda-tarjeta',
+        fechaCorte: Fecha(2026, 11, 28),
+        fechaLimitePago: Fecha(2026, 12, 18),
+        saldoAlCorte: 1000000,
+        pagoMinimo: 50000,
+        pagoSinIntereses: 400000,
+        limiteDisponible: 1234500,
+        registradoEn: DateTime.utc(2026, 12, 1),
+      );
+      final d = base.copiar(estadosDeCuenta: [estado]);
+      final disp = disponibleDeTarjeta(d, tarjeta)!;
+      expect(disp.limiteDisponibleDelEstado, 1234500);
+      expect(disp.corteDelEstado, Fecha(2026, 11, 28));
+      // El libro manda: 30,000 − 10,000 − 6,000.
+      expect(disp.disponible, 1400000);
+      expect(excesoDeCompra(d, cuentaId: tarjeta, monto: 1400000), isNull);
+      expect(excesoDeCompra(d, cuentaId: tarjeta, monto: 1400001), isNotNull);
+      // Un estado sin ese dato no pone referencia.
+      final sin = base.copiar(
+        estadosDeCuenta: [
+          EstadoDeCuenta(
+            id: 'e2',
+            libroId: libroId,
+            deudaId: 'deuda-tarjeta',
+            fechaCorte: Fecha(2026, 11, 28),
+            fechaLimitePago: Fecha(2026, 12, 18),
+            saldoAlCorte: 1000000,
+            pagoMinimo: 50000,
+            pagoSinIntereses: 400000,
+            registradoEn: DateTime.utc(2026, 12, 1),
+          ),
+        ],
+      );
+      expect(
+        disponibleDeTarjeta(sin, tarjeta)!.limiteDisponibleDelEstado,
+        isNull,
+      );
+      expect(disponibleDeTarjeta(sin, tarjeta)!.corteDelEstado, isNull);
+    });
+
+    test('la referencia puede ser negativa (sobregiro del emisor)', () {
+      final estado = EstadoDeCuenta(
+        id: 'e1',
+        libroId: libroId,
+        deudaId: 'deuda-tarjeta',
+        fechaCorte: Fecha(2026, 11, 28),
+        fechaLimitePago: Fecha(2026, 12, 18),
+        saldoAlCorte: 3100000,
+        pagoMinimo: 50000,
+        pagoSinIntereses: 400000,
+        limiteDisponible: -100000,
+        registradoEn: DateTime.utc(2026, 12, 1),
+      );
+      final d = datos(saldo: 3100000).copiar(estadosDeCuenta: [estado]);
+      expect(
+        disponibleDeTarjeta(d, tarjeta)!.limiteDisponibleDelEstado,
+        -100000,
+      );
+      expect(disponibleDeTarjeta(d, tarjeta)!.disponible, 0);
+    });
+  });
+
+  group('Lo que la pantalla pregunta antes de guardar (excesoDeGasto)', () {
+    final categorias = [
+      Categoria(id: 'cat-fin', nivel: 1, nombre: 'Cargos financieros'),
+      Categoria(id: 'cat-desp', nivel: 1, nombre: 'Despensa'),
+    ];
+
+    test('suma las líneas; igual cabe, un centavo más no', () {
+      final d = datos(saldo: 2990000, categorias: categorias); // disp $100.00
+      expect(
+        excesoDeGasto(
+          d,
+          cuentaId: tarjeta,
+          lineas: [
+            (monto: 6000, categoriaId: 'cat-desp'),
+            (monto: 4000, categoriaId: null),
+          ],
+        ),
+        isNull,
+      );
+      final e = excesoDeGasto(
+        d,
+        cuentaId: tarjeta,
+        lineas: [
+          (monto: 6000, categoriaId: 'cat-desp'),
+          (monto: 4001, categoriaId: null),
+        ],
+      )!;
+      expect(e.solicitado, 10001);
+      expect(e.disponible, 10000);
+    });
+
+    test('una línea de cargos del banco no es compra', () {
+      final d = datos(saldo: 3000000, categorias: categorias);
+      expect(
+        excesoDeGasto(
+          d,
+          cuentaId: tarjeta,
+          lineas: [(monto: 90000, categoriaId: 'cat-fin')],
+        ),
+        isNull,
+      );
+      expect(esCategoriaDeCargoDelBanco(d, 'cat-fin'), isTrue);
+      expect(esCategoriaDeCargoDelBanco(d, 'cat-desp'), isFalse);
+      expect(esCategoriaDeCargoDelBanco(d, null), isFalse);
+    });
+
+    test('lo que no es tarjeta, no tiene límite o es monto cero no se '
+        'revisa', () {
+      final d = datos(saldo: 3000000, categorias: categorias);
+      expect(
+        excesoDeGasto(
+          d,
+          cuentaId: banco,
+          lineas: [(monto: 99999999, categoriaId: null)],
+        ),
+        isNull,
+      );
+      expect(
+        excesoDeGasto(
+          datos(limite: null, saldo: 3000000),
+          cuentaId: tarjeta,
+          lineas: [(monto: 99999999, categoriaId: null)],
+        ),
+        isNull,
+      );
+      expect(
+        excesoDeGasto(
+          d,
+          cuentaId: tarjeta,
+          lineas: [(monto: 0, categoriaId: null)],
+        ),
+        isNull,
+      );
     });
   });
 }

@@ -213,12 +213,17 @@ class _DialogoMovimientoState extends ConsumerState<DialogoMovimiento> {
   /// que supera lo disponible no se guarda.
   ExcesoDeLimite? get _exceso {
     if (_tipo != TipoMovimiento.gasto || _origen == null) return null;
-    final total = _lineas.fold<int>(
-      0,
-      (s, l) => s + (centavosDeTexto(l.monto.text) ?? 0),
+    return excesoDeGasto(
+      d,
+      cuentaId: _origen!,
+      lineas: [
+        for (final l in _lineas)
+          (
+            monto: centavosDeTexto(l.monto.text) ?? 0,
+            categoriaId: l.categoriaId,
+          ),
+      ],
     );
-    if (total <= 0) return null;
-    return excesoDeCompra(d, cuentaId: _origen!, monto: total);
   }
 
   Widget? _avisoDeLimite() {

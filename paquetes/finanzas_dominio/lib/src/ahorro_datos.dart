@@ -51,6 +51,13 @@ class EstadoDeCuenta {
   final int cargos;
   final int? tasaDeclaradaPb;
   final int? catPb;
+
+  /// El límite disponible que el emisor imprime en el estado de cuenta, solo
+  /// como **referencia** junto al cálculo del libro (nunca lo sustituye). Puede
+  /// ser negativo (sobregiro). `null` si no se capturó. La tabla del servidor
+  /// aún no tiene la columna (propuesta para backend en la especificación de la
+  /// Fase 8).
+  final int? limiteDisponible;
   final DateTime registradoEn;
 
   const EstadoDeCuenta({
@@ -66,6 +73,7 @@ class EstadoDeCuenta {
     this.cargos = 0,
     this.tasaDeclaradaPb,
     this.catPb,
+    this.limiteDisponible,
     required this.registradoEn,
   });
 }

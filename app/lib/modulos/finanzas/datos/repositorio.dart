@@ -170,10 +170,9 @@ class ErrorFinanzas implements Exception {
 class ErrorLimiteTarjeta extends ErrorFinanzas {
   ErrorLimiteTarjeta(this.exceso) : super(exceso.mensaje);
 
+  /// El [mensaje] no lleva cifras (también lo leen los registros y la voz);
+  /// las cifras salen de [ExcesoDeLimite.cifras] y se pintan solo en pantalla.
   final ExcesoDeLimite exceso;
-
-  /// El mensaje con otra cifra (por ejemplo `••••` con los montos ocultos).
-  String mensajeCon(String monto) => ExcesoDeLimite.textoCon(monto);
 }
 
 /// Revisa los movimientos [nuevos] (que **aún no están** en [datos]) contra lo

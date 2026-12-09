@@ -6,7 +6,14 @@
 /// y cuándo una compra (o un lote de líneas de un mismo ticket) excede.
 ///
 /// - **Disponible = límite − saldo adeudado − compras pendientes − MSI
-///   pendiente** (este último solo si los MSI ocupan límite, P8).
+///   pendiente** (este último solo si los MSI ocupan límite, P8). Es la misma
+///   fórmula con la que el emisor cuenta el uso del límite: el saldo, **el
+///   saldo restante de las compras a meses sin intereses** (no la
+///   mensualidad) y los intereses, comisiones e IVA ya cobrados (que en el
+///   libro son cargos del banco sobre la cuenta de la tarjeta).
+/// - El disponible **puede ser negativo** (sobregiro): la persona ve 0 y el
+///   aviso «Tu tarjeta está N sobre el límite»; toda compra se bloquea hasta
+///   que los abonos lo levanten.
 /// - Sin límite definido no se bloquea nada.
 /// - Quedan fuera de la regla: apertura, anulaciones y contraasientos,
 ///   reembolsos, pagos, transferencias, cargos del banco e importaciones.
@@ -15,7 +22,7 @@ library;
 import 'categorias.dart';
 import 'configuracion.dart';
 import 'datos_finanzas.dart';
-import 'dinero.dart';
+import 'fecha.dart';
 import 'libro.dart';
 
 /// Cuánto hay disponible en una tarjeta de crédito y de dónde sale.
@@ -28,6 +35,8 @@ class DisponibleTarjeta {
     this.comprasPendientes = 0,
     this.msiPendiente = 0,
     this.deudaId,
+    this.limiteDisponibleDelEstado,
+    this.corteDelEstado,
   });
 
   final String cuentaId;
@@ -45,8 +54,17 @@ class DisponibleTarjeta {
   /// Compras que aún esperan confirmación: ya cuentan como ocupadas.
   final int comprasPendientes;
 
-  /// Saldo pendiente de los MSI ligados que ocupan límite.
+  /// **Saldo restante** (lo que falta por pagar, no la mensualidad) de los MSI
+  /// ligados que ocupan límite.
   final int msiPendiente;
+
+  /// El límite disponible que dice el **último estado de cuenta capturado**,
+  /// solo como referencia: nunca sustituye el cálculo del libro. `null` si no
+  /// hay estado o no se capturó ese dato. Puede ser negativo (sobregiro).
+  final int? limiteDisponibleDelEstado;
+
+  /// Fecha de corte de ese estado de cuenta.
+  final Fecha? corteDelEstado;
 
   /// `true` si la tarjeta no tiene límite (o es cero): no se bloquea nada.
   bool get sinLimite => limite == null || limite! <= 0;
@@ -63,6 +81,16 @@ class DisponibleTarjeta {
     final d = disponibleExacto;
     return d == null ? null : (d < 0 ? 0 : d);
   }
+
+  /// Cuánto se rebasó el límite (sobregiro), en centavos; 0 si no se rebasó o
+  /// no hay límite.
+  int get sobreLimite {
+    final d = disponibleExacto;
+    return d == null || d >= 0 ? 0 : -d;
+  }
+
+  /// `true` si la tarjeta está por encima de su límite.
+  bool get estaSobreElLimite => sobreLimite > 0;
 }
 
 /// El disponible de la tarjeta [cuentaId] con lo que hay en [d] (el libro
@@ -106,6 +134,7 @@ DisponibleTarjeta? disponibleDeTarjeta(
       if (s > 0) msi += s;
     }
   }
+  final estado = deuda == null ? null : d.ultimoEstadoDeCuenta(deuda.id);
   return DisponibleTarjeta(
     cuentaId: cuentaId,
     nombre: cuenta.nombre,
@@ -114,6 +143,10 @@ DisponibleTarjeta? disponibleDeTarjeta(
     saldo: saldo,
     comprasPendientes: pendientes,
     msiPendiente: msi,
+    limiteDisponibleDelEstado: estado?.limiteDisponible,
+    corteDelEstado: estado?.limiteDisponible == null
+        ? null
+        : estado!.fechaCorte,
   );
 }
 
@@ -136,10 +169,15 @@ final RegExp _cargoDelBanco = RegExp(
 bool esCargoDelBanco(DatosFinanzas d, Movimiento m) {
   final destino = d.cuenta(m.cuentaDestinoId);
   if (destino?.tipo == TipoCuenta.gastoFinanciero) return true;
-  final categoriaId = m.categoriaId ?? destino?.categoriaId;
-  if (categoriaId == null) return false;
-  return _cargoDelBanco.hasMatch(normalizarNombre(d.arbol.ruta(categoriaId)));
+  return esCategoriaDeCargoDelBanco(d, m.categoriaId ?? destino?.categoriaId);
 }
+
+/// `true` si la categoría [categoriaId] (o alguna de sus ancestras) se llama
+/// comisión, interés, cargos financieros o anualidad. Sirve a las pantallas
+/// para saber, antes de guardar, si un gasto es cargo del banco.
+bool esCategoriaDeCargoDelBanco(DatosFinanzas d, String? categoriaId) =>
+    categoriaId != null &&
+    _cargoDelBanco.hasMatch(normalizarNombre(d.arbol.ruta(categoriaId)));
 
 /// `true` si [m] es una **compra con tarjeta** y por eso se revisa contra lo
 /// disponible: un `gasto` que sale de una tarjeta de crédito, que no es un
@@ -158,6 +196,7 @@ class ExcesoDeLimite {
     required this.limite,
     required this.disponible,
     required this.solicitado,
+    this.sobreLimite = 0,
     this.deudaId,
   });
 
@@ -169,17 +208,33 @@ class ExcesoDeLimite {
   /// Lo disponible, nunca negativo.
   final int disponible;
 
+  /// Cuánto se rebasó el límite (sobregiro); 0 si no se rebasó.
+  final int sobreLimite;
+
   /// Lo que se quiso comprar (la suma de las líneas del ticket).
   final int solicitado;
 
-  /// Mensaje de la decisión del dueño, con el [monto] ya formateado (por
-  /// ejemplo `$1,200.00`, o `••••` si los montos están ocultos).
-  static String textoCon(String monto) =>
-      'Esta compra supera lo disponible de la tarjeta (disponible $monto). '
+  /// El mensaje de la decisión del dueño: claro, sin culpa y **sin cifras**
+  /// (por eso es seguro para el error, los registros y la voz).
+  static const String texto =
+      'Esta compra supera lo disponible de la tarjeta. '
       'Registra un abono primero.';
 
-  /// El mensaje con la cifra a la vista.
-  String get mensaje => textoCon('\$${formatearCentavos(disponible)}');
+  /// El mensaje, sin cifras.
+  String get mensaje => texto;
+
+  /// Las cifras que acompañan al mensaje, ya formateadas con [formato] (por
+  /// ejemplo `$1,200.00`, o `••••` si los montos están ocultos): lo disponible
+  /// (nunca negativo) y, si se rebasó el límite, cuánto. **No se leen en voz
+  /// alta** (D3, D6).
+  List<String> cifras(String Function(int centavos) formato) => [
+    'Disponible: ${formato(disponible)}.',
+    if (sobreLimite > 0) textoSobreLimite(formato(sobreLimite)),
+  ];
+
+  /// «Tu tarjeta está N sobre el límite.»
+  static String textoSobreLimite(String monto) =>
+      'Tu tarjeta está $monto sobre el límite.';
 }
 
 /// ¿Cabe una compra de [monto] en la tarjeta [cuentaId]? Devuelve el exceso o
@@ -205,8 +260,37 @@ ExcesoDeLimite? excesoDeCompra(
           deudaId: disp.deudaId,
           limite: disp.limite!,
           disponible: disp.disponible!,
+          sobreLimite: disp.sobreLimite,
           solicitado: monto,
         );
+}
+
+/// Una línea de un gasto por revisar: su [monto] y su categoría.
+typedef LineaPorRevisar = ({int monto, String? categoriaId});
+
+/// ¿Caben las [lineas] de un gasto con la tarjeta [cuentaId]? Lo que la
+/// pantalla pregunta **antes de guardar**, con el mismo criterio que el
+/// servicio: se suman las líneas que son compra (las de una categoría de
+/// cargos del banco no) y se compara con lo disponible. `null` si cabe.
+ExcesoDeLimite? excesoDeGasto(
+  DatosFinanzas d, {
+  required String cuentaId,
+  required Iterable<LineaPorRevisar> lineas,
+  bool msiOcupanLimite = true,
+}) {
+  var compras = 0;
+  for (final l in lineas) {
+    if (l.monto > 0 && !esCategoriaDeCargoDelBanco(d, l.categoriaId)) {
+      compras += l.monto;
+    }
+  }
+  if (compras <= 0) return null;
+  return excesoDeCompra(
+    d,
+    cuentaId: cuentaId,
+    monto: compras,
+    msiOcupanLimite: msiOcupanLimite,
+  );
 }
 
 /// Revisa los movimientos [nuevos] (un registro completo: todas las líneas de
@@ -255,6 +339,7 @@ ExcesoDeLimite? excesoDeCompras(
         deudaId: disp.deudaId,
         limite: disp.limite!,
         disponible: neto < 0 ? 0 : neto,
+        sobreLimite: neto < 0 ? -neto : 0,
         solicitado: compras,
       );
     }
