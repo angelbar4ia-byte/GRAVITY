@@ -22,6 +22,10 @@
 ///   creciente, y no detiene al resto de la ronda ([FaltaDependenciaEnvio]).
 ///   No va a "requiere atención" por eso; solo si pasan
 ///   [ColaSinConexion.intentosMaximosPorDependencia] intentos.
+/// - **Compra que excede el límite de la tarjeta** (`FN001`, D36): se trata
+///   como falta de dependencia (un abono encolado después pudo subir). Al
+///   agotar los intentos pasa a "Por revisar" con [motivoLimiteTarjetaExcedido],
+///   sin perderse ni duplicarse y sin el texto crudo del servidor.
 /// - **Orden de subida por dependencia:** si el enviador sabe el nivel de
 ///   cada tipo ([EnviadorOrdenado]), cada ronda sube primero los de nivel
 ///   menor (cuentas, luego movimientos, luego conciliaciones…) y, dentro de
@@ -81,6 +85,13 @@ const motivoPersonaQuitada =
     'Se quitó a la persona de la tablet antes de que se pudiera subir. Se '
     'borra de esta tablet a los 7 días.';
 
+/// Motivo que ve la persona en "Por revisar" cuando el servidor rechazó una
+/// compra con tarjeta por superar lo disponible (`FN001`, D35/D36) y se
+/// agotaron los reintentos. Sin cifras ni el texto del servidor.
+const motivoLimiteTarjetaExcedido =
+    'Esta compra superó lo disponible de la tarjeta cuando se subió. Registra '
+    'un abono y reintenta, o descártala.';
+
 /// Cuánto se conserva en la tablet lo que una persona quitada dejó sin subir
 /// (L1 de la revisión de la Fase 1b): ese registro (monto, concepto, cuentas)
 /// está en la base local en claro y, si la persona no vuelve, nadie lo
@@ -136,9 +147,15 @@ class RechazoEnvio implements Exception {
 /// espera creciente **sin detener la ronda**: los demás registros siguen, y el
 /// registro no pasa a "requiere atención" por esto.
 class FaltaDependenciaEnvio implements Exception {
-  const FaltaDependenciaEnvio(this.motivo);
+  const FaltaDependenciaEnvio(this.motivo, {this.motivoLegible = false});
 
   final String motivo;
+
+  /// `true` si [motivo] ya está redactado para la persona (sin códigos ni el
+  /// texto del servidor): al agotarse los intentos pasa **tal cual** a "Por
+  /// revisar", sin el prefijo «Falló N veces: …». Es el caso de `FN001`
+  /// ([motivoLimiteTarjetaExcedido]).
+  final bool motivoLegible;
 
   @override
   String toString() => 'FaltaDependenciaEnvio: $motivo';
@@ -776,6 +793,7 @@ class ColaSinConexion {
       ResultadoEnvio resultado;
       String? error;
       var faltaDependencia = false;
+      var motivoLegible = false;
       try {
         resultado = await enviador
             .enviar(
@@ -798,6 +816,7 @@ class ColaSinConexion {
         resultado = ResultadoEnvio.reintentar;
         error = e.motivo;
         faltaDependencia = true;
+        motivoLegible = e.motivoLegible;
       } catch (e) {
         resultado = ResultadoEnvio.reintentar;
         error = '$e';
@@ -809,8 +828,12 @@ class ColaSinConexion {
       if (resultado == ResultadoEnvio.reintentar && intento >= limite) {
         // Demasiados intentos sin una respuesta clara: que lo vea la persona.
         resultado = ResultadoEnvio.rechazado;
-        error =
-            'Falló $intento veces: ${error ?? 'sin respuesta clara del servidor'}';
+        // Un motivo ya redactado para la persona (FN001) va tal cual: no se
+        // le antepone nada ni se muestra el texto del servidor.
+        if (!(motivoLegible && error != null)) {
+          error =
+              'Falló $intento veces: ${error ?? 'sin respuesta clara del servidor'}';
+        }
       }
 
       final actualizar = _base.update(_tabla)

@@ -312,6 +312,10 @@ class PostgrestSimulado {
       // Configuración y plan: ON CONFLICT DO NOTHING lo ignora.
       return (201, null);
     }
+    // Disparador BEFORE INSERT del límite de tarjeta (D36): después de la
+    // idempotencia (arriba: el mismo id no se reevalúa) y antes de las llaves
+    // foráneas. Sin cifras en el mensaje.
+    if (p.tabla == 'fin_movimientos') _revisarLimiteDeTarjeta(nueva);
     for (final MapEntry(key: columna, value: destino)
         in (referencias[p.tabla] ?? const <String, String>{}).entries) {
       final valor = nueva[columna];
@@ -341,6 +345,34 @@ class PostgrestSimulado {
     }
     (filas[p.tabla] ??= {})[id] = guardada;
     return (201, null);
+  }
+
+  /// Disponible de cada tarjeta (id de cuenta → centavos). Solo las tarjetas
+  /// que están aquí tienen límite: una compra (`gasto` con esa cuenta de
+  /// origen) que lo excede se rechaza con `FN001`; una compra que cabe lo
+  /// consume y un abono (`pago` hacia la tarjeta) lo sube.
+  final Map<String, int> disponiblePorTarjeta = {};
+
+  void _revisarLimiteDeTarjeta(Map<String, Object?> nueva) {
+    final monto = nueva['monto_centavos'];
+    if (monto is! int) return;
+    final origen = nueva['cuenta_origen_id'];
+    final destino = nueva['cuenta_destino_id'];
+    if (nueva['tipo'] == 'gasto' && disponiblePorTarjeta.containsKey(origen)) {
+      if (monto > disponiblePorTarjeta[origen]!) {
+        throw _ErrorDelServidor(
+          'FN001',
+          'limite_tarjeta_excedido',
+          estado: 400,
+        );
+      }
+      disponiblePorTarjeta[origen! as String] =
+          disponiblePorTarjeta[origen]! - monto;
+    } else if (nueva['tipo'] == 'pago' &&
+        disponiblePorTarjeta.containsKey(destino)) {
+      disponiblePorTarjeta[destino! as String] =
+          disponiblePorTarjeta[destino]! + monto;
+    }
   }
 
   bool _mismoContenido(

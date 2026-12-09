@@ -10,6 +10,10 @@
 ///   duplicado real que requiere atención.
 /// - **23503** (falta algo de lo que depende) se reintenta, sin detener la
 ///   ronda ([FaltaDependenciaEnvio]).
+/// - **FN001** (compra con tarjeta que excede lo disponible, D36) también se
+///   reintenta como [FaltaDependenciaEnvio]: un abono pudo subir después. Tras
+///   los intentos máximos pasa a "Por revisar" con
+///   [motivoLimiteTarjetaExcedido].
 /// - **23514, 22023, 55000 y 42501** son permanentes: requieren atención.
 /// - **Columnas que pone el servidor** (`recibido_en`, `libro_origen_id`,
 ///   `libro_destino_id`, las generadas…): nunca se mandan
@@ -32,6 +36,10 @@ import 'contrato_gimnasio.dart';
 import 'contrato_habitos.dart' show onConflictDeHabitos;
 import 'contrato_pareja_bici.dart';
 import 'contrato_servidor.dart';
+
+/// Código (SQLSTATE) con que el servidor rechaza una compra con tarjeta que
+/// excede lo disponible (`limite_tarjeta_excedido`, D36).
+const codigoLimiteTarjetaExcedido = 'FN001';
 
 class EnviadorSupabase implements EnviadorOrdenado {
   /// Envía siempre con [cliente].
@@ -159,6 +167,15 @@ class EnviadorSupabase implements EnviadorOrdenado {
     } on PostgrestException catch (error) {
       if (error.code == '23503') {
         throw FaltaDependenciaEnvio(_motivoDeDependencia(error));
+      }
+      if (error.code == codigoLimiteTarjetaExcedido) {
+        // D36: no es un rechazo permanente; un abono encolado después (de este
+        // u otro dispositivo) pudo subir el disponible. Se reintenta y, agotados
+        // los intentos, queda en "Por revisar" con un motivo ya redactado.
+        throw const FaltaDependenciaEnvio(
+          motivoLimiteTarjetaExcedido,
+          motivoLegible: true,
+        );
       }
       final resultado = clasificarErrorPostgrest(error.code);
       if (resultado == ResultadoEnvio.rechazado) {
