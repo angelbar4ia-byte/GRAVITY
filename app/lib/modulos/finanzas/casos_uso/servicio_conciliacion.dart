@@ -15,8 +15,8 @@
 library;
 
 import 'package:finanzas_dominio/finanzas_dominio.dart';
+import 'package:finanzas_dominio/finanzas_dominio.dart' as dominio;
 
-import '../datos/ids.dart';
 import '../datos/repositorio.dart';
 import 'servicio_finanzas.dart';
 
@@ -177,7 +177,7 @@ class ServicioConciliacionEstado {
         ? base.ahora
         : vigente.registradoEn.add(const Duration(milliseconds: 1));
     final nuevo = _dominio(
-      () => rectificarLimiteDisponible(
+      () => dominio.rectificarLimiteDisponible(
         vigente,
         limiteDisponible: limiteDisponible,
         id: idEstable(
