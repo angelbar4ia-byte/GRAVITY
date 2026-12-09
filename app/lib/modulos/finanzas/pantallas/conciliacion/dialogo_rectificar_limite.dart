@@ -8,13 +8,13 @@ library;
 import 'package:finanzas_dominio/finanzas_dominio.dart'
     show
         Deuda,
-        EstadoDeCuenta,
         TipoLibro,
         cuadreDeLimiteDisponible,
+        disponibleDeTarjeta,
         historialDeLimiteDisponible,
+        Fecha,
         importeConSigno,
-        limiteDisponibleExcedeElLimite,
-        motivoValido;
+        limiteDisponibleExcedeElLimite;
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -48,14 +48,10 @@ class _RectificarState extends ConsumerState<DialogoRectificarLimite> {
 
   @override
   Widget build(BuildContext context) {
-    final c = ref.watch(contextoFinanzasProvider).valueOrNull;
-    final datos = c?.datos;
-    final estados = datos == null
-        ? <EstadoDeCuenta>[]
-        : datos.estadosDeCuenta
-              .where((e) => e.deudaId == widget.deuda.id)
-              .toList();
-    final vigente = datos?.ultimoEstadoDeCuenta(widget.deuda.id);
+    final c = ref.watch(contextoFinanzasProvider).value;
+    if (c == null) return const SizedBox.shrink();
+    final datos = c.datos;
+    final vigente = datos.ultimoEstadoDeCuenta(widget.deuda.id);
     if (vigente == null) {
       return AlertDialog(
         title: const Text('Rectificar límite disponible'),
@@ -70,14 +66,24 @@ class _RectificarState extends ConsumerState<DialogoRectificarLimite> {
         ],
       );
     }
-    final historial = historialDeLimiteDisponible(estados, vigente.fechaCorte);
+    final historial = historialDeLimiteDisponible(
+      datos.estadosDeCuenta,
+      widget.deuda.id,
+      vigente.fechaCorte,
+    );
     final escrito = importeConSigno(_importe.text);
     final cuadre = escrito == null
         ? null
         : cuadreDeLimiteDisponible(vigente, escrito);
+    final limiteFicha = widget.deuda.cuentaPasivoId == null
+        ? null
+        : disponibleDeTarjeta(datos, widget.deuda.cuentaPasivoId!)?.limite;
     final excede = escrito != null &&
-        limiteDisponibleExcedeElLimite(vigente, escrito);
-    final libro = datos?.libro(widget.deuda.libroId);
+        limiteDisponibleExcedeElLimite(
+          escrito,
+          vigente.limiteCredito ?? limiteFicha,
+        );
+    final libro = datos.libro(widget.deuda.libroId);
     final representado = libro?.tipo == TipoLibro.representado;
     return FormaDialogo(
       titulo: 'Rectificar límite disponible',
@@ -152,9 +158,6 @@ class _RectificarState extends ConsumerState<DialogoRectificarLimite> {
           ),
       ],
       alGuardar: () async {
-        if (representado && !motivoValido(_motivo.text)) {
-          throw const ErrorFinanzasMotivo();
-        }
         await ref
             .read(servicioConciliacionProvider)
             .rectificarLimiteDisponible(

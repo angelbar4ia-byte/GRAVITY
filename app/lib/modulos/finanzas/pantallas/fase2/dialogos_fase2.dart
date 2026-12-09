@@ -26,6 +26,7 @@ import '../../importacion/lector_xlsx.dart' show ErrorArchivo;
 import '../../estado/proveedores.dart';
 import '../../estado/proveedores_fase2.dart';
 import '../comunes.dart';
+import '../conciliacion/campo_importe_con_signo.dart';
 import '../fugas/vista_calidad_deuda.dart' show VistaPreviaMsiNuevo;
 import '../laptop/importar.dart' show ArchivoElegido, selectorArchivoProvider;
 
@@ -39,6 +40,7 @@ import '../laptop/importar.dart' show ArchivoElegido, selectorArchivoProvider;
 ///   escrito y dice en el mismo formulario qué pasó, con *Reintentar*.
 class FormaDialogo extends ConsumerStatefulWidget {
   const FormaDialogo({
+    super.key,
     required this.titulo,
     required this.forma,
     required this.campos,
@@ -214,6 +216,7 @@ class _EstadoCuentaState extends ConsumerState<DialogoEstadoDeCuenta> {
   final _sinIntereses = TextEditingController();
   final _intereses = TextEditingController();
   final _tasa = TextEditingController();
+  final _limiteDisponible = TextEditingController();
   late Fecha _corte;
   late Fecha _limite;
 
@@ -226,7 +229,14 @@ class _EstadoCuentaState extends ConsumerState<DialogoEstadoDeCuenta> {
 
   @override
   void dispose() {
-    for (final c in [_saldo, _minimo, _sinIntereses, _intereses, _tasa]) {
+    for (final c in [
+      _saldo,
+      _minimo,
+      _sinIntereses,
+      _intereses,
+      _tasa,
+      _limiteDisponible,
+    ]) {
       c.dispose();
     }
     super.dispose();
@@ -274,11 +284,20 @@ class _EstadoCuentaState extends ConsumerState<DialogoEstadoDeCuenta> {
         controlador: _tasa,
         etiqueta: 'Tasa anual (si la dice el estado)',
       ),
+      KeyedSubtree(
+        key: const ValueKey('ec-limite-disponible'),
+        child: CampoImporteConSigno(
+          controlador: _limiteDisponible,
+          etiqueta: 'Límite disponible (si lo dice el estado)',
+          obligatorio: false,
+        ),
+      ),
     ],
     alGuardar: () async {
       await ref
           .read(servicioFase2Provider)
           .registrarEstadoDeCuenta(
+            limiteDisponible: importeConSigno(_limiteDisponible.text),
             deudaId: widget.deuda.id,
             corte: _corte,
             limitePago: _limite,
