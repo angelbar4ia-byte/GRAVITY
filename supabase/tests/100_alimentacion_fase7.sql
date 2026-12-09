@@ -524,8 +524,8 @@ select pruebas.ok((select bool_and(c.relrowsecurity) from pg_class c where c.rel
 select pruebas.ok(not exists (select 1 from pg_trigger t where not t.tgisinternal and t.tgfoid = 'public.registrar_cambio_en_bitacora()'::regprocedure
   and t.tgrelid::regclass::text like 'ali\_%'), 'Sin bitácora en Alimentación (hay datos clínicos de Papá)');
 select pruebas.ok(not exists (select 1 from information_schema.columns where table_schema = 'public' and table_name like 'ali\_%'
-  and column_name ~* '(precio|monto|centavos)' and table_name not in ('ali_ingredientes', 'ali_compras', 'ali_solicitudes_pago', 'ali_precios_historial')),
-  'El dinero solo está en ingredientes, compras, solicitudes de pago e historial de precios');
+  and column_name ~* '(precio|monto|centavos)' and table_name not in ('ali_ingredientes', 'ali_compras', 'ali_solicitudes_pago', 'ali_precios_historial', 'ali_presupuesto_semanal', 'ali_lista_simple')),
+  'El dinero solo está en ingredientes, compras, solicitudes de pago, historial de precios y el presupuesto simple (monto y lista)');
 select pruebas.como('ana@ejemplo.test');
 select pruebas.falla($$insert into public.ali_ingredientes (hogar_id, nombre, unidad) select 'b0000000-0000-4000-8000-000000000001', 'Masivo ' || g, 'kg' from generate_series(1, 5001) g$$,
   'Cuota de filas por hogar', '54000');
