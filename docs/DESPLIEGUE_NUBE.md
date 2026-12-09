@@ -1,4 +1,4 @@
-# Aplicar la versión nueva a tu nube (migraciones 20261146 a 20261158 y la app)
+# Aplicar la versión nueva a tu nube (migraciones 20261146 a 20261159 y la app)
 
 > Guía para el dueño, 7/dic/2026. **Hazla en una sola sesión, sin dejar la app vieja y la base nueva (o al revés) por horas.** Nada de esto se probó contra tu Supabase real: es lo que hay que comprobar al aplicar.
 
@@ -21,7 +21,7 @@ Desde la migración `20261154` y `20261155`, las tablas de gimnasio, bicicleta, 
    ```
    supabase migration list --remote
    ```
-   Las pendientes esperadas son de `20261146000000` a `20261158000000` (Finanzas: fugas, dispersión, Realtime, cambiar reparto, pagos al corte, ingreso anulado; Hábitos: gimnasio, bicicleta, llaves por persona 1 y 2, solo servicios de música, modo pareja de la bici y música para varias actividades).
+   Las pendientes esperadas son de `20261146000000` a `20261159000000` (Finanzas: fugas, dispersión, Realtime, cambiar reparto, pagos al corte, ingreso anulado; Hábitos: gimnasio, bicicleta, llaves por persona 1 y 2, solo servicios de música, modo pareja de la bici y música para varias actividades; y, al final, la `20261159000000_finanzas_limite_tarjeta.sql`: tarjeta al límite en el servidor y límite disponible del estado de cuenta).
 
 ## 1. Construir e instalar la app nueva (ANTES de aplicar las migraciones)
 
@@ -46,7 +46,7 @@ Compila e instala en el teléfono y en la laptop, pero **todavía no apliques la
 ## 2. Aplicar las migraciones (en los siguientes minutos)
 
 ```
-supabase db push --dry-run     # debe listar solo 20261146 … 20261158; si lista más o menos, detente
+supabase db push --dry-run     # debe listar solo 20261146 … 20261159; si lista más o menos, detente
 supabase db push               # sin --include-seed
 ```
 
@@ -77,7 +77,8 @@ supabase functions deploy gravity-asistente
 3. **Gimnasio:** abre *Entrenamiento*, captura un dato del inventario (por ejemplo una banda), inicia y termina una sesión corta con una serie. Mira en el panel de Supabase (*Table editor*) que existe la fila en `hab_ent_sesiones` y que **no hay ninguna columna ni fila de molestias**.
 4. **Sin señal:** activa el modo avión, termina otra sesión de gimnasio, apaga el modo avión y comprueba que sube sola, una vez.
 5. **Bicicleta:** abre *Bicicleta* y crea tu bicicleta; revisa que en el servidor no hay rutas, coordenadas ni contacto.
-6. Si algo da error 400/42P10, anota qué pantalla era.
+6. **Tarjeta al límite (`20261159`):** con una tarjeta de crédito que tenga límite, intenta una compra un centavo mayor que lo disponible: la app debe avisarte («Esta compra supera lo disponible de la tarjeta. Registra un abono primero.») y no registrar nada. Con una tarjeta **sin límite** capturado, la compra entra. Si desde la app llegara a subir una compra que el servidor rechaza (la compra se hizo sin señal y el abono nunca subió), debe quedar en la cola como pendiente o «Por revisar», **no perderse**: si en cambio la ves desaparecer o con un error genérico, anota qué pantalla era (la app tiene que traducir el código `FN001` del servidor).
+7. Si algo da error 400/42P10, anota qué pantalla era.
 
 ## Si algo sale mal
 
@@ -90,3 +91,5 @@ supabase functions deploy gravity-asistente
 - **Papá y Cuidados quedan desconectados** (D32): al abrir la app nueva no verás Cuidados, ni lo de Papá en Alimentación y Finanzas. Es un interruptor local en *Ajustes › Módulo de Papá y Cuidados* (apagado). No borra nada.
 - **Modo pareja de la bici:** apagado hasta que tú y tu pareja lo activen (cada quien en su cuenta); nunca se comparte ruta ni ubicación.
 - **Música:** nueva entrada y botones por módulo; solo se aceptan enlaces de servicios de música.
+- **Tarjeta al límite en el servidor (`20261159`, D35 y D36):** la regla de «no comprar por encima de lo disponible» ahora también la hace cumplir el servidor, no solo la app. Cuenta lo disponible como límite − saldo adeudado − compras pendientes − lo que falta por pagar de los MSI activos de esa tarjeta, y deja pasar siempre abonos, apertura, anulaciones, cargos del banco (intereses, comisiones, anualidad, IVA) y lo importado de un estado de cuenta. Una tarjeta **sin límite** definido no bloquea. Si el servidor la rechaza, responde con el código `FN001` y el mensaje `limite_tarjeta_excedido` (sin cifras). **Aplícala junto con la app nueva** (la que ya sabe reintentar `FN001`); con la app vieja, una compra que el servidor rechace quedaría como error en la cola. Si tu tarjeta ya está por encima del límite por cargos del banco, no podrás comprar con ella hasta abonar.
+- **Límite disponible del estado de cuenta (`20261159`):** columna nueva y opcional `limite_disponible_centavos` en los estados de cuenta (puede ser negativa). Solo es una referencia que la app muestra al lado; nunca decide un bloqueo. Los estados que ya capturaste quedan sin ese dato.
