@@ -36,8 +36,39 @@ class Msi {
   });
 }
 
-/// Estado de cuenta capturado a mano (`fin_estados_cuenta`, solo agregar: para
-/// un mismo corte vale el registro más reciente).
+/// De dónde salió el límite disponible de un estado de cuenta
+/// (`fin_estados_cuenta.limite_disponible_origen`): lo escribió la persona o lo
+/// leyó el lector de PDF. Rectificar a mano siempre deja `manual`.
+enum OrigenLimiteDisponible {
+  manual('manual'),
+  pdf('pdf');
+
+  const OrigenLimiteDisponible(this.clave);
+  final String clave;
+
+  static OrigenLimiteDisponible? deClave(Object? clave) {
+    for (final o in values) {
+      if (o.clave == clave) return o;
+    }
+    return null;
+  }
+}
+
+/// Cómo se capturó el estado de cuenta (`fin_estados_cuenta.via`).
+enum ViaEstadoCuenta {
+  manual('manual'),
+  pdf('pdf');
+
+  const ViaEstadoCuenta(this.clave);
+  final String clave;
+
+  static ViaEstadoCuenta deClave(Object? clave) =>
+      clave == 'pdf' ? pdf : manual;
+}
+
+/// Estado de cuenta capturado a mano o leído de un PDF (`fin_estados_cuenta`,
+/// solo agregar: para un mismo corte vale el registro más reciente; rectificar
+/// es agregar otro registro que apunta al anterior con [rectificaA]).
 class EstadoDeCuenta {
   final String id;
   final String libroId;
@@ -54,10 +85,28 @@ class EstadoDeCuenta {
 
   /// El límite disponible que el emisor imprime en el estado de cuenta, solo
   /// como **referencia** junto al cálculo del libro (nunca lo sustituye). Puede
-  /// ser negativo (sobregiro). `null` si no se capturó. La tabla del servidor
-  /// aún no tiene la columna (propuesta para backend en la especificación de la
-  /// Fase 8).
+  /// ser negativo (sobregiro). `null` si no se capturó.
   final int? limiteDisponible;
+
+  /// De dónde salió [limiteDisponible] (nulo si no hay límite disponible).
+  final OrigenLimiteDisponible? limiteDisponibleOrigen;
+
+  /// El registro del mismo corte que este **rectifica** (nulo si no rectifica
+  /// nada).
+  final String? rectificaA;
+
+  /// Cómo se capturó el estado.
+  final ViaEstadoCuenta via;
+
+  /// Límite de crédito que dice el estado (solo cuando lo trae el lector de
+  /// PDF; hoy nulo). Referencia para el aviso de cuadre al rectificar.
+  final int? limiteCredito;
+
+  /// Uso de la línea de crédito que dice el estado (solo con el lector de PDF;
+  /// hoy nulo, no se guarda en el servidor): con [limiteCredito] sirve para el
+  /// aviso de cuadre `límite − uso` al rectificar.
+  final int? usoDeLaLinea;
+
   final DateTime registradoEn;
 
   const EstadoDeCuenta({
@@ -74,8 +123,41 @@ class EstadoDeCuenta {
     this.tasaDeclaradaPb,
     this.catPb,
     this.limiteDisponible,
+    this.limiteDisponibleOrigen,
+    this.rectificaA,
+    this.via = ViaEstadoCuenta.manual,
+    this.limiteCredito,
+    this.usoDeLaLinea,
     required this.registradoEn,
   });
+
+  /// El mismo estado de cuenta con otro límite disponible: un registro **nuevo**
+  /// ([id], [registradoEn]) que rectifica a este.
+  EstadoDeCuenta rectificado({
+    required String id,
+    required int limiteDisponible,
+    required DateTime registradoEn,
+  }) => EstadoDeCuenta(
+    id: id,
+    libroId: libroId,
+    deudaId: deudaId,
+    fechaCorte: fechaCorte,
+    fechaLimitePago: fechaLimitePago,
+    saldoAlCorte: saldoAlCorte,
+    pagoMinimo: pagoMinimo,
+    pagoSinIntereses: pagoSinIntereses,
+    intereses: intereses,
+    cargos: cargos,
+    tasaDeclaradaPb: tasaDeclaradaPb,
+    catPb: catPb,
+    limiteDisponible: limiteDisponible,
+    limiteDisponibleOrigen: OrigenLimiteDisponible.manual,
+    rectificaA: this.id,
+    via: via,
+    limiteCredito: limiteCredito,
+    usoDeLaLinea: usoDeLaLinea,
+    registradoEn: registradoEn,
+  );
 }
 
 /// Tipo de bolsa (`fin_bolsas_ahorro.tipo`).

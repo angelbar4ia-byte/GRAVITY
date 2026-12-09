@@ -1,4 +1,5 @@
 import 'ahorro_datos.dart';
+import 'conciliacion_datos.dart';
 import 'calendario.dart';
 import 'categorias.dart';
 import 'configuracion.dart';
@@ -32,6 +33,13 @@ class DatosFinanzas {
   final List<AportacionAhorro> aportaciones;
   final List<RetiroAhorro> retiros;
 
+  /// Vínculos del libro con el estado de cuenta (solo agregar; Fase 8,
+  /// conciliación).
+  final List<VinculoEstadoCuenta> vinculosEstadoCuenta;
+
+  /// Resúmenes sin cifras de cada conciliación de un corte.
+  final List<CorteConciliado> cortesConciliados;
+
   DatosFinanzas({
     List<Libro> libros = const [],
     List<ParametrosFinanzas> parametros = const [],
@@ -53,11 +61,15 @@ class DatosFinanzas {
     List<BolsaAhorro> bolsas = const [],
     List<AportacionAhorro> aportaciones = const [],
     List<RetiroAhorro> retiros = const [],
+    List<VinculoEstadoCuenta> vinculosEstadoCuenta = const [],
+    List<CorteConciliado> cortesConciliados = const [],
   }) : msi = List.unmodifiable(msi),
        estadosDeCuenta = List.unmodifiable(estadosDeCuenta),
        bolsas = List.unmodifiable(bolsas),
        aportaciones = List.unmodifiable(aportaciones),
        retiros = List.unmodifiable(retiros),
+       vinculosEstadoCuenta = List.unmodifiable(vinculosEstadoCuenta),
+       cortesConciliados = List.unmodifiable(cortesConciliados),
        libros = List.unmodifiable(libros),
        parametros = List.unmodifiable(parametros),
        cuentas = List.unmodifiable(cuentas),
@@ -97,7 +109,11 @@ class DatosFinanzas {
     List<BolsaAhorro>? bolsas,
     List<AportacionAhorro>? aportaciones,
     List<RetiroAhorro>? retiros,
+    List<VinculoEstadoCuenta>? vinculosEstadoCuenta,
+    List<CorteConciliado>? cortesConciliados,
   }) => DatosFinanzas(
+    vinculosEstadoCuenta: vinculosEstadoCuenta ?? this.vinculosEstadoCuenta,
+    cortesConciliados: cortesConciliados ?? this.cortesConciliados,
     msi: msi ?? this.msi,
     estadosDeCuenta: estadosDeCuenta ?? this.estadosDeCuenta,
     bolsas: bolsas ?? this.bolsas,
@@ -230,7 +246,9 @@ class DatosFinanzas {
       if (mejor == null ||
           e.fechaCorte.compareTo(mejor.fechaCorte) > 0 ||
           (e.fechaCorte == mejor.fechaCorte &&
-              e.registradoEn.isAfter(mejor.registradoEn))) {
+              (e.registradoEn.isAfter(mejor.registradoEn) ||
+                  (e.registradoEn == mejor.registradoEn &&
+                      e.id.compareTo(mejor.id) > 0)))) {
         mejor = e;
       }
     }

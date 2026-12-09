@@ -95,6 +95,20 @@ enum TipoAlerta {
     DestinoAlerta.suplente,
     'Hay un movimiento por revisar',
   ),
+  movimientoFueraDeEstado(
+    'movimiento_fuera_de_estado',
+    NivelAlerta.importante,
+    OrigenAlerta.servidor,
+    DestinoAlerta.quienRegistro,
+    'Revisa tu tarjeta',
+  ),
+  lineaSinCapturar(
+    'linea_sin_capturar',
+    NivelAlerta.importante,
+    OrigenAlerta.servidor,
+    DestinoAlerta.quienRegistro,
+    'Revisa los cobros de tu tarjeta',
+  ),
   base80(
     'base_80',
     NivelAlerta.importante,
