@@ -22,6 +22,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../../diseno/diseno.dart';
 import '../../estado/proveedores.dart';
+import '../../importacion_pdf/ruta_importar_estado_cuenta_pdf.dart'
+    show BotonImportarEstadoCuentaPdf;
 import '../../importacion/lector_xlsx.dart';
 import '../comunes.dart';
 import 'marco_laptop.dart';
@@ -267,6 +269,8 @@ class _ImportarState extends ConsumerState<_Importar> {
           ]);
     return ContenidoLaptop(
       children: [
+        // Estados de cuenta en PDF (Fase 8): solo la laptop lo muestra.
+        const BotonImportarEstadoCuentaPdf(),
         TarjetaModulo(
           titulo: '1. Elegir archivo',
           icono: Icons.upload_file_outlined,

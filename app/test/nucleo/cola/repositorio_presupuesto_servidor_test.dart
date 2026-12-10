@@ -237,6 +237,7 @@ void main() {
       final b = await telefono('ana', 'dueno');
       await b.repo.fijarMonto(lunes, 150000);
       await agregar(b, 'leche', 'Leche', 2000, 2850);
+      await b.repo.items(); // con señal: la copia recuerda la lista
       servidor.caido = true;
       await agregar(b, 'pan', 'Pan', 1000, 1500);
       // Sin señal: se ve en la lista y cuenta en el resumen.
@@ -341,7 +342,8 @@ void main() {
       final b = await telefono('ana', 'dueno');
       await b.repo.fijarMonto(lunes, 150000);
       await listaDeEjemplo(b);
-      await b.repo.resumen(lunes); // guarda la copia con el resumen
+      await b.repo.items(); // con señal: la copia recuerda la lista
+      await b.repo.resumen(lunes);
       await b.repo.estado(lunes);
       servidor.caido = true;
       expect(await b.repo.items(), hasLength(6));
@@ -394,10 +396,9 @@ void main() {
         error = e;
       }
       expect(error, isA<dom.ErrorPresupuestoSimple>());
-      expect('${(error! as dom.ErrorPresupuestoSimple).mensaje}',
-          isNot(contains('99,999')));
-      expect('${(error as dom.ErrorPresupuestoSimple).mensaje}',
-          isNot(contains('XX000')));
+      final mensaje = (error! as dom.ErrorPresupuestoSimple).mensaje;
+      expect(mensaje, isNot(contains('99,999')));
+      expect(mensaje, isNot(contains('XX000')));
     });
   });
 
@@ -433,25 +434,62 @@ void main() {
       expect(vista.lote.productos, 0);
     });
 
-    test('sin señal el cierre queda pendiente, se ve ligado y al volver sube '
-        'gasto y vínculo en orden, sin duplicar el gasto', () async {
+    test('sin señal al cerrar: avisa que necesita señal y no deja nada a '
+        'medias en la cola', () async {
       final b = await conCompra();
       servidor.caido = true;
+      await expectLater(
+        () => b.servicio.registrarCompraEnFinanzas(
+          semana: lunes,
+          cuentaPagoId: 'caja',
+        ),
+        throwsA(
+          isA<dom.ErrorPresupuestoSimple>().having(
+            (e) => e.mensaje,
+            'mensaje',
+            contains('señal'),
+          ),
+        ),
+      );
+      servidor.caido = false;
+      expect(servidor.movimientos, isEmpty);
+      final cierre = [
+        for (final r in await b.cola.registros())
+          if (r.tipo == TiposCola.movimiento ||
+              r.tipo == TipoColaPresupuesto.vincularLote)
+            r,
+      ];
+      expect(cierre, isEmpty);
+    });
+
+    test('si el gasto no alcanza a subir, el vínculo espera (P0002) y al volver '
+        'suben gasto y vínculo en orden, sin duplicar el gasto', () async {
+      final b = await conCompra();
+      servidor.fallar(
+        'fin_movimientos',
+        const ErrorForzado('PGRST000', 'sin conexión con la base', estado: 503),
+      );
       final r = await b.servicio.registrarCompraEnFinanzas(
         semana: lunes,
         cuentaPagoId: 'caja',
       );
       expect(r.productos, 2);
       expect(servidor.movimientos, isEmpty);
-      servidor.caido = false;
+      // El vínculo se intentó antes de que existiera el gasto y se reintenta.
+      final vinculo = (await b.cola.registros()).singleWhere(
+        (x) => x.tipo == TipoColaPresupuesto.vincularLote,
+      );
+      expect(vinculo.estado, EstadoPendiente.pendiente);
+      // Mientras tanto, la lista ya los ve ligados.
+      final items = await b.repo.items();
+      expect(items.where((i) => i.movimientoId != null), hasLength(2));
       ahora = ahora.add(const Duration(minutes: 2));
       await b.cola.procesar();
+      ahora = ahora.add(const Duration(minutes: 2));
       await b.cola.procesar();
       expect(servidor.movimientos, hasLength(1));
-      expect(
-        servidor.lista.every((f) => f['movimiento_id'] != null),
-        isTrue,
-      );
+      expect(servidor.lista.every((f) => f['movimiento_id'] != null), isTrue);
+      expect(await b.cola.contarPendientes(), 0);
     });
 
     test('si el servidor rechaza el vínculo, avisa con el motivo y se puede '
