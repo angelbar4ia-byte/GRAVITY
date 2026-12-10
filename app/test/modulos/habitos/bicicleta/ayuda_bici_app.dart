@@ -39,6 +39,7 @@ import 'package:gravity/nucleo/avisos/repositorio_avisos.dart'
     show TipoEquipoAvisos;
 import 'package:gravity/nucleo/base_local/base_local.dart';
 import 'package:gravity/nucleo/bici/enlaces_externos.dart';
+import 'package:gravity/nucleo/bici/ids_bici.dart';
 import 'package:gravity/nucleo/bici/ubicacion_local.dart';
 import 'package:gravity/nucleo/cola/cola_sin_conexion.dart';
 import 'package:gravity/nucleo/contratos/dispositivo.dart';
@@ -51,6 +52,8 @@ import 'package:gravity/nucleo/sensibles/subida_diferida.dart';
 import 'package:gravity/nucleo/sesion/proveedores_sesion.dart';
 import 'package:gravity/nucleo/sesion/servicio_sesion_falso.dart';
 import 'package:gravity/nucleo/bici/repositorio_bici.dart';
+import 'package:habitos_dominio/habitos_dominio.dart'
+    show ActividadMusica, AppMusica, ListaMusica;
 
 const persona = 'uid-ana';
 
