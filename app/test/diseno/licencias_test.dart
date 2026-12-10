@@ -101,7 +101,6 @@ void main() {
             await tester.pump(const Duration(milliseconds: 300));
             await tester.pump(const Duration(milliseconds: 300));
           });
-          debugDumpApp();
           expect(desbordes, isEmpty);
           expect(tester.takeException(), isNull);
 
@@ -115,6 +114,8 @@ void main() {
               scrollable: find.byType(Scrollable).first,
             );
             expect(fila, findsOneWidget, reason: paquete);
+            await tester.ensureVisible(fila);
+            await tester.pump(const Duration(milliseconds: 300));
             await expectLater(
               tester,
               meetsGuideline(androidTapTargetGuideline),

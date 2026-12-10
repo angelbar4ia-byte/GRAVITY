@@ -605,8 +605,7 @@ class RepositorioPresupuestoSimpleServidor
       'p_monto_centavos': m.centavos,
       'p_persona_id': ?personaId,
       // Sin umbral, el servidor hereda el del monto anterior de ese ámbito.
-      if (umbralCercaPuntosBase != null)
-        'p_umbral_cerca_pb': umbralCercaPuntosBase,
+      'p_umbral_cerca_pb': ?umbralCercaPuntosBase,
     });
   }
 

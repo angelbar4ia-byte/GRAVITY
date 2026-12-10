@@ -189,9 +189,9 @@ Datos de ejemplo inventados. Semana del 7 al 13 de diciembre de 2026 (lunes 2026
 | 3 | **Semana nueva:** ¿se conserva lo no comprado o se reinicia? | Se **conserva** y pasa a la semana de hoy |
 | 4 | **Familiar** (cuando Papá se reconecte): ¿ve el monto y el restante, o solo «Cabe / Ya casi / Se pasó»? | Solo el indicador; los precios de los renglones sí |
 | 5 | **Tablet de la casa:** ¿puede alguien agregar un producto (sin precio, eligiendo su nombre, D14)? Hoy D28 dice que no | No en esta tanda; se decide aparte |
-| 6 | ¿El **umbral de «ya casi»** es 10 % del monto? | Sí, editable más adelante |
+| 6 | ¿El **umbral de «ya casi»** es 10 % del monto? | **Decidido (11/dic/2026):** 10 % por omisión y **editable** (0 % a 50 %), junto con el monto (sección 16) |
 | 7 | ¿La lista del **menú** (por ingrediente, con precios base) también debe restar del mismo monto cuando exista menú? | No en esta tanda; mostrarla aparte, sin restar, para no contar doble |
-| 8 | ¿Basta con **un monto** para todo el hogar o quieres uno por persona? | Uno solo, del hogar (así lo pediste) |
+| 8 | ¿Basta con **un monto** para todo el hogar o quieres uno por persona? | **Decidido (11/dic/2026):** el del hogar sigue y además cada persona (dueño y pareja) puede tener el suyo (sección 16) |
 | 9 | ¿La **cuenta maestra** ve esta lista? | Sí, solo lectura, como el resto de Alimentación (D19) |
 
 ## 12. Trabajo por agente (siguientes tandas)
@@ -217,10 +217,10 @@ Esta sección anota dónde la construcción se apartó de la especificación o l
 ### 13.2 Puntos donde la especificación y las decisiones no coinciden del todo
 
 1. **Menú por ingrediente (sección 11, pregunta 7).** La especificación recomendaba no restarlo; D36 y la tarea del arquitecto dicen que sí resta. Se implementó que **sí resta** y se nota en la tarjeta («Del menú de la semana»). Las fórmulas de la sección 3 no lo incluyen: conviene añadir una línea que diga que el menú suma a «ya gastado» y a «por comprar» antes de comparar con el monto. Recomendación: dejarlo así.
-2. **Monto por persona.** El servidor lo admite; la app solo fija el monto **del hogar** (sección 11, pregunta 8). Recomendación: mantenerlo así hasta que se pida.
-3. **Umbral «ya casi».** Está fijo en 10 % del monto. El servidor lo guarda con el monto, pero la app todavía no ofrece cambiarlo (sección 11, pregunta 6). Recomendación: esperar a que alguien lo pida.
+2. **Monto por persona.** *Construido el 11/dic/2026 (sección 16).*
+3. **Umbral «ya casi».** *Construido el 11/dic/2026 como campo editable al fijar el monto (sección 16).*
 4. **Quitar el monto.** El servidor rechaza quitar el de una semana pasada. En la app solo se ofrece «Quitar monto» cuando esa semana (de hoy o futura) tiene un monto propio; un monto heredado se reemplaza, no se quita. Recomendación: dejarlo.
-5. **Cierre de la compra.** Se ofrece en la pantalla, nunca solo, y se limita a la semana que se está mirando. La app genera el identificador del movimiento en el teléfono, escribe un solo gasto de Alimentación en el libro de la casa y luego lo vincula; si el vínculo falla, se reintenta el vínculo y **nunca** se registra otro gasto. Falta que alguien defina quién fija el libro de la casa (`libro_casa_id`): hoy la app, si no lo hay, dice que lo elija el dueño en Finanzas. Recomendación: que Finanzas lo ofrezca en sus ajustes.
+5. **Cierre de la compra.** Se ofrece en la pantalla, nunca solo, y se limita a la semana que se está mirando. La app genera el identificador del movimiento en el teléfono, escribe un solo gasto de Alimentación en el libro de la casa y luego lo vincula; si el vínculo falla, se reintenta el vínculo y **nunca** se registra otro gasto. El libro de la casa (`libro_casa_id`) se resuelve ahora con los tres caminos de la sección 16.
 6. **Montos ocultos por omisión.** La app entera empieza con los montos ocultos (mecanismo global de privacidad). Aquí aplica igual: sin tocar «mostrar montos» se ve el indicador, no las cifras, y el lector de pantalla dice «monto oculto». Recomendación: mantenerlo.
 7. **Familiar.** Ve el indicador y los renglones con su precio (sección 5), no el monto, el restante, quién agregó ni el cierre; tampoco ve el aviso «pasa del monto» en cifras. Edita y quita solo lo que él agregó. Mientras Papá/Cuidados esté desconectado, la tarjeta y la pantalla no existen para el familiar.
 8. **Tablet pública y cuenta Casa.** Ni tarjeta ni pantalla ni botón de agregar, tampoco cuando alguien entra a la tablet solo para una acción. Coincide con la sección 11, pregunta 5.
@@ -325,3 +325,45 @@ Lo que cambió en la app (la sección 14.1 describía el cierre en dos pasos; es
 
 - Nada corrió contra un Supabase real: el `upsert` por `hogar_id` con privilegios por columna (`insert (hogar_id, libro_casa_id)`, `update (hogar_id, libro_casa_id)`) se leyó en la migración `20261126` y se probó solo contra una fuente simulada. **Falta una prueba SQL** que cubra: el dueño inserta y actualiza la fila; la pareja, el familiar y Casa reciben `42501`; un libro personal o de otro hogar da `22023`.
 - La regla de «un único libro compartido» (15.2, punto 2) no es de esta tanda.
+
+## 16. Monto por persona, umbral «Ya casi» editable y libro de la casa del cierre (agente alimentacion, 11/dic/2026)
+
+> Decisiones del dueño del 11/dic/2026 (`docs/DECISIONES.md`). No se escribieron migraciones ni se agregaron paquetes o permisos.
+
+### 16.1 Monto semanal por persona
+
+- **Modelo (`alimentacion_dominio`):** `MontoSemanal` lleva `personaId` (nulo = hogar) y `umbralCercaPuntosBase`. `montoSemanalVigente`, `montoVigente`, `umbralVigente`, `resumenDeSemana` y `resumenesPorSemana` aceptan `personaId`: con él solo cuentan los renglones que **esa persona agregó** y su propio monto; una persona sin monto propio **no hereda** el del hogar. El monto del hogar sigue existiendo y cuenta toda la lista.
+- **Quién (espejo de `ali_puede_simple` y `ali8s_validar_lectura`):** dueño y pareja fijan, quitan y ven **solo el suyo** («Mío»); la cuenta maestra **lee** el de cada persona que tiene uno (solo lectura); el familiar con Papá conectado solo pregunta el indicador **del hogar** (sin cifras ni selector); Casa/tablet y cuidadora no ven nada. El menú de Papá nunca entra (lo decide el servidor al sumar `ali_compras`).
+- **Pantalla:** si hay más de un monto que ver, un selector («Del hogar», «Mío» o el nombre de la persona) con objetivos de 48 dp. La vista de una persona dice que cuenta solo lo que esa persona agregó y no ofrece el cierre de la compra ni «Quién agregó» (el gasto es del hogar).
+- **Servidor:** `ali_fijar_monto_semanal(..., p_persona_id, p_umbral_cerca_pb)`, `ali_quitar_monto_semanal(..., p_persona_id)` y las dos lecturas con `p_persona_id` (contrato en `contrato_alimentacion.dart`, verificado contra las migraciones). La copia local guarda cada resumen aparte (`aaaa-mm-dd` y `aaaa-mm-dd@persona`); lo pendiente de la cola se pone encima, también por ámbito.
+- **Aproximación:** en la versión en memoria el menú por ingrediente **no** se suma a la vista de una persona (el servidor sí suma su lista de compras del menú).
+
+### 16.2 Umbral «Ya casi» editable
+
+- Campo «Aviso «Ya casi» (% del monto)» en la hoja del monto: de 0 % a 50 %, hasta dos decimales, leído **sin `double`** a puntos base (10 % = 1000). Vacío conserva el anterior (el servidor lo hereda por ámbito; 10 % la primera vez). Viaja junto con el monto. La pantalla dice «Ya casi aparece cuando queda el X % del monto o menos». Fuera de rango se explica en español y no guarda nada.
+- El indicador del familiar sigue siendo solo «Cabe / Ya casi / Se pasó».
+
+### 16.3 Libro de la casa del cierre de compra
+
+La categoría «Alimentación» es una cuenta `de_gasto` dentro de un libro; **se elige el libro** (un libro compartido y activo).
+
+1. **Un único libro compartido:** se usa solo y se **guarda** al confirmar el primer cierre (el servidor exige el libro guardado: `AL007`). La hoja lo dice.
+2. **Varios:** la hoja pregunta con una lista («Libro de la casa»), carga las cuentas de pago de ese libro y, al confirmar, guarda la elección y registra el gasto en él.
+3. **Cambiarlo después:** `ServicioLibroCasa.cambiar(libroId)`, reutilizable por Ajustes de Finanzas.
+4. **Nombres reutilizables** (exportados por `app/lib/modulos/alimentacion/alimentacion.dart`): `servicioLibroCasaProvider` (`ServicioLibroCasa`: `situacion()`, `usarParaLaCompra({libroId})`, `cambiar(libroId)`), `libroCasaProvider` (`SituacionLibroCasa`; tras `cambiar` hacer `ref.invalidate(libroCasaProvider)`), `EstadoLibroCasa`, `LibroCasaAlimentacion`. El repositorio del servidor vive en `app/lib/app/alimentacion/repositorio_libro_casa_servidor.dart`.
+5. **Quién puede guardarlo: solo el dueño** (política de `ali_ajustes`). La pareja y la cuenta maestra ven un aviso («Solo el dueño deja guardado el libro de la casa…») y no se envía nada; si el libro ya está guardado, la pareja cierra normal.
+
+### 16.4 Huecos del servidor (para backend; sin migraciones en esta tanda)
+
+| # | Hueco | Recomendación |
+|---|---|---|
+| 1 | La pareja no puede guardar `libro_casa_id` (la política de escritura de `ali_ajustes` es solo del dueño) y **tampoco hay función** para ello: si el dueño no ha cerrado ninguna compra ni lo ha elegido, la pareja no puede cerrar compras. | Función `ali_fijar_libro_casa(p_hogar_id, p_libro_id)` `SECURITY DEFINER` para dueño y pareja que valide libro compartido y activo del hogar y que quien llama escribe en él. |
+| 2 | Con **un único** libro compartido, el servidor sigue exigiendo el libro guardado antes del cierre. | Que `ali_registrar_lote_simple` use ese único libro cuando `libro_casa_id` es nulo (y lo guarde), así la pareja también cierra la primera compra. |
+| 3 | La escritura de `ali_ajustes` es directa y **no pasa por la cola**: sin señal no se guarda y se avisa. | Aceptable (acción rara). Con la función del punto 1 se podría encolar. |
+| 4 | Fase 7: `ali_marcar_comprada` (compras de la casa) también se beneficia del libro guardado. | Sin cambio. |
+
+**Coordinación con Finanzas (sección 15.2):** hoy hay dos lectores de `ali_ajustes` (el de Finanzas y el de Alimentación); ambos leen y escriben la misma fila. Recomendación: que Ajustes de Finanzas use `servicioLibroCasaProvider`/`libroCasaProvider` o que, tras cambiar, invalide el otro provider; a decidir por el arquitecto.
+
+### 16.5 Qué no se verificó
+
+Nada corrió contra un Supabase real; la escritura directa de `ali_ajustes` y las lecturas por persona se probaron contra el servidor simulado, cuyas reglas se tomaron de las migraciones. No se probaron lector de pantalla ni dispositivos reales.
