@@ -27,6 +27,11 @@
 ///   aparecer y emparejamiento ([emparejarEstadoDeCuenta],
 ///   [situacionesDeLaTarjeta], [avisosDeConciliacion]); sin IA ni voz con
 ///   cifras (D3, D6).
+/// - Lector de estados de cuenta en PDF (Fase 8, F0 y F1; Dart puro, sin
+///   librería de PDF): [DocumentoDeTexto], analizadores de importe, fecha y
+///   porcentaje, [EstadoCuentaLeido] (lista blanca), puerta de cuadre
+///   ([cuadrarEstadoCuenta]) y [RegistroDeLectores] con la plantilla ficticia
+///   «Banco Ejemplo». Nada de esto guarda el PDF ni su texto (R4 a R6).
 /// - Configuración por libro ([Ingreso], [Compromiso], [Sobre], [Deuda]),
 ///   categorías e importador de la plantilla ([planearImportacionCategorias])
 ///   y seguimiento de la semana ([vistaSemana]).
@@ -48,6 +53,17 @@ export 'src/deudas_detalle.dart';
 export 'src/dispersion.dart';
 export 'src/dinero.dart';
 export 'src/emparejar_estado_cuenta.dart';
+export 'src/estado_cuenta_pdf/analizadores.dart';
+export 'src/estado_cuenta_pdf/cuadre_estado_cuenta.dart';
+export 'src/estado_cuenta_pdf/documento_de_texto.dart';
+export 'src/estado_cuenta_pdf/errores.dart';
+export 'src/estado_cuenta_pdf/estado_cuenta_leido.dart';
+export 'src/estado_cuenta_pdf/lector.dart';
+export 'src/estado_cuenta_pdf/lector_banco_ejemplo.dart';
+export 'src/estado_cuenta_pdf/normalizar_texto.dart';
+export 'src/estado_cuenta_pdf/registro_de_lectores.dart';
+export 'src/estado_cuenta_pdf/reporte_de_forma.dart';
+export 'src/estado_cuenta_pdf/validaciones_estado_cuenta.dart';
 export 'src/estrategias_deuda.dart';
 export 'src/fecha.dart';
 export 'src/flujo.dart';
