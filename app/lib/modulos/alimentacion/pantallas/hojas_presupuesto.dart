@@ -20,7 +20,10 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../diseno/diseno.dart';
 import '../../../nucleo/contratos/roles.dart';
 import '../casos_uso/captura_presupuesto.dart';
+import '../casos_uso/libro_casa.dart';
 import '../casos_uso/servicio_presupuesto_simple.dart';
+import '../datos/libro_casa.dart';
+import '../datos/modelos.dart' show CuentaPago;
 import '../estado/proveedores_presupuesto.dart';
 import 'presupuesto_comun.dart';
 
@@ -501,7 +504,7 @@ class _HojaMarcarState extends ConsumerState<HojaMarcar> {
 }
 
 // ---------------------------------------------------------------------------
-// Monto semanal
+// Monto semanal (del hogar o propio) y aviso «Ya casi»
 // ---------------------------------------------------------------------------
 
 class HojaMonto extends ConsumerStatefulWidget {
@@ -519,12 +522,18 @@ class _HojaMontoState extends ConsumerState<HojaMonto> {
         ? ''
         : centavosAEditable(widget.vista.resumen!.montoCentavos!),
   );
+
+  /// El aviso «Ya casi» como porcentaje del monto (10 por omisión).
+  late final TextEditingController _umbral = TextEditingController(
+    text: puntosBaseAPorcentaje(widget.vista.umbralCercaPuntosBase),
+  );
   String? _error;
   bool _guardando = false;
 
   @override
   void dispose() {
     _monto.dispose();
+    _umbral.dispose();
     super.dispose();
   }
 
@@ -554,16 +563,26 @@ class _HojaMontoState extends ConsumerState<HojaMonto> {
     final vista = widget.vista;
     final rango = rangoDeSemana(vista.semana);
     final hayMonto = vista.resumen?.montoCentavos != null;
+    final propio = vista.esDePersona;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       mainAxisSize: MainAxisSize.min,
       children: [
-        Text('Monto semanal de comida', style: _titulo(context)),
+        Text(
+          propio ? 'Mi monto semanal de comida' : 'Monto semanal de comida',
+          style: _titulo(context),
+        ),
         const SizedBox(height: 4),
         _texto(
           context,
-          'Es el monto de todo el hogar. Vale desde la semana del $rango y las '
-          'siguientes, hasta que lo cambies. Las semanas anteriores no cambian.',
+          propio
+              ? 'Es tu monto propio: solo resta lo que agregas tú a la lista. '
+                    'El monto del hogar sigue existiendo aparte. Vale desde la '
+                    'semana del $rango y las siguientes, hasta que lo '
+                    'cambies. Las semanas anteriores no cambian.'
+              : 'Es el monto de todo el hogar. Vale desde la semana del $rango '
+                    'y las siguientes, hasta que lo cambies. Las semanas '
+                    'anteriores no cambian.',
         ),
         const SizedBox(height: 12),
         TextField(
@@ -571,10 +590,27 @@ class _HojaMontoState extends ConsumerState<HojaMonto> {
           controller: _monto,
           autofocus: true,
           keyboardType: _decimal,
-          textInputAction: TextInputAction.done,
+          textInputAction: TextInputAction.next,
           decoration: const InputDecoration(
             labelText: 'Monto por semana',
             prefixText: '\$ ',
+          ),
+          onChanged: (_) => setState(() => _error = null),
+        ),
+        const SizedBox(height: 12),
+        TextField(
+          key: const ValueKey('campo-umbral'),
+          controller: _umbral,
+          keyboardType: _decimal,
+          textInputAction: TextInputAction.done,
+          decoration: const InputDecoration(
+            labelText: 'Aviso «Ya casi» (% del monto)',
+            suffixText: '%',
+            helperText:
+                'Aparece «Ya casi» cuando queda este porcentaje del monto o '
+                'menos. Vacío deja el de siempre (10 % la primera vez).',
+            helperMaxLines: 4,
+            errorMaxLines: 3,
           ),
           onChanged: (_) => setState(() => _error = null),
         ),
@@ -588,9 +624,11 @@ class _HojaMontoState extends ConsumerState<HojaMonto> {
                   () => servicio.fijarMonto(
                     vista.semana,
                     montoObligatorio(_monto.text),
+                    personaId: vista.personaId,
+                    umbralCercaPuntosBase: umbralOpcional(_umbral.text),
                   ),
                 ),
-          child: Text(hayMonto ? 'Cambiar monto' : 'Fijar monto'),
+          child: Text(hayMonto ? 'Guardar cambios' : 'Fijar monto'),
         ),
         if (vista.puedeQuitarMonto) ...[
           const SizedBox(height: 8),
@@ -598,7 +636,12 @@ class _HojaMontoState extends ConsumerState<HojaMonto> {
             key: const ValueKey('quitar-monto'),
             onPressed: _guardando
                 ? null
-                : () => _accion(() => servicio.quitarMonto(vista.semana)),
+                : () => _accion(
+                    () => servicio.quitarMonto(
+                      vista.semana,
+                      personaId: vista.personaId,
+                    ),
+                  ),
             child: const Text('Quitar el monto de esta semana'),
           ),
           const SizedBox(height: 4),
@@ -631,8 +674,24 @@ class _HojaCierreState extends ConsumerState<HojaCierre> {
       .read(servicioPresupuestoSimpleProvider)
       .opcionesDeCierre();
   String? _cuentaId;
+
+  /// Con varios libros compartidos: el que la persona eligió y sus cuentas.
+  String? _libroId;
+  Future<List<CuentaPago>>? _cuentasDelLibro;
   String? _error;
   bool _guardando = false;
+
+  void _elegirLibro(String? id) {
+    if (id == null) return;
+    setState(() {
+      _libroId = id;
+      _cuentaId = null;
+      _error = null;
+      _cuentasDelLibro = ref
+          .read(servicioPresupuestoSimpleProvider)
+          .cuentasDeLibro(id);
+    });
+  }
 
   /// Un solo paso: el servidor registra el gasto y liga los productos juntos
   /// (o no deja nada). Se manda el total que se ve en esta hoja.
@@ -648,8 +707,11 @@ class _HojaCierreState extends ConsumerState<HojaCierre> {
         semana: widget.vista.semana,
         cuentaPagoId: _cuentaId ?? '',
         confirmado: widget.vista.lote,
+        libroId: _libroId,
       );
       ref.read(versionPresupuestoProvider.notifier).state++;
+      // El libro quedó guardado: Ajustes de Finanzas lo vuelve a leer.
+      ref.invalidate(libroCasaProvider);
       if (mounted) Navigator.pop(context, r);
     } catch (e) {
       // Un rechazo del servidor (un precio cambió, un producto ya no está
@@ -665,10 +727,164 @@ class _HojaCierreState extends ConsumerState<HojaCierre> {
     }
   }
 
-  @override
-  Widget build(BuildContext context) {
+  Widget _soloAviso(String texto) => Column(
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    mainAxisSize: MainAxisSize.min,
+    children: [
+      _texto(context, texto),
+      const SizedBox(height: 12),
+      FilledButton(
+        key: const ValueKey('entendido'),
+        onPressed: () => Navigator.pop(context),
+        child: const Text('Entendido'),
+      ),
+    ],
+  );
+
+  /// La cuenta de pago y el botón de confirmar, ya con el libro decidido.
+  List<Widget> _formularioDeCuenta(
+    OpcionesCierreCompra o,
+    LibroCasaAlimentacion libro,
+    List<CuentaPago> cuentas,
+  ) {
     final ocultos = montosOcultos(ref);
     final lote = widget.vista.lote;
+    if (cuentas.isEmpty) {
+      return [
+        _texto(
+          context,
+          'No hay una cuenta de pago disponible en «${libro.nombre}». '
+          'Agrégala en Finanzas y vuelve a intentar.',
+        ),
+        const SizedBox(height: 12),
+        FilledButton(
+          onPressed: () => Navigator.pop(context),
+          child: const Text('Entendido'),
+        ),
+      ];
+    }
+    _cuentaId ??= cuentas
+        .where((c) => c.porOmision)
+        .map((c) => c.id)
+        .followedBy(cuentas.map((c) => c.id))
+        .firstOrNull;
+    final unico = o.situacion?.estado == EstadoLibroCasa.unicoSinGuardar;
+    return [
+      _texto(
+        context,
+        'Se registra un solo gasto de Alimentación en «${libro.nombre}» por '
+        '${pesosTexto(ocultos, lote.totalCentavos)} '
+        '(${lote.productos} '
+        '${lote.productos == 1 ? 'producto' : 'productos'}). No se '
+        'registra nada hasta que lo confirmes.',
+        tenue: false,
+      ),
+      if (unico) ...[
+        const SizedBox(height: 8),
+        Text(
+          '«${libro.nombre}» es el único libro compartido del hogar: se usa '
+          'como el libro de la casa y queda guardado.',
+          key: const ValueKey('nota-libro-unico'),
+          style: ValoresDiseno.de(
+            context,
+          ).lectura(tamano: 14, color: ValoresDiseno.de(context).textoTenue),
+        ),
+      ],
+      const SizedBox(height: 12),
+      DropdownButtonFormField<String>(
+        key: const ValueKey('cuenta-de-pago'),
+        initialValue: _cuentaId,
+        isExpanded: true,
+        decoration: const InputDecoration(labelText: 'Pagado con'),
+        items: [
+          for (final c in cuentas)
+            DropdownMenuItem(
+              value: c.id,
+              child: Text(c.nombre, overflow: TextOverflow.ellipsis),
+            ),
+        ],
+        onChanged: (c) => setState(() => _cuentaId = c),
+      ),
+      if (lote.sinPrecio > 0) ...[
+        const SizedBox(height: 8),
+        _texto(
+          context,
+          '${lote.sinPrecio} '
+          '${lote.sinPrecio == 1 ? 'compra sin precio no entra' : 'compras sin precio no entran'}: '
+          'ponles precio y se ofrecen después.',
+        ),
+      ],
+      if (_error != null) _lineaError(context, _error!),
+      const SizedBox(height: 16),
+      FilledButton(
+        key: const ValueKey('confirmar-registro'),
+        onPressed: _guardando ? null : _registrar,
+        child: const Text('Registrar el gasto'),
+      ),
+      const SizedBox(height: 8),
+      TextButton(
+        onPressed: () => Navigator.pop(context),
+        child: const Text('Ahora no'),
+      ),
+    ];
+  }
+
+  /// Hay varios libros compartidos y todavía no se eligió el de la casa.
+  List<Widget> _elegirElLibro(OpcionesCierreCompra o) {
+    final libros = o.librosPorElegir;
+    final elegido = libros.where((l) => l.id == _libroId).firstOrNull;
+    return [
+      _texto(
+        context,
+        'Tu hogar tiene varios libros compartidos. Elige cuál es el libro de '
+        'la casa: ahí se registra el gasto de la compra. La elección queda '
+        'guardada y la cambias después en Ajustes de Finanzas.',
+      ),
+      const SizedBox(height: 12),
+      DropdownButtonFormField<String>(
+        key: const ValueKey('libro-de-la-casa'),
+        initialValue: _libroId,
+        isExpanded: true,
+        decoration: const InputDecoration(labelText: 'Libro de la casa'),
+        items: [
+          for (final l in libros)
+            DropdownMenuItem(
+              value: l.id,
+              child: Text(l.nombre, overflow: TextOverflow.ellipsis),
+            ),
+        ],
+        onChanged: _elegirLibro,
+      ),
+      const SizedBox(height: 12),
+      if (elegido == null)
+        TextButton(
+          onPressed: () => Navigator.pop(context),
+          child: const Text('Ahora no'),
+        )
+      else
+        FutureBuilder<List<CuentaPago>>(
+          future: _cuentasDelLibro,
+          builder: (context, snap) {
+            if (snap.hasError) {
+              return _texto(
+                context,
+                'No pudimos leer las cuentas de «${elegido.nombre}». Elige el '
+                'libro otra vez.',
+              );
+            }
+            if (!snap.hasData) return const EstadoCargando();
+            return Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              mainAxisSize: MainAxisSize.min,
+              children: _formularioDeCuenta(o, elegido, snap.data!),
+            );
+          },
+        ),
+    ];
+  }
+
+  @override
+  Widget build(BuildContext context) {
     return FutureBuilder<OpcionesCierreCompra>(
       future: _opciones,
       builder: (context, snap) {
@@ -699,104 +915,32 @@ class _HojaCierreState extends ConsumerState<HojaCierre> {
           children.add(const EstadoCargando());
         } else {
           final o = snap.data!;
-          if (o.libro == null) {
-            children
-              ..add(
-                _texto(
-                  context,
-                  'Todavía no hay un libro de la casa elegido. El dueño lo '
-                  'elige en Finanzas; mientras tanto puedes registrar la '
-                  'compra allá a mano.',
-                ),
-              )
-              ..add(const SizedBox(height: 12))
-              ..add(
-                FilledButton(
-                  onPressed: () => Navigator.pop(context),
-                  child: const Text('Entendido'),
-                ),
-              );
-          } else if (o.cuentas.isEmpty) {
-            children
-              ..add(
-                _texto(
-                  context,
-                  'No hay una cuenta de pago disponible en «${o.libro!.nombre}». '
-                  'Agrégala en Finanzas y vuelve a intentar.',
-                ),
-              )
-              ..add(const SizedBox(height: 12))
-              ..add(
-                FilledButton(
-                  onPressed: () => Navigator.pop(context),
-                  child: const Text('Entendido'),
-                ),
-              );
-          } else {
-            _cuentaId ??= o.cuentas
-                .where((c) => c.porOmision)
-                .map((c) => c.id)
-                .followedBy(o.cuentas.map((c) => c.id))
-                .firstOrNull;
-            children
-              ..add(
-                _texto(
-                  context,
-                  'Se registra un solo gasto de Alimentación en '
-                  '«${o.libro!.nombre}» por '
-                  '${pesosTexto(ocultos, lote.totalCentavos)} '
-                  '(${lote.productos} '
-                  '${lote.productos == 1 ? 'producto' : 'productos'}). No se '
-                  'registra nada hasta que lo confirmes.',
-                  tenue: false,
-                ),
-              )
-              ..add(const SizedBox(height: 12));
+          final estado = o.situacion?.estado;
+          if (estado == EstadoLibroCasa.sinLibros ||
+              estado == EstadoLibroCasa.noDisponible ||
+              (o.libro == null && !o.hayQueElegirLibro)) {
             children.add(
-              DropdownButtonFormField<String>(
-                key: const ValueKey('cuenta-de-pago'),
-                initialValue: _cuentaId,
-                isExpanded: true,
-                decoration: const InputDecoration(labelText: 'Pagado con'),
-                items: [
-                  for (final c in o.cuentas)
-                    DropdownMenuItem(
-                      value: c.id,
-                      child: Text(c.nombre, overflow: TextOverflow.ellipsis),
-                    ),
-                ],
-                onChanged: (c) => setState(() => _cuentaId = c),
+              _soloAviso(
+                estado == EstadoLibroCasa.noDisponible
+                    ? 'El libro de la casa todavía no está activo en tu hogar. '
+                          'Mientras tanto puedes registrar la compra en '
+                          'Finanzas a mano.'
+                    : 'Todavía no hay un libro de la casa: no hay un libro '
+                          'compartido en Finanzas. Créalo allá y vuelve a '
+                          'cerrar la compra; mientras tanto puedes registrarla '
+                          'a mano.',
               ),
             );
-            if (lote.sinPrecio > 0) {
-              children
-                ..add(const SizedBox(height: 8))
-                ..add(
-                  _texto(
-                    context,
-                    '${lote.sinPrecio} '
-                    '${lote.sinPrecio == 1 ? 'compra sin precio no entra' : 'compras sin precio no entran'}: '
-                    'ponles precio y se ofrecen después.',
-                  ),
-                );
-            }
-            if (_error != null) children.add(_lineaError(context, _error!));
-            children
-              ..add(const SizedBox(height: 16))
-              ..add(
-                FilledButton(
-                  key: const ValueKey('confirmar-registro'),
-                  onPressed: _guardando ? null : _registrar,
-                  child: const Text('Registrar el gasto'),
-                ),
-              )
-              ..add(const SizedBox(height: 8))
-              ..add(
-                TextButton(
-                  onPressed: () => Navigator.pop(context),
-                  child: const Text('Ahora no'),
-                ),
-              );
+          } else if (o.seGuardaAlCerrar && !o.puedeGuardarLibro) {
+            // La pareja o la cuenta maestra no pueden dejar guardado el libro
+            // (solo el dueño, por la RLS de `ali_ajustes`).
+            children.add(_soloAviso(mensajeSoloElDuenoElige));
+          } else if (o.hayQueElegirLibro) {
+            children.addAll(_elegirElLibro(o));
+          } else {
+            children.addAll(
+              _formularioDeCuenta(o, o.libro!, o.cuentas),
+            );
           }
         }
         return Column(

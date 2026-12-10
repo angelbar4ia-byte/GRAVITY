@@ -118,22 +118,49 @@ class ServidorPresupuestoSimulado {
 
   /// Lo mínimo del libro de la casa para cerrar una compra: el libro elegido,
   /// una cuenta de efectivo y la cuenta de gasto de la categoría «Alimentación».
-  void sembrarLibroDeLaCasa() {
+  ///
+  /// [guardado] `false` deja `ali_ajustes` sin `libro_casa_id` (todavía no se
+  /// elige). [otrosLibros] agrega más libros: `{id, nombre, tipo, activo}`
+  /// (`tipo` `compartido` por omisión), cada uno con su cuenta de efectivo
+  /// `caja-<id>`.
+  void sembrarLibroDeLaCasa({
+    bool guardado = true,
+    List<Map<String, Object?>> otrosLibros = const [],
+    bool conLibroCasa = true,
+  }) {
     tablas['ali_ajustes'] = [
-      {'hogar_id': hogarId, 'libro_casa_id': 'libro-casa'},
+      if (guardado) {'hogar_id': hogarId, 'libro_casa_id': 'libro-casa'},
     ];
     tablas['fin_libros'] = [
-      {'id': 'libro-casa', 'nombre': 'Casa'},
+      if (conLibroCasa)
+        {
+          'id': 'libro-casa',
+          'nombre': 'Casa',
+          'tipo': 'compartido',
+          'activo': true,
+        },
+      for (final l in otrosLibros)
+        {'tipo': 'compartido', 'activo': true, ...l},
     ];
     tablas['fin_cuentas'] = [
-      {
-        'id': 'caja',
-        'libro_id': 'libro-casa',
-        'nombre': 'Efectivo',
-        'tipo': 'efectivo',
-        'estado': 'activa',
-        'clase': 'activo',
-      },
+      if (conLibroCasa)
+        {
+          'id': 'caja',
+          'libro_id': 'libro-casa',
+          'nombre': 'Efectivo',
+          'tipo': 'efectivo',
+          'estado': 'activa',
+          'clase': 'activo',
+        },
+      for (final l in otrosLibros)
+        {
+          'id': 'caja-${l['id']}',
+          'libro_id': l['id'],
+          'nombre': 'Efectivo ${l['nombre']}',
+          'tipo': 'efectivo',
+          'estado': 'activa',
+          'clase': 'activo',
+        },
     ];
     tablas['fin_categorias'] = [
       {
@@ -220,10 +247,16 @@ class ServidorPresupuestoSimulado {
       case 'ali_lista_simple':
         return puede(quien, 'ver_lista') ? [...lista] : [];
       case 'ali_presupuesto_semanal':
+        // La RLS: dueño y pareja leen el del hogar y el propio; la maestra, los
+        // de todas las personas; el familiar, la cuidadora y Casa, ninguno.
+        final cuenta = cuentas[quien];
         return puede(quien, 'ver_cifras')
             ? [
                 for (final m in montos)
-                  if (m['persona_id'] == null) m,
+                  if (m['persona_id'] == null ||
+                      cuenta == 'maestra' ||
+                      m['persona_id'] == quien)
+                    m,
               ]
             : [];
       default:
@@ -241,6 +274,39 @@ class ServidorPresupuestoSimulado {
           ...?tablas['fin_cuentas'],
         ].where((c) => c['id'] == fila['cuenta_origen_id']).firstOrNull;
         movimientos[id] = {...fila, 'libro_origen_id': cuenta?['libro_id']};
+      }
+      return (201, null);
+    }
+    if (p.tabla == 'ali_ajustes' && p.metodo == 'POST') {
+      // `ali_ajustes`: la RLS de escritura es solo del dueño y el trigger
+      // `ali_ajustes_validar` pide un libro compartido y activo.
+      if (cuentas[p.sujeto] != 'dueno') {
+        throw _Error(
+          '42501',
+          'new row violates row-level security policy for table "ali_ajustes"',
+          estado: 403,
+        );
+      }
+      final filas = p.cuerpo is List
+          ? [for (final f in p.cuerpo as List) (f as Map).cast<String, Object?>()]
+          : [(p.cuerpo as Map).cast<String, Object?>()];
+      for (final f in filas) {
+        final libro = [...?tablas['fin_libros']]
+            .where((l) => l['id'] == f['libro_casa_id'])
+            .firstOrNull;
+        if (libro == null ||
+            libro['tipo'] != 'compartido' ||
+            libro['activo'] == false) {
+          throw _Error(
+            '22023',
+            'El libro de la casa debe ser un libro compartido activo del hogar.',
+          );
+        }
+        tablas['ali_ajustes'] = [
+          for (final a in [...?tablas['ali_ajustes']])
+            if (a['hogar_id'] != f['hogar_id']) a,
+          {'hogar_id': f['hogar_id'], 'libro_casa_id': f['libro_casa_id']},
+        ];
       }
       return (201, null);
     }
@@ -316,6 +382,10 @@ class ServidorPresupuestoSimulado {
 
   Map<String, Object?> _fijar(String quien, Map<String, Object?> p) {
     _exigir(quien, 'fijar_monto', 'Tu cuenta no fija el monto de comida.');
+    final persona = p['p_persona_id'] as String?;
+    if (persona != null && persona != quien) {
+      _rechazar('42501', 'El monto de una persona solo lo fija ella.');
+    }
     final semana = _fecha(p['p_semana']);
     if (!dom.esLunes(semana)) {
       _rechazar('22023', 'La semana empieza en lunes.');
@@ -334,16 +404,33 @@ class ServidorPresupuestoSimulado {
         'El monto semanal va en centavos, mayor que cero y de hasta \$1,000,000.00.',
       );
     }
+    final umbralPedido = p['p_umbral_cerca_pb'];
+    if (umbralPedido != null &&
+        (umbralPedido is! int || umbralPedido < 0 || umbralPedido > 5000)) {
+      _rechazar(
+        '22023',
+        'El umbral de «Ya casi» va de 0 a 5000 puntos base del monto (1000 = 10 %).',
+      );
+    }
+    // El umbral se hereda con el monto: el de esa semana, si no el del último
+    // monto anterior del mismo ámbito, si no 10 %.
+    final heredado = ([
+      for (final m in montos)
+        if (m['persona_id'] == persona &&
+            (m['semana']! as String).compareTo(_fechaSql(semana)) <= 0)
+          m,
+    ]..sort((a, b) => '${b['semana']}'.compareTo('${a['semana']}')))
+        .firstOrNull?['umbral_cerca_pb'];
     montos.removeWhere(
-      (m) => m['persona_id'] == null && m['semana'] == _fechaSql(semana),
+      (m) => m['persona_id'] == persona && m['semana'] == _fechaSql(semana),
     );
     final fila = <String, Object?>{
       'id': 'monto-${montos.length + 1}',
       'hogar_id': hogarId,
-      'persona_id': null,
+      'persona_id': persona,
       'semana': _fechaSql(semana),
       'monto_centavos': monto,
-      'umbral_cerca_pb': 1000,
+      'umbral_cerca_pb': umbralPedido ?? heredado ?? 1000,
     };
     montos.add(fila);
     return fila;
@@ -351,6 +438,10 @@ class ServidorPresupuestoSimulado {
 
   Map<String, Object?> _quitar(String quien, Map<String, Object?> p) {
     _exigir(quien, 'fijar_monto', 'Tu cuenta no quita el monto de comida.');
+    final persona = p['p_persona_id'] as String?;
+    if (persona != null && persona != quien) {
+      _rechazar('42501', 'El monto de una persona solo lo quita ella.');
+    }
     final semana = _fecha(p['p_semana']);
     if (!dom.esLunes(semana)) {
       _rechazar('22023', 'La semana empieza en lunes.');
@@ -363,12 +454,12 @@ class ServidorPresupuestoSimulado {
     }
     final antes = montos.length;
     montos.removeWhere(
-      (m) => m['persona_id'] == null && m['semana'] == _fechaSql(semana),
+      (m) => m['persona_id'] == persona && m['semana'] == _fechaSql(semana),
     );
     return {
       'quitado': montos.length != antes,
       'semana': _fechaSql(semana),
-      'persona_id': null,
+      'persona_id': persona,
     };
   }
 
@@ -785,9 +876,18 @@ class ServidorPresupuestoSimulado {
     if (!dom.esLunes(semana)) {
       _rechazar('22023', 'La semana empieza en lunes.');
     }
+    final persona = p['p_persona_id'] as String?;
+    if (persona != null) {
+      final q = cuentas[quien];
+      if (!(q == 'maestra' ||
+          (persona == quien && (q == 'dueno' || q == 'pareja')))) {
+        _rechazar('42501', 'El presupuesto de otra persona no se ve.');
+      }
+    }
     final items = <dom.ItemLista>[
       for (final f in lista)
-        dom.ItemLista(
+        if (persona == null || f['agregado_por'] == persona)
+          dom.ItemLista(
           id: '${f['id']}',
           nombre: '${f['nombre']}',
           cantidadMilesimas: f['cantidad_milesimas']! as int,
@@ -805,10 +905,12 @@ class ServidorPresupuestoSimulado {
     ];
     final montosDom = <dom.MontoSemanal>[
       for (final m in montos)
-        if (m['persona_id'] == null)
+        if (m['persona_id'] == persona)
           dom.MontoSemanal(
             semana: _fecha(m['semana']),
             centavos: m['monto_centavos']! as int,
+            personaId: persona,
+            umbralCercaPuntosBase: (m['umbral_cerca_pb'] ?? 1000) as int,
           ),
     ];
     final r = dom.resumenDeSemana(
@@ -816,24 +918,29 @@ class ServidorPresupuestoSimulado {
       montos: montosDom,
       semana: semana,
       hoy: ahora(),
+      personaId: persona,
     );
+    // El menú por ingrediente de una persona no se simula: solo el del hogar.
+    final mGastado = persona == null ? menuGastado : 0;
+    final mPorComprar = persona == null ? menuPorComprar : 0;
     final comprometido =
-        r.gastadoCentavos + r.porComprarCentavos + menuGastado + menuPorComprar;
+        r.gastadoCentavos + r.porComprarCentavos + mGastado + mPorComprar;
     final monto = r.montoCentavos;
     final restante = monto == null ? null : monto - comprometido;
     final estado = dom.estadoDe(
       montoCentavos: monto,
       restanteCentavos: restante,
+      umbralCercaPuntosBase: r.umbralCercaPuntosBase,
     );
     return {
       'semana': _fechaSql(semana),
-      'persona_id': null,
+      'persona_id': persona,
       'monto_centavos': monto,
-      'umbral_cerca_pb': 1000,
+      'umbral_cerca_pb': r.umbralCercaPuntosBase,
       'gastado_centavos': r.gastadoCentavos,
       'por_comprar_centavos': r.porComprarCentavos,
-      'menu_gastado_centavos': menuGastado,
-      'menu_por_comprar_centavos': menuPorComprar,
+      'menu_gastado_centavos': mGastado,
+      'menu_por_comprar_centavos': mPorComprar,
       'comprometido_centavos': comprometido,
       'restante_centavos': restante,
       'sobregiro_centavos': restante != null && restante < 0 ? -restante : 0,

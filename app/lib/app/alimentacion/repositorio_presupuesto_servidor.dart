@@ -437,8 +437,8 @@ class RepositorioPresupuestoSimpleServidor
         semana: lunes,
         hoy: _ahora(),
         personaId: personaId,
-        // Sin un número del servidor, el del monto vigente de ese ámbito.
-        umbralCercaPuntosBase: umbral,
+        // El umbral sale del monto vigente de ese ámbito (con lo pendiente de
+        // la cola encima): el número guardado del servidor puede estar viejo.
       );
     }
     return ResumenPresupuesto(

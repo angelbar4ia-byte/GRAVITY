@@ -19,11 +19,14 @@ select pruebas.como_postgres();
 insert into public.fin_cuentas (id, hogar_id, libro_id, nombre, tipo, limite_centavos) values
   ('f6a00000-0000-4000-8000-000000000001', 'b0000000-0000-4000-8000-000000000001', 'f1000000-0000-4000-8000-000000000002', 'Préstamo de Papá (prueba)', 'prestamo', null),
   ('f6a00000-0000-4000-8000-000000000002', 'b0000000-0000-4000-8000-000000000001', 'f1000000-0000-4000-8000-000000000002', 'Tarjeta de Papá (prueba)', 'tarjeta', 500000);
-insert into public.fin_deudas (id, hogar_id, libro_id, nombre, tipo, clase, cuenta_pasivo_id, abono_centavos, frecuencia, tasa_anual_pb) values
-  ('f6b00000-0000-4000-8000-000000000001', 'b0000000-0000-4000-8000-000000000001', 'f1000000-0000-4000-8000-000000000002', 'Préstamo de Papá', 'con_costo', 'prestamo',
-   'f6a00000-0000-4000-8000-000000000001', 1000, 'mensual', 2400),
-  ('f6b00000-0000-4000-8000-000000000002', 'b0000000-0000-4000-8000-000000000001', 'f1000000-0000-4000-8000-000000000002', 'Tarjeta de Papá', 'con_costo', 'tarjeta',
-   'f6a00000-0000-4000-8000-000000000002', 1000, 'mensual', 4500);
+insert into public.fin_deudas (id, hogar_id, libro_id, nombre, tipo, cuenta_pasivo_id, abono_centavos, frecuencia, forma, dias_mes, minimo_centavos, tasa_anual_pb) values
+  ('f6b00000-0000-4000-8000-000000000001', 'b0000000-0000-4000-8000-000000000001', 'f1000000-0000-4000-8000-000000000002', 'Préstamo de Papá', 'con_costo',
+   'f6a00000-0000-4000-8000-000000000001', 100000, 'mensual', 'mensual', '{15}', 100000, 2400),
+  ('f6b00000-0000-4000-8000-000000000002', 'b0000000-0000-4000-8000-000000000001', 'f1000000-0000-4000-8000-000000000002', 'Tarjeta de Papá', 'con_costo',
+   'f6a00000-0000-4000-8000-000000000002', 100000, 'mensual', 'mensual', '{15}', 100000, 4500);
+insert into public.fin_ingresos (id, hogar_id, libro_id, persona_id, nombre) values
+  ('f6d00000-0000-4000-8000-000000000001', 'b0000000-0000-4000-8000-000000000001', 'f1000000-0000-4000-8000-000000000002',
+   'e0000000-0000-4000-8000-000000000001', 'Pensión de Papá (prueba)');
 insert into public.fin_ocurrencias (id, hogar_id, libro_id, origen, origen_id, fecha_programada, fecha_ajustada, monto_esperado) values
   -- Papá: un pago próximo, una tarjeta próxima, un pago vencido y un ingreso retrasado.
   ('f6c00000-0000-4000-8000-000000000001', 'b0000000-0000-4000-8000-000000000001', 'f1000000-0000-4000-8000-000000000002', 'deuda', 'f6b00000-0000-4000-8000-000000000001', '2026-12-15', '2026-12-15', 120000),
@@ -44,9 +47,8 @@ select pruebas.ok(
   and not has_function_privilege('service_role', 'public.fin_avisos_destinatarios(uuid, text, uuid)', 'EXECUTE')
   and not has_function_privilege('authenticated', 'public.ali_destinatarios_albacea(uuid)', 'EXECUTE')
   and not has_function_privilege('anon', 'public.ali_destinatarios_albacea(uuid)', 'EXECUTE')
-  and not has_function_privilege('service_role', 'public.ali_destinatarios_albacea(uuid)', 'EXECUTE')
   and not has_function_privilege('authenticated', 'public.hogar_conexion_papa_cancelar_avisos()', 'EXECUTE'),
-  '1: lo redefinido sigue siendo interno: nadie lo llama desde la API (privilegios intactos tras create or replace)');
+  '1: lo redefinido sigue siendo interno: nadie lo llama desde la API (privilegios intactos tras create or replace; service_role de ali_destinatarios_albacea conserva el privilegio de la 20261128, que no se cambia aquí)');
 select pruebas.ok(
   (select bool_and(p.prosecdef and p.proconfig::text like '%search_path=%') from pg_proc p
     where p.oid in ('public.avisos_insertar(uuid, uuid, text, text, uuid, text, uuid, text, timestamptz, uuid, timestamptz)'::regprocedure,
