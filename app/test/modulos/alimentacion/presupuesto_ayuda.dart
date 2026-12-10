@@ -3,6 +3,7 @@
 // $1,500.00 = 150000 centavos (especificación, sección 10).
 import 'package:alimentacion_dominio/alimentacion_dominio.dart' as dom;
 import 'package:gravity/modulos/alimentacion/casos_uso/servicio_presupuesto_simple.dart';
+import 'package:gravity/modulos/alimentacion/datos/libro_casa.dart';
 import 'package:gravity/modulos/alimentacion/datos/modelos.dart'
     show CuentaPago;
 import 'package:gravity/modulos/alimentacion/datos/presupuesto_simple.dart';
@@ -16,6 +17,13 @@ final lunes28 = DateTime.utc(2026, 12, 28);
 const personaAna = 'persona-ana';
 const personaLuis = 'persona-luis';
 
+/// Dos libros compartidos del hogar (para el caso «hay varios»).
+const libroGastosCasa = LibroCasaAlimentacion(
+  id: 'libro-casa',
+  nombre: 'Gastos de la casa',
+);
+const libroViaje = LibroCasaAlimentacion(id: 'libro-viaje', nombre: 'Viaje');
+
 /// Servidor en memoria con un reloj que la prueba puede mover y varias
 /// personas que usan la misma lista.
 class EntornoPresupuesto {
@@ -26,6 +34,7 @@ class EntornoPresupuesto {
       id: 'libro-casa',
       nombre: 'Gastos de la casa',
     ),
+    List<LibroCasaAlimentacion>? compartidos,
   }) : ahora = hoy ?? DateTime(2026, 12, 9, 10) {
     repo = RepositorioPresupuestoSimpleEnMemoria(
       ahora: () => ahora,
@@ -33,6 +42,7 @@ class EntornoPresupuesto {
       menu: menu,
       nombres: {personaAna: 'Ana', personaLuis: 'Luis'},
       libroCasa: libro,
+      librosCompartidos: compartidos,
       cuentasPago: const [
         CuentaPago(id: 'cuenta-efectivo', nombre: 'Efectivo', porOmision: true),
         CuentaPago(id: 'cuenta-tarjeta', nombre: 'Tarjeta de la casa'),

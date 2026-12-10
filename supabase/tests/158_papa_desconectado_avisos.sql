@@ -91,7 +91,7 @@ select pruebas.igual((select count(*)::int from public.fin_avisos_destinatarios(
 -- Ana es destinataria de todo (albacea, dueña); se prueba con claves únicas. false = no hubo aviso.
 create function pg_temp.insertar(p_modulo text, p_tipo text, p_libro uuid, p_objeto text, p_clave text) returns boolean language sql as $$
   select public.avisos_insertar('b0000000-0000-4000-8000-000000000001', pruebas.id_persona('ana@ejemplo.test'), p_modulo, p_tipo, p_libro, p_objeto,
-                                gen_random_uuid(), p_clave, '2026-12-05 12:00-06', null, '2026-12-05 10:00-06') $$;
+                                case when p_objeto is null then null else gen_random_uuid() end, p_clave, '2026-12-05 12:00-06', null, '2026-12-05 10:00-06') $$;
 select pruebas.ok(not pg_temp.insertar('finanzas', 'pago_proximo', 'f1000000-0000-4000-8000-000000000002', 'ocurrencia', 'p158:fin'),
   '3: un aviso de dinero del libro de Papá no entra (devuelve false)');
 select pruebas.ok(not pg_temp.insertar('finanzas', 'limite_tarjeta', 'f1000000-0000-4000-8000-000000000002', 'ocurrencia', 'p158:tar'), '3: ni el de la tarjeta');
