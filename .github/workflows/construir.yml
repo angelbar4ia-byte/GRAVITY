@@ -6,7 +6,7 @@ name: Construir app
 
 on:
   push:
-    branches: [claude/zen-pasteur-b0jblz]
+    branches: [claude/zen-pasteur-b0jblz, main]
   workflow_dispatch:
 
 permissions:
@@ -54,9 +54,13 @@ jobs:
           path: app/build/app/outputs/flutter-apk/app-debug.apk
           retention-days: 14
 
-  # Paquete para Google Play (prueba interna). Solo en push a main o a mano,
-  # nunca en PR. Se omite sin fallar si faltan los 4 secretos de GitHub.
-  # No publica en Play: el .aab se sube a mano (docs/DESPLIEGUE_PLAY_STORE.md).
+  # Paquetes firmados (.aab para Google Play y .apk para GitHub Releases +
+  # Obtainium). Solo en push a main o a mano, nunca en PR (no hay disparador de
+  # PR: los forks no reciben secretos). Se omite sin fallar si faltan los 4
+  # secretos de firma. No publica en Play: el .aab se sube a mano
+  # (docs/DESPLIEGUE_PLAY_STORE.md). Este trabajo solo tiene lectura.
+  # SUPABASE_URL y SUPABASE_ANON_KEY (llave publicable, nunca service_role) son
+  # opcionales: sin ellos la app compila en modo demostración.
   android-play:
     needs: pruebas
     if: github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && github.ref == 'refs/heads/main')
@@ -64,7 +68,11 @@ jobs:
     defaults:
       run:
         working-directory: app
+    outputs:
+      listo: ${{ steps.firma.outputs.listo }}
     env:
+      SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+      SUPABASE_ANON_KEY: ${{ secrets.SUPABASE_ANON_KEY }}
       KS_B64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
       KS_PASS: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
       KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
@@ -105,9 +113,28 @@ jobs:
           } > android/key.properties
       - if: steps.firma.outputs.listo == 'true'
         run: flutter pub get
+      - name: Preparar claves de Supabase (sin mostrar valores)
+        if: steps.firma.outputs.listo == 'true'
+        run: |
+          if [ -n "$SUPABASE_URL" ] && [ -n "$SUPABASE_ANON_KEY" ]; then
+            echo "defines=1" >> "$GITHUB_ENV"
+            echo "Claves de Supabase presentes: compilación real."
+          else
+            echo "Sin claves de Supabase: modo demostración."
+          fi
       - name: Compilar appbundle
         if: steps.firma.outputs.listo == 'true'
-        run: flutter build appbundle --release --build-number=${{ github.run_number }}
+        run: |
+          D=()
+          if [ "${defines:-}" = "1" ]; then D=("--dart-define=SUPABASE_URL=$SUPABASE_URL" "--dart-define=SUPABASE_ANON_KEY=$SUPABASE_ANON_KEY"); fi
+          flutter build appbundle --release --build-number=${{ github.run_number }} "${D[@]}"
+      - name: Compilar APK para Releases
+        if: steps.firma.outputs.listo == 'true'
+        run: |
+          D=()
+          if [ "${defines:-}" = "1" ]; then D=("--dart-define=SUPABASE_URL=$SUPABASE_URL" "--dart-define=SUPABASE_ANON_KEY=$SUPABASE_ANON_KEY"); fi
+          flutter build apk --release --build-number=${{ github.run_number }} "${D[@]}"
+          cp build/app/outputs/flutter-apk/app-release.apk build/gravity-android.apk
       - name: Borrar llave
         if: always() && steps.firma.outputs.listo == 'true'
         run: rm -f "$RUNNER_TEMP/subida.jks" android/key.properties
@@ -117,6 +144,39 @@ jobs:
           name: gravity-android-play-aab
           path: app/build/app/outputs/bundle/release/app-release.aab
           retention-days: 30
+      - uses: actions/upload-artifact@v4
+        if: steps.firma.outputs.listo == 'true'
+        with:
+          name: gravity-android-release-apk
+          path: app/build/gravity-android.apk
+          retention-days: 7
+
+  # GitHub Release privado con el APK firmado, para actualizar con Obtainium
+  # (docs/DESPLIEGUE_OBTAINIUM.md). Solo aquí hay permiso de escritura.
+  release-apk:
+    needs: android-play
+    if: needs.android-play.outputs.listo == 'true'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: gravity-android-release-apk
+      - name: Publicar Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN: ${{ github.run_number }}
+        run: |
+          VER=$(grep -m1 '^version:' app/pubspec.yaml | sed 's/version:[[:space:]]*//; s/+.*//')
+          TAG="v${VER}+${RUN}"
+          gh release create "$TAG" gravity-android.apk \
+            --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \
+            --title "GRAVITY ${VER} (compilación ${RUN})" \
+            --notes "APK firmado para teléfono y tablet Android. Se instala con Obtainium (docs/DESPLIEGUE_OBTAINIUM.md). Commit ${GITHUB_SHA}."
 
   windows:
     needs: pruebas

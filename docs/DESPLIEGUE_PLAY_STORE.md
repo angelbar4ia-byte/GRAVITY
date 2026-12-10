@@ -53,7 +53,7 @@ Si falta cualquiera, el trabajo `android-play` del flujo se omite sin fallar y e
 
 El trabajo `android-play` de `.github/workflows/construir.yml` corre solo con un push a `main`, o a mano: *Actions › Construir app › Run workflow* (elige la rama que quieras empaquetar). Compila `flutter build appbundle --release` con un número de versión que crece en cada ejecución (`--build-number` = número de ejecución), así Play siempre acepta la siguiente. Al terminar, descarga el artifact `gravity-android-play-aab` (es un .zip con `app-release.aab`).
 
-Nota: el flujo no pasa tus llaves de Supabase con `--dart-define`; sin ellas la app arranca en modo demostración. **Pendiente por decidir (pídeselo al arquitecto):** cómo inyectar `SUPABASE_URL` y `SUPABASE_ANON_KEY` (la clave publicable) en el paquete real, por ejemplo como secretos de GitHub. No lo agregué en esta tanda.
+Nota: el flujo pasa `SUPABASE_URL` y `SUPABASE_ANON_KEY` (llave publicable, nunca `service_role`) con `--dart-define` si cargas esos dos secretos de GitHub (ver `docs/DESPLIEGUE_OBTAINIUM.md`, paso 0). Sin ellos la app arranca en modo demostración.
 
 ## Paso 6. Crear la pista de prueba interna y subir el primer .aab
 
@@ -81,3 +81,13 @@ Nota: el flujo no pasa tus llaves de Supabase con `--dart-define`; sin ellas la 
 - **Play rechaza el .aab por firma o por número de versión:** copia el mensaje (sin secretos) y pásaselo al arquitecto.
 - **El trabajo `android-play` aparece omitido:** faltan secretos o el evento no fue push a `main` ni ejecución manual.
 - **Compilar localmente con llave:** crea `app/android/key.properties` (ignorado por git) con `storeFile`, `storePassword`, `keyAlias`, `keyPassword`. Sin ese archivo, `release` firma con la llave de depuración y **no sirve para Play**.
+
+## Cuando Play me verifique
+
+> Mientras Play no te verifique, el teléfono se actualiza por GitHub Releases + Obtainium (`docs/DESPLIEGUE_OBTAINIUM.md`). Esta sección es el camino para pasarte a Play sin sobresaltos. **Todo lo de Play Console de aquí está escrito de memoria y NO está verificado.** No doy plazos ni costos de Play.
+
+1. Sigue los pasos 1 a 7 de arriba (la llave de subida y los 4 secretos son los mismos que ya usa el APK de Releases).
+2. **Opción a evaluar, NO verificada:** al crear la app, Play Console podría dejarte elegir la llave de firma de la app, incluida la opción de **subir una llave existente** (por ejemplo exportar/subir un Java keystore). Si existe y la usas con la **misma llave** con la que firmas el APK de Releases, la firma sería idéntica y Obtainium y Play no chocarían: podrías pasar de una fuente a la otra sin desinstalar. **Confirma en la pantalla de Play (Configuración › Integridad de la app) que esa opción existe y qué exige, antes de decidir.** Ojo: si Play pide la llave de firma completa (no solo de subida) y la subes, esa llave deja de ser solo tuya; evalúalo.
+3. **Si no existe o no la eliges:** Play firmará con su propia llave, la firma será distinta a la del APK de Releases y **cambiar de fuente puede exigir desinstalar** (con las mismas precauciones: cola sin conexión vacía antes).
+4. Cambia de fuente en un solo momento: instala desde Play, comprueba, y quita el repositorio de Obtainium para que no ofrezca actualizaciones cruzadas.
+5. Las migraciones de Supabase siguen siendo a mano, base primero y app después.
