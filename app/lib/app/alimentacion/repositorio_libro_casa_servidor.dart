@@ -20,6 +20,8 @@ import 'package:alimentacion_dominio/alimentacion_dominio.dart' as dom;
 import '../../modulos/alimentacion/datos/libro_casa.dart';
 import '../../modulos/finanzas/datos/fuente_tablas.dart';
 import '../../modulos/finanzas/datos/repositorio.dart' show ErrorFinanzas;
+import '../../nucleo/cola/cola_sin_conexion.dart' show ResultadoEnvio;
+import '../../nucleo/cola/enviador_supabase.dart' show clasificarErrorPostgrest;
 
 const _nombreGenerico = 'Libro de la casa';
 
@@ -32,9 +34,16 @@ class RepositorioLibroCasaServidor implements RepositorioLibroCasa {
   @override
   bool get disponible => true;
 
+  /// ¿Es una falla pasajera (sin señal, servidor ocupado)?
+  static bool _sinConexion(ErrorFinanzas e) =>
+      e.sinConexion ||
+      (e.codigoServidor != null &&
+          clasificarErrorPostgrest(e.codigoServidor) ==
+              ResultadoEnvio.reintentar);
+
   static dom.ErrorPresupuestoSimple _errorDeLectura(ErrorFinanzas e) =>
       dom.ErrorPresupuestoSimple(
-        e.sinConexion
+        _sinConexion(e)
             ? 'Sin conexión: esto necesita señal. Inténtalo de nuevo cuando '
                   'vuelva.'
             : 'No se pudo leer el libro de la casa. Inténtalo de nuevo.',
@@ -97,7 +106,7 @@ class RepositorioLibroCasaServidor implements RepositorioLibroCasa {
         {'hogar_id': hogarId, 'libro_casa_id': libroId},
       ], conflicto: 'hogar_id');
     } on ErrorFinanzas catch (e) {
-      if (e.sinConexion) {
+      if (_sinConexion(e)) {
         throw const dom.ErrorPresupuestoSimple(
           'Sin conexión: elegir el libro necesita señal. Inténtalo de nuevo '
           'cuando vuelva.',
