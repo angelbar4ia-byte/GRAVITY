@@ -20,6 +20,8 @@ import 'package:alimentacion_dominio/alimentacion_dominio.dart' as dom;
 import 'package:uuid/uuid.dart';
 
 import '../../../nucleo/contratos/roles.dart';
+import '../datos/libro_casa.dart'
+    show ErrorLibroCasaPorElegir, LibroCasaAlimentacion;
 import '../datos/modelos.dart' show CuentaPago;
 import '../datos/presupuesto_simple.dart';
 import 'libro_casa.dart';
@@ -214,7 +216,7 @@ class OpcionesCierreCompra {
   List<LibroCasaAlimentacion> get librosPorElegir =>
       situacion?.opciones ?? const [];
 
-  /// Esta cuenta puede dejar guardado el libro de la casa (solo el dueño).
+  /// Esta cuenta puede dejar guardado el libro de la casa (dueño y pareja).
   bool get puedeGuardarLibro => situacion?.puedeElegir ?? true;
 
   /// El libro se guardará al cerrar esta compra (no estaba guardado todavía).
@@ -607,6 +609,14 @@ class ServicioPresupuestoSimple {
   /// libros compartidos y todavía no hay uno guardado; con uno solo o ya
   /// guardado se ignora.
   ///
+  /// [reintento] es el [ErrorLibroCasaPorElegir] que lanzó un cierre anterior
+  /// (el servidor respondió `AL007`: no hay libro guardado ni un único
+  /// compartido). Con él, [libroId] es obligatorio: se guarda la elección con
+  /// `ali_fijar_libro_casa` (dueño y pareja; sin señal no se guarda) y el
+  /// cierre se repite con el **mismo** movimiento (`p_movimiento_id`) si la
+  /// cuenta de pago es la misma; si la persona eligió otra cuenta, el intento
+  /// anterior se deja de intentar y el cierre lleva un movimiento nuevo.
+  ///
   /// [confirmado] es el lote que la persona vio en la confirmación: se manda su
   /// total como el importe esperado y, si desde entonces la lista cambió (otro
   /// equipo, otro precio), no se registra nada y se pide revisar. El id del
@@ -619,6 +629,7 @@ class ServicioPresupuestoSimple {
     required String cuentaPagoId,
     required dom.LotePorRegistrar confirmado,
     String? libroId,
+    ErrorLibroCasaPorElegir? reintento,
   }) async {
     _exigir(permisos.puedeMarcarComprado);
     if (cuentaPagoId.trim().isEmpty) {
@@ -626,10 +637,22 @@ class ServicioPresupuestoSimple {
         'Elige con qué cuenta se pagó la compra.',
       );
     }
-    // El libro de la casa: el guardado; el único compartido, que se guarda; o
-    // el que la persona eligió ([libroId]) entre varios, que se guarda. Sin
-    // esto el servidor no cierra la compra (`AL007`).
-    await libroCasa.usarParaLaCompra(libroId: libroId);
+    if (reintento != null) {
+      // `AL007` de un cierre anterior: se guarda la elección con la función
+      // (idempotente: repetir el mismo libro no escribe nada) y se repite el
+      // cierre. Sin libro elegido no se manda nada.
+      if (libroId == null || libroId.trim().isEmpty) {
+        throw const dom.ErrorPresupuestoSimple(
+          'Elige el libro de la casa: hay varios libros compartidos.',
+        );
+      }
+      await libroCasa.cambiar(libroId);
+    } else {
+      // El libro de la casa: el guardado; el único compartido, que se guarda;
+      // o el que la persona eligió ([libroId]) entre varios, que se guarda. Si
+      // el servidor aun así dice `AL007`, se reintenta con [reintento].
+      await libroCasa.usarParaLaCompra(libroId: libroId);
+    }
     final lunes = dom.lunesDe(semana);
     final ahora = _ahora();
     final lote = dom.lotePorRegistrar([
@@ -654,17 +677,39 @@ class ServicioPresupuestoSimple {
         'registró nada. Revisa la compra y ciérrala otra vez.',
       );
     }
-    final movimientoId = _nuevoId();
-    final subido = await _repo.registrarLote(
-      movimientoId: movimientoId,
-      cuentaPagoId: cuentaPagoId,
-      ids: lote.ids,
-      montoEsperadoCentavos: lote.totalCentavos,
-      nota:
-          'Compra de la lista (${lote.productos} '
-          '${lote.productos == 1 ? 'producto' : 'productos'})',
-      fecha: ahora,
-    );
+    // El mismo movimiento del intento que dio `AL007` (idempotente en el
+    // servidor y en la cola), salvo que la cuenta de pago cambió.
+    final mismoMovimiento =
+        reintento != null && reintento.cuentaPagoId == cuentaPagoId;
+    if (reintento != null && !mismoMovimiento) {
+      await _repo.descartarCierre(reintento.movimientoId);
+    }
+    final movimientoId = mismoMovimiento
+        ? reintento.movimientoId
+        : _nuevoId();
+    final bool subido;
+    try {
+      subido = await _repo.registrarLote(
+        movimientoId: movimientoId,
+        cuentaPagoId: cuentaPagoId,
+        ids: lote.ids,
+        montoEsperadoCentavos: lote.totalCentavos,
+        nota:
+            'Compra de la lista (${lote.productos} '
+            '${lote.productos == 1 ? 'producto' : 'productos'})',
+        fecha: ahora,
+      );
+    } on ErrorLibroCasaPorElegir catch (e) {
+      // `AL007`: se ofrecen los libros compartidos para elegir uno. Si no se
+      // pudieron leer, el selector queda vacío y la hoja lo explica.
+      var opciones = const <LibroCasaAlimentacion>[];
+      try {
+        opciones = (await libroCasa.situacion()).opciones;
+      } on dom.ErrorPresupuestoSimple {
+        // Sin lista: la hoja pide reintentar.
+      }
+      throw e.conOpciones(opciones);
+    }
     return ResultadoRegistroLote(
       movimientoId: movimientoId,
       productos: lote.productos,

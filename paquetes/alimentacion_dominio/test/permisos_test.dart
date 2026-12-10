@@ -165,16 +165,18 @@ void main() {
       }
     });
 
-    test('solo el dueño elige el libro de la casa (ali_puede7 «ajustes»)', () {
+    test('el dueño y la pareja eligen el libro de la casa (ali_fijar_libro_casa); '
+        'nadie más', () {
+      const quienes = {CuentaAlimentacion.dueno, CuentaAlimentacion.pareja};
       for (final c in CuentaAlimentacion.values) {
         expect(
           p(c).puedeElegirLibroDeLaCasa,
-          c == CuentaAlimentacion.dueno,
+          quienes.contains(c),
           reason: '$c',
         );
         expect(
           p(c, papa: true).puedeElegirLibroDeLaCasa,
-          c == CuentaAlimentacion.dueno,
+          quienes.contains(c),
           reason: '$c con Papá',
         );
       }

@@ -359,6 +359,7 @@ class ServidorPresupuestoSimulado {
       'ali_regresar_item_simple' => _regresar(quien, params),
       'ali_vincular_lote_simple' => _vincular(quien, params),
       'ali_registrar_lote_simple' => _registrarLote(quien, params),
+      'ali_fijar_libro_casa' => _fijarLibroCasa(quien, params),
       'ali_resumen_presupuesto_simple' => _resumen(quien, params),
       'ali_estado_presupuesto_simple' =>
         _resumen(quien, params, indicador: true)['estado'],
@@ -720,9 +721,62 @@ class ServidorPresupuestoSimulado {
   Never _rechazarLote(String codigo, String clave) =>
       throw _Error(codigo, clave, estado: 400);
 
-  /// `ali_registrar_lote_simple` (20261172): todo o nada. Lo que falla antes de
-  /// escribir no deja nada; el gasto y el vínculo se escriben juntos al final.
+  /// `ali_fijar_libro_casa(p_hogar_id, p_libro_id)` (20261174): el dueño y la
+  /// pareja fijan el libro compartido y activo del hogar; nadie más (`42501`
+  /// uniforme). Un libro que no es compartido activo del hogar, o nulo, da
+  /// `22023`. Idempotente: `{libro_casa_id, ya_estaba}`.
+  Map<String, Object?> _fijarLibroCasa(String quien, Map<String, Object?> p) {
+    final q = cuentas[quien];
+    if (p['p_hogar_id'] != hogarId || (q != 'dueno' && q != 'pareja')) {
+      _rechazar(
+        '42501',
+        'Tu cuenta no elige el libro de las compras de la casa.',
+      );
+    }
+    final libro = [...?tablas['fin_libros']]
+        .where((l) => l['id'] == p['p_libro_id'])
+        .firstOrNull;
+    if (p['p_libro_id'] == null) {
+      _rechazar('22023', 'Indica el libro compartido de la casa.');
+    }
+    if (libro == null ||
+        libro['tipo'] != 'compartido' ||
+        libro['activo'] == false) {
+      _rechazar(
+        '22023',
+        'El libro de la casa debe ser un libro compartido activo del hogar.',
+      );
+    }
+    final actual = [
+      ...?tablas['ali_ajustes'],
+    ].map((a) => a['libro_casa_id']).whereType<String>().firstOrNull;
+    final ya = actual == p['p_libro_id'];
+    if (!ya) {
+      tablas['ali_ajustes'] = [
+        {'hogar_id': hogarId, 'libro_casa_id': p['p_libro_id']},
+      ];
+    }
+    return {'libro_casa_id': p['p_libro_id'], 'ya_estaba': ya};
+  }
+
+  /// `ali_registrar_lote_simple` (20261172 y 20261174): todo o nada, también el
+  /// libro que el cierre guarda al usar el único compartido.
   Map<String, Object?> _registrarLote(String quien, Map<String, Object?> p) {
+    final antes = [...?tablas['ali_ajustes']];
+    try {
+      return _registrarLoteInterno(quien, p);
+    } catch (_) {
+      tablas['ali_ajustes'] = antes;
+      rethrow;
+    }
+  }
+
+  /// Lo que falla antes de escribir no deja nada; el gasto y el vínculo se
+  /// escriben juntos al final.
+  Map<String, Object?> _registrarLoteInterno(
+    String quien,
+    Map<String, Object?> p,
+  ) {
     if (!puede(quien, 'marcar')) {
       _rechazar('42501', 'Tu cuenta no cierra compras de la lista.');
     }
@@ -761,12 +815,27 @@ class ServidorPresupuestoSimulado {
         'La nota es de hasta 200 caracteres y sin caracteres de control.',
       );
     }
-    final libro = [
+    // El libro guardado o, si no hay, el ÚNICO compartido activo del hogar
+    // (20261174), que se guarda aquí mismo. Cero o varios: AL007.
+    var libro = [
       ...?tablas['ali_ajustes'],
     ].map((a) => a['libro_casa_id']).whereType<String>().firstOrNull;
+    final guardado = libro != null;
+    if (!guardado) {
+      final compartidos = [
+        for (final l in [...?tablas['fin_libros']])
+          if (l['tipo'] == 'compartido' && l['activo'] != false) '${l['id']}',
+      ];
+      if (compartidos.length == 1) libro = compartidos.single;
+    }
     if (libro == null) _rechazarLote('AL007', 'lote_libro_casa_sin_elegir');
     if (sinEscribirEnElLibro.contains(quien)) {
       _rechazar('42501', 'No escribes en el libro de la casa.');
+    }
+    if (!guardado) {
+      tablas['ali_ajustes'] = [
+        {'hogar_id': hogarId, 'libro_casa_id': libro},
+      ];
     }
     final categoria = [...?tablas['fin_categorias']].where(
       (k) =>

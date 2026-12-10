@@ -2,12 +2,15 @@
 /// del 11/dic/2026). Las compras de la lista de comida se registran como gasto
 /// de la categoría «Alimentación» (una cuenta de gasto que vive dentro de un
 /// libro): lo que se elige aquí es **el libro compartido** donde se registran.
-/// Solo el dueño lo cambia; la pareja y la cuenta maestra lo ven.
+/// El dueño y la pareja lo fijan o lo cambian en cualquier momento (con
+/// `ali_fijar_libro_casa`); la cuenta maestra lo ve y nada más.
 ///
 /// Usa el servicio que deja Alimentación (`servicioLibroCasaProvider` y
 /// `libroCasaProvider`, `modulos/alimentacion/alimentacion.dart`): la misma
 /// fila `ali_ajustes.libro_casa_id` que lee el cierre de la compra, así las dos
-/// pantallas dicen siempre lo mismo. Sin saldos ni montos: solo nombres.
+/// pantallas dicen siempre lo mismo (no hay otro lector del libro en Finanzas:
+/// al cambiarlo se invalida `libroCasaProvider`, el de Alimentación). Sin
+/// saldos ni montos: solo nombres. Sin señal no se guarda: se avisa.
 library;
 
 import 'package:alimentacion_dominio/alimentacion_dominio.dart'
@@ -83,9 +86,12 @@ class _TarjetaLibroCasaAlimentacionState
   Widget build(BuildContext context) {
     final c = widget.contexto;
     final situacion = ref.watch(libroCasaProvider);
-    // Solo el dueño (no la cuenta maestra) cambia el libro: lo dice el servicio
-    // de Alimentación y aquí se vuelve a exigir.
-    final edita = c.rol == Rol.dueno && !c.esMaestra && !c.soloLecturaTotal;
+    // El dueño y la pareja (no la cuenta maestra) cambian el libro: lo dice el
+    // servicio de Alimentación y aquí se vuelve a exigir.
+    final edita =
+        (c.rol == Rol.dueno || c.rol == Rol.coadministrador) &&
+        !c.esMaestra &&
+        !c.soloLecturaTotal;
     return TarjetaModulo(
       key: const ValueKey('ajustes-libro-casa-alimentacion'),
       titulo: 'Libro de la casa para la comida',
@@ -172,7 +178,7 @@ class _TarjetaLibroCasaAlimentacionState
       if (!edita)
         const Padding(
           padding: EdgeInsets.only(top: 4),
-          child: Text('Solo lectura: lo cambia el dueño.'),
+          child: Text('Solo lectura: lo cambian el dueño y la pareja.'),
         ),
     ];
   }

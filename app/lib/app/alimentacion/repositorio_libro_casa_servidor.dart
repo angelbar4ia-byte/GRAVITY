@@ -8,10 +8,14 @@
 ///   solo los libros de la persona). Los candidatos son los libros de `tipo`
 ///   `compartido` y `activo` (lo mismo que exige el trigger
 ///   `ali_ajustes_validar`). Solo nombres: nunca saldos.
-/// - **Escribir:** escritura directa a `ali_ajustes` (upsert por `hogar_id`),
-///   que la RLS permite **solo al dueño**; el trigger revisa que el libro sea
-///   compartido, activo y del mismo hogar (`22023`). No hay función en el
-///   servidor ni cola: sin señal no se guarda (hueco 14.6 de la especificación).
+/// - **Escribir:** la función `ali_fijar_libro_casa(p_hogar_id, p_libro_id)`
+///   (migración `20261174`), que deja guardar el libro al **dueño y a la
+///   pareja** en cualquier momento y devuelve `{libro_casa_id, ya_estaba}`;
+///   `42501` a cualquier otro rol y `22023` si el libro no es compartido y
+///   activo del hogar. Ya no se escribe `ali_ajustes` directo (esa escritura
+///   sigue siendo solo del dueño). No hay cola para esto: sin señal no se
+///   guarda y se avisa que hace falta conexión (hueco 15.6 de la
+///   especificación).
 /// - Los errores del servidor se traducen; su texto nunca se muestra.
 library;
 
@@ -21,6 +25,8 @@ import '../../modulos/alimentacion/datos/libro_casa.dart';
 import '../../modulos/finanzas/datos/fuente_tablas.dart';
 import '../../modulos/finanzas/datos/repositorio.dart' show ErrorFinanzas;
 import '../../nucleo/cola/cola_sin_conexion.dart' show ResultadoEnvio;
+import '../../nucleo/cola/contrato_alimentacion.dart'
+    show funcionFijarLibroCasa;
 import '../../nucleo/cola/enviador_supabase.dart' show clasificarErrorPostgrest;
 
 const _nombreGenerico = 'Libro de la casa';
@@ -102,22 +108,32 @@ class RepositorioLibroCasaServidor implements RepositorioLibroCasa {
   @override
   Future<void> elegir(String libroId) async {
     try {
-      await fuente.guardar('ali_ajustes', [
-        {'hogar_id': hogarId, 'libro_casa_id': libroId},
-      ], conflicto: 'hogar_id');
+      await fuente.rpc(funcionFijarLibroCasa, {
+        'p_hogar_id': hogarId,
+        'p_libro_id': libroId,
+      });
     } on ErrorFinanzas catch (e) {
       if (_sinConexion(e)) {
-        throw const dom.ErrorPresupuestoSimple(
-          'Sin conexión: elegir el libro necesita señal. Inténtalo de nuevo '
-          'cuando vuelva.',
-        );
+        throw const dom.ErrorPresupuestoSimple(mensajeLibroSinConexion);
       }
       throw dom.ErrorPresupuestoSimple(switch (e.codigoServidor) {
-        '42501' => 'Solo quien administra el hogar puede elegir el libro de '
-            'la casa.',
-        '22023' => 'Ese libro no es un libro compartido activo del hogar.',
+        '42501' => mensajeLibroSinPermiso,
+        '22023' => mensajeLibroNoCompartido,
         _ => 'No se pudo guardar el libro de la casa. Inténtalo de nuevo.',
       });
     }
   }
 }
+
+/// Lo que ve quien intenta elegir el libro sin señal (no hay cola para esto).
+const mensajeLibroSinConexion =
+    'Sin conexión: elegir el libro de la casa necesita señal. Inténtalo de '
+    'nuevo cuando vuelva.';
+
+/// `42501` de `ali_fijar_libro_casa`: quien no es el dueño ni la pareja.
+const mensajeLibroSinPermiso =
+    'Solo el dueño o la pareja eligen el libro de la casa.';
+
+/// `22023` de `ali_fijar_libro_casa`: el libro no es compartido activo del hogar.
+const mensajeLibroNoCompartido =
+    'Ese libro no es un libro compartido activo del hogar.';

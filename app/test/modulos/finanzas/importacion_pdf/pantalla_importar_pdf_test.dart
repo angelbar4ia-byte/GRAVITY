@@ -98,6 +98,7 @@ Future<RepositorioFinanzasEnMemoria> _montar(
   await montarApp(
     tester,
     dispositivo: dispositivo,
+    tamano: tamano,
     sesion: ServicioSesionDemostracion(inicial: s),
     extras: <Override>[
       repositorioFinanzasProvider.overrideWithValue(repo),
@@ -106,7 +107,7 @@ Future<RepositorioFinanzasEnMemoria> _montar(
     ],
   );
   // Una ventana alta: las listas perezosas arman todo y todo se alcanza.
-  tester.view.physicalSize = tamano ?? const Size(1280, 4000);
+  if (tamano == null) tester.view.physicalSize = const Size(1280, 4000);
   if (montosVisibles) {
     _contenedor(tester).read(montosVisiblesProvider.notifier).fijar(true);
     await tester.pump();
@@ -643,13 +644,16 @@ void main() {
         for (final e in estados.entries) {
           testWidgets('${estilo.id} ${brillo.name} · ${e.key}', (tester) async {
             final handle = tester.ensureSemantics();
-            // Se monta ancho (la pantalla de inicio de la app no es de este
-            // lector) y se reduce a 360 dp ya en la pantalla del PDF.
-            await _montar(tester, extractor: e.value.extractor(), escala: 2.0);
+            // Se monta directo a 360 dp con letra 2.0: la pantalla de inicio
+            // ya no se desborda ahí.
+            await _montar(
+              tester,
+              extractor: e.value.extractor(),
+              escala: 2.0,
+              tamano: const Size(360, 800),
+            );
             await estilizar(tester, estilo, brillo);
             await _ir(tester, rutaImportarEstadoCuentaPdf);
-            tester.view.physicalSize = const Size(360, 800);
-            await tester.pump();
             final recolector = await recolectar(() async {
               await tester.pump(const Duration(milliseconds: 400));
               if (e.value.leyendo || e.value.elegir) {

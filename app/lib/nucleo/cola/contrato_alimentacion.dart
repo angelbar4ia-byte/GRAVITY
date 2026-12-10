@@ -87,7 +87,7 @@ const int nivelVincularLote = 6;
 const String funcionRegistrarLote = 'ali_registrar_lote_simple';
 
 /// Códigos estables del cierre de la compra → la clave que el servidor pone en
-/// `message` (`supabase/migrations/20261172…`). La app reconoce el CÓDIGO; la
+/// `message` (`supabase/migrations/20261172…` y `20261174…`). La app reconoce el CÓDIGO; la
 /// clave solo sirve para que la prueba de contrato compruebe que siguen en la
 /// migración. Nunca se muestran.
 const Map<String, String> clavesDelCierreDeLote = {
@@ -232,6 +232,20 @@ const Map<String, ContratoRpc> rpcsDePresupuesto = {
   ),
 };
 
+/// `ali_fijar_libro_casa(p_hogar_id, p_libro_id) -> {libro_casa_id,
+/// ya_estaba}` (migración `20261174`): guarda el libro compartido de las
+/// compras de la casa. Dueño y pareja; `42501` a los demás y `22023` si el
+/// libro no es compartido activo del hogar. **No sube por la cola** (necesita
+/// señal, como una lectura; es idempotente): hueco 15.6 de la especificación.
+const String funcionFijarLibroCasa = 'ali_fijar_libro_casa';
+
+/// Parámetros que manda la app a [funcionFijarLibroCasa] (todos obligatorios).
+/// Para la prueba de contrato.
+const Map<String, String> parametrosFijarLibroCasa = {
+  'p_hogar_id': 'uuid',
+  'p_libro_id': 'uuid',
+};
+
 /// Las funciones de **lectura** del servidor (no suben por la cola: necesitan
 /// señal). Mismos nombres de parámetro que las migraciones.
 const String funcionResumenPresupuesto = 'ali_resumen_presupuesto_simple';
@@ -341,8 +355,8 @@ const motivoLoteMovimientoOtro =
     'Ese gasto ya existe en Finanzas con otro contenido o fue anulado. Cierra '
     'la compra otra vez: se registrará como un gasto nuevo.';
 const motivoLoteLibroSinElegir =
-    'El dueño todavía no elige el libro compartido de las compras de la casa. '
-    'Cuando lo elija, vuelve a cerrar la compra.';
+    'Falta elegir el libro compartido de las compras de la casa. Elígelo y '
+    'cierra la compra otra vez.';
 const motivoLoteCuentaInvalida =
     'La cuenta de pago no es una cuenta del libro de la casa o ya no está '
     'activa. Elige otra y cierra la compra otra vez.';
@@ -562,8 +576,8 @@ String _motivoDe22023(String funcion, String? mensaje) {
           'anulación.';
     case 'ali_vincular_lote_simple':
       if (_tiene(mensaje, 'libro compartido de las compras de la casa')) {
-        return 'El dueño todavía no elige el libro compartido de las compras '
-            'de la casa. Cuando lo elija, vuelve a cerrar la compra.';
+        return 'Falta elegir el libro compartido de las compras de la casa. '
+            'Elígelo y vuelve a cerrar la compra.';
       }
       if (_tiene(mensaje, 'la suma de los productos')) {
         return 'La suma de los productos ya no es el monto del gasto '

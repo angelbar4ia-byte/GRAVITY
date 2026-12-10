@@ -681,6 +681,38 @@ class _HojaCierreState extends ConsumerState<HojaCierre> {
   String? _error;
   bool _guardando = false;
 
+  /// El servidor respondió `AL007` (no hay libro guardado ni un único
+  /// compartido): se muestra el selector y, al confirmar, se guarda la elección
+  /// con `ali_fijar_libro_casa` y se reintenta el cierre con el mismo
+  /// movimiento.
+  ErrorLibroCasaPorElegir? _reintento;
+
+  /// Los libros del selector de `AL007`: los que trajo el error o, si no
+  /// llegaron, los que lee el servicio.
+  Future<OpcionesCierreCompra> _opcionesParaElegir(
+    ErrorLibroCasaPorElegir e,
+  ) async {
+    var libros = e.opciones;
+    if (libros.isEmpty) {
+      libros = (await ref
+              .read(servicioPresupuestoSimpleProvider)
+              .libroCasa
+              .situacion())
+          .opciones;
+    }
+    return OpcionesCierreCompra(
+      libro: null,
+      cuentas: const [],
+      situacion: SituacionLibroCasa(
+        estado: libros.isEmpty
+            ? EstadoLibroCasa.sinLibros
+            : EstadoLibroCasa.variosSinElegir,
+        opciones: libros,
+        puedeElegir: true,
+      ),
+    );
+  }
+
   void _elegirLibro(String? id) {
     if (id == null) return;
     setState(() {
@@ -708,11 +740,25 @@ class _HojaCierreState extends ConsumerState<HojaCierre> {
         cuentaPagoId: _cuentaId ?? '',
         confirmado: widget.vista.lote,
         libroId: _libroId,
+        reintento: _reintento,
       );
       ref.read(versionPresupuestoProvider.notifier).state++;
       // El libro quedó guardado: Ajustes de Finanzas lo vuelve a leer.
       ref.invalidate(libroCasaProvider);
       if (mounted) Navigator.pop(context, r);
+    } on ErrorLibroCasaPorElegir catch (e) {
+      // `AL007`: se deja elegir el libro (selector) y se reintenta el cierre.
+      if (mounted) {
+        setState(() {
+          _guardando = false;
+          _error = null;
+          _reintento = e;
+          _libroId = null;
+          _cuentaId = null;
+          _cuentasDelLibro = null;
+          _opciones = _opcionesParaElegir(e);
+        });
+      }
     } catch (e) {
       // Un rechazo del servidor (un precio cambió, un producto ya no está
       // comprado…) llega con su motivo y no deja nada registrado: se corrige
@@ -834,6 +880,18 @@ class _HojaCierreState extends ConsumerState<HojaCierre> {
     final libros = o.librosPorElegir;
     final elegido = libros.where((l) => l.id == _libroId).firstOrNull;
     return [
+      if (_reintento != null) ...[
+        KeyedSubtree(
+          key: const ValueKey('aviso-libro-sin-elegir'),
+          child: _texto(
+            context,
+            'Falta elegir el libro de la casa para registrar esta compra. No '
+            'se registró nada todavía.',
+            tenue: false,
+          ),
+        ),
+        const SizedBox(height: 8),
+      ],
       _texto(
         context,
         'Tu hogar tiene varios libros compartidos. Elige cuál es el libro de '
@@ -904,9 +962,12 @@ class _HojaCierreState extends ConsumerState<HojaCierre> {
             ..add(
               OutlinedButton(
                 onPressed: () => setState(() {
-                  _opciones = ref
-                      .read(servicioPresupuestoSimpleProvider)
-                      .opcionesDeCierre();
+                  final r = _reintento;
+                  _opciones = r != null
+                      ? _opcionesParaElegir(r)
+                      : ref
+                            .read(servicioPresupuestoSimpleProvider)
+                            .opcionesDeCierre();
                 }),
                 child: const Text('Reintentar'),
               ),
@@ -932,9 +993,9 @@ class _HojaCierreState extends ConsumerState<HojaCierre> {
               ),
             );
           } else if (o.seGuardaAlCerrar && !o.puedeGuardarLibro) {
-            // La pareja o la cuenta maestra no pueden dejar guardado el libro
-            // (solo el dueño, por la RLS de `ali_ajustes`).
-            children.add(_soloAviso(mensajeSoloElDuenoElige));
+            // Quien no puede dejar guardado el libro (`ali_fijar_libro_casa`
+            // es del dueño y la pareja) lo ve explicado, no un error.
+            children.add(_soloAviso(mensajeNoEligeElLibro));
           } else if (o.hayQueElegirLibro) {
             children.addAll(_elegirElLibro(o));
           } else {

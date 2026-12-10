@@ -257,13 +257,22 @@ class _Encabezado extends ConsumerWidget {
                 painter: _PintorLogo(v.acento),
               ),
               SizedBox(width: v.espacio * 1.5),
-              Text(
-                'GRAVITY',
-                // 24 px: texto grande (3:1 basta para el acento sobre el fondo).
-                style: v.titulo(
-                  tamano: 24,
-                  color: v.acento,
-                  espaciadoLetras: 24 * 0.3,
+              // Con la letra al 200 % en 360 dp el nombre no cabe junto al
+              // logo: se encoge solo lo necesario en lugar de desbordarse.
+              Flexible(
+                child: FittedBox(
+                  fit: BoxFit.scaleDown,
+                  alignment: AlignmentDirectional.centerStart,
+                  child: Text(
+                    'GRAVITY',
+                    // 24 px: texto grande (3:1 basta para el acento sobre el
+                    // fondo).
+                    style: v.titulo(
+                      tamano: 24,
+                      color: v.acento,
+                      espaciadoLetras: 24 * 0.3,
+                    ),
+                  ),
                 ),
               ),
             ],

@@ -118,8 +118,8 @@ final vistaPresupuestoDePersonaProvider = FutureProvider.autoDispose
 
 /// El libro de la casa de Alimentación (`ali_ajustes.libro_casa_id`): leerlo,
 /// elegirlo la primera vez que se cierra una compra y cambiarlo. **Es el que
-/// reutiliza Ajustes de Finanzas** para cambiarlo. Solo el dueño lo guarda; la
-/// pareja y la cuenta maestra lo leen.
+/// reutiliza Ajustes de Finanzas** para cambiarlo. El dueño y la pareja lo
+/// guardan (`ali_fijar_libro_casa`); la cuenta maestra lo lee.
 final servicioLibroCasaProvider = Provider<ServicioLibroCasa>(
   (ref) => ServicioLibroCasa(
     ref.watch(repositorioPresupuestoSimpleProvider).libros,

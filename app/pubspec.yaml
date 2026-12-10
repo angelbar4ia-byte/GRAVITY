@@ -135,11 +135,11 @@ flutter:
     - assets/fonts/Inter/OFL.txt
     - assets/fonts/PlusJakartaSans/OFL.txt
     # Avisos de licencia del código nativo de terceros que ya va en la app
-    # (lectura de PDF de Finanzas): textos reales, sin modificar.
+    # (lectura de PDF de Finanzas): textos reales, sin modificar. Los de
+    # pdfrx_engine y pdfium_dart (MIT) los agrega Flutter solo desde el LICENSE
+    # de cada paquete.
     - assets/licencias/PDFium.txt
     - assets/licencias/pdfium-binaries-MIT.txt
-    - assets/licencias/pdfrx_engine-MIT.txt
-    - assets/licencias/pdfium_dart-MIT.txt
     # Catálogo de voces descargables (motor de voz, P3.2a-2): solo datos
     # (nombres, tamaños, huellas, licencias); los modelos NO van en la app.
     - assets/voces/catalogo.json

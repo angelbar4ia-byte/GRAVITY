@@ -79,6 +79,8 @@ const _rpcDeLectura = {
   // cifras y el indicador solo leen y calculan.
   'aliResumenPresupuestoSimple',
   'aliEstadoPresupuestoSimple',
+  // Migración 20261174: el único libro compartido activo del hogar (solo lee).
+  'aliLibroCasaUnico',
   // Fase 5: preguntas y resúmenes de Cuidados (no escriben).
   'cuiPerfil',
   'cuiPuede',
@@ -2209,16 +2211,16 @@ void main() {
       );
     });
 
-    test('la versión de la especificación es la 0.15.0 y lo dice', () {
+    test('la versión de la especificación es la 0.16.0 y lo dice', () {
       expect(
         yaml,
         startsWith(
-          'openapi: 3.1.0\ninfo:\n  title: GRAVITY · APIs del sistema\n  version: 0.15.0\n',
+          'openapi: 3.1.0\ninfo:\n  title: GRAVITY · APIs del sistema\n  version: 0.16.0\n',
         ),
       );
-      expect(versionEspecificacion, '0.15.0');
+      expect(versionEspecificacion, '0.16.0');
       final texto = _plano(yaml);
-      // La historia de la 0.12.0, la 0.13.0 y la 0.14.0 se conserva y la 0.15.0 la sigue.
+      // La historia de la 0.12.0 a la 0.15.0 se conserva y la 0.16.0 la sigue.
       expect(
         texto,
         contains(
@@ -2247,6 +2249,16 @@ void main() {
       expect(
         texto,
         contains('la migración `20261173` no cambia ninguna firma'),
+      );
+      expect(
+        texto,
+        contains('Fase 8 (Alimentación, el libro de la casa; versión 0.16.0)'),
+      );
+      expect(
+        texto,
+        contains(
+          'la migración `20261174` agrega dos RPC concedidas solo a `authenticated`',
+        ),
       );
     });
   });
@@ -4372,6 +4384,382 @@ void main() {
           'Un gasto con una tarjeta que supera lo disponible responde `FN001`',
         ),
       );
+    });
+  });
+  group('Fase 8: Alimentación · el libro de la casa (ali_fijar_libro_casa y '
+      'ali_libro_casa_unico, 20261174)', () {
+    final migracion = File(
+      '${raiz.path}/supabase/migrations/'
+      '20261174000000_alimentacion_fijar_libro_casa.sql',
+    ).readAsStringSync();
+    final anterior = File(
+      '${raiz.path}/supabase/migrations/'
+      '20261172000000_alimentacion_registrar_lote_simple.sql',
+    ).readAsStringSync();
+    const rutaFijar = '/rest/v1/rpc/ali_fijar_libro_casa';
+    const rutaUnico = '/rest/v1/rpc/ali_libro_casa_unico';
+    const duenoYPareja = {Rol.dueno, Rol.coadministrador};
+
+    /// Cuerpo de [fn] en la migración: de su `create function` a su
+    /// `comment on function`.
+    String cuerpo(String fn) {
+      final i = migracion.indexOf('create function public.$fn(');
+      final j = migracion.indexOf('comment on function public.$fn(', i);
+      if (i < 0 || j <= i) {
+        throw StateError('no encontré $fn en la migración');
+      }
+      return migracion.substring(i, j);
+    }
+
+    final fijar = cuerpo('ali_fijar_libro_casa');
+    final unico = cuerpo('ali_libro_casa_unico');
+
+    test('la migración no concede nada nuevo a service_role ni a anon: todo '
+        'se revoca y solo authenticated ejecuta', () {
+      // Dos concesiones en total: la de las dos funciones nuevas y la de
+      // ali_registrar_lote_simple (que se vuelve a conceder igual que antes).
+      expect(RegExp('grant execute').allMatches(migracion), hasLength(2));
+      expect(
+        migracion,
+        contains(
+          'revoke all on function public.ali_fijar_libro_casa(uuid, uuid), public.ali_libro_casa_unico(uuid) from public, anon, authenticated, service_role;',
+        ),
+      );
+      expect(
+        migracion,
+        contains(
+          'grant execute on function public.ali_fijar_libro_casa(uuid, uuid), public.ali_libro_casa_unico(uuid) to authenticated;',
+        ),
+      );
+      expect(
+        migracion,
+        contains(
+          'revoke all on function public.ali_registrar_lote_simple(uuid, uuid, uuid, uuid[], text, date, bigint) from public, anon, authenticated, service_role;',
+        ),
+      );
+      expect(
+        migracion,
+        contains(
+          'grant execute on function public.ali_registrar_lote_simple(uuid, uuid, uuid, uuid[], text, date, bigint) to authenticated;',
+        ),
+      );
+      // Ninguna concesión menciona a anon, service_role ni public, y no hay
+      // concesiones sobre tablas.
+      for (final g in RegExp(
+        r'grant [^;]*;',
+        caseSensitive: false,
+      ).allMatches(migracion)) {
+        final t = g.group(0)!;
+        expect(t, isNot(contains('anon')), reason: t);
+        expect(t, isNot(contains('service_role')), reason: t);
+        expect(t, isNot(contains(' public')), reason: t);
+        expect(t, startsWith('grant execute on function'), reason: t);
+      }
+      // Las dos nuevas son SECURITY DEFINER con search_path vacío; no hay
+      // políticas ni tablas nuevas (la escritura directa de ali_ajustes no se
+      // amplía).
+      for (final c in [fijar, unico]) {
+        expect(c, contains('security definer'));
+        expect(c, contains("set search_path = ''"));
+      }
+      expect(migracion, isNot(contains('create policy')));
+      expect(migracion, isNot(contains('alter policy')));
+      expect(migracion, isNot(contains('create table')));
+      expect(migracion, isNot(contains('insert into public.bitacora')));
+      // Lo documentado lo dice.
+      final plano = _plano(yaml);
+      expect(plano, contains('concedidas solo a `authenticated`'));
+      final fj = _plano(_bloque(yaml, rutaFijar));
+      expect(fj, contains('**solo a `authenticated`**'));
+      expect(fj, contains('ni a `anon` ni a `service_role` ni a `PUBLIC`'));
+      expect(fj, contains('**sigue siendo solo del dueño**'));
+    });
+
+    test('las dos operaciones están documentadas: POST, solo local, de dueño '
+        'y pareja; fijar escribe y el auxiliar solo lee', () {
+      final fj = operaciones.where((o) => o.ruta == rutaFijar).toList();
+      expect(fj, hasLength(1));
+      expect(fj.single.id, 'aliFijarLibroCasa');
+      expect(fj.single.metodo, MetodoHttp.post);
+      expect(fj.single.roles, duenoYPareja);
+      expect(fj.single.escribe, isTrue);
+      expect(_rpcDeLectura, isNot(contains('aliFijarLibroCasa')));
+      expect(fj.single.soloLocal, isTrue);
+      expect(fj.single.fase, 8);
+      expect(fj.single.resumen, isNotEmpty);
+      final un = operaciones.where((o) => o.ruta == rutaUnico).toList();
+      expect(un, hasLength(1));
+      expect(un.single.id, 'aliLibroCasaUnico');
+      expect(un.single.metodo, MetodoHttp.post);
+      expect(un.single.roles, duenoYPareja);
+      expect(un.single.escribe, isFalse);
+      expect(_rpcDeLectura, contains('aliLibroCasaUnico'));
+      expect(un.single.soloLocal, isTrue);
+      expect(un.single.fase, 8);
+      expect(
+        gruposOperaciones
+            .singleWhere((g) => g.nombre == 'Base de datos')
+            .operaciones
+            .map((x) => x.id),
+        containsAll(['aliFijarLibroCasa', 'aliLibroCasaUnico']),
+      );
+      // Los ids son únicos y no chocan con las vecinas.
+      final ids = operaciones.map((o) => o.id).toList();
+      expect(ids.toSet(), hasLength(ids.length));
+      // La etiqueta del grupo las menciona.
+      final etiqueta = _plano(yaml);
+      expect(etiqueta, contains('`ali_fijar_libro_casa` (`20261174`'));
+      // Las once de monto y lista simple siguen siendo once.
+      expect(
+        operaciones.where(
+          (x) =>
+              x.ruta.startsWith('/rest/v1/rpc/ali_') &&
+              (x.ruta.endsWith('_simple') || x.ruta.endsWith('_monto_semanal')),
+        ),
+        hasLength(11),
+      );
+    });
+
+    test('los parámetros y el resultado documentados son los de la '
+        'migración', () {
+      expect(
+        migracion,
+        contains(
+          'create function public.ali_fijar_libro_casa(p_hogar_id uuid, p_libro_id uuid)',
+        ),
+      );
+      expect(
+        migracion,
+        contains(
+          'create function public.ali_libro_casa_unico(p_hogar_id uuid)',
+        ),
+      );
+      final fj = _plano(_bloque(yaml, rutaFijar));
+      for (final p in ['p_hogar_id', 'p_libro_id']) {
+        expect(fj, contains('$p:'), reason: p);
+      }
+      expect(fj, contains('required: [p_hogar_id, p_libro_id]'));
+      expect(fj, contains('b0000000-0000-4000-8000-000000000001'));
+      expect(fj, contains('AliFijarLibroCasaResultado'));
+      expect(
+        fijar,
+        contains(
+          "jsonb_build_object('libro_casa_id', p_libro_id, 'ya_estaba', true)",
+        ),
+      );
+      expect(
+        fijar,
+        contains(
+          "jsonb_build_object('libro_casa_id', p_libro_id, 'ya_estaba', false)",
+        ),
+      );
+      final esquema = _plano(yaml);
+      expect(esquema, contains('required: [libro_casa_id, ya_estaba]'));
+      expect(esquema, contains('libro_casa_id: {type: string, format: uuid'));
+      expect(esquema, contains('ya_estaba: {type: boolean'));
+      expect(
+        fj,
+        contains(
+          '{"libro_casa_id": "f1000000-0000-4000-8000-000000000001", "ya_estaba": false}',
+        ),
+      );
+      final un = _plano(_bloque(yaml, rutaUnico));
+      expect(un, contains('required: [p_hogar_id]'));
+      expect(un, contains("'#/components/schemas/UuidONulo'"));
+      expect(un, contains('value: null'));
+      // Idempotente y puede cambiar el libro (decisión del dueño).
+      expect(fj, contains('**Idempotente y puede cambiar el libro:**'));
+      expect(fj, contains('decisión del dueño'));
+      expect(fj, contains('`ya_estaba: true`'));
+      expect(fijar, contains('pg_advisory_xact_lock'));
+      expect(fijar, contains('on conflict (hogar_id) do update'));
+      // No se puede quitar el libro por aquí ni se acepta nulo.
+      expect(fj, contains('**no nulo**'));
+      expect(fijar, contains('if p_libro_id is null then'));
+    });
+
+    test('quién puede y los errores documentados son los que la función '
+        'levanta', () {
+      expect(
+        {
+          for (final m in RegExp(r"errcode = '(\w+)'").allMatches(fijar))
+            m.group(1)!,
+        },
+        {'42501', '22023'},
+      );
+      // dueño y pareja de hoy, nada más; un hogar nulo también da 42501.
+      expect(fijar, contains('if public.persona_actual() is null then'));
+      expect(
+        fijar,
+        contains(
+          "p_hogar_id is null or coalesce(public.ali_cuenta_de(p_hogar_id), '') not in ('dueno', 'pareja')",
+        ),
+      );
+      // El libro: compartido, activo y del mismo hogar.
+      expect(
+        fijar,
+        contains(
+          "l.id = p_libro_id and l.hogar_id = p_hogar_id and l.tipo = 'compartido' and l.activo",
+        ),
+      );
+      final fj = _plano(_bloque(yaml, rutaFijar));
+      for (final frase in [
+        'Tu cuenta no elige el libro de las compras de la casa.',
+        'Indica el libro compartido de la casa.',
+        'El libro de la casa debe ser un libro compartido activo del hogar.',
+      ]) {
+        expect(migracion, contains(frase), reason: frase);
+        expect(fj, contains(frase), reason: frase);
+      }
+      for (final c in ['42501', '22023']) {
+        expect(fj, contains(c), reason: c);
+      }
+      for (final r in ['200', '400', '401', '403']) {
+        expect(fj, contains("'$r':"), reason: r);
+      }
+      expect(
+        fj,
+        contains("'400': \$ref: '#/components/responses/ReglaFijarLibroCasa'"),
+      );
+      expect(
+        RegExp('\\n    ReglaFijarLibroCasa:').allMatches(yaml),
+        hasLength(1),
+      );
+      for (final quien in [
+        'el familiar (con Papá conectado o no)',
+        'Casa (la tablet)',
+        'la cuidadora',
+        'la cuenta maestra',
+        'otro hogar',
+        'quien ya no es del hogar',
+        'quien no tiene hogar',
+        '`anon`',
+        '`service_role`',
+        'una sesión sin persona',
+        'un hogar nulo',
+      ]) {
+        expect(fj, contains(quien), reason: quien);
+      }
+      // No documenta lo que la función no levanta.
+      for (final c in ['23505', 'P0002', '54000', 'AL007']) {
+        expect(
+          fj.contains(RegExp('(?<![0-9A-Za-z])$c(?![0-9A-Za-z])')),
+          isFalse,
+          reason: 'documenta $c y la función no lo levanta',
+        );
+      }
+      for (final r in ['409', '500']) {
+        expect(fj, isNot(contains("'$r':")), reason: r);
+      }
+    });
+
+    test('el auxiliar devuelve nulo (no error) a quien no es dueño ni '
+        'pareja, y cuenta todos los libros del hogar', () {
+      expect(unico, contains('returns uuid'));
+      expect(unico, isNot(contains('raise exception')));
+      expect(unico, contains("in ('dueno', 'pareja')"));
+      expect(
+        unico,
+        contains('case when count(*) = 1 then (array_agg(l.id))[1] end'),
+      );
+      expect(
+        unico,
+        contains(
+          "l.hogar_id = p_hogar_id and l.tipo = 'compartido' and l.activo",
+        ),
+      );
+      final un = _plano(_bloque(yaml, rutaUnico));
+      expect(un, contains('**Auxiliar:**'));
+      expect(un, contains('el cliente normalmente no la necesita'));
+      expect(un, contains('o **nulo** si hay cero o varios'));
+      expect(un, contains('Cuenta **todos** los del hogar'));
+      expect(un, contains('no les da error: devuelve nulo'));
+      // Solo 200 y 401: no tiene 400, 403, 409 ni 500.
+      for (final r in ['200', '401']) {
+        expect(un, contains("'$r':"), reason: r);
+      }
+      for (final r in ['400', '403', '409', '500']) {
+        expect(un, isNot(contains("'$r':")), reason: r);
+      }
+    });
+
+    test('ali_registrar_lote_simple conserva su firma; guarda el único libro '
+        'compartido y AL007 cambió de significado', () {
+      // Los parámetros (nombre y tipo, con su valor por omisión) de la
+      // función en [sql]: lo que hay entre el paréntesis y `returns`.
+      String firma(String sql) {
+        final m = RegExp(
+          r'create (?:or replace )?function public\.ali_registrar_lote_simple\((.*?)\)\s*returns jsonb',
+          dotAll: true,
+        ).firstMatch(sql);
+        expect(m, isNotNull, reason: 'no encontré la firma');
+        return _plano(m!.group(1)!);
+      }
+
+      final previa = firma(anterior);
+      expect(previa, contains('p_monto_esperado'));
+      expect(firma(migracion), previa);
+      // Sigue SECURITY INVOKER (por omisión: no se declara definer).
+      final reg = migracion.substring(
+        migracion.indexOf(
+          'create or replace function public.ali_registrar_lote_simple(',
+        ),
+        migracion.indexOf(
+          'comment on function public.ali_registrar_lote_simple(',
+        ),
+      );
+      expect(reg.toLowerCase(), isNot(contains('security definer')));
+      expect(
+        reg,
+        contains('v_libro := public.ali_libro_casa_unico(p_hogar_id);'),
+      );
+      expect(
+        reg,
+        contains('perform public.ali_fijar_libro_casa(p_hogar_id, v_libro);'),
+      );
+      expect(
+        reg,
+        contains("errcode = 'AL007', message = 'lote_libro_casa_sin_elegir'"),
+      );
+      // Después de resolver el libro se sigue comprobando que escriba en él.
+      expect(
+        reg.indexOf("public.fin_puede(v_libro, 'escribir')"),
+        greaterThan(reg.indexOf('public.ali_libro_casa_unico(p_hogar_id)')),
+      );
+      final doc = _plano(
+        _bloque(yaml, '/rest/v1/rpc/ali_registrar_lote_simple'),
+      );
+      expect(
+        doc,
+        contains(
+          '**El libro de la casa (cambio de comportamiento de `20261174`, misma firma):**',
+        ),
+      );
+      expect(doc, contains('**único libro compartido activo del hogar**'));
+      expect(doc, contains('lo **guarda** llamando a `aliFijarLibroCasa`'));
+      expect(doc, contains('también se deshace el guardado'));
+      expect(doc, contains('**cero o varios**'));
+      expect(
+        doc,
+        contains('una pareja que no es miembro de él recibe 42501, no `AL007`'),
+      );
+      expect(doc, contains('con el **mismo** `p_movimiento_id`'));
+      // El texto viejo de AL007 ya no está y el nuevo sí.
+      expect(doc, isNot(contains('El dueño no ha elegido')));
+      expect(
+        doc,
+        contains(
+          '`AL007` | `lote_libro_casa_sin_elegir` | No hay libro de la casa guardado y no hay un único libro compartido activo en el hogar (cero o varios).',
+        ),
+      );
+      // La respuesta común de reglas de la compra sigue conociendo AL007.
+      expect(_plano(yaml), contains('`lote_libro_casa_sin_elegir`'));
+      // Las vecinas remiten a la función nueva en vez de al dueño solo.
+      final vincular = _plano(
+        _bloque(yaml, '/rest/v1/rpc/ali_vincular_lote_simple'),
+      );
+      expect(vincular, contains('`aliFijarLibroCasa`'));
+      expect(vincular, isNot(contains('el dueño aún no elige el libro')));
     });
   });
 }

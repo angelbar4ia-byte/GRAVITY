@@ -32,7 +32,8 @@ export 'estado/proveedores.dart'
 
 export 'casos_uso/libro_casa.dart'
     show EstadoLibroCasa, ServicioLibroCasa, SituacionLibroCasa;
-export 'datos/libro_casa.dart' show LibroCasaAlimentacion;
+export 'datos/libro_casa.dart'
+    show ErrorLibroCasaPorElegir, LibroCasaAlimentacion;
 export 'estado/proveedores_presupuesto.dart'
     show
         libroCasaProvider,

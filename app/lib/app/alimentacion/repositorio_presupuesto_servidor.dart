@@ -849,6 +849,14 @@ class RepositorioPresupuestoSimpleServidor
       for (final r in await cola.registros())
         if (r.id == movimientoId) r,
     ].firstOrNull;
+    if (previo != null &&
+        previo.estado == EstadoPendiente.rechazado &&
+        previo.ultimoError == motivoLoteLibroSinElegir) {
+      // `AL007` de un intento anterior: la persona ya eligió el libro
+      // (`ali_fijar_libro_casa`); se reactiva el MISMO registro (mismo
+      // `p_movimiento_id`, misma carga) en vez de duplicarlo.
+      await cola.reintentar(movimientoId);
+    }
     if (previo == null) {
       await cola.encolar(
         tipo: TipoColaPresupuesto.registrarLote,
@@ -869,6 +877,13 @@ class RepositorioPresupuestoSimpleServidor
     for (final r in await cola.registros()) {
       if (r.id != movimientoId) continue;
       if (r.estado == EstadoPendiente.rechazado) {
+        if (r.ultimoError == motivoLoteLibroSinElegir) {
+          // `AL007`: la hoja de cierre deja elegir el libro y reintenta.
+          throw ErrorLibroCasaPorElegir(
+            movimientoId: movimientoId,
+            cuentaPagoId: cuentaPagoId,
+          );
+        }
         throw dom.ErrorPresupuestoSimple(
           r.ultimoError ?? motivoPresupuestoNoAceptado,
         );
@@ -877,6 +892,13 @@ class RepositorioPresupuestoSimpleServidor
     }
     return false;
   }
+
+  /// Deja de intentar un cierre rechazado con `AL007` cuando la persona, al
+  /// elegir el libro, cambió la cuenta de pago (el cierre nuevo lleva otro
+  /// movimiento). Solo toca un registro que sigue en «Por revisar».
+  @override
+  Future<void> descartarCierre(String movimientoId) =>
+      cola.descartar(movimientoId);
 
   /// `ali_vincular_lote_simple(p_hogar_id, p_movimiento_id, p_ids)`: **solo
   /// reparación** de un gasto que ya existe en el libro de la casa (el cierre

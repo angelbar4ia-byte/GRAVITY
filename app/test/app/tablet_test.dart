@@ -253,6 +253,13 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('Ajustes'));
     await tester.pumpAndSettle();
+    // La lista de Ajustes crece con cada sección: el botón queda más abajo.
+    await tester.scrollUntilVisible(
+      find.text('Cerrar la sesión de la tablet'),
+      200,
+    );
+    await tester.ensureVisible(find.text('Cerrar la sesión de la tablet'));
+    await tester.pumpAndSettle();
     await tester.tap(find.text('Cerrar la sesión de la tablet'));
     await tester.pumpAndSettle();
     expect(find.text('¿Cerrar la sesión de la tablet?'), findsOneWidget);

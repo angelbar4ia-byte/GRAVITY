@@ -63,6 +63,7 @@ void main() {
             SeccionAjustes.voz,
             SeccionAjustes.privacidad,
             SeccionAjustes.notificaciones,
+            SeccionAjustes.acerca,
           ],
           reason: 'la maestra no tiene Hábitos, así que tampoco su nube',
         );
@@ -95,6 +96,7 @@ void main() {
           SeccionAjustes.privacidad,
           SeccionAjustes.notificaciones,
           SeccionAjustes.habitos,
+          SeccionAjustes.acerca,
         ], reason: '$rol');
       }
       // El cuidador no usa Hábitos: sin su nube.
@@ -103,6 +105,7 @@ void main() {
         SeccionAjustes.voz,
         SeccionAjustes.privacidad,
         SeccionAjustes.notificaciones,
+        SeccionAjustes.acerca,
       ]);
     });
 

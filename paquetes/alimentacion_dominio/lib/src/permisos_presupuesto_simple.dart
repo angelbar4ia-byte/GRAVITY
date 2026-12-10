@@ -70,9 +70,11 @@ class PermisosPresupuestoSimple {
       _llevaLaLista && personaId.isNotEmpty && personaId == quien;
 
   /// Elige o cambia el libro de la casa donde se registra la compra
-  /// (`ali_ajustes.libro_casa_id`): solo el dueño (`ali_puede7` «ajustes»:
-  /// escribir). La pareja lo lee; si falta, lo elige el dueño.
-  bool get puedeElegirLibroDeLaCasa => cuenta == CuentaAlimentacion.dueno;
+  /// (`ali_ajustes.libro_casa_id`): el dueño y la pareja, en cualquier momento,
+  /// con `ali_fijar_libro_casa` (migración `20261174`; la escritura directa de
+  /// la tabla sigue siendo solo del dueño). Los demás, y la cuenta maestra
+  /// (solo lectura), reciben `42501`.
+  bool get puedeElegirLibroDeLaCasa => _llevaLaLista;
 
   bool get puedeAgregar => _llevaLaLista || _familiarConAcceso;
 

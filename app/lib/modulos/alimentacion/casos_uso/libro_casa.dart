@@ -5,15 +5,20 @@
 /// Decisión del dueño (11/dic/2026), tres caminos combinados:
 ///
 /// - **Un único libro compartido** en el hogar: se usa solo. Queda guardado la
-///   primera vez que se cierra una compra (el servidor lo exige guardado:
-///   `AL007`).
+///   primera vez que se cierra una compra (el servidor, desde la `20261174`,
+///   lo usa y lo guarda él mismo si no hay otro guardado).
 /// - **Varios**: se pregunta al cerrar la primera compra y la elección queda
-///   guardada.
-/// - **Cambiarlo después** en Ajustes de Finanzas ([ServicioLibroCasa.cambiar]).
+///   guardada. Si aun así el servidor responde `AL007` (no hay libro guardado
+///   ni un único compartido), la hoja de cierre muestra el selector, guarda la
+///   elección y reintenta con el mismo movimiento ([ErrorLibroCasaPorElegir]).
+/// - **Cambiarlo después** en Ajustes de Finanzas ([ServicioLibroCasa.cambiar]),
+///   en cualquier momento.
 ///
-/// Quién puede guardarlo: solo el **dueño** (RLS de `ali_ajustes`: la pareja
-/// solo lo lee). Mientras no esté guardado, quien no puede guardarlo lo ve
-/// explicado, no un error. Sin dinero ni IA (D3, D6): solo nombres de libros.
+/// Quién puede guardarlo: el **dueño y la pareja**, con `ali_fijar_libro_casa`
+/// (la escritura directa de `ali_ajustes` sigue siendo solo del dueño y la app
+/// ya no la usa). La cuenta maestra, el familiar, la cuidadora y Casa no. Sin
+/// señal no se guarda: hace falta conexión para elegir el libro (no hay cola
+/// para esto). Sin dinero ni IA (D3, D6): solo nombres de libros.
 ///
 /// Uso desde otro módulo (Finanzas): `ref.watch(libroCasaProvider)` da la
 /// [SituacionLibroCasa]; `ref.read(servicioLibroCasaProvider).cambiar(id)`
@@ -60,14 +65,15 @@ class SituacionLibroCasa {
   /// Los libros compartidos entre los que se puede elegir (para Ajustes).
   final List<LibroCasaAlimentacion> opciones;
 
-  /// Esta cuenta puede guardar o cambiar el libro (solo el dueño).
+  /// Esta cuenta puede guardar o cambiar el libro (dueño y pareja).
   final bool puedeElegir;
 
   /// Hay que preguntar cuál es antes de cerrar la compra.
   bool get hayQueElegir => estado == EstadoLibroCasa.variosSinElegir;
 
   /// Se puede cerrar la compra sin preguntar nada más (con el libro guardado o
-  /// el único del hogar) **si** esta cuenta puede dejarlo guardado.
+  /// el único del hogar) **si** esta cuenta puede dejarlo guardado (dueño y
+  /// pareja).
   bool get listoParaCerrar =>
       estado == EstadoLibroCasa.elegido ||
       (estado == EstadoLibroCasa.unicoSinGuardar && puedeElegir);
@@ -168,9 +174,11 @@ class ServicioLibroCasa {
     }
   }
 
-  /// Cambia el libro de la casa a [libroId] (Ajustes de Finanzas). Solo el
-  /// dueño y solo entre los libros compartidos activos del hogar. La compra ya
-  /// registrada no se mueve: el movimiento se queda en el libro donde se hizo.
+  /// Fija o cambia el libro de la casa a [libroId] (Ajustes de Finanzas y el
+  /// selector del cierre) con `ali_fijar_libro_casa`: el dueño y la pareja, en
+  /// cualquier momento, y solo entre los libros compartidos activos del hogar.
+  /// Repetir el mismo libro no escribe nada. La compra ya registrada no se
+  /// mueve: el movimiento se queda en el libro donde se hizo.
   Future<LibroCasaAlimentacion> cambiar(String libroId) async {
     if (!_repo.disponible) {
       throw const dom.ErrorPresupuestoSimple(
@@ -192,13 +200,14 @@ class ServicioLibroCasa {
 
   void _exigirQuePuedaGuardar() {
     if (!puedeElegir) {
-      throw const dom.ErrorPresupuestoSimple(mensajeSoloElDuenoElige);
+      throw const dom.ErrorPresupuestoSimple(mensajeNoEligeElLibro);
     }
   }
 }
 
-/// Lo que ve quien no puede guardar el libro (la pareja, la cuenta maestra).
-const mensajeSoloElDuenoElige =
-    'Solo el dueño deja guardado el libro de la casa. Pídele que cierre esta '
-    'compra (o que lo elija en Ajustes de Finanzas); mientras tanto puedes '
-    'registrar la compra allá a mano.';
+/// Lo que ve quien no puede guardar el libro (la cuenta maestra, el familiar,
+/// la cuidadora o Casa). El dueño y la pareja sí pueden.
+const mensajeNoEligeElLibro =
+    'Solo el dueño o la pareja eligen el libro de la casa. Pídeselo a '
+    'alguno de los dos; mientras tanto puedes registrar la compra en Finanzas '
+    'a mano.';

@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: GRAVITY · APIs del sistema
-  version: 0.15.0
+  version: 0.16.0
   summary: Herramientas de GRAVITY, base de datos, funciones del servidor y puente de casa (D16).
   description: |
     Especificación de las APIs de GRAVITY (decisión D16). Se consulta en la laptop, en
@@ -123,6 +123,21 @@ info:
     `pagadas_al_crear` y `monto_total_centavos` son **inmutables** después de crear (`42501`), y ligar la compra a otra
     tarjeta o reactivarla se revisa como un MSI nuevo (`FN001`). Todo sigue siendo solo local (D3, D6).
 
+    Fase 8 (Alimentación, el libro de la casa; versión 0.16.0): la migración `20261174` agrega dos RPC concedidas solo a
+    `authenticated` (ni a `anon` ni a `service_role`) y cambia el comportamiento de una existente sin cambiar su firma.
+    **(1)** `ali_fijar_libro_casa(p_hogar_id, p_libro_id)` guarda el libro compartido donde se registran las compras de
+    comida de la casa (`ali_ajustes.libro_casa_id`): lo pueden el **dueño y la pareja** del hogar (antes la escritura directa
+    de esa tabla era solo del dueño, y sigue siéndolo: no se amplió); a cualquier otra cuenta, a la sesión sin persona y al
+    hogar nulo les da `42501`. El libro debe ser **compartido, activo y del mismo hogar** (`22023` «El libro de la casa debe
+    ser un libro compartido activo del hogar.»; tampoco acepta nulo). Es idempotente (`ya_estaba`) y **puede cambiar un libro
+    ya fijado** (decisión del dueño). Resultado `{libro_casa_id, ya_estaba}`. **(2)** `ali_libro_casa_unico(p_hogar_id)` es
+    un auxiliar (el cliente normalmente no la necesita): el id del único libro compartido activo del hogar, o nulo si hay
+    cero o varios. **(3)** `ali_registrar_lote_simple` conserva su firma, pero si `libro_casa_id` es nulo ahora usa y
+    **guarda** el único libro compartido activo del hogar; `AL007` (`lote_libro_casa_sin_elegir`) pasa a significar «no hay
+    libro guardado y no hay un único compartido activo» (cero o varios: se elige con `ali_fijar_libro_casa` y se reintenta con
+    el mismo `p_movimiento_id`). El código HTTP de `AL007` no está verificado contra un Supabase real. Todo es solo local
+    (D3, D6).
+
     Las llaves (Supabase, Home Assistant) entran por `--dart-define` o archivos ignorados
     por git; nunca se escriben aquí.
   license:
@@ -173,7 +188,9 @@ tags:
       `ali_quitar_monto_semanal` (`20261170`), `ali_agregar_item_simple`, `ali_editar_item_simple`,
       `ali_borrar_item_simple`, `ali_marcar_item_simple`, `ali_regresar_item_simple`,
       `ali_vincular_lote_simple` y `ali_registrar_lote_simple` (`20261172`: registra el gasto de la compra y lo liga en una
-      sola transacción, `SECURITY INVOKER`), y se lee con cifras con `ali_resumen_presupuesto_simple`. Si en Finanzas se
+      sola transacción, `SECURITY INVOKER`), y se lee con cifras con `ali_resumen_presupuesto_simple`. El libro de Finanzas donde se
+      registran las compras de la casa lo fijan el dueño y la pareja con `ali_fijar_libro_casa` (`20261174`; el auxiliar
+      `ali_libro_casa_unico` dice cuál es el único libro compartido activo, si lo hay). Si en Finanzas se
       **anula** el movimiento al que estaban ligados productos de `ali_lista_simple`, el servidor los deja
       **desligados** (`movimiento_id` nulo) en la misma transacción de la anulación, con el producto aún comprado
       (precio, `comprado_en` y `comprado_por` no cambian): no es una operación de la API, es un disparador. El familiar (solo con Papá conectado, D32) lee la lista con precios pero
@@ -16464,7 +16481,7 @@ paths:
 
 
         **Errores** (PostgREST traduce 42501 a 403, 22023 a 400 y P0002 a 500): **42501** (403) sin sesión, cuenta que no liga o que no escribe en el libro de la casa;
-        **22023** (400) `p_ids` que no son de 1 a 200 productos distintos y no nulos, el dueño aún no elige el libro compartido de la casa, el movimiento no es un gasto de
+        **22023** (400) `p_ids` que no son de 1 a 200 productos distintos y no nulos, aún no hay libro de la casa guardado (el dueño o la pareja lo eligen con `aliFijarLibroCasa`, `20261174`), el movimiento no es un gasto de
         ese libro o está anulado, algún producto no está comprado o no tiene precio, ya está en otro movimiento, el movimiento ya respalda otras compras o la suma de los
         productos no es el monto del movimiento; **P0002** (500, sin traducción propia en PostgREST) el movimiento o algún producto no existe. Dinero: solo a la pantalla; nunca
         a la IA ni a las bocinas (D3, D6).
@@ -16519,7 +16536,7 @@ paths:
       operationId: aliRegistrarLoteSimple
       summary: Cerrar la compra de la lista simple (gasto y vínculo en una transacción)
       description: >-
-        Fase 8 (migración `20261172`, presupuesto de comida simple; D3, D5, D6, D19, D28, D35, D36). Cierra la compra de la lista simple en **una sola llamada y una sola transacción**: inserta el
+        Fase 8 (migración `20261172`; desde `20261174` también usa y guarda el único libro compartido, sin cambiar la firma; presupuesto de comida simple; D3, D5, D6, D19, D28, D35, D36). Cierra la compra de la lista simple en **una sola llamada y una sola transacción**: inserta el
         **gasto de Alimentación** en el libro compartido de la casa (`ali_ajustes.libro_casa_id`) y liga a él los productos del lote con `ali_vincular_lote_simple` (que sigue existiendo, sin
         cambios, para reparar un gasto que ya exista). Antes eran dos pasos separados (el gasto por la cola de Finanzas y después el vínculo): si otro equipo cambiaba un precio entre los
         dos, la suma ya no coincidía y quedaba un **gasto sin ligar**. Ahora o quedan el gasto y el vínculo, o **no queda nada** (cualquier error deshace también el gasto ya insertado).
@@ -16547,6 +16564,13 @@ paths:
         la maestra, otro hogar, quien ya no es del hogar, la sesión anónima y `service_role`: 403 (42501), sin dejar gasto ni vínculo. Una sesión sin persona también da 42501.
 
 
+        **El libro de la casa (cambio de comportamiento de `20261174`, misma firma):** si `ali_ajustes.libro_casa_id` ya está guardado, ese libro manda. Si es nulo, la función usa el **único libro
+        compartido activo del hogar** y lo **guarda** llamando a `aliFijarLibroCasa` dentro de la misma transacción (así `ali_vincular_lote_simple` y las demás funciones de Alimentación que leen
+        `libro_casa_id` ven el mismo libro, y agregar después un segundo libro compartido no rompe el cierre); si el cierre falla, también se deshace el guardado. Con **cero o varios** libros
+        compartidos activos y ninguno guardado da `AL007`: el dueño o la pareja eligen uno con `aliFijarLibroCasa` y se reintenta con el **mismo** `p_movimiento_id`. Después se sigue comprobando que
+        quien llama **escriba** en ese libro: una pareja que no es miembro de él recibe 42501, no `AL007`, y no se guarda nada.
+
+
         **Errores.** El `message` de los códigos propios es una **clave estable** (sin cifras, nombres ni ids) que la app traduce a español; el `hint` es una frase en español sin datos.
 
         | Código | Clave (`message`) | Significa |
@@ -16565,7 +16589,7 @@ paths:
 
         | `AL006` | `lote_movimiento_otro` | Ese id de movimiento ya existe con otro contenido o fue anulado: cerrar la compra con un id nuevo. |
 
-        | `AL007` | `lote_libro_casa_sin_elegir` | El dueño no ha elegido el libro compartido de las compras de la casa. |
+        | `AL007` | `lote_libro_casa_sin_elegir` | No hay libro de la casa guardado y no hay un único libro compartido activo en el hogar (cero o varios). El dueño o la pareja eligen con `aliFijarLibroCasa` (desde `20261174`) y se reintenta con el mismo id. |
 
         | `AL008` | `lote_cuenta_invalida` | La cuenta de pago no es una cuenta del libro de la casa. |
 
@@ -16656,6 +16680,119 @@ paths:
           $ref: '#/components/responses/ConflictoRegistrarLoteSimple'
         '500':
           $ref: '#/components/responses/EstadoRegistrarLoteSimple'
+  /rest/v1/rpc/ali_fijar_libro_casa:
+    post:
+      tags: [Base de datos]
+      operationId: aliFijarLibroCasa
+      summary: Fijar el libro de Finanzas de las compras de comida de la casa
+      description: >-
+        Fase 8 (migración `20261174`, presupuesto de comida simple; D5, D28, D35, D36; decisión del dueño del 10/dic/2026). Guarda el **libro compartido de Finanzas** donde se registran las compras de
+        comida de la casa (`ali_ajustes.libro_casa_id`). Antes solo el dueño podía guardarlo (la escritura directa de `ali_ajustes` es de Fase 7 y **sigue siendo solo del dueño**: esta función no la amplía),
+        así que la pareja no podía elegirlo y, si el dueño no lo había hecho, no podía cerrar compras (`AL007` de `aliRegistrarLoteSimple`). Es `SECURITY DEFINER` con `search_path` vacío, concedida
+        **solo a `authenticated`** (ni a `anon` ni a `service_role` ni a `PUBLIC`).
+
+
+        **Quién:** el **dueño y la pareja** del hogar (la pareja también cuando no es miembro de ese libro). Nadie más: el familiar (con Papá conectado o no), Casa (la tablet), la cuidadora, la cuenta maestra,
+        otro hogar, quien ya no es del hogar, quien no tiene hogar, `anon`, `service_role`, una sesión sin persona y un hogar nulo: 403 (`42501`) uniforme, que no revela si el hogar o el libro existen.
+
+
+        **Qué libro:** `p_libro_id` debe ser un libro **compartido, activo y del mismo hogar**: no uno personal, no uno representado (el de Papá), no uno de otro hogar, no uno inventado y **no nulo**
+        (por aquí no se «quita» el libro): si no, 22023 con una frase fija sin ids ni nombres. Por eso la pareja puede elegir un libro del que no es miembro; escribir en él se sigue comprobando al cerrar la compra.
+
+
+        **Idempotente y puede cambiar el libro:** si `p_libro_id` ya es el guardado no escribe nada y responde `ya_estaba: true` (no se mueve `actualizado_en`). Si había **otro** libro guardado lo reemplaza
+        (decisión del dueño: la pareja puede cambiar el que eligió el dueño, y al revés, igual que el dueño con su escritura directa). Dos llamadas simultáneas del hogar se serializan con un candado consultivo.
+        Quien lo fijó queda en `actualizado_por` de `ali_ajustes` (lo pone el servidor). Resultado `{libro_casa_id, ya_estaba}`.
+
+
+        **Errores** (PostgREST traduce 42501 a 403 y 22023 a 400): **42501** (403) sin sesión, hogar nulo o cuenta que no es dueño ni pareja del hogar («Tu cuenta no elige el libro de las compras de la casa.»);
+        **22023** (400) `p_libro_id` nulo («Indica el libro compartido de la casa.») o que no es un libro compartido activo del hogar («El libro de la casa debe ser un libro compartido activo del hogar.»).
+        No lleva cifras ni deja bitácora nueva (D20). Dinero: no maneja importes; es configuración de Alimentación y Finanzas, solo local (D3, D6), y la orden no está en el catálogo del asistente en la nube.
+      x-roles: [dueno, coadministrador]
+      x-escribe: true
+      x-solo-local: true
+      x-fase: 8
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [p_hogar_id, p_libro_id]
+              properties:
+                p_hogar_id:
+                  $ref: '#/components/schemas/Uuid'
+                p_libro_id:
+                  $ref: '#/components/schemas/Uuid'
+                  description: Libro compartido, activo y del mismo hogar (22023 si es nulo, personal, representado, de otro hogar, inactivo o inexistente).
+            example:
+              p_hogar_id: b0000000-0000-4000-8000-000000000001
+              p_libro_id: f1000000-0000-4000-8000-000000000001
+      responses:
+        '200':
+          description: El libro que quedó guardado. `ya_estaba` es `true` si ya era el guardado (no se escribió nada).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AliFijarLibroCasaResultado'
+              examples:
+                fijado:
+                  summary: Se guardó el libro
+                  value: {"libro_casa_id": "f1000000-0000-4000-8000-000000000001", "ya_estaba": false}
+                ya_estaba:
+                  summary: 'Reintento: ya era el libro guardado'
+                  value: {"libro_casa_id": "f1000000-0000-4000-8000-000000000001", "ya_estaba": true}
+        '400':
+          $ref: '#/components/responses/ReglaFijarLibroCasa'
+        '401':
+          $ref: '#/components/responses/SinSesion'
+        '403':
+          $ref: '#/components/responses/Prohibido'
+  /rest/v1/rpc/ali_libro_casa_unico:
+    post:
+      tags: [Base de datos]
+      operationId: aliLibroCasaUnico
+      summary: ¿Cuál es el único libro compartido activo del hogar? (auxiliar)
+      description: >-
+        Fase 8 (migración `20261174`, presupuesto de comida simple). **Auxiliar:** el cliente normalmente no la necesita (`aliRegistrarLoteSimple` la llama por dentro, porque esa función es `SECURITY INVOKER`).
+        Devuelve el id del **único libro compartido activo** del hogar, o **nulo** si hay cero o varios. Cuenta **todos** los del hogar, no solo los que ve quien llama (si no, una pareja que no es miembro
+        de uno de ellos creería que hay uno solo y elegiría mal). Solo lectura. Es `SECURITY DEFINER`, concedida solo a `authenticated` (ni a `anon` ni a `service_role`).
+
+
+        **Quién:** el dueño y la pareja del hogar. A cualquier otra persona, a otro hogar y a una sesión sin persona **no les da error: devuelve nulo** (no revela cuántos libros hay). Devuelve un id de libro
+        que la pareja puede no ver, nunca nombres ni importes. Para guardar el libro, `aliFijarLibroCasa`. No deja bitácora. Solo local (D3, D6).
+      x-roles: [dueno, coadministrador]
+      x-escribe: false
+      x-solo-local: true
+      x-fase: 8
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [p_hogar_id]
+              properties:
+                p_hogar_id:
+                  $ref: '#/components/schemas/Uuid'
+            example:
+              p_hogar_id: b0000000-0000-4000-8000-000000000001
+      responses:
+        '200':
+          description: El id del único libro compartido activo del hogar, o `null` si hay cero o varios (o si quien llama no es dueño ni pareja).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UuidONulo'
+              examples:
+                unico:
+                  summary: Hay un solo libro compartido activo
+                  value: f1000000-0000-4000-8000-000000000001
+                ninguno_o_varios:
+                  summary: Cero o varios (o no eres dueño ni pareja)
+                  value: null
+        '401':
+          $ref: '#/components/responses/SinSesion'
   /rest/v1/rpc/ali_resumen_presupuesto_simple:
     post:
       tags: [Base de datos]
@@ -17420,7 +17557,7 @@ components:
     ReglaPresupuestoSimple:
       description: >-
         **22023** (400): no cumple una regla del presupuesto de comida simple (semana que no es lunes o fuera de lo permitido, monto, umbral, nombre, cantidad, precio o
-        fecha fuera de límites, producto ya comprado, el dueño aún no elige el libro de la casa, el movimiento no cuadra con los productos…). El mensaje está en español y
+        fecha fuera de límites, producto ya comprado, aún no hay libro de la casa guardado (se elige con `aliFijarLibroCasa`), el movimiento no cuadra con los productos…). El mensaje está en español y
         se puede mostrar tal cual.
       content:
         application/json:
@@ -17455,6 +17592,19 @@ components:
           example:
             code: P0002
             message: El producto no existe.
+            details: null
+            hint: null
+    ReglaFijarLibroCasa:
+      description: >-
+        **22023** (400): `p_libro_id` nulo («Indica el libro compartido de la casa.») o que no es un libro **compartido, activo y del mismo hogar** («El libro de la casa debe ser un libro compartido activo
+        del hogar.»): personal, representado (de Papá), de otro hogar, inactivo o inexistente. La frase es fija, sin ids ni nombres, y no se guardó nada.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorPostgrest'
+          example:
+            code: '22023'
+            message: El libro de la casa debe ser un libro compartido activo del hogar.
             details: null
             hint: null
     ReglaRegistrarLoteSimple:
@@ -21384,6 +21534,14 @@ components:
         quitado: {type: boolean, description: 'Verdadero si había un monto fijado en esa semana y se quitó; falso si ya no había (idempotente).'}
         semana: {type: string, format: date, description: 'El lunes pedido.'}
         persona_id: {type: [string, 'null'], format: uuid, description: 'Nulo = el monto del hogar; si no, la persona (la que llama) cuyo monto se quitó.'}
+    AliFijarLibroCasaResultado:
+      type: object
+      description: >-
+        Resultado de `aliFijarLibroCasa`: el libro de la casa que quedó guardado en `ali_ajustes` y si ya lo estaba. Sin cifras.
+      required: [libro_casa_id, ya_estaba]
+      properties:
+        libro_casa_id: {type: string, format: uuid, description: 'El libro compartido activo del hogar que quedó guardado (el pedido).'}
+        ya_estaba: {type: boolean, description: 'Verdadero si ya era el libro guardado y no se escribió nada (reintento idempotente); falso si se guardó o se cambió.'}
     AliListaSimple:
       type: object
       description: >-

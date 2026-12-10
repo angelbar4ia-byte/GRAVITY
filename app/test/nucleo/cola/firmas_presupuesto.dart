@@ -1,5 +1,6 @@
-// Lee las migraciones del presupuesto de comida simple (20261168 a 20261170 y,
-// para cerrar la compra en una transacción, 20261172) y
+// Lee las migraciones del presupuesto de comida simple (20261168 a 20261170,
+// para cerrar la compra en una transacción 20261172 y, para fijar el libro de
+// la casa y el cierre con el único libro compartido, 20261174) y
 // saca de ellas la firma de cada función (nombre, parámetros, tipos y cuáles
 // tienen valor por omisión). Es la fuente del contrato: la prueba de contrato
 // compara la app contra esto, y el servidor simulado rechaza lo que el de
@@ -32,12 +33,19 @@ const archivosDelPresupuesto = [
   '20261169000000_alimentacion_presupuesto_simple_funciones.sql',
   '20261170000000_alimentacion_presupuesto_simple_quitar_y_desligar.sql',
   archivoDeRegistrarLote,
+  archivoDeFijarLibroCasa,
 ];
 
 /// `ali_registrar_lote_simple`: cierra la compra (gasto y vínculo) en una sola
 /// transacción.
 const archivoDeRegistrarLote =
     '20261172000000_alimentacion_registrar_lote_simple.sql';
+
+/// `ali_fijar_libro_casa` (dueño y pareja), `ali_libro_casa_unico` y el
+/// `create or replace` de `ali_registrar_lote_simple` (usa y guarda el único
+/// libro compartido; `AL007` con cero o varios).
+const archivoDeFijarLibroCasa =
+    '20261174000000_alimentacion_fijar_libro_casa.sql';
 
 Directory carpetaDeMigraciones() => [
   Directory('../supabase/migrations'),
