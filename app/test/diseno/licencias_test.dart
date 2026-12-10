@@ -1,7 +1,7 @@
 import 'dart:io';
 
+import 'package:flutter/foundation.dart' show LicenseRegistry;
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:gravity/diseno/diseno.dart';
 
@@ -101,6 +101,7 @@ void main() {
             await tester.pump(const Duration(milliseconds: 300));
             await tester.pump(const Duration(milliseconds: 300));
           });
+          debugDumpApp();
           expect(desbordes, isEmpty);
           expect(tester.takeException(), isNull);
 

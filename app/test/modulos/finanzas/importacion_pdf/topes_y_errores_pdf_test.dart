@@ -92,7 +92,7 @@ void main() {
       // /J#53 es /JS y /Java#53cript es /JavaScript: ya no se esconden.
       expect(traeElementosActivos(_b('%PDF-1.4 /J#53 (x)')), isTrue);
       expect(traeElementosActivos(_b('%PDF-1.4 /Java#53cript')), isTrue);
-      expect(traeElementosActivos(_b('%PDF-1.4 /#4Aavascript')), isTrue);
+      expect(traeElementosActivos(_b('%PDF-1.4 /#4Aava#53cript')), isTrue);
       expect(traeElementosActivos(_b('%PDF-1.4 /La#75nch>>')), isTrue);
       // Un # mal escrito no es un escape: es otro nombre.
       expect(traeElementosActivos(_b('%PDF-1.4 /J#5 /JS#')), isFalse);

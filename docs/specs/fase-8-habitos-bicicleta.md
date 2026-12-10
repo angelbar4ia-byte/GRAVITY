@@ -567,7 +567,7 @@ Siguen `DISENO_UX_UI.md`: **teléfono** (lo que se hace en el momento), **laptop
 | B6 | **Rutas guardadas** (a mano) | V1 | **Solo en el equipo donde se escribieron** | **No** | Solo en este equipo | **Nunca** |
 | B7 | **Mi bici y mantenimiento** (bicicletas, odómetro, lecturas, tareas, intervalos) | V1 | Sí | Sí (principal) | Sí | No |
 | B8 | **Seguridad y contacto** (textos, contacto, número de emergencias) | V1 | Sí (el contacto **solo aquí**) | Solo los textos | Solo este equipo | **Nunca** |
-| B9 | **Ajustes › Bicicleta** (valores de 4, enlaces de clima y música, «Sobre esta guía», mis datos) | V1 | Sí | Sí | Sí | No |
+| B9 | **Ajustes › Bicicleta** (valores de 4, enlaces de clima y mapa, «Sobre esta guía», mis datos; **sin tarjeta de música**, ver la nota del 11/dic/2026) | V1 | Sí | Sí | Sí | No |
 | B10 | **En vivo** (visor) | V2 | Sí | **Solo ver el resumen** | No | No |
 | B11 | **Resumen con mapa**, mapas sin conexión, importar y exportar GPX | V2 y V2.1 | Sí | Sí (con `flutter_map`; el trazo solo si está en ese equipo) | No | No |
 
@@ -1005,3 +1005,11 @@ Construidas por el agente de Hábitos sobre la plataforma de la sección 21 y lo
 - Si el puente o el servidor fallan, la salida local queda guardada y no hay excepción (G6-A1).
 - Con el modo apagado, en la laptop, en la tablet pública o sin poder saberlo, **no se llama** a `compartirMiSalida`.
 - Nada de lo compartido va a logs, a la copia local de la bici (`CopiaLocalBici`) ni a la IA.
+
+### Nota del 11/dic/2026 · se retira la tarjeta «Mis listas de música» de Ajustes (decisión del dueño)
+
+- **Qué cambió.** Ajustes › Bicicleta (B9) **ya no tiene** la tarjeta «Mis listas de música» (ni el campo de nombre, ni el de enlace, ni «Agregar una lista», ni «Quitar», ni el acceso «Ver todas mis listas en Música»). La bicicleta **ya no crea ni borra listas**: `ServicioBicicleta` perdió `guardarLista` y `borrarLista`. Todo pasa por el módulo Música (`docs/specs/fase-8-musica.md`).
+- **Cómo queda la bici con la música.** Solo el botón compartido **«Música»** (actividad `bicicleta`) en Planear la salida (B2), que abre la lista sugerida con un toque. Donde no hay Música (tablet pública) se conserva, sin cambios, el enlace de solo lectura «Abrir mi lista» que abre una lista que **ya existía**; no puede crear ninguna.
+- **No se borra ningún dato.** Las listas que ya existían siguen en `hab_musica_listas` (en el equipo y en el servidor) y se ven y se ordenan en Música. La regla B7-M5 (solo servicios de música permitidos) sigue en el repositorio, en el servidor y en el módulo Música.
+- **«Borrar bicicleta» sigue sin tocar la música** (decisión del 25/nov/2026): solo «todo» la borra. Lo comprueba `app/test/revision_calidad/b7_bici_privacidad_test.dart` («Borrar mis datos»: la lista se queda con el alcance bicicleta y se va con «todo»).
+- **Pruebas.** La prueba de pantalla «las listas de música solo aceptan enlaces…» se sustituyó por «ya no hay tarjeta…» (`pantallas_bicicleta_test.dart`); `boton_musica_modulos_test.dart` comprueba que Ajustes no muestra la tarjeta con o sin Música; B7-M5 se prueba ahora contra el repositorio. Las pruebas que necesitan una lista previa la siembran con `MundoBici.sembrarLista`.
