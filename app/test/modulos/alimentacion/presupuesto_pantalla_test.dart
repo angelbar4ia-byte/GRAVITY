@@ -1058,10 +1058,13 @@ void main() {
 
   group('libro de la casa en el cierre de la compra', () {
     Future<EntornoPresupuesto> conCompra({
-      LibroCasaAlimentacion? libro,
+      bool guardado = true,
       List<LibroCasaAlimentacion>? compartidos,
     }) async {
-      final e = EntornoPresupuesto(libro: libro, compartidos: compartidos);
+      final e = EntornoPresupuesto(
+        libro: guardado ? libroGastosCasa : null,
+        compartidos: compartidos,
+      );
       final ids = await e.sembrar(e.servicio());
       await e.servicio().marcarComprado(ids['Leche']!);
       return e;
@@ -1075,7 +1078,7 @@ void main() {
 
     testWidgets('con un único libro compartido se usa solo y queda guardado',
         (tester) async {
-      final e = await conCompra(compartidos: const [libroGastosCasa]);
+      final e = await conCompra(guardado: false, compartidos: const [libroGastosCasa]);
       await _montar(tester, const PantallaPresupuesto(), e);
       await abrirCierre(tester);
       expect(find.byKey(const ValueKey('libro-de-la-casa')), findsNothing);
@@ -1091,6 +1094,7 @@ void main() {
     testWidgets('con varios libros se pregunta, se registra en el elegido y '
         'queda guardado', (tester) async {
       final e = await conCompra(
+        guardado: false,
         compartidos: const [libroGastosCasa, libroViaje],
       );
       await _montar(tester, const PantallaPresupuesto(), e);
@@ -1122,7 +1126,7 @@ void main() {
 
     testWidgets('la pareja, sin libro guardado, ve por qué no puede y no se '
         'registra nada', (tester) async {
-      final e = await conCompra(compartidos: const [libroGastosCasa]);
+      final e = await conCompra(guardado: false, compartidos: const [libroGastosCasa]);
       await _montar(
         tester,
         const PantallaPresupuesto(),
@@ -1199,8 +1203,13 @@ void main() {
             await tester.tap(find.byKey(const ValueKey('fijar-monto')));
             await tester.pumpAndSettle();
             await _escribir(tester, 'campo-umbral', '80');
+            await tester.ensureVisible(
+              find.byKey(const ValueKey('guardar-monto')),
+            );
+            await tester.pumpAndSettle();
             await tester.tap(find.byKey(const ValueKey('guardar-monto')));
             await tester.pumpAndSettle();
+            expect(find.byKey(const ValueKey('error-hoja')), findsOneWidget);
             await _cerrarHoja(tester);
             await _ver(tester, 'ambito-hogar');
             await tester.tap(find.byKey(const ValueKey('ambito-hogar')));

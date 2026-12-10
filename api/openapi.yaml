@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: GRAVITY · APIs del sistema
-  version: 0.14.0
+  version: 0.15.0
   summary: Herramientas de GRAVITY, base de datos, funciones del servidor y puente de casa (D16).
   description: |
     Especificación de las APIs de GRAVITY (decisión D16). Se consulta en la laptop, en
@@ -109,6 +109,19 @@ info:
     propios (`AL001` a `AL010`, `FN001`) no está verificado contra un Supabase real. `ali_vincular_lote_simple` no cambia
     y queda para reparar un gasto ya existente. Todo es solo local (D3, D6): ningún importe va a la IA en la nube, a las
     bocinas ni a la voz, y la orden no está en el catálogo del asistente en la nube.
+
+    Fase 8 (correcciones de la revisión de calidad; versión 0.15.0): la migración `20261173` no cambia ninguna firma
+    de RPC ni agrega operaciones; solo cambia lo que hacen cuatro cosas ya documentadas. **(1)** `hab_borrar_mis_datos`
+    con alcance nulo da `22023` «alcance no válido»: no borra nada y no deja constancia (antes seguía de largo y dejaba
+    una constancia de un borrado que no ocurrió). **(2)** Con **Papá desconectado** (`hogar_conexion_papa` apagada; sin
+    fila es desconectado, D32) el servidor no genera ningún aviso de Papá: los de Cuidados, los de Alimentación de Papá
+    (`compra_papa_albacea` y `reposicion_suplemento`) y los del libro representado; los **datos se guardan igual** y solo
+    se calla el aviso. Al apagar la bandera se cancelan los avisos de Papá aún no enviados (no se borra nada) y al
+    encenderla no revive lo cancelado. **(3)** Un gasto con `via = 'importacion'` solo se exime del límite de la tarjeta
+    si existe un estado de cuenta `via = 'pdf'` de **esa** tarjeta y **ese** corte (`fecha_corte` igual a la fecha del
+    gasto); si no, se revisa como una compra común y puede dar `FN001`. **(4)** En `fin_msi`, `via`,
+    `pagadas_al_crear` y `monto_total_centavos` son **inmutables** después de crear (`42501`), y ligar la compra a otra
+    tarjeta o reactivarla se revisa como un MSI nuevo (`FN001`). Todo sigue siendo solo local (D3, D6).
 
     Las llaves (Supabase, Home Assistant) entran por `--dart-define` o archivos ignorados
     por git; nunca se escriben aquí.
@@ -323,7 +336,8 @@ tags:
         `fin_libro_miembros_sin_maestra`, `fin_categorias_archivar_cuenta`,
         `bitacora_tope_por_persona`, `fin_motivo_valido`, `fin_motivo_validar`,
         `fin_libro_asegurar_administrador`, `fin_membresia_relevo_administrador`,
-        `fin_msi_baja_proteger`, `avisos_insertar`, `avisos_generar_vencimientos`, `avisos_reclamar`…) no son
+        `fin_msi_baja_proteger`, `fin_msi_limite_actualizar`, `fin_gasto_importado_vinculado`, `avisos_son_de_papa`,
+        `hogar_conexion_papa_cancelar_avisos`, `avisos_insertar`, `avisos_generar_vencimientos`, `avisos_reclamar`…) no son
         llamables desde la API (se les quitó `EXECUTE` a todos los roles); por eso no
         tienen operación aquí. De la migración de endurecimiento, la app solo llama
         `fin_nombrar_albacea`. Sí lo son `fin_solo_lectura` y `fin_puede_salir`, que las
@@ -1792,6 +1806,15 @@ paths:
         solo viaja `{v, id}`. `clave` es única por persona (idempotencia). Se borran a los
         90 días. La tabla `avisos_entregas` (qué dispositivo recibió qué) y `avisos_sistema`
         (umbrales) son solo del servidor y la app no las lee.
+
+        **Papá desconectado (D32, migración `20261173`):** con `hogar_conexion_papa.conectado` en `false` (o sin fila:
+        desconectado) el servidor **no genera** avisos de Papá: ni los de Cuidados (módulo `cuidados`), ni los de
+        Alimentación de Papá (`compra_papa_albacea`, `reposicion_suplemento`), ni los de un libro representado
+        (pago próximo, pago vencido, límite de tarjeta, ingreso retrasado, conciliación, solicitud de vista, salida del
+        libro de Papá, transferencia pendiente…). Los **datos se guardan igual**; solo se calla el aviso. Al apagar la
+        bandera se cancelan (`estado = 'cancelada'`, sin borrar filas) los avisos de Papá que no salieron
+        (`pendiente`, `agrupada`, `pospuesta`); al encenderla vuelven a crearse los que sigan vigentes en la siguiente
+        corrida, y lo cancelado no revive. Los avisos de votación del plan familiar no son de Papá y no cambian.
       x-roles: [dueno, coadministrador]
       x-escribe: false
       x-solo-local: true
@@ -3715,6 +3738,10 @@ paths:
         borran del dispositivo.
         Alcance desconocido (también `Musica`, `música` o con espacios), 400 (22023):
         «El alcance es sensibles, diario, entrenamiento, bicicleta, musica o todo.»
+        **Alcance nulo** (`p_alcance: null` o sin mandarlo), 400 (22023) con el mensaje estable «alcance no válido»
+        (migración `20261173`): no borra nada y **no deja constancia** (antes, `null not in (...)` no era verdadero:
+        no rechazaba y dejaba una constancia de un borrado que no ocurrió). Quien no tiene Hábitos sigue recibiendo
+        403 (42501) antes que cualquier 400.
         Deja la constancia `habitos.borrar_datos` sin contenido. No es un libro contable: se
         puede borrar. Exige Hábitos en el hogar: a la cuenta maestra, al cuidador, a la
         cuenta Hogar y a quien no tiene sesión, 403 (42501).
@@ -3730,7 +3757,7 @@ paths:
               type: object
               required: [p_alcance]
               properties:
-                p_alcance: {type: string, enum: [sensibles, diario, entrenamiento, bicicleta, musica, todo]}
+                p_alcance: {type: string, enum: [sensibles, diario, entrenamiento, bicicleta, musica, todo], description: 'Nulo o ausente da 22023 «alcance no válido» (20261173).'}
             example:
               p_alcance: entrenamiento
       responses:
@@ -6569,8 +6596,15 @@ paths:
         (se archivan con saldo); en activos y pasivos cerrados o archivados, no (500, 55000).
         Solo `transferencia` y `pago_deuda` (y su anulación) cruzan de un libro a otro. Reenviar el mismo `id` con
         el mismo contenido no hace nada (0 filas, sin error); con otro contenido, 409
-        (23505). GRAVITY nunca llama esta operación por su cuenta: la persona confirma en la
-        hoja de registro (D3).
+        (23505). **Límite de la tarjeta (`FN001`) y `via = 'importacion'` (migración `20261173`):** un gasto con
+        `via = 'importacion'` solo se exime de revisarse contra lo disponible de la tarjeta si existe un estado de
+        cuenta con `via = 'pdf'` de **esa** tarjeta (la deuda de clase `tarjeta` cuya cuenta pasivo es la cuenta de
+        origen del gasto) y de **ese** corte (`fecha_corte` igual a la `fecha` del movimiento). Sin ese vínculo el gasto
+        se trata como una compra común: se rechaza con `FN001` (`limite_tarjeta_excedido`, sin cifras) si no cabe y
+        pasa si cabe; los cargos del banco (destino de gasto financiero o categoría de comisión, interés o anualidad)
+        siguen exentos como antes. No hay error nuevo y los movimientos ya guardados no se tocan. El servidor no puede
+        saber si el estado `pdf` salió de un PDF real. GRAVITY nunca llama esta operación por su cuenta: la persona
+        confirma en la hoja de registro (D3).
       x-roles: [dueno, coadministrador]
       x-escribe: true
       x-solo-local: true
@@ -8206,6 +8240,18 @@ paths:
         "Dar de baja el MSI"») y también reactivar (`activo: true`) un MSI cuya apertura ya
         fue anulada («no se reactiva: regístrala de nuevo»). Para darlo de baja, con su
         contraasiento y su motivo, usa `fin_msi_dar_de_baja`.
+
+        **Lo que decide el límite de la tarjeta no se cambia (migración `20261173`):** `via`, `pagadas_al_crear` y
+        `monto_total_centavos` son **inmutables** después de crear la compra: cambiarlos responde 403 (`42501`, «La
+        vía, las mensualidades pagadas y el total de una compra a meses no se cambian: se da de baja y se registra de
+        nuevo»). Un PATCH que repite los mismos valores (la app reenvía la fila completa) pasa, y también el de
+        comercio, descripción o fecha. **Ligar** la compra a una tarjeta distinta (`tarjeta_deuda_id`) o **reactivarla**
+        (`activo: false` a `true`) se revisa como un MSI nuevo contra lo disponible de esa tarjeta: lo que ocupa (su
+        saldo restante confirmado si ya tiene apertura; su total declarado si todavía no) debe caber o responde
+        `FN001` (`limite_tarjeta_excedido`, sin cifras; PostgREST lo devuelve como un error 4xx, no verificado contra un
+        Supabase real). Las mismas excepciones que al crear: sin tarjeta ligada, tarjeta sin límite, MSI inactivo,
+        importado (`via` distinta de `manual`) o en curso (`pagadas_al_crear` mayor que 0). Quien no administra el libro
+        recibe 0 filas, nunca un rechazo del límite.
       x-roles: [dueno, coadministrador]
       x-escribe: true
       x-solo-local: true
@@ -8286,7 +8332,9 @@ paths:
       description: >-
         **Solo agregar:** no se edita ni se borra; se corrige agregando otro del mismo corte
         (el más reciente vale). `registrado_en` es obligatorio (cuándo se capturó) y
-        `recibido_en` lo pone el servidor. `via` solo vale `manual` (no hay estimador). La
+        `recibido_en` lo pone el servidor. `via` es `manual` (captura a mano) o `pdf` (lo marca
+        el lector de PDF); un estado `pdf` es el vínculo real que exige un gasto con `via = 'importacion'` de esa tarjeta
+        y de ese corte para no revisarse contra el límite (migración `20261173`). La
         fecha límite no es anterior al corte (23514). Reenviar el mismo `id` con el mismo
         contenido no hace nada; con otro contenido, 409 (23505). La cuenta maestra que no es
         la dueña es de solo lectura total: toda escritura suya responde 403 (42501).
@@ -14933,7 +14981,9 @@ paths:
         Solo el dueño (D4). Crea el cambio (1 a 200 caracteres, 22023) y avisa AL INSTANTE, sin
         esperar el silencio nocturno, a quien está de turno que no sea él (aviso
         `cambio_urgente_cuidados`, crítico, sin texto: apunta al cambio). Sin nadie de turno
-        queda sin destinatario y lo ven al entrar. Idempotente por `p_id` (cola sin conexión).
+        queda sin destinatario y lo ven al entrar. Idempotente por `p_id` (cola sin conexión). Con **Papá
+        desconectado** (`hogar_conexion_papa` apagada, D32; migración `20261173`) el cambio **se guarda igual** pero no
+        se genera el aviso (los avisos de Cuidados son «de Papá»); lo ven al entrar.
       x-roles: [dueno]
       x-escribe: true
       x-solo-local: true
@@ -17117,7 +17167,9 @@ components:
     ReglaFinanzas:
       description: >-
         No cumple una regla: de la tabla (23514: monto, motivo, lunes, cascada…) o de
-        negocio (22023: combinación de cuentas, libro equivocado, papel…).
+        negocio (22023: combinación de cuentas, libro equivocado, papel…). Un gasto con una tarjeta que supera lo
+        disponible responde `FN001` (`limite_tarjeta_excedido`, sin cifras; PostgREST lo devuelve como un error 4xx, no
+        verificado contra un Supabase real), también el marcado `via = 'importacion'` sin su estado de cuenta `pdf`.
       content:
         application/json:
           schema:
@@ -18215,6 +18267,10 @@ components:
           type: string
           enum: [manual, voz, imagen, qr, importacion]
           default: manual
+          description: >-
+            `importacion` solo exime a un gasto del límite de su tarjeta si existe un estado de cuenta `via = 'pdf'` de esa
+            tarjeta y de ese corte (`fecha_corte` igual a `fecha`); si no, se revisa como una compra común (`FN001`).
+            Migración `20261173`.
         nota:
           type: [string, 'null']
           maxLength: 200
@@ -19542,6 +19598,8 @@ components:
           format: date
         monto_total_centavos:
           $ref: '#/components/schemas/CentavosPositivos'
+          description: >-
+            Inmutable después de crear (42501, migración `20261173`); se da de baja y se registra de nuevo.
         mensualidades:
           type: integer
           minimum: 2
@@ -19622,8 +19680,12 @@ components:
           minimum: 0
         via:
           type: string
-          enum: [manual]
+          enum: [manual, pdf]
           default: manual
+          description: >-
+            `pdf` lo pone el lector de PDF de la app. Un estado `pdf` de una tarjeta y de un corte es el vínculo que
+            permite a un gasto con `via = 'importacion'` de esa tarjeta y de esa fecha de corte no revisarse contra
+            el límite (migración `20261173`); el servidor no puede comprobar que haya salido de un PDF real.
         registrado_por:
           $ref: '#/components/schemas/Uuid'
           description: Por omisión, la sesión (siempre la sesión).

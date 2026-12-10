@@ -582,3 +582,22 @@ La revisión de calidad (`docs/revisiones/fase-8-finanzas-alimentacion-pdf.md`, 
 
 **Qué no se verificó:** ningún PDF real de un banco (ni se compartió ninguno con el repositorio); ni la tasa real de falsos rechazos (solo la estimada por la probabilidad de los bytes aleatorios y por una prueba con bytes pseudoaleatorios de generador fijo); ni la memoria ni el tiempo de PDFium con un PDF muy denso o hostil; ni Windows (la etiqueta `pdfium` solo corrió en Linux x64).
 
+
+### 16.9 Avisos de licencia de PDFium y de pdfrx (hallazgo M-3, 11/dic/2026)
+
+Hecho (agente diseno): la pantalla de licencias de la app (`LicensePage`, alimentada por `LicenseRegistry`) ahora muestra, además de las cinco fuentes (SIL OFL 1.1), estos avisos con **texto real, sin modificar**, guardados en `app/assets/licencias/` y declarados en `app/pubspec.yaml`; el registro está en `app/lib/diseno/licencias.dart` (`licenciasNativas`):
+
+| Aviso | Archivo | De dónde sale el texto |
+|---|---|---|
+| `pdfrx_engine` (MIT) | `pdfrx_engine-MIT.txt` | `LICENSE` del paquete `pdfrx_engine 0.9.3` en el caché de pub |
+| `pdfium_dart` (MIT) | `pdfium_dart-MIT.txt` | `LICENSE` del paquete `pdfium_dart 0.4.3` (el *build hook* que baja PDFium) |
+| `PDFium` (BSD de 3 cláusulas del proyecto + Apache-2.0) | `PDFium.txt` | `pdfium.txt` de las licencias de compilación de `pdfium-binaries` |
+| `pdfium-binaries` (MIT) | `pdfium-binaries-MIT.txt` | `pdfium-binaries.txt`, misma fuente |
+
+Prueba: `app/test/diseno/licencias_test.dart` (los textos existen, están en el `pubspec` y en el registro, no se duplican al registrar dos veces, y la pantalla se ve sin desbordes, con contraste y zonas táctiles de 48 dp a 360 dp con letra 2.0 en los cuatro estilos, de día y de noche, tanto la lista como el texto de PDFium y de pdfrx_engine).
+
+**Lo que falta (no se inventó):**
+1. Los paquetes `pdfrx_engine` y `pdfium_dart` **no traen** el texto de PDFium ni el de las bibliotecas de terceros que van dentro del binario. Ese texto viene solo en el archivo `pdfium-*.tgz` que el hook descarga de `bblanchon/pdfium-binaries` (versión `chromium/8125`), y el entorno de desarrollo solo conserva la `libpdfium.so`, no la carpeta `licenses/` del archivo. Los textos de `PDFium.txt` y `pdfium-binaries-MIT.txt` se tomaron de una compilación de `pdfium-binaries` de otra versión (la copia que trae `pypdfium2 5.13.0`); el texto de PDFium es el mismo proyecto y licencia, pero **no es el archivo exacto de `chromium/8125`**.
+2. **Pendiente:** al compilar con red, tomar de ese archivo la carpeta `licenses/` (abseil, freetype, ICU, libjpeg-turbo, libpng, zlib, lcms, openjpeg, libtiff, agg23, fast_float, simdutf, llvm-libc u otras que traiga) y sumarlas a `app/assets/licencias/` y a `licenciasNativas`. Hasta entonces el aviso de terceros de PDFium está incompleto.
+3. Flutter ya agrega por su cuenta el `LICENSE` de cada paquete de pub al compilar la app (`NOTICES`); no se pudo comprobar aquí (`flutter build bundle` pide el SDK de Android), por lo que `pdfrx_engine` y `pdfium_dart` pueden aparecer repetidos en la pantalla. Es solo cosmético.
+4. **Falta una entrada en la interfaz:** hoy ninguna pantalla de Ajustes abre `showLicensePage`; el registro está completo pero la persona no tiene dónde verlo. Se pide a plataforma/ajustes un botón «Licencias» en Ajustes › Acerca de.
