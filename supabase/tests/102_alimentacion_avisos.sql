@@ -1,6 +1,9 @@
 -- Alimentación, Fase 7: avisos desde el servidor (migración 20261128). Cada aviso va a quien debe y a nadie más; no se repite; sin texto ni cifras.
 -- Seed: Ana dueña y albacea de Papá, Alex pareja y suplente, Carla familiar, Diana cuidadora, Casa, Marta maestra (cuenta maestra), Elena otro hogar.
 begin;
+-- Papá conectado en el servidor: estas pruebas ejercen avisos de Papá (libro representado, Cuidados o Alimentación), que desde la
+-- migración 20261173 no se generan con la bandera apagada (sin fila).
+select pruebas.conectar_papa();
 select pruebas.como_postgres();
 create function pg_temp.n(p_correo text, p_tipo text) returns integer language sql as $$
   select count(*)::int from public.avisos a where a.tipo = p_tipo and a.persona_id = pruebas.id_persona(p_correo) $$;

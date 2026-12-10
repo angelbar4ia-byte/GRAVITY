@@ -2,6 +2,9 @@
 -- Hogar Ejemplo (UTC-6). Lunes 9/nov/2026: Diana (cuidadora) 9:00-15:00, Ana (dueña) 15:00-24:00; martes: Diana 7:30-15:00,
 -- Carla (hermana) 15:00-24:00. Medicamento A 8:00 y 20:00, B 14:00. Alex pareja, Marta maestra, Casa.
 begin;
+-- Papá conectado en el servidor: estas pruebas ejercen avisos de Papá (libro representado, Cuidados o Alimentación), que desde la
+-- migración 20261173 no se generan con la bandera apagada (sin fila).
+select pruebas.conectar_papa();
 
 select pruebas.como_servicio();
 select pruebas.igual(public.cui_generar_tomas('b0000000-0000-4000-8000-000000000001', '2026-11-09', 2), 6, 'Preparación: tomas del lunes y el martes');

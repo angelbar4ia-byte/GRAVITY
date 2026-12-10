@@ -8,6 +8,9 @@
 /// - Quien no ve cifras (el familiar) ve solo el indicador y los renglones.
 /// - Marcar comprado **no** registra nada en Finanzas; el cierre de la compra
 ///   se ofrece aparte y la persona lo confirma (sección 4).
+/// - Monto **por persona** (decisión del dueño, 11/dic/2026): dueño y pareja
+///   tienen además un monto propio que solo resta lo que ellos agregan; la
+///   cuenta maestra lo lee. El familiar solo ve el indicador del hogar.
 /// - Nada de aquí llega a la voz ni a la IA en la nube (D3, D6).
 library;
 
@@ -19,6 +22,7 @@ import '../../../app/pantallas/marco_pantalla.dart';
 import '../../../diseno/diseno.dart';
 import '../../../nucleo/contratos/roles.dart';
 import '../../../nucleo/contratos/rutas.dart';
+import '../casos_uso/captura_presupuesto.dart' show puntosBaseAPorcentaje;
 import '../casos_uso/servicio_presupuesto_simple.dart';
 import '../estado/proveedores_presupuesto.dart';
 import 'hojas_presupuesto.dart';
@@ -61,17 +65,27 @@ class _Cuerpo extends ConsumerWidget {
       );
     }
     final semana = ref.watch(semanaPresupuestoProvider);
-    return ref
-        .watch(vistaPresupuestoProvider(semana))
-        .when(
-          skipLoadingOnReload: true,
-          loading: () => const EstadoCargando(),
-          error: (_, _) => EstadoError(
-            mensaje: 'No pudimos cargar la lista.',
-            alReintentar: () => ref.invalidate(vistaPresupuestoProvider),
-          ),
-          data: (vista) => _Contenido(vista: vista),
-        );
+    final ambito = ref.watch(ambitoPresupuestoProvider);
+    final vista = ambito == null
+        ? ref.watch(vistaPresupuestoProvider(semana))
+        : ref.watch(
+            vistaPresupuestoDePersonaProvider((
+              semana: semana,
+              personaId: ambito,
+            )),
+          );
+    return vista.when(
+      skipLoadingOnReload: true,
+      loading: () => const EstadoCargando(),
+      error: (_, _) => EstadoError(
+        mensaje: 'No pudimos cargar la lista.',
+        alReintentar: () {
+          ref.invalidate(vistaPresupuestoProvider);
+          ref.invalidate(vistaPresupuestoDePersonaProvider);
+        },
+      ),
+      data: (vista) => _Contenido(vista: vista),
+    );
   }
 }
 
@@ -96,6 +110,7 @@ class _Contenido extends ConsumerWidget {
             padding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
             children: [
               _NavegadorSemana(vista: vista),
+              if (vista.ambitos.length > 1) _SelectorAmbito(vista: vista),
               const SizedBox(height: 8),
               _TarjetaResumen(vista: vista),
               if (vista.lote.productos > 0) ...[
@@ -334,6 +349,51 @@ class _NavegadorSemana extends ConsumerWidget {
   }
 }
 
+/// Elige qué monto se ve: el del hogar, el propio (dueño y pareja) o el de una
+/// persona (cuenta maestra, solo lectura). Solo aparece si hay más de uno.
+class _SelectorAmbito extends ConsumerWidget {
+  const _SelectorAmbito({required this.vista});
+
+  final VistaPresupuesto vista;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) => Padding(
+    padding: const EdgeInsets.only(top: 4),
+    child: Semantics(
+      container: true,
+      label: 'Monto que se ve',
+      child: LayoutBuilder(
+        builder: (context, caja) => Wrap(
+          spacing: 8,
+          runSpacing: 8,
+          children: [
+            for (final a in vista.ambitos)
+              ConstrainedBox(
+                constraints: BoxConstraints(
+                  minHeight: 48,
+                  maxWidth: caja.maxWidth,
+                ),
+                child: ChoiceChip(
+                  key: ValueKey('ambito-${a.personaId ?? 'hogar'}'),
+                  materialTapTargetSize: MaterialTapTargetSize.padded,
+                  label: Text(
+                    a.etiqueta,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                  selected: a.personaId == vista.personaId,
+                  onSelected: (_) =>
+                      ref.read(ambitoPresupuestoProvider.notifier).state =
+                          a.personaId,
+                ),
+              ),
+          ],
+        ),
+      ),
+    ),
+  );
+}
+
 class _TarjetaResumen extends ConsumerWidget {
   const _TarjetaResumen({required this.vista});
 
@@ -414,15 +474,41 @@ class _TarjetaResumen extends ConsumerWidget {
           Padding(
             padding: EdgeInsets.only(top: e * 0.5),
             child: Text(
-              servicio.puedeFijarMonto
-                  ? 'Fija un monto semanal para ver cuánto queda. La lista '
-                        'suma igual.'
+              vista.puedeFijarMontoAqui
+                  ? (vista.esDePersona
+                        ? 'Fija un monto propio para ver cuánto queda de lo '
+                              'que agregas tú. La lista suma igual.'
+                        : 'Fija un monto semanal para ver cuánto queda. La '
+                              'lista suma igual.')
                   : 'Todavía no hay un monto. La lista suma igual.',
+              style: v.lectura(tamano: 14, color: v.textoTenue),
+            ),
+          ),
+        if (vista.esDePersona)
+          Padding(
+            padding: EdgeInsets.only(top: e * 0.5),
+            child: Text(
+              vista.esMio
+                  ? 'Cuenta solo lo que agregaste tú. El gasto sigue siendo '
+                        'del hogar.'
+                  : 'Cuenta solo lo que agregó ${vista.nombreDe(vista.personaId!)}.',
+              key: const ValueKey('nota-monto-persona'),
               style: v.lectura(tamano: 14, color: v.textoTenue),
             ),
           ),
         SizedBox(height: e),
         if (r.montoCentavos != null) dato('Monto', r.montoCentavos!),
+        if (r.montoCentavos != null)
+          Padding(
+            padding: EdgeInsets.only(top: e * 0.5),
+            child: Text(
+              '«Ya casi» aparece cuando queda el '
+              '${puntosBaseAPorcentaje(vista.umbralCercaPuntosBase)} % del '
+              'monto o menos.',
+              key: const ValueKey('nota-umbral'),
+              style: v.lectura(tamano: 13, color: v.textoTenue),
+            ),
+          ),
         dato('Ya gastado', r.lista.gastadoCentavos),
         dato('Por comprar', r.lista.porComprarCentavos),
         if (r.menu.totalCentavos > 0)
@@ -435,20 +521,29 @@ class _TarjetaResumen extends ConsumerWidget {
               style: v.lectura(tamano: 13, color: v.textoTenue),
             ),
           ),
-        if (servicio.puedeFijarMonto) ...[
+        if (vista.puedeFijarMontoAqui) ...[
           SizedBox(height: e * 1.5),
           OutlinedButton(
             key: const ValueKey('fijar-monto'),
             onPressed: () => mostrarHojaMonto(context, vista),
-            child: Text(sinMonto ? 'Fijar monto' : 'Cambiar o quitar monto'),
+            child: Text(
+              sinMonto
+                  ? 'Fijar monto'
+                  : 'Cambiar o quitar monto o aviso «Ya casi»',
+            ),
           ),
         ],
       ];
     }
 
+    final titulo = vista.esDePersona
+        ? (vista.esMio
+              ? 'Mi monto'
+              : 'Monto de ${vista.nombreDe(vista.personaId!)}')
+        : (pasada ? 'Esa semana' : 'Esta semana');
     return TarjetaModulo(
       key: const ValueKey('resumen-semana'),
-      titulo: pasada ? 'Esa semana' : 'Esta semana',
+      titulo: titulo,
       icono: Icons.shopping_basket_outlined,
       accion: sinMonto ? null : IndicadorEstado(vista.estado),
       child: Column(

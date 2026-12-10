@@ -4,6 +4,9 @@
 -- Hogar (rol casa), Marta (cuenta maestra), Elena (otro hogar).
 -- Libros: personal de Alex y de Ana; compartido f100…0001 (Ana y Alex); Papá f100…0002 (Ana albacea, Alex suplente).
 begin;
+-- Papá conectado en el servidor: estas pruebas ejercen avisos de Papá (libro representado, Cuidados o Alimentación), que desde la
+-- migración 20261173 no se generan con la bandera apagada (sin fila).
+select pruebas.conectar_papa();
 
 create temp table t_ids (clave text primary key, id uuid);
 grant all on t_ids to public;

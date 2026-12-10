@@ -16,8 +16,13 @@ import 'dinero.dart';
 import 'semana.dart';
 
 /// Umbral por omisión de «ya casi»: 10 % del monto, en puntos base
-/// (10,000 puntos base = 100 %). **Propuesta**, editable más adelante.
+/// (10,000 puntos base = 100 %). Editable (decisión del dueño, 11/dic/2026):
+/// cada monto semanal lleva el suyo y se hereda con él.
 const int umbralCercaPorOmision = 1000;
+
+/// Umbral máximo de «ya casi»: 50 % del monto (5,000 puntos base). El mismo
+/// tope que el servidor (`ali_presupuesto_semanal.umbral_cerca_pb`).
+const int maxUmbralCercaPuntosBase = 5000;
 
 /// Monto máximo semanal que acepta el dominio: $1,000,000.00.
 const int maxMontoSemanalCentavos = 100000000;
@@ -39,10 +44,20 @@ class ErrorPresupuestoSimple implements Exception {
 String limpiarNombre(String nombre) =>
     nombre.trim().replaceAll(RegExp(r'\s+'), ' ');
 
-/// Monto semanal de comida del hogar: desde la semana [semana] (lunes) vale
-/// [centavos], hasta que se fije otro.
+/// Monto semanal de comida: desde la semana [semana] (lunes) vale [centavos],
+/// hasta que se fije otro.
+///
+/// [personaId] `null` es el monto **del hogar**; con una persona (dueño o
+/// pareja) es **su** monto, que solo resta lo que ella agregó (decisión del
+/// dueño, 11/dic/2026). [umbralCercaPuntosBase] es el umbral de «ya casi» de
+/// este monto (puntos base del monto; 1000 = 10 %): se hereda con él.
 class MontoSemanal {
-  factory MontoSemanal({required DateTime semana, required int centavos}) {
+  factory MontoSemanal({
+    required DateTime semana,
+    required int centavos,
+    String? personaId,
+    int umbralCercaPuntosBase = umbralCercaPorOmision,
+  }) {
     if (!esLunes(semana)) {
       throw const ErrorPresupuestoSimple('La semana empieza en lunes.');
     }
@@ -52,28 +67,82 @@ class MontoSemanal {
         '\$1,000,000.00.',
       );
     }
-    return MontoSemanal._(soloDia(semana), centavos);
+    validarUmbralCerca(umbralCercaPuntosBase);
+    if (personaId != null && personaId.trim().isEmpty) {
+      throw const ErrorPresupuestoSimple('Falta de quién es el monto.');
+    }
+    return MontoSemanal._(
+      soloDia(semana),
+      centavos,
+      personaId,
+      umbralCercaPuntosBase,
+    );
   }
 
-  const MontoSemanal._(this.semana, this.centavos);
+  const MontoSemanal._(
+    this.semana,
+    this.centavos,
+    this.personaId,
+    this.umbralCercaPuntosBase,
+  );
 
   /// Lunes desde el que vale.
   final DateTime semana;
   final int centavos;
+
+  /// `null`: monto del hogar. Si no, la persona cuyo monto es.
+  final String? personaId;
+
+  /// Umbral de «ya casi» en puntos base del monto (1000 = 10 %).
+  final int umbralCercaPuntosBase;
 }
 
-/// Monto que vale en la semana de [semana]: el último fijado en esa semana o
-/// antes (el monto se **hereda**). `null` si todavía no se fijó ninguno. Si
-/// una semana trae dos montos, gana el que va después en la lista.
-int? montoVigente(Iterable<MontoSemanal> montos, DateTime semana) {
+/// Valida un umbral de «ya casi»: de 0 a 5,000 puntos base (0 % a 50 %).
+void validarUmbralCerca(int puntosBase) {
+  if (puntosBase < 0 || puntosBase > maxUmbralCercaPuntosBase) {
+    throw const ErrorPresupuestoSimple(
+      'El umbral de «Ya casi» va de 0 % a 50 % del monto.',
+    );
+  }
+}
+
+/// El monto que vale en la semana de [semana]: el último fijado en esa semana
+/// o antes (el monto se **hereda**), del ámbito [personaId] (`null` = hogar).
+/// `null` si todavía no se fijó ninguno. Si una semana trae dos montos, gana el
+/// que va después en la lista.
+MontoSemanal? montoSemanalVigente(
+  Iterable<MontoSemanal> montos,
+  DateTime semana, {
+  String? personaId,
+}) {
   final lunes = lunesDe(semana);
   MontoSemanal? mejor;
   for (final m in montos) {
+    if (m.personaId != personaId) continue;
     if (m.semana.isAfter(lunes)) continue;
     if (mejor == null || !m.semana.isBefore(mejor.semana)) mejor = m;
   }
-  return mejor?.centavos;
+  return mejor;
 }
+
+/// Monto que vale en la semana de [semana] (ver [montoSemanalVigente]). `null`
+/// si todavía no se fijó ninguno.
+int? montoVigente(
+  Iterable<MontoSemanal> montos,
+  DateTime semana, {
+  String? personaId,
+}) => montoSemanalVigente(montos, semana, personaId: personaId)?.centavos;
+
+/// Umbral de «ya casi» que vale en [semana]: el del monto vigente (se hereda
+/// con él) o, sin monto, el de por omisión (10 %).
+int umbralVigente(
+  Iterable<MontoSemanal> montos,
+  DateTime semana, {
+  String? personaId,
+}) =>
+    montoSemanalVigente(montos, semana, personaId: personaId)
+        ?.umbralCercaPuntosBase ??
+    umbralCercaPorOmision;
 
 /// Un producto de la lista de compras del hogar.
 ///
@@ -381,10 +450,14 @@ class ResumenSemana {
     required this.productos,
     required this.comprados,
     required this.estado,
+    this.umbralCercaPuntosBase = umbralCercaPorOmision,
   });
 
   /// Lunes de la semana.
   final DateTime semana;
+
+  /// Umbral de «ya casi» con el que se calculó [estado] (puntos base).
+  final int umbralCercaPuntosBase;
 
   /// Monto que vale esa semana; `null` si todavía no hay ninguno.
   final int? montoCentavos;
@@ -418,15 +491,24 @@ class ResumenSemana {
 }
 
 /// Resumen de [semana] con el monto heredado de [montos].
+///
+/// Con [personaId] es el resumen **de una persona**: solo cuenta lo que ella
+/// agregó y usa su propio monto; sin él, el del hogar (toda la lista). El
+/// umbral de «ya casi» es [umbralCercaPuntosBase] si se da; si no, el del monto
+/// vigente (se hereda con él) o 10 %.
 ResumenSemana resumenDeSemana({
   required Iterable<ItemLista> items,
   required Iterable<MontoSemanal> montos,
   required DateTime semana,
   required DateTime hoy,
-  int umbralCercaPuntosBase = umbralCercaPorOmision,
+  int? umbralCercaPuntosBase,
+  String? personaId,
 }) {
   final lunes = lunesDe(semana);
-  final lista = listaDeSemana(items, semana: lunes, hoy: hoy);
+  final propios = personaId == null
+      ? items
+      : items.where((i) => i.agregadoPorId == personaId);
+  final lista = listaDeSemana(propios, semana: lunes, hoy: hoy);
   var gastado = 0;
   var porComprar = 0;
   var sinPrecio = 0;
@@ -443,7 +525,12 @@ ResumenSemana resumenDeSemana({
       porComprar += t;
     }
   }
-  final monto = montoVigente(montos, lunes);
+  final vigente = montoSemanalVigente(montos, lunes, personaId: personaId);
+  final monto = vigente?.centavos;
+  final umbral =
+      umbralCercaPuntosBase ??
+      vigente?.umbralCercaPuntosBase ??
+      umbralCercaPorOmision;
   final restante = monto == null ? null : monto - gastado - porComprar;
   return ResumenSemana(
     semana: lunes,
@@ -453,22 +540,25 @@ ResumenSemana resumenDeSemana({
     sinPrecio: sinPrecio,
     productos: lista.length,
     comprados: comprados,
+    umbralCercaPuntosBase: umbral,
     estado: estadoDe(
       montoCentavos: monto,
       restanteCentavos: restante,
-      umbralCercaPuntosBase: umbralCercaPuntosBase,
+      umbralCercaPuntosBase: umbral,
     ),
   );
 }
 
-/// Un resumen por cada semana de [desde] a [hasta] (ambas incluidas).
+/// Un resumen por cada semana de [desde] a [hasta] (ambas incluidas), del hogar
+/// o de [personaId].
 List<ResumenSemana> resumenesPorSemana({
   required Iterable<ItemLista> items,
   required Iterable<MontoSemanal> montos,
   required DateTime desde,
   required DateTime hasta,
   required DateTime hoy,
-  int umbralCercaPuntosBase = umbralCercaPorOmision,
+  int? umbralCercaPuntosBase,
+  String? personaId,
 }) => [
   for (final s in semanasEntre(desde, hasta))
     resumenDeSemana(
@@ -477,6 +567,7 @@ List<ResumenSemana> resumenesPorSemana({
       semana: s,
       hoy: hoy,
       umbralCercaPuntosBase: umbralCercaPuntosBase,
+      personaId: personaId,
     ),
 ];
 

@@ -56,6 +56,24 @@ class PermisosPresupuestoSimple {
 
   bool get puedeFijarMonto => _llevaLaLista;
 
+  /// Ve el monto y el resumen **de una persona** ([personaId]): la cuenta
+  /// maestra, de cualquiera (solo lectura, D19); dueño y pareja, solo el
+  /// propio ([quien]). El familiar, la cuidadora y Casa, nunca: el familiar
+  /// pregunta solo por el hogar y sin cifras.
+  bool puedeVerMontoDePersona(String personaId, String quien) =>
+      cuenta == CuentaAlimentacion.maestra ||
+      (_llevaLaLista && personaId.isNotEmpty && personaId == quien);
+
+  /// Fija o quita el monto **propio**: solo dueño y pareja, y solo el suyo
+  /// (el servidor: «el monto de una persona solo lo fija ella»).
+  bool puedeFijarMontoDePersona(String personaId, String quien) =>
+      _llevaLaLista && personaId.isNotEmpty && personaId == quien;
+
+  /// Elige o cambia el libro de la casa donde se registra la compra
+  /// (`ali_ajustes.libro_casa_id`): solo el dueño (`ali_puede7` «ajustes»:
+  /// escribir). La pareja lo lee; si falta, lo elige el dueño.
+  bool get puedeElegirLibroDeLaCasa => cuenta == CuentaAlimentacion.dueno;
+
   bool get puedeAgregar => _llevaLaLista || _familiarConAcceso;
 
   /// Marca un producto como comprado (y lo regresa a pendiente).

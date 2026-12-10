@@ -156,10 +156,14 @@ const Map<String, ContratoRpc> rpcsDePresupuesto = {
       'p_semana': 'date',
       'p_monto_centavos': 'bigint',
     },
+    // Sin `p_persona_id` el monto es del hogar; con él, de esa persona (solo la
+    // propia). Sin `p_umbral_cerca_pb` el servidor hereda el aviso «Ya casi».
+    opcionales: {'p_persona_id': 'uuid', 'p_umbral_cerca_pb': 'integer'},
   ),
   TipoColaPresupuesto.quitarMonto: ContratoRpc(
     funcion: 'ali_quitar_monto_semanal',
     obligatorios: {'p_hogar_id': 'uuid', 'p_semana': 'date'},
+    opcionales: {'p_persona_id': 'uuid'},
   ),
   TipoColaPresupuesto.agregarItem: ContratoRpc(
     funcion: 'ali_agregar_item_simple',
@@ -233,11 +237,19 @@ const Map<String, ContratoRpc> rpcsDePresupuesto = {
 const String funcionResumenPresupuesto = 'ali_resumen_presupuesto_simple';
 const String funcionEstadoPresupuesto = 'ali_estado_presupuesto_simple';
 
-/// Parámetros de lectura que manda la app (`p_persona_id` no: el monto es del
-/// hogar). Para la prueba de contrato.
+/// Parámetros de lectura que manda la app (`p_persona_id` solo cuando se mira
+/// el monto de una persona; sin él, el del hogar). Para la prueba de contrato.
 const Map<String, Map<String, String>> parametrosDeLectura = {
-  funcionResumenPresupuesto: {'p_hogar_id': 'uuid', 'p_semana': 'date'},
-  funcionEstadoPresupuesto: {'p_hogar_id': 'uuid', 'p_semana': 'date'},
+  funcionResumenPresupuesto: {
+    'p_hogar_id': 'uuid',
+    'p_semana': 'date',
+    'p_persona_id': 'uuid',
+  },
+  funcionEstadoPresupuesto: {
+    'p_hogar_id': 'uuid',
+    'p_semana': 'date',
+    'p_persona_id': 'uuid',
+  },
 };
 
 /// Tablas de las que lee la app (la escritura es solo por función).

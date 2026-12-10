@@ -626,4 +626,225 @@ void main() {
       expect(hayPendienteRepetido(items, 'Leche'), isFalse);
     });
   });
+
+  group('monto por persona y umbral editable (decisión del 11/dic/2026)', () {
+    // Ana agregó leche (5700), pollo (11238) y arroz (6350) = 23288; Beto
+    // agregó jitomate (2400), tortillas (2400) y pan sin precio = 4800.
+    final montoHogar = MontoSemanal(semana: semana1, centavos: 150000);
+    final montoAna = MontoSemanal(
+      semana: semana1,
+      centavos: 30000,
+      personaId: ana,
+    );
+    final montoBeto = MontoSemanal(
+      semana: semana1,
+      centavos: 10000,
+      personaId: beto,
+    );
+
+    ResumenSemana de(String? persona, List<MontoSemanal> montos) =>
+        resumenDeSemana(
+          items: listaEjemplo(),
+          montos: montos,
+          semana: semana1,
+          hoy: hoySemana1,
+          personaId: persona,
+        );
+
+    test('el monto de una persona solo resta lo que ella agregó', () {
+      final r = de(ana, [montoHogar, montoAna, montoBeto]);
+      expect(r.montoCentavos, 30000);
+      expect(r.porComprarCentavos, 5700 + 11238 + 6350);
+      expect(r.productos, 3);
+      expect(r.restanteCentavos, 30000 - 23288);
+      final b = de(beto, [montoHogar, montoAna, montoBeto]);
+      expect(b.montoCentavos, 10000);
+      expect(b.porComprarCentavos, 4800);
+      expect(b.sinPrecio, 1);
+      expect(b.restanteCentavos, 5200);
+    });
+
+    test('el monto del hogar sigue contando toda la lista', () {
+      final r = de(null, [montoHogar, montoAna, montoBeto]);
+      expect(r.montoCentavos, 150000);
+      expect(r.comprometidoCentavos, 28088);
+      expect(r.restanteCentavos, 121912);
+    });
+
+    test('un monto de otra persona no se mezcla con el del hogar', () {
+      // Sin monto del hogar, aunque haya montos de personas.
+      final r = de(null, [montoAna, montoBeto]);
+      expect(r.montoCentavos, isNull);
+      expect(r.estado, EstadoPresupuesto.sinMonto);
+      // Una persona sin monto propio no hereda el del hogar.
+      final c = de('persona-cruz', [montoHogar, montoAna]);
+      expect(c.montoCentavos, isNull);
+      expect(c.estado, EstadoPresupuesto.sinMonto);
+    });
+
+    test('cada persona hereda su propio monto semana a semana', () {
+      final montos = [
+        montoAna,
+        MontoSemanal(semana: semana2, centavos: 35000, personaId: ana),
+        montoHogar,
+      ];
+      expect(montoVigente(montos, DateTime(2026, 12, 9), personaId: ana), 30000);
+      expect(montoVigente(montos, DateTime(2026, 12, 15), personaId: ana), 35000);
+      expect(montoVigente(montos, DateTime(2026, 12, 15)), 150000);
+      expect(montoVigente(montos, DateTime(2026, 12, 15), personaId: beto), isNull);
+    });
+
+    test('una persona pasada del monto: pasado, con su sobregiro', () {
+      final chico = MontoSemanal(
+        semana: semana1,
+        centavos: 20000,
+        personaId: ana,
+      );
+      final r = de(ana, [chico]);
+      expect(r.restanteCentavos, 20000 - 23288);
+      expect(r.sobregiroCentavos, 3288);
+      expect(r.estado, EstadoPresupuesto.pasado);
+    });
+
+    test('el umbral por omisión sigue siendo 10 %', () {
+      expect(umbralCercaPorOmision, 1000);
+      expect(MontoSemanal(semana: semana1, centavos: 100).umbralCercaPuntosBase,
+          1000);
+      expect(umbralVigente(const [], semana1), 1000);
+      expect(resumen1().umbralCercaPuntosBase, 1000);
+    });
+
+    test('el umbral se hereda con el monto y manda en el estado', () {
+      final montos = [
+        MontoSemanal(
+          semana: semana1,
+          centavos: 150000,
+          umbralCercaPuntosBase: 2000,
+        ),
+        MontoSemanal(semana: semana2, centavos: 150000),
+      ];
+      expect(umbralVigente(montos, DateTime(2026, 12, 9)), 2000);
+      expect(umbralVigente(montos, DateTime(2026, 12, 16)), 1000);
+      // 20 % de 150000 = 30000: con 28088 comprometido quedan 121912, dentro.
+      // Con un monto más chico, el mismo restante cae en «cerca».
+      final r = resumenDeSemana(
+        items: listaEjemplo(),
+        montos: [
+          MontoSemanal(
+            semana: semana1,
+            centavos: 40000,
+            umbralCercaPuntosBase: 4000,
+          ),
+        ],
+        semana: semana1,
+        hoy: hoySemana1,
+      );
+      // restante 11912 <= 40 % de 40000 (16000).
+      expect(r.restanteCentavos, 11912);
+      expect(r.umbralCercaPuntosBase, 4000);
+      expect(r.estado, EstadoPresupuesto.cerca);
+      // Con el 10 % por omisión (4000) el mismo restante es «dentro».
+      final omision = resumenDeSemana(
+        items: listaEjemplo(),
+        montos: [MontoSemanal(semana: semana1, centavos: 40000)],
+        semana: semana1,
+        hoy: hoySemana1,
+      );
+      expect(omision.estado, EstadoPresupuesto.dentro);
+    });
+
+    test('un umbral dado explícitamente gana al del monto', () {
+      final r = resumenDeSemana(
+        items: listaEjemplo(),
+        montos: [MontoSemanal(semana: semana1, centavos: 40000)],
+        semana: semana1,
+        hoy: hoySemana1,
+        umbralCercaPuntosBase: 5000,
+      );
+      expect(r.estado, EstadoPresupuesto.cerca);
+    });
+
+    test('umbral cero: «ya casi» solo cuando no queda nada', () {
+      EstadoPresupuesto e(int restante) => estadoDe(
+        montoCentavos: 150000,
+        restanteCentavos: restante,
+        umbralCercaPuntosBase: 0,
+      );
+      expect(e(0), EstadoPresupuesto.cerca);
+      expect(e(1), EstadoPresupuesto.dentro);
+      expect(e(-1), EstadoPresupuesto.pasado);
+    });
+
+    test('el umbral va de 0 % a 50 %: fuera de eso se rechaza en español', () {
+      expect(
+        MontoSemanal(
+          semana: semana1,
+          centavos: 100,
+          umbralCercaPuntosBase: 5000,
+        ).umbralCercaPuntosBase,
+        5000,
+      );
+      expect(
+        MontoSemanal(
+          semana: semana1,
+          centavos: 100,
+          umbralCercaPuntosBase: 0,
+        ).umbralCercaPuntosBase,
+        0,
+      );
+      for (final malo in [-1, 5001, 10000]) {
+        expect(
+          () => MontoSemanal(
+            semana: semana1,
+            centavos: 100,
+            umbralCercaPuntosBase: malo,
+          ),
+          throwsA(
+            isA<ErrorPresupuestoSimple>().having(
+              (e) => e.mensaje,
+              'mensaje',
+              contains('Ya casi'),
+            ),
+          ),
+        );
+      }
+    });
+
+    test('un monto de persona necesita saber de quién es', () {
+      expect(
+        () => MontoSemanal(semana: semana1, centavos: 100, personaId: ' '),
+        throwsA(isA<ErrorPresupuestoSimple>()),
+      );
+    });
+
+    test('la simulación de agregar usa el umbral del resumen', () {
+      final r = resumenDeSemana(
+        items: listaEjemplo(),
+        montos: [
+          MontoSemanal(
+            semana: semana1,
+            centavos: 40000,
+            umbralCercaPuntosBase: 5000,
+          ),
+        ],
+        semana: semana1,
+        hoy: hoySemana1,
+      );
+      final nuevo = ItemLista(
+        id: 'n',
+        nombre: 'Queso',
+        cantidadMilesimas: 1000,
+        precioUnitarioCentavos: 1000,
+        agregadoPorId: ana,
+        agregadoEn: hoySemana1,
+      );
+      final s = simularAgregar(
+        r,
+        nuevo,
+        umbralCercaPuntosBase: r.umbralCercaPuntosBase,
+      );
+      expect(s.restanteDespuesCentavos, 10912);
+      expect(s.estadoDespues, EstadoPresupuesto.cerca);
+    });
+  });
 }

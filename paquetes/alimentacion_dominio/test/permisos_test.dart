@@ -127,4 +127,57 @@ void main() {
       ]);
     },
   );
+
+  group('monto por persona y libro de la casa (decisión del 11/dic/2026)', () {
+    test('dueño y pareja ven y fijan solo su monto propio', () {
+      for (final c in [CuentaAlimentacion.dueno, CuentaAlimentacion.pareja]) {
+        final x = p(c);
+        expect(x.puedeVerMontoDePersona(ana, ana), isTrue);
+        expect(x.puedeFijarMontoDePersona(ana, ana), isTrue);
+        // El de otra persona no se ve ni se fija.
+        expect(x.puedeVerMontoDePersona(beto, ana), isFalse);
+        expect(x.puedeFijarMontoDePersona(beto, ana), isFalse);
+        // Sin saber quién es quien consulta no hay monto propio.
+        expect(x.puedeVerMontoDePersona('', ''), isFalse);
+        expect(x.puedeFijarMontoDePersona('', ''), isFalse);
+      }
+    });
+
+    test('la cuenta maestra ve el de cualquiera y no fija ninguno', () {
+      final x = p(CuentaAlimentacion.maestra);
+      expect(x.puedeVerMontoDePersona(ana, beto), isTrue);
+      expect(x.puedeVerMontoDePersona(beto, beto), isTrue);
+      expect(x.puedeFijarMontoDePersona(ana, ana), isFalse);
+      expect(x.puedeFijarMontoDePersona(beto, beto), isFalse);
+    });
+
+    test('familiar, cuidadora y Casa nunca ven ni fijan uno', () {
+      for (final c in [
+        CuentaAlimentacion.familiar,
+        CuentaAlimentacion.cuidador,
+        CuentaAlimentacion.casa,
+      ]) {
+        for (final papa in [true, false]) {
+          final x = p(c, papa: papa);
+          expect(x.puedeVerMontoDePersona(ana, ana), isFalse, reason: '$c');
+          expect(x.puedeFijarMontoDePersona(ana, ana), isFalse, reason: '$c');
+        }
+      }
+    });
+
+    test('solo el dueño elige el libro de la casa (ali_puede7 «ajustes»)', () {
+      for (final c in CuentaAlimentacion.values) {
+        expect(
+          p(c).puedeElegirLibroDeLaCasa,
+          c == CuentaAlimentacion.dueno,
+          reason: '$c',
+        );
+        expect(
+          p(c, papa: true).puedeElegirLibroDeLaCasa,
+          c == CuentaAlimentacion.dueno,
+          reason: '$c con Papá',
+        );
+      }
+    });
+  });
 }

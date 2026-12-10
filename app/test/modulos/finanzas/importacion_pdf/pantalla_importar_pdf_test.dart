@@ -17,7 +17,14 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:gravity/app/app_gravity.dart';
 import 'package:gravity/app/dispositivo.dart' show tipoDispositivoProvider;
 import 'package:gravity/app/router.dart';
-import 'package:gravity/diseno/diseno.dart' show montosVisiblesProvider;
+import 'package:gravity/diseno/diseno.dart'
+    show
+        Estilo,
+        ModoClaroOscuro,
+        duracionCambioTema,
+        estiloProvider,
+        montosVisiblesProvider,
+        preferenciaClaroOscuroProvider;
 import 'package:gravity/modulos/finanzas/datos/repositorio_memoria.dart';
 import 'package:gravity/modulos/finanzas/estado/proveedores.dart';
 import 'package:gravity/modulos/finanzas/importacion_pdf/errores_pdf.dart';
@@ -34,6 +41,7 @@ import 'package:gravity/nucleo/sesion/servicio_sesion_demostracion.dart';
 import 'package:gravity/nucleo/sesion/sesion.dart';
 
 import '../../../app/ayuda_plataforma.dart';
+import '../../../diseno/bici/ayuda_bici.dart' show todosLosEstilos;
 import '../../../revision_calidad/ayuda_calidad.dart'
     show recolectar;
 import '../ayuda_finanzas.dart';
@@ -537,4 +545,158 @@ void main() {
       expect(find.text(r'-$50.00'), findsWidgets);
     });
   });
+
+  // B-5 (revisión de la Fase 8): la misma pantalla a 360 dp, con letra 2.0, en
+  // los cuatro estilos de día y de noche, con zonas táctiles de 48 dp y la guía
+  // de contraste de Flutter, en cada estado de la pantalla.
+  group('los cuatro estilos, 360 dp, letra 2.0 (B-5)', () {
+    Future<void> estilizar(
+      WidgetTester tester,
+      Estilo estilo,
+      Brightness brillo,
+    ) async {
+      final c = _contenedor(tester);
+      c.read(estiloProvider.notifier).elegir(estilo);
+      c
+          .read(preferenciaClaroOscuroProvider.notifier)
+          .cambiarModo(
+            brillo == Brightness.dark
+                ? ModoClaroOscuro.oscuro
+                : ModoClaroOscuro.claro,
+          );
+      await tester.pump();
+      await tester.pump(duracionCambioTema);
+      await tester.pump(const Duration(seconds: 1));
+    }
+
+    DocumentoDeTexto noReconocido() => DocumentoDeTexto.desdeFragmentos([
+      [
+        FragmentoDeTexto('Otro documento cualquiera', x: 10, y: 10, ancho: 150),
+        for (var i = 0; i < 8; i++)
+          FragmentoDeTexto(
+            'Línea de relleno número $i sin ningún dato del banco',
+            x: 10,
+            y: 50.0 + i * 12,
+            ancho: 260,
+          ),
+      ],
+    ]);
+
+    // Cada estado: cómo se arma el extractor, qué botones deben verse (todos
+    // de 48 dp) y, si lo hay, qué hacer para llegar a él.
+    final estados = <String, _EstadoDePantalla>{
+      'inicial': _EstadoDePantalla(
+        extractor: () => _Extractor(documento: _ficticio()),
+        botones: const ['pdf-elegir'],
+        elegir: false,
+      ),
+      'vista previa con sobregiro': _EstadoDePantalla(
+        extractor: () => _Extractor(documento: _ficticio(importes: _sobregiro)),
+        botones: const ['pdf-guardar', 'pdf-descartar'],
+      ),
+      'no cuadra': _EstadoDePantalla(
+        extractor: () =>
+            _Extractor(documento: _ficticio(importes: {'saldo_total': 1})),
+        botones: const ['pdf-guardar', 'pdf-descartar', 'pdf-capturar-a-mano'],
+      ),
+      'formato no reconocido': _EstadoDePantalla(
+        extractor: () => _Extractor(documento: noReconocido()),
+        botones: const ['pdf-capturar-a-mano', 'pdf-otro'],
+      ),
+      'parece una imagen': _EstadoDePantalla(
+        extractor: () => _Extractor(
+          documento: DocumentoDeTexto.desdeFragmentos([<FragmentoDeTexto>[]]),
+        ),
+        botones: const ['pdf-capturar-a-mano', 'pdf-otro'],
+      ),
+      'error con contraseña': _EstadoDePantalla(
+        extractor: () => _Extractor(
+          error: const ErrorLecturaPdf(CodigosPdf.conContrasena),
+        ),
+        botones: const ['pdf-otro'],
+      ),
+      'con archivo adjunto': _EstadoDePantalla(
+        extractor: () => _Extractor(
+          error: const ErrorLecturaPdf(CodigosPdf.conArchivoAdjunto),
+        ),
+        botones: const ['pdf-otro'],
+      ),
+      'leyendo': _EstadoDePantalla(
+        extractor: () => _Extractor(
+          documento: _ficticio(),
+          espera: Completer<void>().future,
+        ),
+        botones: const ['pdf-cancelar'],
+        leyendo: true,
+      ),
+    };
+
+    for (final estilo in todosLosEstilos) {
+      for (final brillo in Brightness.values) {
+        for (final e in estados.entries) {
+          testWidgets('${estilo.id} ${brillo.name} · ${e.key}', (tester) async {
+            final handle = tester.ensureSemantics();
+            final recolector = await recolectar(() async {
+              await _montar(
+                tester,
+                extractor: e.value.extractor(),
+                escala: 2.0,
+                tamano: const Size(360, 800),
+              );
+              await estilizar(tester, estilo, brillo);
+              await _ir(tester, rutaImportarEstadoCuentaPdf);
+              if (e.value.leyendo) {
+                await tester.tap(_clave('pdf-elegir'));
+                await tester.pump();
+                await tester.pump();
+              } else if (e.value.elegir) {
+                await tester.tap(_clave('pdf-elegir'));
+                await tester.pumpAndSettle();
+              }
+            });
+            expect(
+              recolector.desbordes,
+              isEmpty,
+              reason: '${recolector.desbordes}',
+            );
+            expect(tester.takeException(), isNull);
+            for (final k in e.value.botones) {
+              final boton = _clave(k);
+              expect(boton, findsWidgets, reason: k);
+              await tester.ensureVisible(boton.first);
+              await tester.pump();
+              final tam = tester.getSize(boton.first);
+              expect(tam.height, greaterThanOrEqualTo(48), reason: k);
+              expect(tam.width, greaterThanOrEqualTo(48), reason: k);
+              final r = tester.getRect(boton.first);
+              expect(r.left, greaterThanOrEqualTo(0), reason: k);
+              expect(r.right, lessThanOrEqualTo(360), reason: '$k a 360 dp');
+            }
+            await expectLater(tester, meetsGuideline(textContrastGuideline));
+            await expectLater(tester, meetsGuideline(androidTapTargetGuideline));
+            await expectLater(tester, meetsGuideline(labeledTapTargetGuideline));
+            handle.dispose();
+          });
+        }
+      }
+    }
+  });
+}
+
+class _EstadoDePantalla {
+  _EstadoDePantalla({
+    required this.extractor,
+    required this.botones,
+    this.elegir = true,
+    this.leyendo = false,
+  });
+
+  final _Extractor Function() extractor;
+  final List<String> botones;
+
+  /// Si se toca «Elegir PDF» (y se espera a que termine) para llegar al estado.
+  final bool elegir;
+
+  /// Se queda en «Leyendo…» (la lectura no termina).
+  final bool leyendo;
 }

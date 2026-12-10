@@ -9,6 +9,7 @@ import '../../../app/alimentacion/presupuesto_servidor.dart';
 import '../../../app/sesion_efectiva.dart';
 import '../../../diseno/proveedores.dart' show relojProvider;
 import '../../../nucleo/papa/modo_papa.dart';
+import '../casos_uso/libro_casa.dart';
 import '../casos_uso/menu_en_presupuesto.dart';
 import '../casos_uso/servicio_presupuesto_simple.dart';
 import '../datos/presupuesto_simple.dart';
@@ -82,6 +83,13 @@ final semanaPresupuestoProvider = StateProvider<DateTime>(
   (ref) => dom.lunesDe(ref.read(relojProvider).ahora()),
 );
 
+/// Qué monto se está viendo en la pantalla: `null` = el del hogar; si no, el de
+/// esa persona (el propio, o el de cualquiera si es la cuenta maestra). Al salir
+/// de la pantalla vuelve al del hogar.
+final ambitoPresupuestoProvider = StateProvider.autoDispose<String?>(
+  (_) => null,
+);
+
 /// Contador para volver a pedir datos tras cada cambio.
 final versionPresupuestoProvider = StateProvider<int>((_) => 0);
 
@@ -94,3 +102,36 @@ final vistaPresupuestoProvider = FutureProvider.autoDispose
       ref.watch(versionPresupuestoProvider);
       return ref.watch(servicioPresupuestoSimpleProvider).vista(semana);
     });
+
+/// La vista de una semana del monto de **una persona** (solo lo que ella agregó
+/// y su propio monto). Misma vida que [vistaPresupuestoProvider].
+final vistaPresupuestoDePersonaProvider = FutureProvider.autoDispose
+    .family<VistaPresupuesto, ({DateTime semana, String personaId})>((
+      ref,
+      clave,
+    ) {
+      ref.watch(versionPresupuestoProvider);
+      return ref
+          .watch(servicioPresupuestoSimpleProvider)
+          .vista(clave.semana, personaId: clave.personaId);
+    });
+
+/// El libro de la casa de Alimentación (`ali_ajustes.libro_casa_id`): leerlo,
+/// elegirlo la primera vez que se cierra una compra y cambiarlo. **Es el que
+/// reutiliza Ajustes de Finanzas** para cambiarlo. Solo el dueño lo guarda; la
+/// pareja y la cuenta maestra lo leen.
+final servicioLibroCasaProvider = Provider<ServicioLibroCasa>(
+  (ref) => ServicioLibroCasa(
+    ref.watch(repositorioPresupuestoSimpleProvider).libros,
+    puedeElegir: ref.watch(permisosPresupuestoProvider).puedeElegirLibroDeLaCasa,
+  ),
+);
+
+/// Cómo está el libro de la casa ahora (guardado, único, varios o ninguno), con
+/// los libros compartidos del hogar. Tras cambiarlo, `ref.invalidate` esto.
+final libroCasaProvider = FutureProvider.autoDispose<SituacionLibroCasa>((
+  ref,
+) {
+  ref.watch(versionPresupuestoProvider);
+  return ref.watch(servicioLibroCasaProvider).situacion();
+});

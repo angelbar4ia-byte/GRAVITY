@@ -2,6 +2,9 @@
 -- cambio urgente con su aviso (criterio 4). Hogar Ejemplo; zona America/Mexico_City (UTC-6 en noviembre, sin horario de verano).
 -- Semana de prueba: lunes 9/nov/2026 a domingo 15/nov/2026.
 begin;
+-- Papá conectado en el servidor: estas pruebas ejercen avisos de Papá (libro representado, Cuidados o Alimentación), que desde la
+-- migración 20261173 no se generan con la bandera apagada (sin fila).
+select pruebas.conectar_papa();
 
 create function pg_temp.turno(p_ts text) returns text
 language sql security definer

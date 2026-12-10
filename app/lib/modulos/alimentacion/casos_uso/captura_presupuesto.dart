@@ -93,3 +93,35 @@ String centavosAEditable(int centavos) {
   final resto = (centavos % 100).toString().padLeft(2, '0');
   return '$pesos.$resto';
 }
+
+/// El umbral de «Ya casi» escrito como porcentaje del monto: «10», «7.5»,
+/// «12,25 %». Vacío = `null` (no se manda: el servidor hereda el del monto
+/// anterior, o 10 % la primera vez). Va de 0 % a 50 %, con hasta dos decimales,
+/// y se entiende en **puntos base** (10 % = 1000), sin `double`.
+int? umbralOpcional(String texto) {
+  final t = texto.replaceAll(RegExp(r'[\s%]'), '').replaceAll(',', '.');
+  if (t.isEmpty) return null;
+  final m = RegExp(r'^(\d{1,2})(?:\.(\d{1,2}))?$').firstMatch(t);
+  final fraccion = m?.group(2);
+  final pb = m == null
+      ? null
+      : int.parse(m.group(1)!) * 100 +
+            (fraccion == null ? 0 : int.parse(fraccion.padRight(2, '0')));
+  if (pb == null || pb > dom.maxUmbralCercaPuntosBase) {
+    throw const dom.ErrorPresupuestoSimple(
+      'El umbral de «Ya casi» va de 0 % a 50 % del monto, por ejemplo 10 o '
+      '7.5. Vacío deja el de siempre.',
+    );
+  }
+  return pb;
+}
+
+/// Puntos base como porcentaje editable, sin ceros de sobra: 1000 → «10»,
+/// 750 → «7.5», 1225 → «12.25».
+String puntosBaseAPorcentaje(int puntosBase) {
+  final enteros = puntosBase ~/ 100;
+  final resto = puntosBase % 100;
+  if (resto == 0) return '$enteros';
+  final dec = resto.toString().padLeft(2, '0').replaceAll(RegExp(r'0+$'), '');
+  return '$enteros.$dec';
+}

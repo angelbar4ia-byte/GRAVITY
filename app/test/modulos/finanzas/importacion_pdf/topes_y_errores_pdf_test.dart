@@ -132,8 +132,9 @@ void main() {
     });
 
     test('bytes aleatorios de un flujo comprimido casi nunca se rechazan', () {
-      // 40 archivos de 600 KB de bytes pseudoaleatorios (generador fijo): con
-      // la regla anterior varios traían un /JS por azar; con la exacta, ninguno.
+      // 40 archivos de 600 KB de bytes pseudoaleatorios (generador fijo, el
+      // resultado no cambia entre corridas): el azar casi nunca arma un nombre
+      // /JS completo (cae en uno de cada ~440 archivos de 600 KB).
       final azar = Random(20261211);
       var rechazados = 0;
       for (var k = 0; k < 40; k++) {

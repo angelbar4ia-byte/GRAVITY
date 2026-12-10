@@ -114,10 +114,11 @@ class ElementosActivosEncontrados {
 /// nombre **completo**: `/JSON`, `/Launcher` o `/EmbeddedFiles` (el árbol de
 /// nombres del catálogo) no cuentan. Una sola pasada, de tiempo lineal.
 ///
-/// Los bytes de un flujo comprimido son aleatorios: con la regla anterior (el
-/// nombre terminaba en cualquier byte que no fuera letra o dígito) un estado de
-/// cuenta con un logotipo podía traer `/JS` por azar y se rechazaba por error;
-/// con el final de nombre exacto eso ocurre unas doce veces menos.
+/// Los bytes de un flujo comprimido parecen aleatorios: con la regla anterior
+/// (el nombre terminaba en cualquier byte que no fuera letra o dígito) un
+/// archivo con imágenes tenía una probabilidad pequeña pero real de traer
+/// `/JS` por azar (del orden de 1 % por cada 200 KB de datos comprimidos) y se
+/// rechazaba por error; con el final de nombre exacto es unas doce veces menor.
 ElementosActivosEncontrados buscarElementosActivos(Uint8List bytes) {
   final n = bytes.length;
   var codigo = false;

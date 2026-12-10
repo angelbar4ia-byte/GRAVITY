@@ -20,7 +20,10 @@ library;
 
 import 'package:alimentacion_dominio/alimentacion_dominio.dart' as dom;
 
+import 'libro_casa.dart';
 import 'modelos.dart' show CuentaPago;
+
+export 'libro_casa.dart' show LibroCasaAlimentacion;
 
 /// Lo que aporta el menú por ingrediente a una semana. En el monto del hogar
 /// restan el menú de la casa, el del dueño y el de la pareja; **el de Papá
@@ -77,12 +80,20 @@ class ResumenPresupuesto {
     required this.lista,
     this.menu = MenuEnPresupuesto.vacio,
     this.umbralCercaPuntosBase = dom.umbralCercaPorOmision,
+    this.personaId,
   });
 
   /// Solo la lista simple (monto, gastado, por comprar y sin precio).
   final dom.ResumenSemana lista;
   final MenuEnPresupuesto menu;
+
+  /// Umbral de «Ya casi» con el que se calcula [estado] (puntos base del
+  /// monto; 1000 = 10 %). Es el del monto vigente: se hereda con él.
   final int umbralCercaPuntosBase;
+
+  /// `null`: resumen del hogar. Si no, el de esa persona (solo lo que ella
+  /// agregó y su propio monto).
+  final String? personaId;
 
   DateTime get semana => lista.semana;
   int? get montoCentavos => lista.montoCentavos;
@@ -122,14 +133,6 @@ class ResumenPresupuesto {
   );
 }
 
-/// Libro compartido de la casa (`ali_ajustes.libro_casa_id`) donde se registra
-/// el gasto de la compra. Solo nombre: nunca saldos.
-class LibroCasaAlimentacion {
-  const LibroCasaAlimentacion({required this.id, required this.nombre});
-  final String id;
-  final String nombre;
-}
-
 /// El gasto de un lote de compras que se registró en el libro de la casa.
 class MovimientoLoteRegistrado {
   const MovimientoLoteRegistrado({
@@ -151,19 +154,25 @@ abstract interface class RepositorioPresupuestoSimple {
   /// `false` donde no hay servidor todavía (sesión real sin repositorio).
   bool get disponible;
 
-  /// Montos fijados del hogar (tabla `ali_presupuesto_semanal`; la RLS se los
-  /// oculta al familiar).
-  Future<List<dom.MontoSemanal>> montos();
+  /// Montos fijados (tabla `ali_presupuesto_semanal`; la RLS se los oculta al
+  /// familiar). Sin [personaId], los del **hogar**; con él, los **propios** de
+  /// esa persona (solo los ve ella y la cuenta maestra).
+  Future<List<dom.MontoSemanal>> montos({String? personaId});
+
+  /// Personas con un monto propio fijado (para que la cuenta maestra sepa de
+  /// quién puede leer uno). Dueño y pareja solo ven el suyo.
+  Future<Set<String>> personasConMonto();
 
   /// Renglones de la lista (tabla `ali_lista_simple`, de todas las semanas).
   Future<List<dom.ItemLista>> items();
 
   /// `ali_resumen_presupuesto_simple`: con cifras (dueño, pareja y maestra).
-  Future<ResumenPresupuesto> resumen(DateTime semana);
+  /// Con [personaId], el de esa persona (solo lo que ella agregó y su monto).
+  Future<ResumenPresupuesto> resumen(DateTime semana, {String? personaId});
 
   /// `ali_estado_presupuesto_simple`: solo «Cabe / Ya casi / Se pasó», sin
-  /// monto ni restante. Lo puede pedir también el familiar.
-  Future<dom.EstadoPresupuesto> estado(DateTime semana);
+  /// monto ni restante. Lo puede pedir también el familiar, pero solo del hogar.
+  Future<dom.EstadoPresupuesto> estado(DateTime semana, {String? personaId});
 
   /// Nombres de las personas del hogar por id (solo para «Agregó Ana»).
   Future<Map<String, String>> nombresDePersonas();
@@ -172,12 +181,20 @@ abstract interface class RepositorioPresupuestoSimple {
   /// menú».
   Future<List<String>> nombresDelMenu(DateTime semana);
 
-  /// `ali_fijar_monto_semanal`: fija o reemplaza el monto desde [semana].
-  Future<void> fijarMonto(DateTime semana, int centavos);
+  /// `ali_fijar_monto_semanal`: fija o reemplaza el monto desde [semana]. Con
+  /// [personaId] es el monto **propio** de esa persona (solo ella lo fija).
+  /// [umbralCercaPuntosBase] es el umbral de «Ya casi» (0 a 5,000 puntos base;
+  /// 1000 = 10 %); sin él, se hereda el del monto anterior.
+  Future<void> fijarMonto(
+    DateTime semana,
+    int centavos, {
+    String? personaId,
+    int? umbralCercaPuntosBase,
+  });
 
   /// `ali_quitar_monto_semanal`: quita el monto fijado en [semana] (hoy o
-  /// futura). `false` si no había.
-  Future<bool> quitarMonto(DateTime semana);
+  /// futura), del hogar o de [personaId]. `false` si no había.
+  Future<bool> quitarMonto(DateTime semana, {String? personaId});
 
   /// `ali_agregar_item_simple`: idempotente por [id] (lo genera el
   /// dispositivo). Quién lo agregó lo pone el servidor.
@@ -213,12 +230,18 @@ abstract interface class RepositorioPresupuestoSimple {
   /// `ali_regresar_item_simple`: regresa un comprado a pendiente.
   Future<dom.ItemLista> regresar(String id);
 
-  /// El libro compartido de la casa, o `null` si el dueño no lo ha elegido.
+  /// El libro de la casa: leerlo, ver los compartidos y guardarlo
+  /// (`ali_ajustes.libro_casa_id`). El servicio del libro es el mismo que usa
+  /// Ajustes de Finanzas.
+  RepositorioLibroCasa get libros;
+
+  /// El libro compartido de la casa, o `null` si todavía no se ha guardado.
   Future<LibroCasaAlimentacion?> libroDeLaCasa();
 
   /// Cuentas de pago que se ofrecen para el gasto de la casa (la de omisión
-  /// viene marcada). Solo nombres.
-  Future<List<CuentaPago>> cuentasDePagoCasa();
+  /// viene marcada). Solo nombres. Sin [libroId], las del libro guardado; con
+  /// él, las de ese libro (para ofrecerlas antes de guardar la elección).
+  Future<List<CuentaPago>> cuentasDePagoCasa({String? libroId});
 
   /// `ali_registrar_lote_simple`: cierra la compra en UNA transacción del
   /// servidor: inserta el **un solo** gasto de Alimentación en el libro de la
@@ -261,31 +284,43 @@ class RepositorioPresupuestoSimpleSinServidor
   bool get disponible => false;
 
   @override
-  Future<List<dom.MontoSemanal>> montos() async => const [];
+  Future<List<dom.MontoSemanal>> montos({String? personaId}) async =>
+      const [];
+  @override
+  Future<Set<String>> personasConMonto() async => const {};
   @override
   Future<List<dom.ItemLista>> items() async => const [];
   @override
-  Future<ResumenPresupuesto> resumen(DateTime semana) async =>
-      ResumenPresupuesto(
-        lista: dom.resumenDeSemana(
-          items: const [],
-          montos: const [],
-          semana: semana,
-          hoy: semana,
-        ),
-      );
+  Future<ResumenPresupuesto> resumen(
+    DateTime semana, {
+    String? personaId,
+  }) async => ResumenPresupuesto(
+    lista: dom.resumenDeSemana(
+      items: const [],
+      montos: const [],
+      semana: semana,
+      hoy: semana,
+    ),
+    personaId: personaId,
+  );
   @override
-  Future<dom.EstadoPresupuesto> estado(DateTime semana) async =>
-      dom.EstadoPresupuesto.sinMonto;
+  Future<dom.EstadoPresupuesto> estado(
+    DateTime semana, {
+    String? personaId,
+  }) async => dom.EstadoPresupuesto.sinMonto;
   @override
   Future<Map<String, String>> nombresDePersonas() async => const {};
   @override
   Future<List<String>> nombresDelMenu(DateTime semana) async => const [];
   @override
-  Future<void> fijarMonto(DateTime semana, int centavos) =>
-      throw const dom.ErrorPresupuestoSimple(_mensaje);
+  Future<void> fijarMonto(
+    DateTime semana,
+    int centavos, {
+    String? personaId,
+    int? umbralCercaPuntosBase,
+  }) => throw const dom.ErrorPresupuestoSimple(_mensaje);
   @override
-  Future<bool> quitarMonto(DateTime semana) =>
+  Future<bool> quitarMonto(DateTime semana, {String? personaId}) =>
       throw const dom.ErrorPresupuestoSimple(_mensaje);
   @override
   Future<dom.ItemLista> agregar({
@@ -318,9 +353,12 @@ class RepositorioPresupuestoSimpleSinServidor
   Future<dom.ItemLista> regresar(String id) =>
       throw const dom.ErrorPresupuestoSimple(_mensaje);
   @override
+  RepositorioLibroCasa get libros => const RepositorioLibroCasaSinServidor();
+  @override
   Future<LibroCasaAlimentacion?> libroDeLaCasa() async => null;
   @override
-  Future<List<CuentaPago>> cuentasDePagoCasa() async => const [];
+  Future<List<CuentaPago>> cuentasDePagoCasa({String? libroId}) async =>
+      const [];
   @override
   Future<bool> registrarLote({
     required String movimientoId,
@@ -337,6 +375,10 @@ class RepositorioPresupuestoSimpleSinServidor
 
 /// Servidor en memoria: las reglas del servidor con el dominio. Empieza vacío;
 /// las pruebas lo llenan.
+///
+/// Aproximación (el servidor manda): el **menú por ingrediente** no se reparte
+/// por persona aquí; el resumen de una persona solo suma lo que ella agregó a la
+/// lista. Con Supabase, el servidor suma además la lista de menú de su cuenta.
 class RepositorioPresupuestoSimpleEnMemoria
     implements RepositorioPresupuestoSimple {
   RepositorioPresupuestoSimpleEnMemoria({
@@ -344,24 +386,36 @@ class RepositorioPresupuestoSimpleEnMemoria
     String Function()? personaActual,
     FuenteMenuPresupuesto? menu,
     Map<String, String>? nombres,
-    this.umbralCercaPuntosBase = dom.umbralCercaPorOmision,
-    this.libroCasa,
+    LibroCasaAlimentacion? libroCasa,
+    List<LibroCasaAlimentacion>? librosCompartidos,
     this.cuentasPago = const [],
   }) : _ahora = ahora ?? DateTime.now,
        _persona = personaActual ?? (() => 'persona'),
        _menu = menu ?? const FuenteMenuPresupuestoVacia(),
-       nombres = nombres ?? {};
+       nombres = nombres ?? {},
+       _libros = RepositorioLibroCasaEnMemoria(
+         libroElegido: libroCasa,
+         compartidosDelHogar: librosCompartidos,
+       );
 
   final DateTime Function() _ahora;
   final String Function() _persona;
   final FuenteMenuPresupuesto _menu;
-  final int umbralCercaPuntosBase;
+  final RepositorioLibroCasaEnMemoria _libros;
 
   /// Personas del hogar por id (las pruebas la llenan).
   final Map<String, String> nombres;
 
   /// Libro de la casa elegido; `null` = todavía no hay.
-  LibroCasaAlimentacion? libroCasa;
+  LibroCasaAlimentacion? get libroCasa => _libros.libroElegido;
+  set libroCasa(LibroCasaAlimentacion? v) => _libros.libroElegido = v;
+
+  /// Libros compartidos del hogar entre los que se puede elegir (pruebas).
+  List<LibroCasaAlimentacion> get librosCompartidos =>
+      _libros.compartidosDelHogar;
+
+  @override
+  RepositorioLibroCasaEnMemoria get libros => _libros;
 
   /// Cuentas de pago que ofrece el libro de la casa.
   List<CuentaPago> cuentasPago;
@@ -383,30 +437,49 @@ class RepositorioPresupuestoSimpleEnMemoria
   bool get disponible => true;
 
   @override
-  Future<List<dom.MontoSemanal>> montos() async => List.of(_montos);
+  Future<List<dom.MontoSemanal>> montos({String? personaId}) async => [
+    for (final m in _montos)
+      if (m.personaId == personaId) m,
+  ];
+
+  @override
+  Future<Set<String>> personasConMonto() async => {
+    for (final m in _montos)
+      if (m.personaId != null) m.personaId!,
+  };
 
   @override
   Future<List<dom.ItemLista>> items() async => List.of(_items);
 
   @override
-  Future<ResumenPresupuesto> resumen(DateTime semana) async {
+  Future<ResumenPresupuesto> resumen(
+    DateTime semana, {
+    String? personaId,
+  }) async {
     final lunes = dom.lunesDe(semana);
+    final lista = dom.resumenDeSemana(
+      items: _items,
+      montos: _montos,
+      semana: lunes,
+      hoy: _ahora(),
+      personaId: personaId,
+    );
     return ResumenPresupuesto(
-      lista: dom.resumenDeSemana(
-        items: _items,
-        montos: _montos,
-        semana: lunes,
-        hoy: _ahora(),
-        umbralCercaPuntosBase: umbralCercaPuntosBase,
-      ),
-      menu: await _menu.deSemana(lunes),
-      umbralCercaPuntosBase: umbralCercaPuntosBase,
+      lista: lista,
+      // El menú por ingrediente solo se suma al monto del hogar (ver arriba).
+      menu: personaId == null
+          ? await _menu.deSemana(lunes)
+          : MenuEnPresupuesto.vacio,
+      umbralCercaPuntosBase: lista.umbralCercaPuntosBase,
+      personaId: personaId,
     );
   }
 
   @override
-  Future<dom.EstadoPresupuesto> estado(DateTime semana) async =>
-      (await resumen(semana)).estado;
+  Future<dom.EstadoPresupuesto> estado(
+    DateTime semana, {
+    String? personaId,
+  }) async => (await resumen(semana, personaId: personaId)).estado;
 
   @override
   Future<Map<String, String>> nombresDePersonas() async => Map.of(nombres);
@@ -416,15 +489,39 @@ class RepositorioPresupuestoSimpleEnMemoria
       (await _menu.deSemana(dom.lunesDe(semana))).nombres;
 
   @override
-  Future<void> fijarMonto(DateTime semana, int centavos) async {
-    final m = dom.MontoSemanal(semana: semana, centavos: centavos);
+  Future<void> fijarMonto(
+    DateTime semana,
+    int centavos, {
+    String? personaId,
+    int? umbralCercaPuntosBase,
+  }) async {
+    if (personaId != null && personaId != _persona()) {
+      throw const dom.ErrorPresupuestoSimple(
+        'El monto de una persona solo lo fija ella.',
+      );
+    }
+    final lunes = dom.lunesDe(semana);
+    // El umbral se hereda con el monto: el de esa semana, si no el del último
+    // monto anterior del mismo ámbito, si no 10 %.
+    final heredado = dom.umbralVigente(_montos, lunes, personaId: personaId);
+    final m = dom.MontoSemanal(
+      semana: semana,
+      centavos: centavos,
+      personaId: personaId,
+      umbralCercaPuntosBase: umbralCercaPuntosBase ?? heredado,
+    );
     _montos
-      ..removeWhere((x) => x.semana == m.semana)
+      ..removeWhere((x) => x.semana == m.semana && x.personaId == personaId)
       ..add(m);
   }
 
   @override
-  Future<bool> quitarMonto(DateTime semana) async {
+  Future<bool> quitarMonto(DateTime semana, {String? personaId}) async {
+    if (personaId != null && personaId != _persona()) {
+      throw const dom.ErrorPresupuestoSimple(
+        'El monto de una persona solo lo quita ella.',
+      );
+    }
     if (!dom.esLunes(semana)) {
       throw const dom.ErrorPresupuestoSimple('La semana empieza en lunes.');
     }
@@ -435,7 +532,7 @@ class RepositorioPresupuestoSimpleEnMemoria
       );
     }
     final antes = _montos.length;
-    _montos.removeWhere((x) => x.semana == lunes);
+    _montos.removeWhere((x) => x.semana == lunes && x.personaId == personaId);
     return _montos.length != antes;
   }
 
@@ -541,7 +638,8 @@ class RepositorioPresupuestoSimpleEnMemoria
   Future<LibroCasaAlimentacion?> libroDeLaCasa() async => libroCasa;
 
   @override
-  Future<List<CuentaPago>> cuentasDePagoCasa() async => List.of(cuentasPago);
+  Future<List<CuentaPago>> cuentasDePagoCasa({String? libroId}) async =>
+      List.of(cuentasPago);
 
   @override
   Future<bool> registrarLote({

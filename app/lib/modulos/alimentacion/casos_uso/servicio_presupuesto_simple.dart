@@ -22,6 +22,7 @@ import 'package:uuid/uuid.dart';
 import '../../../nucleo/contratos/roles.dart';
 import '../datos/modelos.dart' show CuentaPago;
 import '../datos/presupuesto_simple.dart';
+import 'libro_casa.dart';
 import 'servicio_alimentacion.dart' show PermisoDenegado;
 
 /// Cuenta de Alimentación que corresponde a un rol (misma idea que
@@ -38,6 +39,26 @@ dom.CuentaAlimentacion cuentaAlimentacionDe(Rol rol, {bool esMaestra = false}) =
       Rol.casa => dom.CuentaAlimentacion.casa,
     };
 
+/// A quién pertenece el monto que se está viendo: al **hogar** o a una persona.
+class AmbitoPresupuesto {
+  const AmbitoPresupuesto({required this.personaId, required this.etiqueta});
+
+  /// `null`: el monto del hogar.
+  final String? personaId;
+
+  /// «Del hogar», «Mío» o el nombre de la persona (cuenta maestra).
+  final String etiqueta;
+
+  @override
+  bool operator ==(Object other) =>
+      other is AmbitoPresupuesto &&
+      other.personaId == personaId &&
+      other.etiqueta == etiqueta;
+
+  @override
+  int get hashCode => Object.hash(personaId, etiqueta);
+}
+
 /// Todo lo que pinta la pantalla de una semana.
 class VistaPresupuesto {
   const VistaPresupuesto({
@@ -52,7 +73,28 @@ class VistaPresupuesto {
     required this.lote,
     required this.tieneMontoPropio,
     required this.puedeQuitarMonto,
+    this.personaId,
+    this.ambitos = const [],
+    this.puedeFijarMontoAqui = false,
+    this.esMio = false,
   });
+
+  /// `null`: la vista del **hogar** (todo lo agregado y el monto del hogar). Si
+  /// no, la de esa persona: solo lo que ella agregó y su propio monto.
+  final String? personaId;
+
+  /// El monto que se ve es el **propio** de quien usa la app.
+  final bool esMio;
+
+  /// Los montos que esta cuenta puede ver (el del hogar primero). Con uno solo,
+  /// no se ofrece elegir.
+  final List<AmbitoPresupuesto> ambitos;
+
+  /// Esta cuenta puede fijar o quitar el monto que se está viendo.
+  final bool puedeFijarMontoAqui;
+
+  /// Es la vista de una persona y no la del hogar.
+  bool get esDePersona => personaId != null;
 
   /// Lunes de la semana.
   final DateTime semana;
@@ -85,6 +127,11 @@ class VistaPresupuesto {
   final bool puedeQuitarMonto;
 
   bool get hayCifras => resumen != null;
+
+  /// Umbral de «Ya casi» (puntos base del monto) del monto que se ve; 10 % si
+  /// no hay cifras.
+  int get umbralCercaPuntosBase =>
+      resumen?.umbralCercaPuntosBase ?? dom.umbralCercaPorOmision;
 
   /// Hay productos pendientes o comprados en la semana.
   bool get tieneProductos => lista.isNotEmpty;
@@ -144,11 +191,35 @@ class ResultadoRegistroLote {
 
 /// Lo que se necesita para ofrecer el cierre de la compra.
 class OpcionesCierreCompra {
-  const OpcionesCierreCompra({required this.libro, required this.cuentas});
+  const OpcionesCierreCompra({
+    required this.libro,
+    required this.cuentas,
+    this.situacion,
+  });
 
-  /// `null`: el dueño todavía no elige el libro de la casa.
+  /// El libro con el que se cerraría: el guardado, o el único compartido del
+  /// hogar. `null` si hay que elegirlo (varios) o no hay ninguno.
   final LibroCasaAlimentacion? libro;
+
+  /// Cuentas de pago de [libro] (vacío mientras no se elija el libro).
   final List<CuentaPago> cuentas;
+
+  /// Cómo está el libro de la casa (guardado, único, varios, ninguno).
+  final SituacionLibroCasa? situacion;
+
+  /// Hay varios libros compartidos y todavía no se eligió el de la casa.
+  bool get hayQueElegirLibro => situacion?.hayQueElegir ?? false;
+
+  /// Los libros entre los que se elige (con varios).
+  List<LibroCasaAlimentacion> get librosPorElegir =>
+      situacion?.opciones ?? const [];
+
+  /// Esta cuenta puede dejar guardado el libro de la casa (solo el dueño).
+  bool get puedeGuardarLibro => situacion?.puedeElegir ?? true;
+
+  /// El libro se guardará al cerrar esta compra (no estaba guardado todavía).
+  bool get seGuardaAlCerrar =>
+      situacion != null && situacion!.estado != EstadoLibroCasa.elegido;
 }
 
 class ServicioPresupuestoSimple {
@@ -163,6 +234,13 @@ class ServicioPresupuestoSimple {
 
   final RepositorioPresupuestoSimple _repo;
   final dom.PermisosPresupuestoSimple permisos;
+
+  /// El libro de la casa de esta cuenta: leerlo, elegirlo la primera vez y
+  /// cambiarlo. Es el mismo servicio que usa Ajustes de Finanzas.
+  late final ServicioLibroCasa libroCasa = ServicioLibroCasa(
+    _repo.libros,
+    puedeElegir: permisos.puedeElegirLibroDeLaCasa,
+  );
 
   /// Persona que usa la app ahora (para «solo lo mío»).
   final String personaId;
@@ -193,30 +271,81 @@ class ServicioPresupuestoSimple {
     return lunes.isBefore(semanaDeHoy) ? semanaDeHoy : lunes;
   }
 
-  Future<VistaPresupuesto> vista(DateTime semana) async {
+  /// Los montos que esta cuenta puede ver: el del hogar y, según la cuenta, el
+  /// propio (dueño y pareja) o los de las personas que tienen uno (cuenta
+  /// maestra, solo lectura). El familiar solo ve el indicador del hogar.
+  Future<List<AmbitoPresupuesto>> ambitos() async {
+    final r = <AmbitoPresupuesto>[
+      const AmbitoPresupuesto(personaId: null, etiqueta: 'Del hogar'),
+    ];
+    if (!permisos.puedeVerCifras) return r;
+    if (permisos.puedeFijarMonto) {
+      // Dueño y pareja: «Mío». Sin saber quién es, no hay monto propio.
+      if (personaId.isNotEmpty) {
+        r.add(AmbitoPresupuesto(personaId: personaId, etiqueta: 'Mío'));
+      }
+      return r;
+    }
+    // Cuenta maestra: el de cada persona que tiene uno, en solo lectura.
+    final nombres = await _repo.nombresDePersonas();
+    final con = (await _repo.personasConMonto()).toList()
+      ..sort(
+        (a, b) => (nombres[a] ?? a).compareTo(nombres[b] ?? b),
+      );
+    for (final id in con) {
+      r.add(
+        AmbitoPresupuesto(
+          personaId: id,
+          etiqueta: nombres[id] ?? 'Alguien del hogar',
+        ),
+      );
+    }
+    return r;
+  }
+
+  /// La vista de [semana] del hogar o, con [personaId], la de esa persona
+  /// (solo lo que ella agregó y su propio monto). Dueño y pareja piden la
+  /// propia; la cuenta maestra, la de cualquiera; los demás, solo el hogar.
+  Future<VistaPresupuesto> vista(DateTime semana, {String? personaId}) async {
     _exigir(permisos.puedeVerLista);
+    if (personaId != null) {
+      _exigir(permisos.puedeVerMontoDePersona(personaId, this.personaId));
+    }
     final lunes = dom.lunesDe(semana);
     final hoy = _ahora();
-    final items = await _repo.items();
+    final todos = await _repo.items();
+    final items = personaId == null
+        ? todos
+        : [
+            for (final i in todos)
+              if (i.agregadoPorId == personaId) i,
+          ];
     final lista = dom.listaDeSemana(items, semana: lunes, hoy: hoy);
     ResumenPresupuesto? resumen;
     final dom.EstadoPresupuesto estado;
     var propio = false;
     if (permisos.puedeVerCifras) {
-      resumen = await _repo.resumen(lunes);
+      resumen = await _repo.resumen(lunes, personaId: personaId);
       estado = resumen.estado;
-      propio = (await _repo.montos()).any((m) => m.semana == lunes);
+      propio = (await _repo.montos(
+        personaId: personaId,
+      )).any((m) => m.semana == lunes);
     } else {
       estado = await _repo.estado(lunes);
     }
-    final puedeRegistrar = permisos.puedeMarcarComprado;
+    // El cierre de la compra es del hogar: no se ofrece en la vista de una
+    // persona (cerraría solo lo que ella agregó, y el gasto es de todos).
+    final puedeRegistrar = permisos.puedeMarcarComprado && personaId == null;
+    final fija = personaId == null
+        ? permisos.puedeFijarMonto
+        : permisos.puedeFijarMontoDePersona(personaId, this.personaId);
     return VistaPresupuesto(
       semana: lunes,
       esSemanaActual: lunes == dom.lunesDe(hoy),
       estado: estado,
       resumen: resumen,
       lista: lista,
-      aportes: permisos.puedeVerCifras
+      aportes: permisos.puedeVerCifras && personaId == null
           ? dom.aportesPorPersona([for (final e in lista) e.item])
           : const [],
       nombres: await _repo.nombresDePersonas(),
@@ -230,8 +359,11 @@ class ServicioPresupuestoSimple {
             if (e.item.comprado) e.item,
       ]),
       tieneMontoPropio: propio,
-      puedeQuitarMonto:
-          permisos.puedeFijarMonto && propio && !lunes.isBefore(semanaDeHoy),
+      puedeQuitarMonto: fija && propio && !lunes.isBefore(semanaDeHoy),
+      personaId: personaId,
+      esMio: personaId != null && personaId == this.personaId,
+      ambitos: await ambitos(),
+      puedeFijarMontoAqui: fija,
     );
   }
 
@@ -282,24 +414,49 @@ class ServicioPresupuestoSimple {
 
   // --- Monto semanal --------------------------------------------------------
 
-  /// Fija o reemplaza el monto desde [semana] (dueño y pareja).
-  Future<void> fijarMonto(DateTime semana, int centavos) async {
-    _exigir(permisos.puedeFijarMonto);
-    final m = dom.MontoSemanal(semana: dom.lunesDe(semana), centavos: centavos);
-    await _repo.fijarMonto(m.semana, m.centavos);
+  /// Fija o reemplaza el monto desde [semana]: el del hogar (dueño y pareja) o,
+  /// con [personaId], el **propio** (solo la persona misma, dueño o pareja).
+  /// [umbralCercaPuntosBase] es el umbral de «Ya casi» (0 a 5,000 puntos base;
+  /// 1000 = 10 %); sin él, se hereda el del monto anterior (10 % la primera
+  /// vez).
+  Future<void> fijarMonto(
+    DateTime semana,
+    int centavos, {
+    String? personaId,
+    int? umbralCercaPuntosBase,
+  }) async {
+    _exigir(_puedeFijar(personaId));
+    final m = dom.MontoSemanal(
+      semana: dom.lunesDe(semana),
+      centavos: centavos,
+      personaId: personaId,
+      umbralCercaPuntosBase:
+          umbralCercaPuntosBase ?? dom.umbralCercaPorOmision,
+    );
+    await _repo.fijarMonto(
+      m.semana,
+      m.centavos,
+      personaId: personaId,
+      umbralCercaPuntosBase: umbralCercaPuntosBase,
+    );
   }
 
-  /// Quita el monto fijado en [semana]: solo hoy o una futura (la pasada ya se
-  /// vio). Devuelve `false` si esa semana no tenía uno propio.
-  Future<bool> quitarMonto(DateTime semana) async {
-    _exigir(permisos.puedeFijarMonto);
+  bool _puedeFijar(String? personaId) => personaId == null
+      ? permisos.puedeFijarMonto
+      : permisos.puedeFijarMontoDePersona(personaId, this.personaId);
+
+  /// Quita el monto fijado en [semana] (del hogar o el propio): solo hoy o una
+  /// futura (la pasada ya se vio). Devuelve `false` si esa semana no tenía uno
+  /// propio.
+  Future<bool> quitarMonto(DateTime semana, {String? personaId}) async {
+    _exigir(_puedeFijar(personaId));
     final lunes = dom.lunesDe(semana);
     if (lunes.isBefore(semanaDeHoy)) {
       throw const dom.ErrorPresupuestoSimple(
         'Una semana pasada no se quita: para corregirla, fija otro monto.',
       );
     }
-    return _repo.quitarMonto(lunes);
+    return _repo.quitarMonto(lunes, personaId: personaId);
   }
 
   // --- Lista ----------------------------------------------------------------
@@ -415,13 +572,28 @@ class ServicioPresupuestoSimple {
 
   // --- Cierre de la compra (sección 4, opción B) ---------------------------------
 
-  /// Libro de la casa y cuentas de pago para ofrecer el cierre.
+  /// Libro de la casa y cuentas de pago para ofrecer el cierre. Con un único
+  /// libro compartido se usa ese; con varios, [OpcionesCierreCompra.libro] es
+  /// `null` hasta que la persona elija (se ofrecen en
+  /// [OpcionesCierreCompra.librosPorElegir] y sus cuentas con [cuentasDeLibro]).
   Future<OpcionesCierreCompra> opcionesDeCierre() async {
     _exigir(permisos.puedeMarcarComprado);
+    final sit = await libroCasa.situacion();
+    final libro = sit.libro;
     return OpcionesCierreCompra(
-      libro: await _repo.libroDeLaCasa(),
-      cuentas: await _repo.cuentasDePagoCasa(),
+      libro: libro,
+      cuentas: libro == null
+          ? const []
+          : await _repo.cuentasDePagoCasa(libroId: libro.id),
+      situacion: sit,
     );
+  }
+
+  /// Cuentas de pago de [libroId] (un libro compartido del hogar), para ofrecer
+  /// la cuenta antes de que la elección del libro quede guardada.
+  Future<List<CuentaPago>> cuentasDeLibro(String libroId) async {
+    _exigir(permisos.puedeMarcarComprado);
+    return _repo.cuentasDePagoCasa(libroId: libroId);
   }
 
   /// Registra **un solo** gasto de Alimentación en el libro compartido de la
@@ -430,6 +602,10 @@ class ServicioPresupuestoSimple {
   /// (`ali_registrar_lote_simple`): o quedan el gasto y el vínculo, o nada.
   /// Solo después de que la persona confirma; nunca se llama sola al marcar
   /// comprado.
+  ///
+  /// [libroId] es el libro que la persona eligió cuando el hogar tiene varios
+  /// libros compartidos y todavía no hay uno guardado; con uno solo o ya
+  /// guardado se ignora.
   ///
   /// [confirmado] es el lote que la persona vio en la confirmación: se manda su
   /// total como el importe esperado y, si desde entonces la lista cambió (otro
@@ -442,6 +618,7 @@ class ServicioPresupuestoSimple {
     required DateTime semana,
     required String cuentaPagoId,
     required dom.LotePorRegistrar confirmado,
+    String? libroId,
   }) async {
     _exigir(permisos.puedeMarcarComprado);
     if (cuentaPagoId.trim().isEmpty) {
@@ -449,12 +626,10 @@ class ServicioPresupuestoSimple {
         'Elige con qué cuenta se pagó la compra.',
       );
     }
-    if (await _repo.libroDeLaCasa() == null) {
-      throw const dom.ErrorPresupuestoSimple(
-        'Todavía no hay un libro de la casa elegido. El dueño lo elige en '
-        'Finanzas.',
-      );
-    }
+    // El libro de la casa: el guardado; el único compartido, que se guarda; o
+    // el que la persona eligió ([libroId]) entre varios, que se guarda. Sin
+    // esto el servidor no cierra la compra (`AL007`).
+    await libroCasa.usarParaLaCompra(libroId: libroId);
     final lunes = dom.lunesDe(semana);
     final ahora = _ahora();
     final lote = dom.lotePorRegistrar([

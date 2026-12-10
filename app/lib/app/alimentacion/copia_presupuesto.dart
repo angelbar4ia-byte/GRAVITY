@@ -34,16 +34,19 @@ class DatosCopiaPresupuesto {
   /// Filas de `ali_lista_simple` tal como las devolvió el servidor.
   List<Map<String, Object?>> items;
 
-  /// Filas de `ali_presupuesto_semanal` del hogar (sin las de una persona).
+  /// Filas de `ali_presupuesto_semanal` que la persona puede leer: las del
+  /// hogar y, si es dueño o pareja, las suyas; la cuenta maestra lee también
+  /// las de otras personas (cada fila trae su `persona_id` y su umbral).
   List<Map<String, Object?>> montos;
 
   /// Personas del hogar por id (solo para «Agregó Ana»).
   Map<String, String> nombres;
 
-  /// Último resumen con cifras por semana (`aaaa-mm-dd`).
+  /// Último resumen con cifras por semana: `aaaa-mm-dd` para el hogar y
+  /// `aaaa-mm-dd@<persona>` para el monto de una persona.
   final Map<String, Map<String, Object?>> resumenes;
 
-  /// Último indicador por semana.
+  /// Último indicador por semana (misma clave que [resumenes]).
   final Map<String, String> estados;
 }
 
@@ -140,11 +143,21 @@ class CopiaLocalPresupuesto {
       final recortados = items.length > topeDeRenglones
           ? items.sublist(items.length - topeDeRenglones)
           : items;
-      List<MapEntry<String, T>> ultimas<T>(Map<String, T> m) =>
-          (m.entries.toList()..sort((a, b) => a.key.compareTo(b.key)))
-              .reversed
-              .take(semanasRecordadas)
-              .toList();
+      // Las últimas semanas de CADA ámbito (el hogar y cada persona), para que
+      // ver el monto propio no empuje fuera el resumen del hogar.
+      List<MapEntry<String, T>> ultimas<T>(Map<String, T> m) {
+        final porAmbito = <String, List<MapEntry<String, T>>>{};
+        for (final e in m.entries) {
+          final i = e.key.indexOf('@');
+          porAmbito.putIfAbsent(i < 0 ? '' : e.key.substring(i), () => []).add(e);
+        }
+        return [
+          for (final lista in porAmbito.values)
+            ...(lista..sort((a, b) => a.key.compareTo(b.key)))
+                .reversed
+                .take(semanasRecordadas),
+        ];
+      }
       await _almacen.escribir(
         _clave,
         jsonEncode({

@@ -1,6 +1,9 @@
 -- Cuidados (Fase 5): dar de baja a un cuidador corta su acceso al instante (spec 5 §5, criterio 5); lo que registró queda con su
 -- nombre en la bitácora. Hogar Ejemplo: Diana (cuidadora) y Carla (hermana).
 begin;
+-- Papá conectado en el servidor: estas pruebas ejercen avisos de Papá (libro representado, Cuidados o Alimentación), que desde la
+-- migración 20261173 no se generan con la bandera apagada (sin fila).
+select pruebas.conectar_papa();
 
 -- Antes de la baja: Diana trabaja, tiene un aviso pendiente y escribe cosas.
 select pruebas.como('ana@ejemplo.test');

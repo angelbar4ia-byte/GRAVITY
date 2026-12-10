@@ -1,5 +1,8 @@
 -- Vista temporal de Finanzas de Papá para el familiar (D24): pedir, autorizar 30 min, cancelar, vencer; bitácora sin montos.
 begin;
+-- Papá conectado en el servidor: estas pruebas ejercen avisos de Papá (libro representado, Cuidados o Alimentación), que desde la
+-- migración 20261173 no se generan con la bandera apagada (sin fila).
+select pruebas.conectar_papa();
 select pruebas.nuevo_adulto('teo@ejemplo.test');   -- otro coadministrador
 
 -- ---------------------------------------------------------------- sin autorización el familiar no lee nada de Papá (criterio 1)

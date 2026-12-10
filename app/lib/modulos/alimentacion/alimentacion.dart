@@ -30,10 +30,15 @@ export 'estado/proveedores.dart'
         menuDelDiaPapaProvider,
         servicioAlimentacionProvider;
 
+export 'casos_uso/libro_casa.dart'
+    show EstadoLibroCasa, ServicioLibroCasa, SituacionLibroCasa;
+export 'datos/libro_casa.dart' show LibroCasaAlimentacion;
 export 'estado/proveedores_presupuesto.dart'
     show
+        libroCasaProvider,
         repositorioPresupuestoServidorProvider,
         repositorioPresupuestoSimpleProvider,
+        servicioLibroCasaProvider,
         servicioPresupuestoSimpleProvider;
 
 export 'pantallas/menu.dart' show MenuDePapaSoloLectura;
