@@ -107,6 +107,36 @@ class ServidorPresupuestoSimulado {
 
   List<String> get funcionesLlamadas => [for (final l in llamadas) l.$1];
 
+  /// Lo mínimo del libro de la casa para cerrar una compra: el libro elegido,
+  /// una cuenta de efectivo y la cuenta de gasto de la categoría «Alimentación».
+  void sembrarLibroDeLaCasa() {
+    tablas['ali_ajustes'] = [
+      {'hogar_id': hogarId, 'libro_casa_id': 'libro-casa'},
+    ];
+    tablas['fin_libros'] = [
+      {'id': 'libro-casa', 'nombre': 'Casa'},
+    ];
+    tablas['fin_cuentas'] = [
+      {
+        'id': 'caja',
+        'libro_id': 'libro-casa',
+        'nombre': 'Efectivo',
+        'tipo': 'efectivo',
+        'estado': 'activa',
+        'clase': 'activo',
+      },
+    ];
+    tablas['fin_categorias'] = [
+      {
+        'id': 'cat-ali',
+        'nivel': 1,
+        'es_del_sistema': true,
+        'nombre': 'Alimentación',
+        'cuenta_gasto_id': 'gasto-ali',
+      },
+    ];
+  }
+
   // ------------------------------------------------------------- servidor
 
   Future<void> _atender(HttpRequest peticion) async {
