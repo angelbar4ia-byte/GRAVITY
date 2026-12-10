@@ -20,8 +20,6 @@ import 'package:alimentacion_dominio/alimentacion_dominio.dart' as dom;
 import 'package:uuid/uuid.dart';
 
 import '../../../nucleo/contratos/roles.dart';
-import '../datos/libro_casa.dart'
-    show ErrorLibroCasaPorElegir, LibroCasaAlimentacion;
 import '../datos/modelos.dart' show CuentaPago;
 import '../datos/presupuesto_simple.dart';
 import 'libro_casa.dart';

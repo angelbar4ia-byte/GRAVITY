@@ -4446,13 +4446,14 @@ void main() {
       // Ninguna concesión menciona a anon, service_role ni public, y no hay
       // concesiones sobre tablas.
       for (final g in RegExp(
-        r'grant [^;]*;',
+        r'^grant [^;]*;',
+        multiLine: true,
         caseSensitive: false,
       ).allMatches(migracion)) {
         final t = g.group(0)!;
-        expect(t, isNot(contains('anon')), reason: t);
-        expect(t, isNot(contains('service_role')), reason: t);
-        expect(t, isNot(contains(' public')), reason: t);
+        // A quién se concede: lo que sigue al último « to ».
+        final aQuien = t.substring(t.lastIndexOf(' to ') + 4);
+        expect(aQuien, 'authenticated;', reason: t);
         expect(t, startsWith('grant execute on function'), reason: t);
       }
       // Las dos nuevas son SECURITY DEFINER con search_path vacío; no hay
@@ -4641,7 +4642,7 @@ void main() {
         expect(fj, contains(quien), reason: quien);
       }
       // No documenta lo que la función no levanta.
-      for (final c in ['23505', 'P0002', '54000', 'AL007']) {
+      for (final c in ['23505', 'P0002', '54000']) {
         expect(
           fj.contains(RegExp('(?<![0-9A-Za-z])$c(?![0-9A-Za-z])')),
           isFalse,

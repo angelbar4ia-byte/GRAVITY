@@ -622,11 +622,20 @@ void main() {
       servidor.sembrarLibroDeLaCasa();
       rg = await procesarCierre(cierre(movimiento: 'b', cuenta: 'de-otro'));
       expect(rg.ultimoError, motivoLoteCuentaInvalida);
+      // Con UN solo libro compartido el servidor lo usa y lo guarda (20261174);
+      // AL007 es: ninguno guardado y cero o varios compartidos activos.
       servidor.tablas['ali_ajustes'] = [
         {'hogar_id': hogar, 'libro_casa_id': null},
       ];
+      servidor.tablas['fin_libros']!.add({
+        'id': 'libro-viaje',
+        'nombre': 'Viaje',
+        'tipo': 'compartido',
+        'activo': true,
+      });
       rg = await procesarCierre(cierre(movimiento: 'c'));
       expect(rg.ultimoError, motivoLoteLibroSinElegir);
+      expect(rg.ultimoError, isNot(contains('dueño')));
       expect(servidor.movimientos, isEmpty);
     });
 
@@ -911,7 +920,7 @@ void main() {
         'La suma de los productos no es el monto del movimiento: 5700 contra 9999.':
             'ya no es el monto del gasto',
         'El dueño aún no elige el libro compartido de las compras de la casa.':
-            'todavía no elige el libro',
+            'Falta elegir el libro',
         'Algún producto ya está en otro movimiento de Finanzas.':
             'ya está ligado a otro gasto',
       };

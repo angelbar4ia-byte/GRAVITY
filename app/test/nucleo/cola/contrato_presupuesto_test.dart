@@ -111,9 +111,13 @@ void main() {
     }
     // `ali_puede_simple` la concede la 1.ª migración solo para evaluar la RLS.
     concedidas.remove('ali_puede_simple');
+    // `ali_libro_casa_unico` (20261174) es un auxiliar que usa por dentro
+    // `ali_registrar_lote_simple`: la app no lo llama.
+    concedidas.remove('ali_libro_casa_unico');
     final delContrato = {
       for (final c in rpcsDePresupuesto.values) c.funcion,
       ...parametrosDeLectura.keys,
+      funcionFijarLibroCasa,
     };
     expect(concedidas, delContrato);
   });
@@ -289,6 +293,96 @@ void main() {
         cierre,
         isNot(matches(RegExp(r'security\s+definer', caseSensitive: false))),
       );
+    });
+  });
+
+  group('ali_fijar_libro_casa (20261174): dueño y pareja fijan el libro', () {
+    final fijar = migracion(archivoDeFijarLibroCasa);
+    final firma = firmas[funcionFijarLibroCasa]!;
+
+    test('nombre, parámetros y tipos exactos, todos obligatorios', () {
+      expect(funcionFijarLibroCasa, 'ali_fijar_libro_casa');
+      expect([for (final p in firma.parametros) p.nombre], [
+        'p_hogar_id',
+        'p_libro_id',
+      ]);
+      expect(firma.sinDefault, firma.nombres);
+      expect(parametrosFijarLibroCasa.keys.toSet(), firma.nombres);
+      for (final MapEntry(key: p, value: tipo)
+          in parametrosFijarLibroCasa.entries) {
+        expect(firma.tipoDe(p), tipo, reason: p);
+      }
+    });
+
+    test('devuelve {libro_casa_id, ya_estaba}, es SECURITY DEFINER y solo se '
+        'concede a authenticated', () {
+      expect(
+        fijar,
+        matches(RegExp(
+          r'create function public\.ali_fijar_libro_casa\(p_hogar_id uuid, '
+          r'p_libro_id uuid\)\s+returns\s+jsonb',
+          caseSensitive: false,
+        )),
+      );
+      expect(fijar, contains("'libro_casa_id'"));
+      expect(fijar, contains("'ya_estaba'"));
+      expect(
+        fijar,
+        matches(RegExp(r'security\s+definer', caseSensitive: false)),
+      );
+      expect(
+        fijar,
+        contains(
+          'grant execute on function public.ali_fijar_libro_casa(uuid, uuid), '
+          'public.ali_libro_casa_unico(uuid) to authenticated',
+        ),
+      );
+      expect(fijar, isNot(contains('to anon')));
+      expect(fijar, isNot(contains('to service_role')));
+    });
+
+    test('los errores que la app traduce de la función existen: 42501 (otro '
+        'rol) y 22023 (libro que no es compartido activo del hogar)', () {
+      final cuerpo = RegExp(
+        r'create function public\.ali_fijar_libro_casa(.*?)\n\$\$;',
+        dotAll: true,
+      ).firstMatch(fijar)![1]!;
+      expect(cuerpo, contains("errcode = '42501'"));
+      expect(cuerpo, contains("errcode = '22023'"));
+      // Solo el dueño y la pareja; el libro compartido y activo del hogar.
+      expect(cuerpo, contains("in ('dueno', 'pareja')"));
+      expect(cuerpo, contains("l.tipo = 'compartido' and l.activo"));
+    });
+
+    test('el cierre conserva su firma, usa el único libro compartido y sigue '
+        'dando AL007 con cero o varios', () {
+      expect(
+        fijar,
+        contains(
+          'create or replace function public.ali_registrar_lote_simple('),
+      );
+      expect(fijar, contains('ali_libro_casa_unico'));
+      expect(
+        fijar,
+        matches(RegExp(
+          r"errcode = 'AL007', message = 'lote_libro_casa_sin_elegir'",
+        )),
+      );
+      // La firma efectiva (la última migración manda) no cambió.
+      final f = firmas[funcionRegistrarLote]!;
+      expect(f.nombres, rpcsDePresupuesto[TipoColaPresupuesto.registrarLote]!.permitidos);
+    });
+
+    test('la app ya no escribe ali_ajustes directo: solo lo lee y fija con la '
+        'función', () {
+      final fuente = File(
+        '${Directory.current.path}/lib/app/alimentacion/'
+        'repositorio_libro_casa_servidor.dart',
+      ).readAsStringSync();
+      expect(fuente, contains('fuente.rpc(funcionFijarLibroCasa'));
+      expect(fuente, isNot(contains("guardar('ali_ajustes'")));
+      expect(fuente, isNot(contains("actualizar('ali_ajustes'")));
+      expect(fuente, contains("leer('ali_ajustes')"));
     });
   });
 
