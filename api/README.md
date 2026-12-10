@@ -21,6 +21,8 @@ La especificación de las APIs del sistema y su consola local. Se consulta en la
 6. **Funciones del servidor**: avisos (Fase 2) e intermediario de la IA (Fase 6). Propuestas.
 7. **Puente de casa**: Home Assistant en la red local (Fase 6). Propuestas.
 
+**Versión 0.15.0 (Fase 8, correcciones de la revisión de calidad, migración `20261173`):** ninguna firma de RPC cambia ni hay operaciones nuevas; se documenta lo que cambia en las existentes. `habBorrarMisDatos` con alcance nulo da `22023` «alcance no válido», no borra nada y no deja constancia. Con Papá desconectado (`hogar_conexion_papa` apagada) no se generan avisos de Cuidados, de Alimentación de Papá ni del libro representado (`leerAvisos`, `cuiCrearCambioUrgente`); los datos se guardan igual. Un gasto con `via = 'importacion'` (`registrarMovimiento`) solo se exime del límite de la tarjeta con un estado de cuenta `via = 'pdf'` de esa tarjeta y ese corte (`FinEstadoCuenta.via` admite `pdf`); si no, `FN001`. En `fin_msi` (`cambiarMsi`), `via`, `pagadas_al_crear` y `monto_total_centavos` son inmutables tras crear (`42501`) y ligar a otra tarjeta o reactivar se revisa como MSI nuevo (`FN001`).
+
 ## Extensiones obligatorias en cada operación
 
 | Extensión | Valores | Significado |

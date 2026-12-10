@@ -182,9 +182,14 @@ void main() {
       );
       for (final g in gruposOperaciones) {
         final titulo = find.text('${g.nombre} (${g.operaciones.length})');
+        // El grupo de Finanzas mide decenas de miles de píxeles y crece con
+        // cada operación documentada: el tope de 50 desplazamientos de la
+        // prueba (el de Flutter por omisión) ya no alcanzaba para llegar al
+        // título del siguiente grupo.
         await tester.scrollUntilVisible(
           titulo,
           600,
+          maxScrolls: 400,
           scrollable: find.byType(Scrollable).first,
         );
         expect(titulo, findsOneWidget);
