@@ -1,14 +1,14 @@
 // GENERADO por api/generar_dart.mjs a partir de api/openapi.yaml. No se edita a mano.
 // Permite abrir Swagger UI con doble clic (file://), donde el navegador no deja leer
 // ../openapi.yaml. Servida por http, la página lee openapi.yaml directamente.
-// huella: fnv1a32:7499f2c8
+// huella: fnv1a32:0e1aad62
 window.ESPECIFICACION_GRAVITY = {
   "openapi": "3.1.0",
   "info": {
     "title": "GRAVITY · APIs del sistema",
-    "version": "0.12.0",
+    "version": "0.13.0",
     "summary": "Herramientas de GRAVITY, base de datos, funciones del servidor y puente de casa (D16).",
-    "description": "Especificación de las APIs de GRAVITY (decisión D16). Se consulta en la laptop, en\nAjustes › Desarrollador, solo con rol Dueño. **No se publica en internet.**\n\nCada operación declara, con extensiones propias:\n\n- `x-roles`: roles que la pueden usar (D5): `dueno`, `coadministrador`, `familiar`,\n  `cuidador`, `casa`. La verdad de los permisos está en el servidor (RLS).\n- `x-escribe`: `true` si escribe datos; GRAVITY y esta consola piden confirmación antes\n  de enviarla. `segun-herramienta` en la operación genérica de herramientas.\n- `x-solo-local`: `true` si su resultado nunca pasa por la IA en la nube (D3: dinero,\n  datos clínicos y datos personales). `segun-herramienta` en la operación genérica.\n- `x-fase`: fase del roadmap en que se construye.\n\nConvenciones (especificación de la Fase 0, sección 4): dinero en centavos (`int`),\nidentificadores UUID, fechas `date` y `timestamptz`, semana en lunes, libros solo-agregar.\n\nFase 1 (Finanzas, D19): cada quien ve **su** libro y los compartidos de los que es\nmiembro (o que son públicos); la **cuenta maestra** es otra persona con su propio login\ny de solo lectura total: lee con una consulta registrada y no escribe nada. Las\nsalvaguardas y las respuestas del dueño del 23/oct viven en el servidor, no en el\ncliente (`supabase/migrations/20261023000000_finanzas_salvaguardas.sql` y\n`supabase/migrations/20261024000000_finanzas_respuestas_dueno.sql`). Los ejemplos\nson inventados (el hogar de Ana y Alex de `supabase/seed.sql`, con \"Papá (ejemplo)\").\n\nFase 8 (Finanzas, bloque 6; versión 0.7.0): fugas silenciosas y deuda buena o mala\n(`20261146`), reparto de ingresos con confirmación (`20261147`), actualización entre\ndispositivos con Realtime (`20261148`), cambiar un reparto con control de versión\n(`20261149`), «pagos al corte» sin dato (`20261150`) e ingreso anulado con reparto\n(`20261151`). El dinero nunca viaja por avisos ni por el canal de Realtime (D3, D6, D20);\nen el libro de Papá toda decisión queda en su nombre y con motivo (D19).\n\nFase 8 (Hábitos, bloque 7 · Mi gimnasio; versión 0.8.0): las seis tablas `hab_ent_*` del\nentrenamiento propio (perfil, plan semanal, inventario del equipo, bandas, sesiones y\nseries; migración `20261152`), el alcance `entrenamiento` de `habBorrarMisDatos` y la\norden `habitos.abrir_entrenamiento`, que solo navega. Todo es solo local (D3): ni las\nseries, cargas y esfuerzo, ni mucho menos las molestias (que nunca salen del dispositivo)\nllegan a la IA en la nube ni a las bocinas.\n\nFase 8 (Hábitos, Bicicleta de los sábados; versión 0.9.0): las cinco tablas `hab_bici_perfil`,\n`hab_bici_bicicletas`, `hab_bici_mantenimientos`, `hab_bici_salidas` y `hab_musica_listas`\n(migración `20261153`), el alcance `bicicleta` de `habBorrarMisDatos` (las cuatro `hab_bici_*`, **sin**\nla música, `20261155`) y la orden `habitos.abrir_bicicleta`, que solo navega. **Llaves por persona**\n(`20261154` y `20261155`): las tablas de Hábitos con ids que se pueden calcular tienen llave primaria\n`(persona_id, id)`, así que la cola sube con `on_conflict=persona_id,id` (`persona_id,semana` en\n`hab_revisiones`; el viejo `on_conflict=id` da 42P10) y subir el `id` de otra persona ya no da 42501 ni\n23505: crea la fila propia sin tocar la ajena. Todo es solo local (D3): ni las salidas, kilómetros ni\nmantenimientos llegan a la IA en la nube ni a las bocinas (D6), y las rutas, las coordenadas, los enlaces\nde ruta y el contacto de emergencia **no existen en el servidor**: viven solo en el dispositivo.\n\nFase 8 (Hábitos, modo pareja o equipo de la bicicleta y música para varias actividades; versión\n0.10.0): la **única excepción** a «lo de Hábitos es de una sola persona» (regla 109 de la Fase 3,\nmigración `20261157`) es la **salida planeada** de la bicicleta (día, hora y duración prevista),\nque dos personas del mismo hogar comparten solo si **las dos** lo aceptan y que cualquiera puede\ncerrar. Son la tabla `hab_pareja_consentimientos` (solo lectura propia), la tabla\n`hab_bici_salida_compartida` y las seis RPC `hab_pareja_candidatas`, `hab_pareja_estado`,\n`hab_pareja_conceder`, `hab_pareja_revocar`, `hab_pareja_rechazar` y `hab_pareja_actual`; nunca viaja\nruta, lugar, distancia, desnivel, bicicleta ni contacto. La migración `20261158` da a\n`hab_musica_listas` la columna `actividades` (una lista para varias de las diez actividades; la\nprimera es la principal y es igual a `actividad`) y suma el alcance `musica` (y recoge el\nalcance `bicicleta` con lo compartido) a `habBorrarMisDatos`. Sigue siendo todo solo local (D3).\n\nFase 8 (Finanzas, dar de baja una compra a meses; versión 0.11.0): la migración `20261167` agrega\nla RPC `fin_msi_dar_de_baja` (solo quien administra el libro): agrega el contraasiento de la apertura\nde la cuenta del MSI con motivo, desactiva el MSI y su deuda en una transacción, es idempotente por\n`p_anulacion_id`, rechaza con 22023 si el MSI tiene pagos o ajustes vivos y deja la entrada de bitácora\n`finanzas.msi_baja` (sin motivo ni cifras, D20). Un disparador en `fin_msi` impide desactivar un MSI\ncon la apertura viva o reactivar uno dado de baja (23514). Todo es solo local (D3).\n\nFase 8 (Alimentación, presupuesto de comida simple; versión 0.12.0): las migraciones `20261168` y\n`20261169` agregan dos tablas solo de lectura (`ali_presupuesto_semanal`, el monto semanal del hogar o de\nuna persona, y `ali_lista_simple`, la lista de compras simple con precios) y nueve RPC: `ali_fijar_monto_semanal`,\n`ali_agregar_item_simple`, `ali_editar_item_simple`, `ali_borrar_item_simple`, `ali_marcar_item_simple`,\n`ali_regresar_item_simple`, `ali_vincular_lote_simple`, `ali_resumen_presupuesto_simple` y\n`ali_estado_presupuesto_simple`. Nadie escribe directo en las tablas: todo es por RPC, que pone quién y cuándo\ncon la sesión. El monto y el resumen con cifras los ven dueño, pareja y cuenta maestra (solo lectura). El familiar,\nsolo con Papá conectado (D32), lee la lista con precios, agrega y edita lo suyo, pero **no** ve el monto ni las\ncifras: para saber si «cabe» usa `ali_estado_presupuesto_simple`, que devuelve únicamente `sin_monto`, `dentro`,\n`cerca` o `pasado`. Cuidadora y Casa no ven nada. Errores: `42501` (403), `22023` (400), `23505` (409),\n`P0002` y `54000` (500). Todo es solo local (D3, D6).\n\nLas llaves (Supabase, Home Assistant) entran por `--dart-define` o archivos ignorados\npor git; nunca se escriben aquí.\n",
+    "description": "Especificación de las APIs de GRAVITY (decisión D16). Se consulta en la laptop, en\nAjustes › Desarrollador, solo con rol Dueño. **No se publica en internet.**\n\nCada operación declara, con extensiones propias:\n\n- `x-roles`: roles que la pueden usar (D5): `dueno`, `coadministrador`, `familiar`,\n  `cuidador`, `casa`. La verdad de los permisos está en el servidor (RLS).\n- `x-escribe`: `true` si escribe datos; GRAVITY y esta consola piden confirmación antes\n  de enviarla. `segun-herramienta` en la operación genérica de herramientas.\n- `x-solo-local`: `true` si su resultado nunca pasa por la IA en la nube (D3: dinero,\n  datos clínicos y datos personales). `segun-herramienta` en la operación genérica.\n- `x-fase`: fase del roadmap en que se construye.\n\nConvenciones (especificación de la Fase 0, sección 4): dinero en centavos (`int`),\nidentificadores UUID, fechas `date` y `timestamptz`, semana en lunes, libros solo-agregar.\n\nFase 1 (Finanzas, D19): cada quien ve **su** libro y los compartidos de los que es\nmiembro (o que son públicos); la **cuenta maestra** es otra persona con su propio login\ny de solo lectura total: lee con una consulta registrada y no escribe nada. Las\nsalvaguardas y las respuestas del dueño del 23/oct viven en el servidor, no en el\ncliente (`supabase/migrations/20261023000000_finanzas_salvaguardas.sql` y\n`supabase/migrations/20261024000000_finanzas_respuestas_dueno.sql`). Los ejemplos\nson inventados (el hogar de Ana y Alex de `supabase/seed.sql`, con \"Papá (ejemplo)\").\n\nFase 8 (Finanzas, bloque 6; versión 0.7.0): fugas silenciosas y deuda buena o mala\n(`20261146`), reparto de ingresos con confirmación (`20261147`), actualización entre\ndispositivos con Realtime (`20261148`), cambiar un reparto con control de versión\n(`20261149`), «pagos al corte» sin dato (`20261150`) e ingreso anulado con reparto\n(`20261151`). El dinero nunca viaja por avisos ni por el canal de Realtime (D3, D6, D20);\nen el libro de Papá toda decisión queda en su nombre y con motivo (D19).\n\nFase 8 (Hábitos, bloque 7 · Mi gimnasio; versión 0.8.0): las seis tablas `hab_ent_*` del\nentrenamiento propio (perfil, plan semanal, inventario del equipo, bandas, sesiones y\nseries; migración `20261152`), el alcance `entrenamiento` de `habBorrarMisDatos` y la\norden `habitos.abrir_entrenamiento`, que solo navega. Todo es solo local (D3): ni las\nseries, cargas y esfuerzo, ni mucho menos las molestias (que nunca salen del dispositivo)\nllegan a la IA en la nube ni a las bocinas.\n\nFase 8 (Hábitos, Bicicleta de los sábados; versión 0.9.0): las cinco tablas `hab_bici_perfil`,\n`hab_bici_bicicletas`, `hab_bici_mantenimientos`, `hab_bici_salidas` y `hab_musica_listas`\n(migración `20261153`), el alcance `bicicleta` de `habBorrarMisDatos` (las cuatro `hab_bici_*`, **sin**\nla música, `20261155`) y la orden `habitos.abrir_bicicleta`, que solo navega. **Llaves por persona**\n(`20261154` y `20261155`): las tablas de Hábitos con ids que se pueden calcular tienen llave primaria\n`(persona_id, id)`, así que la cola sube con `on_conflict=persona_id,id` (`persona_id,semana` en\n`hab_revisiones`; el viejo `on_conflict=id` da 42P10) y subir el `id` de otra persona ya no da 42501 ni\n23505: crea la fila propia sin tocar la ajena. Todo es solo local (D3): ni las salidas, kilómetros ni\nmantenimientos llegan a la IA en la nube ni a las bocinas (D6), y las rutas, las coordenadas, los enlaces\nde ruta y el contacto de emergencia **no existen en el servidor**: viven solo en el dispositivo.\n\nFase 8 (Hábitos, modo pareja o equipo de la bicicleta y música para varias actividades; versión\n0.10.0): la **única excepción** a «lo de Hábitos es de una sola persona» (regla 109 de la Fase 3,\nmigración `20261157`) es la **salida planeada** de la bicicleta (día, hora y duración prevista),\nque dos personas del mismo hogar comparten solo si **las dos** lo aceptan y que cualquiera puede\ncerrar. Son la tabla `hab_pareja_consentimientos` (solo lectura propia), la tabla\n`hab_bici_salida_compartida` y las seis RPC `hab_pareja_candidatas`, `hab_pareja_estado`,\n`hab_pareja_conceder`, `hab_pareja_revocar`, `hab_pareja_rechazar` y `hab_pareja_actual`; nunca viaja\nruta, lugar, distancia, desnivel, bicicleta ni contacto. La migración `20261158` da a\n`hab_musica_listas` la columna `actividades` (una lista para varias de las diez actividades; la\nprimera es la principal y es igual a `actividad`) y suma el alcance `musica` (y recoge el\nalcance `bicicleta` con lo compartido) a `habBorrarMisDatos`. Sigue siendo todo solo local (D3).\n\nFase 8 (Finanzas, dar de baja una compra a meses; versión 0.11.0): la migración `20261167` agrega\nla RPC `fin_msi_dar_de_baja` (solo quien administra el libro): agrega el contraasiento de la apertura\nde la cuenta del MSI con motivo, desactiva el MSI y su deuda en una transacción, es idempotente por\n`p_anulacion_id`, rechaza con 22023 si el MSI tiene pagos o ajustes vivos y deja la entrada de bitácora\n`finanzas.msi_baja` (sin motivo ni cifras, D20). Un disparador en `fin_msi` impide desactivar un MSI\ncon la apertura viva o reactivar uno dado de baja (23514). Todo es solo local (D3).\n\nFase 8 (Alimentación, presupuesto de comida simple; versión 0.12.0): las migraciones `20261168` y\n`20261169` agregan dos tablas solo de lectura (`ali_presupuesto_semanal`, el monto semanal del hogar o de\nuna persona, y `ali_lista_simple`, la lista de compras simple con precios) y nueve RPC: `ali_fijar_monto_semanal`,\n`ali_agregar_item_simple`, `ali_editar_item_simple`, `ali_borrar_item_simple`, `ali_marcar_item_simple`,\n`ali_regresar_item_simple`, `ali_vincular_lote_simple`, `ali_resumen_presupuesto_simple` y\n`ali_estado_presupuesto_simple`. Nadie escribe directo en las tablas: todo es por RPC, que pone quién y cuándo\ncon la sesión. El monto y el resumen con cifras los ven dueño, pareja y cuenta maestra (solo lectura). El familiar,\nsolo con Papá conectado (D32), lee la lista con precios, agrega y edita lo suyo, pero **no** ve el monto ni las\ncifras: para saber si «cabe» usa `ali_estado_presupuesto_simple`, que devuelve únicamente `sin_monto`, `dentro`,\n`cerca` o `pasado`. Cuidadora y Casa no ven nada. Errores: `42501` (403), `22023` (400), `23505` (409),\n`P0002` y `54000` (500). Todo es solo local (D3, D6).\n\nFase 8 (Alimentación y Finanzas; versión 0.13.0): las migraciones `20261170` y `20261171` agregan dos RPC\nconcedidas solo a `authenticated`. `ali_quitar_monto_semanal` quita el monto semanal de comida fijado en una\nsemana de hoy o futura (dueño y pareja; el monto propio, solo esa persona): esa semana vuelve a heredar el último\nmonto anterior de su ámbito o a «sin monto»; es idempotente (`quitado: false` si no había monto) y da `42501` y\n`22023`. `fin_msi_crear` crea en **una sola transacción** la cuenta pasivo, la deuda de clase `msi`, la ficha de\n`fin_msi` y, si se manda, el movimiento de apertura de una compra a meses; es `SECURITY INVOKER` (valen los mismos\npermisos, RLS y disparadores que crear cada pieza por separado), idempotente por id (`ya_estaba: true`) y, si algo\nfalla (`42501`, `22023`, `23505`, `23514` o `FN001`, el límite de la tarjeta), deshace todo: no quedan cuenta ni deuda\nhuérfanas. Además, cuando en Finanzas se anula un movimiento al que estaban ligados productos de\n`ali_lista_simple`, un disparador (`ali8s_z_desligar`, sin operación) los deja **sin movimiento**\n(`movimiento_id` nulo) en la misma transacción: siguen comprados y pueden ligarse a otro movimiento\n(`ali_vincular_lote_simple`) o, un dueño o una pareja, regresarse a pendiente. Todo es solo local (D3, D6).\n\nLas llaves (Supabase, Home Assistant) entran por `--dart-define` o archivos ignorados\npor git; nunca se escriben aquí.\n",
     "license": {
       "name": "Privado. Uso exclusivo del proyecto Segundo Cerebro; no se publica."
     }
@@ -42,11 +42,11 @@ window.ESPECIFICACION_GRAVITY = {
     },
     {
       "name": "Base de datos",
-      "description": "Supabase (PostgREST): `/rest/v1/<tabla>` con los filtros de PostgREST\n(`?id=eq.<uuid>`, `select`, `order`, `limit`). Cada consulta pasa por las reglas\npor registro (RLS) del rol: se lee solo lo que el rol puede ver. Esquema en\n`supabase/migrations/20261020000000_base.sql` (Finanzas, en su propio grupo). La\nbitácora solo se agrega, y lo de Finanzas (acciones `finanzas*` y tablas `fin_*`) lo\nescribe solo el servidor. Lo que la app escribe en ella tiene tope: 4 KB por entrada\ny 500 entradas por persona en 24 horas (54000). Nada de esta base va a la IA.\n\n**Alimentación · presupuesto de comida simple (Fase 8, `20261168` y `20261169`):** las tablas\n`ali_presupuesto_semanal` (monto semanal del hogar o de una persona) y `ali_lista_simple` (lista de\ncompras con precios) solo se leen; toda escritura es por las RPC `ali_fijar_monto_semanal`,\n`ali_agregar_item_simple`, `ali_editar_item_simple`, `ali_borrar_item_simple`, `ali_marcar_item_simple`,\n`ali_regresar_item_simple` y `ali_vincular_lote_simple`, y se lee con cifras con\n`ali_resumen_presupuesto_simple`. El familiar (solo con Papá conectado, D32) lee la lista con precios pero\n**no** el monto ni las cifras: solo el indicador `sin_monto`, `dentro`, `cerca` o `pasado` de\n`ali_estado_presupuesto_simple`. Errores: `42501` (403), `22023` (400), `23505` (409), `P0002` y `54000` (500).\n"
+      "description": "Supabase (PostgREST): `/rest/v1/<tabla>` con los filtros de PostgREST\n(`?id=eq.<uuid>`, `select`, `order`, `limit`). Cada consulta pasa por las reglas\npor registro (RLS) del rol: se lee solo lo que el rol puede ver. Esquema en\n`supabase/migrations/20261020000000_base.sql` (Finanzas, en su propio grupo). La\nbitácora solo se agrega, y lo de Finanzas (acciones `finanzas*` y tablas `fin_*`) lo\nescribe solo el servidor. Lo que la app escribe en ella tiene tope: 4 KB por entrada\ny 500 entradas por persona en 24 horas (54000). Nada de esta base va a la IA.\n\n**Alimentación · presupuesto de comida simple (Fase 8, `20261168` y `20261169`):** las tablas\n`ali_presupuesto_semanal` (monto semanal del hogar o de una persona) y `ali_lista_simple` (lista de\ncompras con precios) solo se leen; toda escritura es por las RPC `ali_fijar_monto_semanal`,\n`ali_quitar_monto_semanal` (`20261170`), `ali_agregar_item_simple`, `ali_editar_item_simple`,\n`ali_borrar_item_simple`, `ali_marcar_item_simple`, `ali_regresar_item_simple` y\n`ali_vincular_lote_simple`, y se lee con cifras con `ali_resumen_presupuesto_simple`. Si en Finanzas se\n**anula** el movimiento al que estaban ligados productos de `ali_lista_simple`, el servidor los deja\n**desligados** (`movimiento_id` nulo) en la misma transacción de la anulación, con el producto aún comprado\n(precio, `comprado_en` y `comprado_por` no cambian): no es una operación de la API, es un disparador. El familiar (solo con Papá conectado, D32) lee la lista con precios pero\n**no** el monto ni las cifras: solo el indicador `sin_monto`, `dentro`, `cerca` o `pasado` de\n`ali_estado_presupuesto_simple`. Errores: `42501` (403), `22023` (400), `23505` (409), `P0002` y `54000` (500).\n"
     },
     {
       "name": "Base de datos · Finanzas",
-      "description": "Tablas `fin_*`, vistas y funciones de Finanzas (Fase 1, D19), según\n`supabase/migrations/20261021000000_finanzas_mvp1.sql`,\n`supabase/migrations/20261023000000_finanzas_salvaguardas.sql`,\n`supabase/migrations/20261024000000_finanzas_respuestas_dueno.sql` y\n`supabase/README.md` (\"Finanzas (Fase 1)\"). Solo dueño y coadministrador, cada quien\n**su libro** y los compartidos de los que es miembro, más los compartidos públicos\n(`fin_puede`); familiar, cuidador y Casa no ven nada. La **cuenta maestra** es otra\npersona con su propio login: el dueño la invita con `crear_invitacion` y\n`p_es_maestra`, y queda como coadministrador con la marca de maestra, sin libro\npersonal ni membresía en ningún libro. Si no es la dueña es de **solo lectura\ntotal**: lee con una consulta registrada y toda escritura suya (movimientos,\nconfiguración del hogar, crear libros) responde 403 (42501). El dueño también puede\nser la maestra con su propia persona, y en lo suyo sigue escribiendo. Nada de esto va\na la IA en la nube ni a las bocinas (D3, D6).\n\n- **Dinero** en centavos (entero); porcentajes y tasas en puntos base (2000 = 20 %);\n  semana en lunes; identificadores UUID generados en el dispositivo.\n- **Solo agregar:** `fin_movimientos`, `fin_conciliaciones`, `fin_cierres`,\n  `fin_cierre_partidas`, `fin_cierre_abonos` y `fin_importaciones` solo aceptan\n  INSERT; un error se corrige con una anulación (contraasiento) o una versión nueva.\n- **Cola sin conexión (idempotente):** se sube con `on_conflict=id` y\n  `Prefer: resolution=ignore-duplicates`. El mismo `id` con el mismo contenido no hace\n  nada y no falla; con otro contenido, en los libros solo agregar, 409 (23505).\n- **Lo que pone el servidor** (marcado como de solo lectura; no se manda):\n  `recibido_en`, `libro_origen_id` y `libro_destino_id` de los movimientos, las\n  columnas generadas y `reaperturas`.\n- **Errores** (código de PostgreSQL → HTTP de PostgREST): `23503` falta algo de lo\n  que depende (otra cuenta, el original de una anulación; la cola reintenta) → 409;\n  `23505` duplicado o mismo `id` con otro contenido → 409; `23514` regla de la tabla\n  (monto, motivo, lunes, cascada) → 400; `22023` regla de negocio (combinación de\n  cuentas, libro equivocado, papel) → 400; `55000` estado (cuenta no activa, semana\n  cerrada) → 500; `42501` sin permiso o columna que no cambia → 403; `54000` límite\n  (la bitácora: una entrada de más de 4 KB o más de 500 propias en 24 horas) → 500.\n- **Cuenta maestra y consulta registrada (I2):** sin una consulta vigente, la maestra\n  solo ve la **portada**: los libros y quién los lleva (`fin_libros`,\n  `fin_libro_miembros`), las categorías, las cuentas de gasto del hogar y lo que no es\n  de Finanzas. El contenido de un libro ajeno (cuentas, movimientos, plan, cierres,\n  saldos y su bitácora) llega **vacío, sin error**, hasta que llama\n  `fin_registrar_consulta_maestra(libro)`, que deja la entrada\n  `finanzas.consulta_maestra` y habilita la lectura de ese libro por **30 minutos**\n  (por libro y por persona; pasado el tiempo hay que llamarla otra vez, y la app la\n  renueva sola mientras el libro está abierto).\n- **Salvaguardas en el servidor** (hallazgos I1 a I5, M6 y M10 de la revisión de\n  calidad): (I1) en un libro compartido solo quien lo creó, o el dueño del hogar si es\n  miembro, agrega o cambia a otra persona (42501); salirse, o que te saquen, con menos\n  de 2 miembros deja el libro privado y activo, y el último miembro no puede salirse\n  (22023; ver abajo); (I2) la consulta\n  registrada de arriba; (I3) todo movimiento del libro de Papá lleva `en_nombre_de` y\n  `motivo` (23514) y las salidas hacia cualquier otro libro dejan la entrada\n  `finanzas.salida_libro_representado`; (I4) un albacea es vigente solo si sigue siendo\n  adulto con Finanzas, y si no, escribe el suplente; (I5) las acciones `finanzas*` y\n  las tablas `fin_*` de la bitácora las escribe solo el servidor (42501 si la app las\n  inserta); (M6) la maestra que no es la dueña no escribe nada, tampoco la\n  configuración del hogar (42501); (M10) asignar o quitar la maestra deja\n  `finanzas.maestra_asignada`.\n- **Libros compartidos (respuestas del dueño del 23/oct):** quien crea el libro\n  (`creado_por`) es su administrador: agrega y saca miembros, cambia la `visibilidad`\n  y lo archiva. La API no manda ni cambia `creado_por` (42501): solo el servidor, que\n  lo pasa al miembro vigente más antiguo si el creador se sale. `visibilidad` solo\n  existe en los compartidos: `privada` (por omisión; todo nace privado) o `publica`.\n  Privada: leen y escriben sus miembros, y la maestra lee con consulta; el dueño no\n  entra a un compartido privado del que no es miembro. Pública: además la **leen**\n  (no la escriben) los adultos con Finanzas del hogar. **Salirse** es un `PATCH` a la\n  propia fila de `fin_libro_miembros` con `hasta` = ahora (la hora la pone el\n  dispositivo), siempre posible. Si quedan menos de 2 miembros vigentes (también cuando\n  el administrador saca a alguien) el libro **no se archiva**: el servidor lo deja\n  `activo` y `privada`, y el miembro que queda es el administrador (`creado_por`); si\n  se va el administrador (o deja de ser adulto con Finanzas del hogar por una baja o un\n  cambio de rol, N5), `creado_por` pasa al miembro vigente más antiguo y, con menos de\n  2 vigentes, el libro pasa a `privada` (nunca se archiva solo). El\n  **último miembro no puede salirse** (400, 22023: si ya no lo usa, lo archiva).\n  **Archivar** es solo la decisión del administrador (`activo` = `false`) y nunca\n  ocurre solo: un libro archivado se lee y no registra movimientos (403, 42501);\n  reactivarlo (`activo` = `true`) no exige 2 miembros, y mientras está archivado solo su\n  administrador lo administra.\n- **Cuentas de periodo:** solo las de activo y pasivo piden saldo cero para cerrarse\n  o archivarse (22023); las de gasto e ingreso se cierran o archivan con saldo, y en\n  ellas se puede anular un movimiento aunque estén archivadas. Archivar una\n  categoría archiva su cuenta de gasto (si ninguna otra categoría activa la usa) y\n  desarchivarla la reactiva.\n- **Albacea de Papá (N4):** si el cargo de albacea o el de suplente queda vacío (nadie\n  vigente que siga siendo adulto con Finanzas), el dueño del hogar lo vuelve a nombrar\n  con `fin_nombrar_albacea`. Un INSERT directo en `fin_libro_miembros` sigue sin pasar\n  para el dueño (RLS): la función es la única puerta.\n- **Motivo (N2):** el `motivo` de una anulación, un ajuste, un movimiento en nombre\n  de otra persona, el del libro de Papá y el de una conciliación con diferencia\n  necesita al menos 3 caracteres visibles: no cuentan los espacios, tabuladores,\n  saltos de línea, espacios Unicode ni caracteres invisibles (23514). Lo valida un\n  trigger al agregar y no un CHECK, así que lo ya guardado nunca se rechaza y un\n  reenvío idéntico de la cola no falla. El sentido no se juzga.\n- **Fase 2 (deudas y ahorro, D20):** `fin_deudas` suma `clase` (`tarjeta`, `prestamo`,\n  `credito`, `msi`, `familiar`), `acreedor`, `monto_original_centavos`, `cat_pb`,\n  `corte_dia` (solo tarjetas), `permite_pago_anticipado` (nulo = verificar con la caja)\n  y `extra_reduce`; `fin_parametros` suma `orden_ahorro`, `dependientes_cuidados`,\n  `esenciales_incluyen_minimos` y `dias_aviso_deuda`. Tablas nuevas: `fin_msi`,\n  `fin_estados_cuenta` y `fin_retiros_ahorro` (estas dos, solo agregar),\n  `fin_bolsas_ahorro` y `fin_aportaciones_ahorro`; vistas `fin_v_deuda_resumen`,\n  `fin_v_bolsa_saldo` y `fin_v_estados_cuenta_vigentes`. El saldo siempre sale del\n  libro: no se guardan saldos. Los checks de las tablas nuevas responden 23514 y\n  escribir una aportación en una semana cerrada, 55000.\n- **Fase 8, bloque 6 (fugas, reparto de ingresos y Realtime):** las migraciones\n  `20261146000000_finanzas_fugas_deudas.sql`, `20261147000000_finanzas_dispersion.sql`,\n  `20261148000000_finanzas_realtime.sql`, `20261149000000_finanzas_cambiar_reparto.sql`,\n  `20261150000000_finanzas_pagos_al_corte_nulo.sql` y\n  `20261151000000_finanzas_ingreso_anulado_con_reparto.sql` agregan: (a) **fugas y deudas**,\n  seis tablas solo agregar (`fin_fuga_parametros`, `fin_patrones_cobro`,\n  `fin_fuga_clasificaciones`, `fin_fuga_respuestas`, `fin_deuda_propositos`,\n  `fin_deuda_semaforo`), sus vistas de lo vigente y las RPC `fin_patron_crear`,\n  `fin_fuga_responder`, `fin_fuga_clasificar`, `fin_patron_cancelar`, `fin_deuda_declarar`,\n  `fin_fuga_parametros_cambiar`, `fin_deuda_semaforo_registrar` y `fin_fugas_lunes`; el\n  cálculo es local y el servidor solo guarda lo que la persona declara; (b) **reparto de\n  ingresos**: `fin_dispersiones` (con versión y `reemplaza_a`) y `fin_dispersion_lineas`,\n  `fin_dispersion_descartes` y las RPC `fin_guardar_propuesta`, `fin_confirmar_dispersion`,\n  `fin_cambiar_dispersion`, `fin_deshacer_dispersion`, `fin_corregir_tipo_ingreso`,\n  `fin_dispersion_parametros_cambiar`, `fin_ingresos_por_repartir`,\n  `fin_dispersion_puede_ver`, `fin_repartos_anulados_con_movimientos`,\n  `fin_deshacer_reparto_anulado` y `fin_dejar_reparto_anulado`; (c) **Realtime**:\n  `fin_realtime_puede_suscribir` y el canal privado `finanzas:libro:<uuid>` (evento\n  `cambio`, cuerpo `{\"v\":1}`, sin datos; ver `FinRealtimeCambio`);\n  `fin_realtime_instalar_politica` no es llamable desde la API. Las tablas solo se leen:\n  toda escritura es por RPC (sin `INSERT` directo). Quién: dueño o coadministrador que lleva\n  el libro; **no** el familiar (tampoco con la vista temporal de Papá, D24), el cuidador,\n  Casa ni la tablet pública (403, 42501 en las RPC; lista vacía al leer); la cuenta maestra\n  solo lee, con consulta vigente; en el libro de Papá decide su albacea, en su nombre y con\n  motivo de 3 a 200 caracteres (22023). Errores nuevos: `40001` «El reparto cambió, vuelve a\n  cargar.» (PostgREST: 409) cuando el reparto que viste ya no es el vigente. Nada de esto\n  envía cifras en avisos, a la IA ni a las bocinas (D3, D6, D20); las acciones de bitácora\n  nuevas son `finanzas.dispersion_anulada`, `finanzas.dispersion_parametros`,\n  `finanzas.dispersion_cambiada` y `finanzas.dispersion_anulada_deshecha`.\n- **Fase 8, dar de baja una compra a meses (`20261167`, versión 0.11.0):** la RPC\n  `fin_msi_dar_de_baja(p_msi_id, p_motivo, p_anulacion_id)` solo la ejecuta\n  `authenticated` y exige administrar el libro del MSI (D19; el mismo 42501 con un id que no\n  existe). En una transacción agrega el contraasiento de la apertura de la cuenta del MSI con\n  motivo (23514 si tiene menos de 3 caracteres visibles; 22023 si pasa de 200), desactiva el\n  MSI y su deuda y deja `finanzas.msi_baja` en la bitácora, sin motivo ni cifras (D20).\n  Rechaza con 22023 si el MSI tiene movimientos vivos además de la apertura (pagos o\n  ajustes: se anulan antes), con 23505 si `p_anulacion_id` ya es de otro movimiento y con\n  55000 si el libro está archivado o una cuenta no está activa. Es idempotente por\n  `p_anulacion_id`. El disparador `fin_msi_baja_proteger` (interno, sin operación) rechaza\n  con 23514 desactivar un MSI con la apertura viva y reactivar uno dado de baja. Nada de\n  esto va a la IA, a los avisos ni a las bocinas (D3, D6, D20).\n- **Funciones internas:** `fin_vigencia_consulta_maestra`, `fin_adulto_con_finanzas` y\n  las de los triggers (`fin_libro_miembros_proteger`, `fin_libros_proteger`,\n  `fin_libro_miembros_sin_maestra`, `fin_categorias_archivar_cuenta`,\n  `bitacora_tope_por_persona`, `fin_motivo_valido`, `fin_motivo_validar`,\n  `fin_libro_asegurar_administrador`, `fin_membresia_relevo_administrador`,\n  `fin_msi_baja_proteger`, `avisos_insertar`, `avisos_generar_vencimientos`, `avisos_reclamar`…) no son\n  llamables desde la API (se les quitó `EXECUTE` a todos los roles); por eso no\n  tienen operación aquí. De la migración de endurecimiento, la app solo llama\n  `fin_nombrar_albacea`. Sí lo son `fin_solo_lectura` y `fin_puede_salir`, que las\n  reglas llaman con el rol de la sesión, y `fin_adultos_con_finanzas` (en plural: la\n  que lista a los adultos con Finanzas del hogar; no la confundas con el ayudante\n  interno `fin_adulto_con_finanzas`, en singular).\n"
+      "description": "Tablas `fin_*`, vistas y funciones de Finanzas (Fase 1, D19), según\n`supabase/migrations/20261021000000_finanzas_mvp1.sql`,\n`supabase/migrations/20261023000000_finanzas_salvaguardas.sql`,\n`supabase/migrations/20261024000000_finanzas_respuestas_dueno.sql` y\n`supabase/README.md` (\"Finanzas (Fase 1)\"). Solo dueño y coadministrador, cada quien\n**su libro** y los compartidos de los que es miembro, más los compartidos públicos\n(`fin_puede`); familiar, cuidador y Casa no ven nada. La **cuenta maestra** es otra\npersona con su propio login: el dueño la invita con `crear_invitacion` y\n`p_es_maestra`, y queda como coadministrador con la marca de maestra, sin libro\npersonal ni membresía en ningún libro. Si no es la dueña es de **solo lectura\ntotal**: lee con una consulta registrada y toda escritura suya (movimientos,\nconfiguración del hogar, crear libros) responde 403 (42501). El dueño también puede\nser la maestra con su propia persona, y en lo suyo sigue escribiendo. Nada de esto va\na la IA en la nube ni a las bocinas (D3, D6).\n\n- **Dinero** en centavos (entero); porcentajes y tasas en puntos base (2000 = 20 %);\n  semana en lunes; identificadores UUID generados en el dispositivo.\n- **Solo agregar:** `fin_movimientos`, `fin_conciliaciones`, `fin_cierres`,\n  `fin_cierre_partidas`, `fin_cierre_abonos` y `fin_importaciones` solo aceptan\n  INSERT; un error se corrige con una anulación (contraasiento) o una versión nueva.\n- **Cola sin conexión (idempotente):** se sube con `on_conflict=id` y\n  `Prefer: resolution=ignore-duplicates`. El mismo `id` con el mismo contenido no hace\n  nada y no falla; con otro contenido, en los libros solo agregar, 409 (23505).\n- **Lo que pone el servidor** (marcado como de solo lectura; no se manda):\n  `recibido_en`, `libro_origen_id` y `libro_destino_id` de los movimientos, las\n  columnas generadas y `reaperturas`.\n- **Errores** (código de PostgreSQL → HTTP de PostgREST): `23503` falta algo de lo\n  que depende (otra cuenta, el original de una anulación; la cola reintenta) → 409;\n  `23505` duplicado o mismo `id` con otro contenido → 409; `23514` regla de la tabla\n  (monto, motivo, lunes, cascada) → 400; `22023` regla de negocio (combinación de\n  cuentas, libro equivocado, papel) → 400; `55000` estado (cuenta no activa, semana\n  cerrada) → 500; `42501` sin permiso o columna que no cambia → 403; `54000` límite\n  (la bitácora: una entrada de más de 4 KB o más de 500 propias en 24 horas) → 500.\n- **Cuenta maestra y consulta registrada (I2):** sin una consulta vigente, la maestra\n  solo ve la **portada**: los libros y quién los lleva (`fin_libros`,\n  `fin_libro_miembros`), las categorías, las cuentas de gasto del hogar y lo que no es\n  de Finanzas. El contenido de un libro ajeno (cuentas, movimientos, plan, cierres,\n  saldos y su bitácora) llega **vacío, sin error**, hasta que llama\n  `fin_registrar_consulta_maestra(libro)`, que deja la entrada\n  `finanzas.consulta_maestra` y habilita la lectura de ese libro por **30 minutos**\n  (por libro y por persona; pasado el tiempo hay que llamarla otra vez, y la app la\n  renueva sola mientras el libro está abierto).\n- **Salvaguardas en el servidor** (hallazgos I1 a I5, M6 y M10 de la revisión de\n  calidad): (I1) en un libro compartido solo quien lo creó, o el dueño del hogar si es\n  miembro, agrega o cambia a otra persona (42501); salirse, o que te saquen, con menos\n  de 2 miembros deja el libro privado y activo, y el último miembro no puede salirse\n  (22023; ver abajo); (I2) la consulta\n  registrada de arriba; (I3) todo movimiento del libro de Papá lleva `en_nombre_de` y\n  `motivo` (23514) y las salidas hacia cualquier otro libro dejan la entrada\n  `finanzas.salida_libro_representado`; (I4) un albacea es vigente solo si sigue siendo\n  adulto con Finanzas, y si no, escribe el suplente; (I5) las acciones `finanzas*` y\n  las tablas `fin_*` de la bitácora las escribe solo el servidor (42501 si la app las\n  inserta); (M6) la maestra que no es la dueña no escribe nada, tampoco la\n  configuración del hogar (42501); (M10) asignar o quitar la maestra deja\n  `finanzas.maestra_asignada`.\n- **Libros compartidos (respuestas del dueño del 23/oct):** quien crea el libro\n  (`creado_por`) es su administrador: agrega y saca miembros, cambia la `visibilidad`\n  y lo archiva. La API no manda ni cambia `creado_por` (42501): solo el servidor, que\n  lo pasa al miembro vigente más antiguo si el creador se sale. `visibilidad` solo\n  existe en los compartidos: `privada` (por omisión; todo nace privado) o `publica`.\n  Privada: leen y escriben sus miembros, y la maestra lee con consulta; el dueño no\n  entra a un compartido privado del que no es miembro. Pública: además la **leen**\n  (no la escriben) los adultos con Finanzas del hogar. **Salirse** es un `PATCH` a la\n  propia fila de `fin_libro_miembros` con `hasta` = ahora (la hora la pone el\n  dispositivo), siempre posible. Si quedan menos de 2 miembros vigentes (también cuando\n  el administrador saca a alguien) el libro **no se archiva**: el servidor lo deja\n  `activo` y `privada`, y el miembro que queda es el administrador (`creado_por`); si\n  se va el administrador (o deja de ser adulto con Finanzas del hogar por una baja o un\n  cambio de rol, N5), `creado_por` pasa al miembro vigente más antiguo y, con menos de\n  2 vigentes, el libro pasa a `privada` (nunca se archiva solo). El\n  **último miembro no puede salirse** (400, 22023: si ya no lo usa, lo archiva).\n  **Archivar** es solo la decisión del administrador (`activo` = `false`) y nunca\n  ocurre solo: un libro archivado se lee y no registra movimientos (403, 42501);\n  reactivarlo (`activo` = `true`) no exige 2 miembros, y mientras está archivado solo su\n  administrador lo administra.\n- **Cuentas de periodo:** solo las de activo y pasivo piden saldo cero para cerrarse\n  o archivarse (22023); las de gasto e ingreso se cierran o archivan con saldo, y en\n  ellas se puede anular un movimiento aunque estén archivadas. Archivar una\n  categoría archiva su cuenta de gasto (si ninguna otra categoría activa la usa) y\n  desarchivarla la reactiva.\n- **Albacea de Papá (N4):** si el cargo de albacea o el de suplente queda vacío (nadie\n  vigente que siga siendo adulto con Finanzas), el dueño del hogar lo vuelve a nombrar\n  con `fin_nombrar_albacea`. Un INSERT directo en `fin_libro_miembros` sigue sin pasar\n  para el dueño (RLS): la función es la única puerta.\n- **Motivo (N2):** el `motivo` de una anulación, un ajuste, un movimiento en nombre\n  de otra persona, el del libro de Papá y el de una conciliación con diferencia\n  necesita al menos 3 caracteres visibles: no cuentan los espacios, tabuladores,\n  saltos de línea, espacios Unicode ni caracteres invisibles (23514). Lo valida un\n  trigger al agregar y no un CHECK, así que lo ya guardado nunca se rechaza y un\n  reenvío idéntico de la cola no falla. El sentido no se juzga.\n- **Fase 2 (deudas y ahorro, D20):** `fin_deudas` suma `clase` (`tarjeta`, `prestamo`,\n  `credito`, `msi`, `familiar`), `acreedor`, `monto_original_centavos`, `cat_pb`,\n  `corte_dia` (solo tarjetas), `permite_pago_anticipado` (nulo = verificar con la caja)\n  y `extra_reduce`; `fin_parametros` suma `orden_ahorro`, `dependientes_cuidados`,\n  `esenciales_incluyen_minimos` y `dias_aviso_deuda`. Tablas nuevas: `fin_msi`,\n  `fin_estados_cuenta` y `fin_retiros_ahorro` (estas dos, solo agregar),\n  `fin_bolsas_ahorro` y `fin_aportaciones_ahorro`; vistas `fin_v_deuda_resumen`,\n  `fin_v_bolsa_saldo` y `fin_v_estados_cuenta_vigentes`. El saldo siempre sale del\n  libro: no se guardan saldos. Los checks de las tablas nuevas responden 23514 y\n  escribir una aportación en una semana cerrada, 55000.\n- **Fase 8, bloque 6 (fugas, reparto de ingresos y Realtime):** las migraciones\n  `20261146000000_finanzas_fugas_deudas.sql`, `20261147000000_finanzas_dispersion.sql`,\n  `20261148000000_finanzas_realtime.sql`, `20261149000000_finanzas_cambiar_reparto.sql`,\n  `20261150000000_finanzas_pagos_al_corte_nulo.sql` y\n  `20261151000000_finanzas_ingreso_anulado_con_reparto.sql` agregan: (a) **fugas y deudas**,\n  seis tablas solo agregar (`fin_fuga_parametros`, `fin_patrones_cobro`,\n  `fin_fuga_clasificaciones`, `fin_fuga_respuestas`, `fin_deuda_propositos`,\n  `fin_deuda_semaforo`), sus vistas de lo vigente y las RPC `fin_patron_crear`,\n  `fin_fuga_responder`, `fin_fuga_clasificar`, `fin_patron_cancelar`, `fin_deuda_declarar`,\n  `fin_fuga_parametros_cambiar`, `fin_deuda_semaforo_registrar` y `fin_fugas_lunes`; el\n  cálculo es local y el servidor solo guarda lo que la persona declara; (b) **reparto de\n  ingresos**: `fin_dispersiones` (con versión y `reemplaza_a`) y `fin_dispersion_lineas`,\n  `fin_dispersion_descartes` y las RPC `fin_guardar_propuesta`, `fin_confirmar_dispersion`,\n  `fin_cambiar_dispersion`, `fin_deshacer_dispersion`, `fin_corregir_tipo_ingreso`,\n  `fin_dispersion_parametros_cambiar`, `fin_ingresos_por_repartir`,\n  `fin_dispersion_puede_ver`, `fin_repartos_anulados_con_movimientos`,\n  `fin_deshacer_reparto_anulado` y `fin_dejar_reparto_anulado`; (c) **Realtime**:\n  `fin_realtime_puede_suscribir` y el canal privado `finanzas:libro:<uuid>` (evento\n  `cambio`, cuerpo `{\"v\":1}`, sin datos; ver `FinRealtimeCambio`);\n  `fin_realtime_instalar_politica` no es llamable desde la API. Las tablas solo se leen:\n  toda escritura es por RPC (sin `INSERT` directo). Quién: dueño o coadministrador que lleva\n  el libro; **no** el familiar (tampoco con la vista temporal de Papá, D24), el cuidador,\n  Casa ni la tablet pública (403, 42501 en las RPC; lista vacía al leer); la cuenta maestra\n  solo lee, con consulta vigente; en el libro de Papá decide su albacea, en su nombre y con\n  motivo de 3 a 200 caracteres (22023). Errores nuevos: `40001` «El reparto cambió, vuelve a\n  cargar.» (PostgREST: 409) cuando el reparto que viste ya no es el vigente. Nada de esto\n  envía cifras en avisos, a la IA ni a las bocinas (D3, D6, D20); las acciones de bitácora\n  nuevas son `finanzas.dispersion_anulada`, `finanzas.dispersion_parametros`,\n  `finanzas.dispersion_cambiada` y `finanzas.dispersion_anulada_deshecha`.\n- **Fase 8, dar de baja una compra a meses (`20261167`, versión 0.11.0):** la RPC\n  `fin_msi_dar_de_baja(p_msi_id, p_motivo, p_anulacion_id)` solo la ejecuta\n  `authenticated` y exige administrar el libro del MSI (D19; el mismo 42501 con un id que no\n  existe). En una transacción agrega el contraasiento de la apertura de la cuenta del MSI con\n  motivo (23514 si tiene menos de 3 caracteres visibles; 22023 si pasa de 200), desactiva el\n  MSI y su deuda y deja `finanzas.msi_baja` en la bitácora, sin motivo ni cifras (D20).\n  Rechaza con 22023 si el MSI tiene movimientos vivos además de la apertura (pagos o\n  ajustes: se anulan antes), con 23505 si `p_anulacion_id` ya es de otro movimiento y con\n  55000 si el libro está archivado o una cuenta no está activa. Es idempotente por\n  `p_anulacion_id`. El disparador `fin_msi_baja_proteger` (interno, sin operación) rechaza\n  con 23514 desactivar un MSI con la apertura viva y reactivar uno dado de baja. Nada de\n  esto va a la IA, a los avisos ni a las bocinas (D3, D6, D20).\n- **Fase 8, crear una compra a meses en una sola transacción (`20261171`, versión 0.13.0):** la\n  RPC `fin_msi_crear(p_cuenta, p_deuda, p_msi, p_apertura)` solo la ejecuta `authenticated` y es\n  `SECURITY INVOKER`: inserta la cuenta pasivo, la deuda de clase `msi`, la ficha de `fin_msi` y la\n  apertura opcional (en ese orden) con los permisos de quien llama, así que valen los mismos permisos,\n  políticas RLS, privilegios por columna y disparadores que crear cada pieza por separado. Si algo\n  falla, incluido el límite de la tarjeta (`FN001`, que corre al insertar la ficha), se deshace todo:\n  no quedan cuenta ni deuda huérfanas. Los ids los pone el dispositivo y es idempotente por id\n  (`ya_estaba: true`; con otro contenido, 23505). Errores: 42501, 22023, 23505, 23514 y `FN001`.\n  No deja entrada de bitácora propia y nada de esto va a la IA, a los avisos ni a las bocinas (D3, D6, D20).\n- **Funciones internas:** `fin_vigencia_consulta_maestra`, `fin_adulto_con_finanzas` y\n  las de los triggers (`fin_libro_miembros_proteger`, `fin_libros_proteger`,\n  `fin_libro_miembros_sin_maestra`, `fin_categorias_archivar_cuenta`,\n  `bitacora_tope_por_persona`, `fin_motivo_valido`, `fin_motivo_validar`,\n  `fin_libro_asegurar_administrador`, `fin_membresia_relevo_administrador`,\n  `fin_msi_baja_proteger`, `avisos_insertar`, `avisos_generar_vencimientos`, `avisos_reclamar`…) no son\n  llamables desde la API (se les quitó `EXECUTE` a todos los roles); por eso no\n  tienen operación aquí. De la migración de endurecimiento, la app solo llama\n  `fin_nombrar_albacea`. Sí lo son `fin_solo_lectura` y `fin_puede_salir`, que las\n  reglas llaman con el rol de la sesión, y `fin_adultos_con_finanzas` (en plural: la\n  que lista a los adultos con Finanzas del hogar; no la confundas con el ayudante\n  interno `fin_adulto_con_finanzas`, en singular).\n"
     },
     {
       "name": "Base de datos · Hábitos",
@@ -13928,6 +13928,183 @@ window.ESPECIFICACION_GRAVITY = {
         }
       }
     },
+    "/rest/v1/rpc/fin_msi_crear": {
+      "post": {
+        "tags": [
+          "Base de datos · Finanzas"
+        ],
+        "operationId": "finMsiCrear",
+        "summary": "Crear una compra a meses (MSI) completa en una sola transacción",
+        "description": "Fase 8 (migración `20261171`, D35 y D36 «cierre», D3, D5, D19). Una compra a meses nace de **cuatro piezas**: la cuenta pasivo propia (`fin_cuentas`, tipo `prestamo`), su deuda de clase `msi` (`fin_deudas`), la ficha (`fin_msi`, con `via` y `pagadas_al_crear`) y, opcional, el movimiento de apertura de la cuenta (`fin_movimientos`). Esta RPC las inserta **en ese orden y en la misma llamada (una transacción)**: si algo falla, **se deshace todo** y no quedan cuenta ni deuda huérfanas. Sirve sobre todo para el límite de la tarjeta (`FN001`, migración `20261163`): el disparador corre al insertar la ficha, con la cuenta y la deuda ya puestas dentro de la misma transacción, y su excepción las deshace. Cada pieza lleva **las mismas claves de columna** que la app ya manda a PostgREST para crearla por separado (`agregarCuentaFinanzas`, `agregarDeuda`, `agregarMsi` y `registrarMovimiento`), con `hogar_id` y los ids puestos por el dispositivo.\n\n**Es `SECURITY INVOKER`:** cada inserción es de quien llama, así que valen **exactamente** los mismos permisos, las mismas políticas RLS, los mismos privilegios por columna y los mismos disparadores que crear cada pieza por separado (administrar el libro para la cuenta, la deuda y la ficha; escribir en él para la apertura; la validación de `fin_msi`; el límite de la tarjeta, que sigue mandando; la apertura sin pasar por el bloqueo del límite, como define `20261163`). No hay privilegios nuevos ni se salta nada. Cada fila solo puede traer columnas que **existan** y que quien llama pueda **insertar** (se consulta `has_column_privilege`): una clave que no es columna da 22023 y una columna sin privilegio da 42501.\n\n**Coherencia mínima (22023, antes de escribir nada):** ids válidos (`id` en las tres o cuatro piezas, `deuda_id`, `cuenta_pasivo_id` y `libro_id` en la ficha, `cuenta_pasivo_id` y `libro_id` en la deuda y `libro_id` en la cuenta); mismo hogar y mismo libro en cuenta, deuda y ficha; la ficha y la deuda usan la cuenta pasivo y la deuda de **esta** compra; y la apertura, si se manda, lleva su `id`, es del mismo hogar, es de tipo `apertura` y toca la cuenta nueva (origen o destino).\n\n**Idempotente por id** (cola sin conexión): si la ficha ya existe con la misma cuenta pasivo, deuda, libro, fecha de compra, total y mensualidades, devuelve `ya_estaba: true` sin tocar nada (aunque después se haya dado de baja con `fin_msi_dar_de_baja`); con otro contenido da **23505**. Si la cuenta, la deuda o la apertura ya existían idénticas sin ficha (restos del flujo anterior), se reutilizan sin duplicar. Dos llamadas simultáneas con los mismos ids no duplican nada: la segunda espera, ve lo de la primera y responde `ya_estaba: true`.\n\n**Quién:** quien **administra** el libro del MSI (D19), igual que al crear las piezas por separado: dueño y coadministrador. La cuenta maestra (solo lectura), el familiar, la cuidadora, Casa, quien no es del hogar, la sesión anónima y `service_role`: 403 (42501), sin dejar ninguna pieza. Una sesión sin persona también da 42501.\n\n**Errores** (PostgREST traduce 42501 a 403, 22023, 23514 y `FN001` a 400 y 23505 a 409): **42501** (403) sin sesión, sin permiso de administrar el libro, o una columna que quien llama no puede insertar; **22023** (400) alguna pieza que no es un objeto, ids que faltan o no son UUID, piezas de otro hogar u otro libro o que no se corresponden entre sí, una apertura que no es de tipo apertura de la cuenta nueva, una clave que no es columna de su tabla o cualquier otra regla de negocio de cada pieza; **23505** (409) la ficha ya existe con ese id y **otro** contenido (no se edita: una compra a meses se corrige dándola de baja); **23514** (400) una restricción de la fila de alguna pieza (por ejemplo, mensualidades fuera de 2 a 48 o un monto que no es positivo); **`FN001`** (límite de la tarjeta excedido, mensaje `limite_tarjeta_excedido` y pista «Esta compra supera lo disponible de la tarjeta. Registra un abono primero.», sin cifras): código propio de la base de datos que PostgREST devuelve como un error 4xx (no verificado contra un Supabase real); **deshace todo** y ya no hay que limpiar cuenta ni deuda. Un MSI importado (`via` = `importacion`), en curso (`pagadas_al_crear` mayor que 0), sin tarjeta ligada o con una tarjeta sin límite no se bloquea.\n\n**Resultado:** solo ids y un booleano; nada de dinero. **Sin entrada de bitácora propia** (cada tabla registra lo suyo con sus disparadores). Es de Finanzas: nunca va a la IA en la nube, a los avisos ni a las bocinas (D3, D6).",
+        "x-roles": [
+          "dueno",
+          "coadministrador"
+        ],
+        "x-escribe": true,
+        "x-solo-local": true,
+        "x-fase": 8,
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "p_cuenta",
+                  "p_deuda",
+                  "p_msi"
+                ],
+                "properties": {
+                  "p_cuenta": {
+                    "$ref": "#/components/schemas/FinCuenta",
+                    "description": "La cuenta pasivo propia de la compra (`tipo` `prestamo`), con la forma de `agregarCuentaFinanzas`. Lleva `id`, `hogar_id` y `libro_id` (el mismo hogar y libro que la ficha)."
+                  },
+                  "p_deuda": {
+                    "$ref": "#/components/schemas/FinDeuda",
+                    "description": "La deuda de clase `msi` (`tipo` `msi`), con la forma de `agregarDeuda`. Lleva `id`, `hogar_id`, `libro_id` y `cuenta_pasivo_id` (la cuenta de `p_cuenta`)."
+                  },
+                  "p_msi": {
+                    "description": "La ficha, con la forma de `agregarMsi` y además `via` (`manual` por omisión, o `importacion`) y `pagadas_al_crear` (por omisión 0; con una o más es una compra en curso registrada como historia y no se bloquea). Lleva `id`, `hogar_id`, `libro_id`, `deuda_id` (la de `p_deuda`) y `cuenta_pasivo_id` (la de `p_cuenta`).",
+                    "allOf": [
+                      {
+                        "$ref": "#/components/schemas/FinMsi"
+                      },
+                      {
+                        "type": "object",
+                        "properties": {
+                          "via": {
+                            "type": "string",
+                            "enum": [
+                              "manual",
+                              "importacion"
+                            ],
+                            "default": "manual",
+                            "description": "`manual` = compra nueva (se revisa contra el límite de su tarjeta); `importacion` = historia (no se revisa)."
+                          },
+                          "pagadas_al_crear": {
+                            "type": "integer",
+                            "minimum": 0,
+                            "default": 0,
+                            "description": "Mensualidades ya pagadas al registrar la compra (no más que `mensualidades`; 23514). 0 = compra nueva."
+                          }
+                        }
+                      }
+                    ]
+                  },
+                  "p_apertura": {
+                    "description": "Opcional: el movimiento de apertura de la cuenta del MSI, con la forma de `registrarMovimiento`. Nulo u omitido = sin apertura. Si se manda, lleva su `id`, `hogar_id` (el mismo), `tipo` `apertura` y toca la cuenta de `p_cuenta` (22023).",
+                    "oneOf": [
+                      {
+                        "$ref": "#/components/schemas/FinMovimiento"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  }
+                }
+              },
+              "example": {
+                "p_cuenta": {
+                  "id": "c3000000-0000-4000-8000-000000000022",
+                  "hogar_id": "b0000000-0000-4000-8000-000000000001",
+                  "libro_id": "f1000000-0000-4000-8000-000000000001",
+                  "nombre": "Compra a 12 meses (ejemplo)",
+                  "tipo": "prestamo",
+                  "estado": "activa"
+                },
+                "p_deuda": {
+                  "id": "1e000000-0000-4000-8000-000000000002",
+                  "hogar_id": "b0000000-0000-4000-8000-000000000001",
+                  "libro_id": "f1000000-0000-4000-8000-000000000001",
+                  "nombre": "Compra a 12 meses (ejemplo)",
+                  "tipo": "msi",
+                  "clase": "msi",
+                  "cuenta_pasivo_id": "c3000000-0000-4000-8000-000000000022",
+                  "abono_centavos": 30000,
+                  "frecuencia": "mensual",
+                  "tasa_anual_pb": 0,
+                  "acreedor": "Tienda (ejemplo)",
+                  "monto_original_centavos": 360000
+                },
+                "p_msi": {
+                  "id": "5a000000-0000-4000-8000-000000000001",
+                  "hogar_id": "b0000000-0000-4000-8000-000000000001",
+                  "libro_id": "f1000000-0000-4000-8000-000000000001",
+                  "deuda_id": "1e000000-0000-4000-8000-000000000002",
+                  "tarjeta_deuda_id": "1e000000-0000-4000-8000-000000000001",
+                  "cuenta_pasivo_id": "c3000000-0000-4000-8000-000000000022",
+                  "comercio": "Tienda (ejemplo)",
+                  "fecha_compra": "2026-09-15",
+                  "monto_total_centavos": 360000,
+                  "mensualidades": 12,
+                  "via": "manual",
+                  "pagadas_al_crear": 0
+                },
+                "p_apertura": {
+                  "id": "7c000000-0000-4000-8000-000000000001",
+                  "hogar_id": "b0000000-0000-4000-8000-000000000001",
+                  "tipo": "apertura",
+                  "fecha": "2026-09-15",
+                  "registrado_en": "2026-09-15T12:00:00-06:00",
+                  "cuenta_origen_id": "c3000000-0000-4000-8000-000000000022",
+                  "cuenta_destino_id": "c3000000-0000-4000-8000-000000000001",
+                  "monto_centavos": 360000,
+                  "via": "manual",
+                  "estado_inicial": "confirmado"
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Las ids de la compra. `ya_estaba` es `true` si no cambió nada (reintento de la misma compra, o la otra llamada simultánea ya la dejó). `apertura_id` es el `id` de la apertura que se mandó, o nulo si no se mandó ninguna.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FinMsiCrearResultado"
+                },
+                "examples": {
+                  "creado": {
+                    "summary": "Primera llamada",
+                    "value": {
+                      "ya_estaba": false,
+                      "msi_id": "5a000000-0000-4000-8000-000000000001",
+                      "cuenta_id": "c3000000-0000-4000-8000-000000000022",
+                      "deuda_id": "1e000000-0000-4000-8000-000000000002",
+                      "apertura_id": "7c000000-0000-4000-8000-000000000001"
+                    }
+                  },
+                  "reintento": {
+                    "summary": "Reintento con los mismos ids (sin cambios)",
+                    "value": {
+                      "ya_estaba": true,
+                      "msi_id": "5a000000-0000-4000-8000-000000000001",
+                      "cuenta_id": "c3000000-0000-4000-8000-000000000022",
+                      "deuda_id": "1e000000-0000-4000-8000-000000000002",
+                      "apertura_id": "7c000000-0000-4000-8000-000000000001"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/ReglaMsiCrear"
+          },
+          "401": {
+            "$ref": "#/components/responses/SinSesion"
+          },
+          "403": {
+            "$ref": "#/components/responses/Prohibido"
+          },
+          "409": {
+            "$ref": "#/components/responses/ConflictoFinanzas"
+          }
+        }
+      }
+    },
     "/rest/v1/rpc/fin_emitir_aviso": {
       "post": {
         "tags": [
@@ -25075,7 +25252,7 @@ window.ESPECIFICACION_GRAVITY = {
         ],
         "operationId": "leerAliPresupuestoSemanal",
         "summary": "Leer el monto semanal de comida (presupuesto simple)",
-        "description": "Fase 8 (migración `20261168`, `docs/specs/fase-8-alimentacion-presupuesto-simple.md`, D3, D6, D19, D32). **Solo lectura**: no hay POST, PATCH ni DELETE (nadie de la API escribe directo); el monto se fija con `aliFijarMontoSemanal`. Un renglón es el monto desde la semana `semana` (lunes) y **se hereda**: la semana usa el último monto fijado en esa semana o antes. `persona_id` nulo es el monto del **hogar**; con `persona_id` es el monto propio de una persona (dueño o pareja). `umbral_cerca_pb` es el umbral de «Ya casi» en puntos base del monto (1000 = 10 %).\n\n**Quién lee (RLS):** el monto del hogar, dueño, pareja y cuenta maestra (solo lectura, D19); el monto de una persona, solo esa persona (si sigue siendo dueño o pareja) y la maestra. **El familiar no lo lee** aunque Papá esté conectado: para saber si «cabe» usa `aliEstadoPresupuestoSimple`, que solo devuelve `sin_monto`, `dentro`, `cerca` o `pasado`. Cuidadora, Casa (la tablet pública) y quien ya no es del hogar: lista vacía. Dinero: nunca a la IA en la nube ni a las bocinas (D3, D6).",
+        "description": "Fase 8 (migración `20261168`, `docs/specs/fase-8-alimentacion-presupuesto-simple.md`, D3, D6, D19, D32). **Solo lectura**: no hay POST, PATCH ni DELETE (nadie de la API escribe directo); el monto se fija con `aliFijarMontoSemanal` y se quita con `aliQuitarMontoSemanal` (`20261170`: borra el renglón de esa semana, y la semana vuelve a heredar el monto anterior o a «sin monto»; la tabla sigue sin DELETE). Un renglón es el monto desde la semana `semana` (lunes) y **se hereda**: la semana usa el último monto fijado en esa semana o antes. `persona_id` nulo es el monto del **hogar**; con `persona_id` es el monto propio de una persona (dueño o pareja). `umbral_cerca_pb` es el umbral de «Ya casi» en puntos base del monto (1000 = 10 %).\n\n**Quién lee (RLS):** el monto del hogar, dueño, pareja y cuenta maestra (solo lectura, D19); el monto de una persona, solo esa persona (si sigue siendo dueño o pareja) y la maestra. **El familiar no lo lee** aunque Papá esté conectado: para saber si «cabe» usa `aliEstadoPresupuestoSimple`, que solo devuelve `sin_monto`, `dentro`, `cerca` o `pasado`. Cuidadora, Casa (la tablet pública) y quien ya no es del hogar: lista vacía. Dinero: nunca a la IA en la nube ni a las bocinas (D3, D6).",
         "x-roles": [
           "dueno",
           "coadministrador"
@@ -25157,7 +25334,7 @@ window.ESPECIFICACION_GRAVITY = {
         ],
         "operationId": "leerAliListaSimple",
         "summary": "Leer la lista de compras simple de comida",
-        "description": "Fase 8 (migración `20261168`, `docs/specs/fase-8-alimentacion-presupuesto-simple.md`, D3, D6, D19, D32). **Solo lectura**: no hay POST, PATCH ni DELETE; la lista se cambia con `aliAgregarItemSimple`, `aliEditarItemSimple`, `aliBorrarItemSimple`, `aliMarcarItemSimple`, `aliRegresarItemSimple` y `aliVincularLoteSimple`. Cada renglón lleva el producto, la cantidad en milésimas (2000 = 2), el precio unitario en centavos (nulo = sin precio, no suma), `total_centavos` (lo calcula el servidor: precio × cantidad / 1000 redondeado, medios lejos de cero; nulo sin precio), quién lo agregó (`agregado_por`: solo atribución, el gasto es del hogar) y su compra (`comprado`, `comprado_en`, `comprado_por`, `movimiento_id` del libro de la casa en Finanzas).\n\n**Quién lee (RLS):** dueño, pareja, cuenta maestra (solo lectura) y **el familiar, con los precios, solo si Papá está conectado** (D32; sin la conexión, lista vacía). Cuidadora, Casa y quien ya no es del hogar: lista vacía. Quien sale del hogar conserva sus renglones con su `agregado_por`; nadie hereda el gasto. Dinero: nunca a la IA en la nube ni a las bocinas (D3, D6).",
+        "description": "Fase 8 (migración `20261168`, `docs/specs/fase-8-alimentacion-presupuesto-simple.md`, D3, D6, D19, D32). **Solo lectura**: no hay POST, PATCH ni DELETE; la lista se cambia con `aliAgregarItemSimple`, `aliEditarItemSimple`, `aliBorrarItemSimple`, `aliMarcarItemSimple`, `aliRegresarItemSimple` y `aliVincularLoteSimple`. Cada renglón lleva el producto, la cantidad en milésimas (2000 = 2), el precio unitario en centavos (nulo = sin precio, no suma), `total_centavos` (lo calcula el servidor: precio × cantidad / 1000 redondeado, medios lejos de cero; nulo sin precio), quién lo agregó (`agregado_por`: solo atribución, el gasto es del hogar) y su compra (`comprado`, `comprado_en`, `comprado_por`, `movimiento_id` del libro de la casa en Finanzas).\n\n**`movimiento_id` puede quedar nulo con el producto aún comprado** (`20261170`): si en Finanzas se **anula** el movimiento al que estaba ligado, el servidor lo suelta solo, en la misma transacción de la anulación (disparador `ali8s_z_desligar`, sin operación). Ese renglón sigue `comprado: true` con su precio, `comprado_en` y `comprado_por` (la compra ocurrió y lo gastado de la semana no cambia), pero ya no tiene movimiento: se puede ligar a otro con `aliVincularLoteSimple` o regresar a pendiente con `aliRegresarItemSimple`. El libro no se toca: el movimiento original y su anulación siguen ahí. Solo anular desliga.\n\n**Quién lee (RLS):** dueño, pareja, cuenta maestra (solo lectura) y **el familiar, con los precios, solo si Papá está conectado** (D32; sin la conexión, lista vacía). Cuidadora, Casa y quien ya no es del hogar: lista vacía. Quien sale del hogar conserva sus renglones con su `agregado_por`; nadie hereda el gasto. Dinero: nunca a la IA en la nube ni a las bocinas (D3, D6).",
         "x-roles": [
           "dueno",
           "coadministrador",
@@ -25247,7 +25424,7 @@ window.ESPECIFICACION_GRAVITY = {
         ],
         "operationId": "aliFijarMontoSemanal",
         "summary": "Fijar el monto semanal de comida (hogar o persona)",
-        "description": "Fase 8 (migración `20261169`, presupuesto de comida simple). Fija el monto semanal **desde la semana `p_semana`** (lunes): del hogar (`p_persona_id` omitido o nulo) o propio (`p_persona_id` = quien llama). Fijarlo en una semana **no cambia las anteriores**; si ya había un monto fijado en esa misma semana, lo reemplaza. El umbral de «Ya casi» (`p_umbral_cerca_pb`, 1000 = 10 %) se hereda con el monto: el de esa semana, si no el del último monto anterior del mismo ámbito, si no 10 %. Devuelve el renglón guardado (la misma forma que `leerAliPresupuestoSemanal`).\n\n**Quién:** dueño y pareja. El monto de una persona solo lo fija ella. La cuenta maestra (solo lectura), el familiar, la cuidadora y Casa no fijan monto.\n\n**Errores** (PostgREST traduce 42501 a 403, 22023 a 400 y 54000 a 500): **42501** (403) sin sesión, cuenta que no fija el monto de comida o `p_persona_id` de otra persona; **22023** (400) `p_semana` que no es lunes o que está a más de 1100 días de hoy, monto fuera de 1 a 100000000 centavos (hasta $1,000,000.00) o umbral fuera de 0 a 5000; **54000** (500) se llegó al tope de 600 montos por hogar (borra lo que ya no uses). Dinero: solo a la pantalla; nunca a la IA ni a las bocinas (D3, D6).",
+        "description": "Fase 8 (migración `20261169`, presupuesto de comida simple). Fija el monto semanal **desde la semana `p_semana`** (lunes): del hogar (`p_persona_id` omitido o nulo) o propio (`p_persona_id` = quien llama). Fijarlo en una semana **no cambia las anteriores**; si ya había un monto fijado en esa misma semana, lo reemplaza. El umbral de «Ya casi» (`p_umbral_cerca_pb`, 1000 = 10 %) se hereda con el monto: el de esa semana, si no el del último monto anterior del mismo ámbito, si no 10 %. Devuelve el renglón guardado (la misma forma que `leerAliPresupuestoSemanal`). Para quitar un monto en vez de reemplazarlo, usa `aliQuitarMontoSemanal`.\n\n**Quién:** dueño y pareja. El monto de una persona solo lo fija ella. La cuenta maestra (solo lectura), el familiar, la cuidadora y Casa no fijan monto.\n\n**Errores** (PostgREST traduce 42501 a 403, 22023 a 400 y 54000 a 500): **42501** (403) sin sesión, cuenta que no fija el monto de comida o `p_persona_id` de otra persona; **22023** (400) `p_semana` que no es lunes o que está a más de 1100 días de hoy, monto fuera de 1 a 100000000 centavos (hasta $1,000,000.00) o umbral fuera de 0 a 5000; **54000** (500) se llegó al tope de 600 montos por hogar (borra lo que ya no uses). Dinero: solo a la pantalla; nunca a la IA ni a las bocinas (D3, D6).",
         "x-roles": [
           "dueno",
           "coadministrador"
@@ -25338,6 +25515,94 @@ window.ESPECIFICACION_GRAVITY = {
           },
           "500": {
             "$ref": "#/components/responses/EstadoPresupuestoSimple"
+          }
+        }
+      }
+    },
+    "/rest/v1/rpc/ali_quitar_monto_semanal": {
+      "post": {
+        "tags": [
+          "Base de datos"
+        ],
+        "operationId": "aliQuitarMontoSemanal",
+        "summary": "Quitar el monto semanal de comida de una semana (hogar o persona)",
+        "description": "Fase 8 (migración `20261170`, presupuesto de comida simple; respuesta del dueño del 10/dic/2026). Quita el monto semanal **fijado en la semana `p_semana`** (lunes): del hogar (`p_persona_id` omitido o nulo) o propio (`p_persona_id` = quien llama). Borra solo **esa** fila de `ali_presupuesto_semanal`: las otras semanas no cambian y esa semana **vuelve a heredar el último monto anterior de su ámbito** (hogar o persona), con su umbral de «Ya casi», o, si no hay ninguno, a **«sin monto»** (el resumen sin monto ni restante, el indicador `sin_monto`; la lista sigue sumando lo anotado). Para reemplazar un monto en vez de quitarlo, usa `aliFijarMontoSemanal`. Nadie borra directo: la tabla sigue sin DELETE. Es `SECURITY DEFINER`, concedida solo a `authenticated`. Devuelve `{quitado, semana, persona_id}`, sin cifras.\n\n**Quién:** dueño y pareja quitan el monto del hogar; el monto propio de una persona solo lo quita esa persona. La cuenta maestra (solo lectura), el familiar, la cuidadora, Casa, quien ya no es del hogar y la sesión anónima: 403.\n\n**Solo hoy o el futuro:** una semana **pasada** no se quita (su resumen ya se vio y cambiaría lo definido hacia atrás; para corregirla se fija otro monto con `aliFijarMontoSemanal`): 22023. La semana de hoy (el lunes de la fecha de hoy en México) y las futuras sí.\n\n**Errores** (PostgREST traduce 42501 a 403 y 22023 a 400): **42501** (403) sin sesión, cuenta que no quita el monto de comida o `p_persona_id` de otra persona; **22023** (400) `p_semana` nula, que no es lunes o anterior a la semana de hoy.\n\n**Idempotente:** repetirla (cola sin conexión, doble clic) no falla: si en esa semana ya no hay monto fijado devuelve `quitado: false` (también cuando la semana solo hereda un monto anterior, que esta RPC no toca). Sin bitácora. Dinero: la respuesta no lleva cifras y el monto nunca va a la IA ni a las bocinas (D3, D6).",
+        "x-roles": [
+          "dueno",
+          "coadministrador"
+        ],
+        "x-escribe": true,
+        "x-solo-local": true,
+        "x-fase": 8,
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "p_hogar_id",
+                  "p_semana"
+                ],
+                "properties": {
+                  "p_hogar_id": {
+                    "$ref": "#/components/schemas/Uuid"
+                  },
+                  "p_semana": {
+                    "type": "string",
+                    "format": "date",
+                    "description": "Lunes de la semana cuyo monto se quita (22023 si es nula, no es lunes o es anterior a la semana de hoy)."
+                  },
+                  "p_persona_id": {
+                    "$ref": "#/components/schemas/UuidONulo",
+                    "description": "Nulo u omitido = monto del hogar; si no, tu propio `persona_id` (el de otra persona da 42501)."
+                  }
+                }
+              },
+              "example": {
+                "p_hogar_id": "b0000000-0000-4000-8000-000000000001",
+                "p_semana": "2026-12-14"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Qué se quitó. `quitado` es `false` si en esa semana no había monto fijado (nada cambió).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AliQuitarMontoResultado"
+                },
+                "examples": {
+                  "quitado": {
+                    "summary": "Se quitó el monto de la semana",
+                    "value": {
+                      "quitado": true,
+                      "semana": "2026-12-14",
+                      "persona_id": null
+                    }
+                  },
+                  "sin_monto": {
+                    "summary": "Reintento: ya no había monto en esa semana",
+                    "value": {
+                      "quitado": false,
+                      "semana": "2026-12-14",
+                      "persona_id": null
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/ReglaPresupuestoSimple"
+          },
+          "401": {
+            "$ref": "#/components/responses/SinSesion"
+          },
+          "403": {
+            "$ref": "#/components/responses/Prohibido"
           }
         }
       }
@@ -25766,7 +26031,7 @@ window.ESPECIFICACION_GRAVITY = {
         ],
         "operationId": "aliRegresarItemSimple",
         "summary": "Regresar un producto comprado a pendiente",
-        "description": "Fase 8 (migración `20261169`, presupuesto de comida simple). Regresa un producto comprado a pendiente: su costo vuelve a «por comprar». Un producto que ya estaba pendiente devuelve el renglón con `ya_estaba: true` (reintento idempotente).\n\n**Quién:** solo dueño y pareja. La cuenta maestra (solo lectura), el familiar, la cuidadora y Casa: 403.\n\n**Errores** (PostgREST traduce 42501 a 403, 22023 a 400 y P0002 a 500): **P0002** (500, sin traducción propia en PostgREST) el producto no existe o tu cuenta no lo lee; **42501** (403) sin sesión o cuenta que no regresa productos; **22023** (400) la compra **ya está en Finanzas** (tiene `movimiento_id`): libro solo-agregar, se corrige allá con una anulación. Dinero: solo a la pantalla; nunca a la IA ni a las bocinas (D3, D6).",
+        "description": "Fase 8 (migración `20261169`, presupuesto de comida simple). Regresa un producto comprado a pendiente: su costo vuelve a «por comprar». Un producto que ya estaba pendiente devuelve el renglón con `ya_estaba: true` (reintento idempotente). Un producto comprado **sin `movimiento_id`** se regresa sin problema, también el que quedó sin movimiento porque el movimiento de Finanzas al que estaba ligado se **anuló** (el servidor lo desliga solo, `20261170`: sigue comprado hasta que lo regresas).\n\n**Quién:** solo dueño y pareja. La cuenta maestra (solo lectura), el familiar, la cuidadora y Casa: 403.\n\n**Errores** (PostgREST traduce 42501 a 403, 22023 a 400 y P0002 a 500): **P0002** (500, sin traducción propia en PostgREST) el producto no existe o tu cuenta no lo lee; **42501** (403) sin sesión o cuenta que no regresa productos; **22023** (400) la compra **ya está en Finanzas** (tiene `movimiento_id`): libro solo-agregar, se corrige allá con una anulación (y una vez anulada, el producto queda sin movimiento y esta RPC sí lo regresa). Dinero: solo a la pantalla; nunca a la IA ni a las bocinas (D3, D6).",
         "x-roles": [
           "dueno",
           "coadministrador"
@@ -25846,7 +26111,7 @@ window.ESPECIFICACION_GRAVITY = {
         ],
         "operationId": "aliVincularLoteSimple",
         "summary": "Ligar productos comprados al movimiento de Finanzas",
-        "description": "Fase 8 (migración `20261169`, presupuesto de comida simple; opción B de la especificación). Liga productos **comprados y con precio** al **un** movimiento (gasto) que la app registró en el libro compartido de la casa (`ali_ajustes.libro_casa_id`), con la confirmación de la persona. **No crea movimientos:** solo valida y liga. Exige que sea un gasto vigente (no anulado) de ese libro, que quien llama escriba en él, que ningún producto esté ya en otro movimiento ni el movimiento respalde otras compras, y que la **suma de los totales sea exactamente el monto** del movimiento (una sola compra, un solo movimiento). Desde entonces el producto ya no se regresa ni se edita (libro solo-agregar). Idempotente: repetir lo mismo responde `ya_estaba: true`. Responde solo ids y conteos.\n\n**Quién:** solo dueño y pareja (y que además escriban en el libro de la casa). La cuenta maestra, el familiar, la cuidadora y Casa: 403.\n\n**Errores** (PostgREST traduce 42501 a 403, 22023 a 400 y P0002 a 500): **42501** (403) sin sesión, cuenta que no liga o que no escribe en el libro de la casa; **22023** (400) `p_ids` que no son de 1 a 200 productos distintos y no nulos, el dueño aún no elige el libro compartido de la casa, el movimiento no es un gasto de ese libro o está anulado, algún producto no está comprado o no tiene precio, ya está en otro movimiento, el movimiento ya respalda otras compras o la suma de los productos no es el monto del movimiento; **P0002** (500, sin traducción propia en PostgREST) el movimiento o algún producto no existe. Dinero: solo a la pantalla; nunca a la IA ni a las bocinas (D3, D6).",
+        "description": "Fase 8 (migración `20261169`, presupuesto de comida simple; opción B de la especificación). Liga productos **comprados y con precio** al **un** movimiento (gasto) que la app registró en el libro compartido de la casa (`ali_ajustes.libro_casa_id`), con la confirmación de la persona. **No crea movimientos:** solo valida y liga. Exige que sea un gasto vigente (no anulado) de ese libro, que quien llama escriba en él, que ningún producto esté ya en otro movimiento ni el movimiento respalde otras compras, y que la **suma de los totales sea exactamente el monto** del movimiento (una sola compra, un solo movimiento). Desde entonces el producto ya no se regresa ni se edita (libro solo-agregar), **salvo que ese movimiento se anule en Finanzas**: entonces el servidor desliga solo los productos (`movimiento_id` nulo, siguen comprados; `20261170`) y se pueden volver a ligar **a otro movimiento vigente** con esta misma RPC (al anulado da 22023) para cerrar la compra otra vez. Idempotente: repetir lo mismo responde `ya_estaba: true`. Responde solo ids y conteos.\n\n**Quién:** solo dueño y pareja (y que además escriban en el libro de la casa). La cuenta maestra, el familiar, la cuidadora y Casa: 403.\n\n**Errores** (PostgREST traduce 42501 a 403, 22023 a 400 y P0002 a 500): **42501** (403) sin sesión, cuenta que no liga o que no escribe en el libro de la casa; **22023** (400) `p_ids` que no son de 1 a 200 productos distintos y no nulos, el dueño aún no elige el libro compartido de la casa, el movimiento no es un gasto de ese libro o está anulado, algún producto no está comprado o no tiene precio, ya está en otro movimiento, el movimiento ya respalda otras compras o la suma de los productos no es el monto del movimiento; **P0002** (500, sin traducción propia en PostgREST) el movimiento o algún producto no existe. Dinero: solo a la pantalla; nunca a la IA ni a las bocinas (D3, D6).",
         "x-roles": [
           "dueno",
           "coadministrador"
@@ -26631,6 +26896,36 @@ window.ESPECIFICACION_GRAVITY = {
               "message": "Una de las cuentas no está activa (congelada, cerrada o archivada): no admite movimientos nuevos.",
               "details": null,
               "hint": null
+            }
+          }
+        }
+      },
+      "ReglaMsiCrear": {
+        "description": "No cumple una regla al crear la compra a meses (se deshace todo; no queda ninguna pieza): **22023** (ids, hogar, libro o piezas que no se corresponden, una clave que no es columna, apertura que no es de la cuenta nueva o una regla de negocio de alguna pieza), **23514** (una restricción de la fila de alguna pieza) o **`FN001`** (la compra supera lo disponible de la tarjeta; mensaje `limite_tarjeta_excedido`, sin cifras; PostgREST lo devuelve como un error 4xx, no verificado contra un Supabase real).",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/ErrorPostgrest"
+            },
+            "examples": {
+              "incoherente": {
+                "summary": "Las piezas no se corresponden",
+                "value": {
+                  "code": "22023",
+                  "message": "La ficha y la deuda del MSI usan la cuenta y la deuda de esta compra.",
+                  "details": null,
+                  "hint": null
+                }
+              },
+              "limite": {
+                "summary": "La tarjeta no tiene disponible",
+                "value": {
+                  "code": "FN001",
+                  "message": "limite_tarjeta_excedido",
+                  "details": null,
+                  "hint": "Esta compra supera lo disponible de la tarjeta. Registra un abono primero."
+                }
+              }
             }
           }
         }
@@ -30311,6 +30606,35 @@ window.ESPECIFICACION_GRAVITY = {
             "format": "int64",
             "minimum": 1,
             "description": "Opcional (Fase 8): lo que habría costado de contado, para el sobreprecio. Solo se manda al crear el MSI; para corregirlo se declara de nuevo el propósito de la deuda (`fin_deuda_declarar`)."
+          }
+        }
+      },
+      "FinMsiCrearResultado": {
+        "type": "object",
+        "description": "Resultado de `finMsiCrear`: solo ids y un booleano (nada de dinero). `ya_estaba` es `true` si la ficha ya existía con el mismo contenido (reintento) o la otra llamada simultánea con los mismos ids ya la dejó.",
+        "required": [
+          "ya_estaba",
+          "msi_id",
+          "cuenta_id",
+          "deuda_id",
+          "apertura_id"
+        ],
+        "properties": {
+          "ya_estaba": {
+            "type": "boolean"
+          },
+          "msi_id": {
+            "$ref": "#/components/schemas/Uuid"
+          },
+          "cuenta_id": {
+            "$ref": "#/components/schemas/Uuid"
+          },
+          "deuda_id": {
+            "$ref": "#/components/schemas/Uuid"
+          },
+          "apertura_id": {
+            "$ref": "#/components/schemas/UuidONulo",
+            "description": "El `id` de la apertura que se mandó; nulo si no se mandó ninguna."
           }
         }
       },
@@ -34966,7 +35290,7 @@ window.ESPECIFICACION_GRAVITY = {
       },
       "AliPresupuestoSemanal": {
         "type": "object",
-        "description": "Una fila de `ali_presupuesto_semanal`: el monto semanal de comida desde la semana `semana` (se hereda hasta que se fije otro). Solo cambia por `aliFijarMontoSemanal`. Dinero: nunca a la IA ni a las bocinas (D3, D6).",
+        "description": "Una fila de `ali_presupuesto_semanal`: el monto semanal de comida desde la semana `semana` (se hereda hasta que se fije otro). Solo cambia por `aliFijarMontoSemanal` (y desaparece con `aliQuitarMontoSemanal`). Dinero: nunca a la IA ni a las bocinas (D3, D6).",
         "required": [
           "id",
           "hogar_id",
@@ -35026,9 +35350,37 @@ window.ESPECIFICACION_GRAVITY = {
           }
         }
       },
+      "AliQuitarMontoResultado": {
+        "type": "object",
+        "description": "Resultado de `aliQuitarMontoSemanal`: si había un monto fijado en esa semana y se quitó. Sin cifras.",
+        "required": [
+          "quitado",
+          "semana",
+          "persona_id"
+        ],
+        "properties": {
+          "quitado": {
+            "type": "boolean",
+            "description": "Verdadero si había un monto fijado en esa semana y se quitó; falso si ya no había (idempotente)."
+          },
+          "semana": {
+            "type": "string",
+            "format": "date",
+            "description": "El lunes pedido."
+          },
+          "persona_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "Nulo = el monto del hogar; si no, la persona (la que llama) cuyo monto se quitó."
+          }
+        }
+      },
       "AliListaSimple": {
         "type": "object",
-        "description": "Una fila de `ali_lista_simple`: un producto de la lista de compras simple del hogar. Solo cambia por las RPC `ali_*_item_simple` y `ali_vincular_lote_simple`. El familiar con Papá conectado la lee con precios. Dinero: nunca a la IA ni a las bocinas (D3, D6).",
+        "description": "Una fila de `ali_lista_simple`: un producto de la lista de compras simple del hogar. Solo cambia por las RPC `ali_*_item_simple` y `ali_vincular_lote_simple` (y el servidor suelta su `movimiento_id` si ese movimiento se anula en Finanzas). El familiar con Papá conectado la lee con precios. Dinero: nunca a la IA ni a las bocinas (D3, D6).",
         "required": [
           "id",
           "hogar_id",
@@ -35116,7 +35468,7 @@ window.ESPECIFICACION_GRAVITY = {
             ],
             "format": "uuid",
             "readOnly": true,
-            "description": "Gasto del libro de la casa en Finanzas que registró esta compra. Solo lo pone `aliVincularLoteSimple`."
+            "description": "Gasto del libro de la casa en Finanzas que registró esta compra. Solo lo pone `aliVincularLoteSimple`. Puede quedar nulo con `comprado` verdadero: si ese movimiento se anula en Finanzas, el servidor lo suelta solo (20261170) y la compra se puede cerrar otra vez con otro movimiento."
           },
           "actualizado_por": {
             "type": [
@@ -35282,4 +35634,4 @@ window.ESPECIFICACION_GRAVITY = {
     }
   }
 };
-window.HUELLA_ESPECIFICACION_GRAVITY = 'fnv1a32:7499f2c8';
+window.HUELLA_ESPECIFICACION_GRAVITY = 'fnv1a32:0e1aad62';

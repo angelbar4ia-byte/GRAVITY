@@ -8884,6 +8884,186 @@ paths:
           $ref: '#/components/responses/ConflictoFinanzas'
         '500':
           $ref: '#/components/responses/EstadoFinanzas'
+  /rest/v1/rpc/fin_msi_crear:
+    post:
+      tags: [Base de datos · Finanzas]
+      operationId: finMsiCrear
+      summary: Crear una compra a meses (MSI) completa en una sola transacción
+      description: >-
+        Fase 8 (migración `20261171`, D35 y D36 «cierre», D3, D5, D19). Una compra a meses nace de **cuatro piezas**: la cuenta pasivo propia
+        (`fin_cuentas`, tipo `prestamo`), su deuda de clase `msi` (`fin_deudas`), la ficha (`fin_msi`, con `via` y `pagadas_al_crear`) y, opcional,
+        el movimiento de apertura de la cuenta (`fin_movimientos`). Esta RPC las inserta **en ese orden y en la misma llamada (una transacción)**:
+        si algo falla, **se deshace todo** y no quedan cuenta ni deuda huérfanas. Sirve sobre todo para el límite de la tarjeta (`FN001`,
+        migración `20261163`): el disparador corre al insertar la ficha, con la cuenta y la deuda ya puestas dentro de la misma transacción, y su
+        excepción las deshace. Cada pieza lleva **las mismas claves de columna** que la app ya manda a PostgREST para crearla por separado
+        (`agregarCuentaFinanzas`, `agregarDeuda`, `agregarMsi` y `registrarMovimiento`), con `hogar_id` y los ids puestos por el dispositivo.
+
+
+        **Es `SECURITY INVOKER`:** cada inserción es de quien llama, así que valen **exactamente** los mismos permisos, las mismas políticas RLS, los
+        mismos privilegios por columna y los mismos disparadores que crear cada pieza por separado (administrar el libro para la cuenta, la deuda y la
+        ficha; escribir en él para la apertura; la validación de `fin_msi`; el límite de la tarjeta, que sigue mandando; la apertura sin pasar por el
+        bloqueo del límite, como define `20261163`). No hay privilegios nuevos ni se salta nada. Cada fila solo puede traer columnas que **existan** y
+        que quien llama pueda **insertar** (se consulta `has_column_privilege`): una clave que no es columna da 22023 y una columna sin privilegio
+        da 42501.
+
+
+        **Coherencia mínima (22023, antes de escribir nada):** ids válidos (`id` en las tres o cuatro piezas, `deuda_id`, `cuenta_pasivo_id` y
+        `libro_id` en la ficha, `cuenta_pasivo_id` y `libro_id` en la deuda y `libro_id` en la cuenta); mismo hogar y mismo libro en cuenta, deuda y
+        ficha; la ficha y la deuda usan la cuenta pasivo y la deuda de **esta** compra; y la apertura, si se manda, lleva su `id`, es del mismo hogar,
+        es de tipo `apertura` y toca la cuenta nueva (origen o destino).
+
+
+        **Idempotente por id** (cola sin conexión): si la ficha ya existe con la misma cuenta pasivo, deuda, libro, fecha de compra, total y
+        mensualidades, devuelve `ya_estaba: true` sin tocar nada (aunque después se haya dado de baja con `fin_msi_dar_de_baja`); con otro contenido da
+        **23505**. Si la cuenta, la deuda o la apertura ya existían idénticas sin ficha (restos del flujo anterior), se reutilizan sin duplicar. Dos
+        llamadas simultáneas con los mismos ids no duplican nada: la segunda espera, ve lo de la primera y responde `ya_estaba: true`.
+
+
+        **Quién:** quien **administra** el libro del MSI (D19), igual que al crear las piezas por separado: dueño y coadministrador. La cuenta maestra
+        (solo lectura), el familiar, la cuidadora, Casa, quien no es del hogar, la sesión anónima y `service_role`: 403 (42501), sin dejar ninguna pieza.
+        Una sesión sin persona también da 42501.
+
+
+        **Errores** (PostgREST traduce 42501 a 403, 22023, 23514 y `FN001` a 400 y 23505 a 409): **42501** (403) sin sesión, sin permiso de
+        administrar el libro, o una columna que quien llama no puede insertar; **22023** (400) alguna pieza que no es un objeto, ids que faltan o no
+        son UUID, piezas de otro hogar u otro libro o que no se corresponden entre sí, una apertura que no es de tipo apertura de la cuenta nueva, una
+        clave que no es columna de su tabla o cualquier otra regla de negocio de cada pieza; **23505** (409) la ficha ya existe con ese id y **otro**
+        contenido (no se edita: una compra a meses se corrige dándola de baja); **23514** (400) una restricción de la fila de alguna pieza (por ejemplo,
+        mensualidades fuera de 2 a 48 o un monto que no es positivo); **`FN001`** (límite de la tarjeta excedido, mensaje `limite_tarjeta_excedido` y
+        pista «Esta compra supera lo disponible de la tarjeta. Registra un abono primero.», sin cifras): código propio de la base de datos que
+        PostgREST devuelve como un error 4xx (no verificado contra un Supabase real); **deshace todo** y ya no hay que limpiar cuenta ni deuda. Un MSI
+        importado (`via` = `importacion`), en curso (`pagadas_al_crear` mayor que 0), sin tarjeta ligada o con una tarjeta sin límite no se bloquea.
+
+
+        **Resultado:** solo ids y un booleano; nada de dinero. **Sin entrada de bitácora propia** (cada tabla registra lo suyo con sus
+        disparadores). Es de Finanzas: nunca va a la IA en la nube, a los avisos ni a las bocinas (D3, D6).
+      x-roles: [dueno, coadministrador]
+      x-escribe: true
+      x-solo-local: true
+      x-fase: 8
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [p_cuenta, p_deuda, p_msi]
+              properties:
+                p_cuenta:
+                  $ref: '#/components/schemas/FinCuenta'
+                  description: >-
+                    La cuenta pasivo propia de la compra (`tipo` `prestamo`), con la forma de `agregarCuentaFinanzas`. Lleva `id`, `hogar_id` y `libro_id`
+                    (el mismo hogar y libro que la ficha).
+                p_deuda:
+                  $ref: '#/components/schemas/FinDeuda'
+                  description: >-
+                    La deuda de clase `msi` (`tipo` `msi`), con la forma de `agregarDeuda`. Lleva `id`, `hogar_id`, `libro_id` y `cuenta_pasivo_id`
+                    (la cuenta de `p_cuenta`).
+                p_msi:
+                  description: >-
+                    La ficha, con la forma de `agregarMsi` y además `via` (`manual` por omisión, o `importacion`) y `pagadas_al_crear` (por omisión 0;
+                    con una o más es una compra en curso registrada como historia y no se bloquea). Lleva `id`, `hogar_id`, `libro_id`, `deuda_id` (la de
+                    `p_deuda`) y `cuenta_pasivo_id` (la de `p_cuenta`).
+                  allOf:
+                    - $ref: '#/components/schemas/FinMsi'
+                    - type: object
+                      properties:
+                        via:
+                          type: string
+                          enum: [manual, importacion]
+                          default: manual
+                          description: '`manual` = compra nueva (se revisa contra el límite de su tarjeta); `importacion` = historia (no se revisa).'
+                        pagadas_al_crear:
+                          type: integer
+                          minimum: 0
+                          default: 0
+                          description: Mensualidades ya pagadas al registrar la compra (no más que `mensualidades`; 23514). 0 = compra nueva.
+                p_apertura:
+                  description: >-
+                    Opcional: el movimiento de apertura de la cuenta del MSI, con la forma de `registrarMovimiento`. Nulo u omitido = sin apertura. Si se
+                    manda, lleva su `id`, `hogar_id` (el mismo), `tipo` `apertura` y toca la cuenta de `p_cuenta` (22023).
+                  oneOf:
+                    - $ref: '#/components/schemas/FinMovimiento'
+                    - type: 'null'
+            example:
+              p_cuenta:
+                id: c3000000-0000-4000-8000-000000000022
+                hogar_id: b0000000-0000-4000-8000-000000000001
+                libro_id: f1000000-0000-4000-8000-000000000001
+                nombre: Compra a 12 meses (ejemplo)
+                tipo: prestamo
+                estado: activa
+              p_deuda:
+                id: 1e000000-0000-4000-8000-000000000002
+                hogar_id: b0000000-0000-4000-8000-000000000001
+                libro_id: f1000000-0000-4000-8000-000000000001
+                nombre: Compra a 12 meses (ejemplo)
+                tipo: msi
+                clase: msi
+                cuenta_pasivo_id: c3000000-0000-4000-8000-000000000022
+                abono_centavos: 30000
+                frecuencia: mensual
+                tasa_anual_pb: 0
+                acreedor: Tienda (ejemplo)
+                monto_original_centavos: 360000
+              p_msi:
+                id: 5a000000-0000-4000-8000-000000000001
+                hogar_id: b0000000-0000-4000-8000-000000000001
+                libro_id: f1000000-0000-4000-8000-000000000001
+                deuda_id: 1e000000-0000-4000-8000-000000000002
+                tarjeta_deuda_id: 1e000000-0000-4000-8000-000000000001
+                cuenta_pasivo_id: c3000000-0000-4000-8000-000000000022
+                comercio: Tienda (ejemplo)
+                fecha_compra: '2026-09-15'
+                monto_total_centavos: 360000
+                mensualidades: 12
+                via: manual
+                pagadas_al_crear: 0
+              p_apertura:
+                id: 7c000000-0000-4000-8000-000000000001
+                hogar_id: b0000000-0000-4000-8000-000000000001
+                tipo: apertura
+                fecha: '2026-09-15'
+                registrado_en: '2026-09-15T12:00:00-06:00'
+                cuenta_origen_id: c3000000-0000-4000-8000-000000000022
+                cuenta_destino_id: c3000000-0000-4000-8000-000000000001
+                monto_centavos: 360000
+                via: manual
+                estado_inicial: confirmado
+      responses:
+        '200':
+          description: >-
+            Las ids de la compra. `ya_estaba` es `true` si no cambió nada (reintento de la misma compra, o la otra llamada simultánea ya la dejó).
+            `apertura_id` es el `id` de la apertura que se mandó, o nulo si no se mandó ninguna.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/FinMsiCrearResultado'
+              examples:
+                creado:
+                  summary: Primera llamada
+                  value:
+                    ya_estaba: false
+                    msi_id: 5a000000-0000-4000-8000-000000000001
+                    cuenta_id: c3000000-0000-4000-8000-000000000022
+                    deuda_id: 1e000000-0000-4000-8000-000000000002
+                    apertura_id: 7c000000-0000-4000-8000-000000000001
+                reintento:
+                  summary: Reintento con los mismos ids (sin cambios)
+                  value:
+                    ya_estaba: true
+                    msi_id: 5a000000-0000-4000-8000-000000000001
+                    cuenta_id: c3000000-0000-4000-8000-000000000022
+                    deuda_id: 1e000000-0000-4000-8000-000000000002
+                    apertura_id: 7c000000-0000-4000-8000-000000000001
+        '400':
+          $ref: '#/components/responses/ReglaMsiCrear'
+        '401':
+          $ref: '#/components/responses/SinSesion'
+        '403':
+          $ref: '#/components/responses/Prohibido'
+        '409':
+          $ref: '#/components/responses/ConflictoFinanzas'
   /rest/v1/rpc/fin_emitir_aviso:
     post:
       tags: [Base de datos · Finanzas]
@@ -15642,7 +15822,7 @@ paths:
       summary: Leer el monto semanal de comida (presupuesto simple)
       description: >-
         Fase 8 (migración `20261168`, `docs/specs/fase-8-alimentacion-presupuesto-simple.md`, D3, D6, D19, D32). **Solo lectura**: no hay POST, PATCH ni DELETE
-        (nadie de la API escribe directo); el monto se fija con `aliFijarMontoSemanal`. Un renglón es el monto desde la semana `semana` (lunes) y **se hereda**: la semana
+        (nadie de la API escribe directo); el monto se fija con `aliFijarMontoSemanal` y se quita con `aliQuitarMontoSemanal` (`20261170`: borra el renglón de esa semana, y la semana vuelve a heredar el monto anterior o a «sin monto»; la tabla sigue sin DELETE). Un renglón es el monto desde la semana `semana` (lunes) y **se hereda**: la semana
         usa el último monto fijado en esa semana o antes. `persona_id` nulo es el monto del **hogar**; con `persona_id` es el monto propio de una persona (dueño o
         pareja). `umbral_cerca_pb` es el umbral de «Ya casi» en puntos base del monto (1000 = 10 %).
 
@@ -15698,6 +15878,12 @@ paths:
         hogar) y su compra (`comprado`, `comprado_en`, `comprado_por`, `movimiento_id` del libro de la casa en Finanzas).
 
 
+        **`movimiento_id` puede quedar nulo con el producto aún comprado** (`20261170`): si en Finanzas se **anula** el movimiento al que estaba ligado, el servidor lo suelta solo, en la misma
+        transacción de la anulación (disparador `ali8s_z_desligar`, sin operación). Ese renglón sigue `comprado: true` con su precio, `comprado_en` y `comprado_por` (la compra ocurrió y lo gastado de la
+        semana no cambia), pero ya no tiene movimiento: se puede ligar a otro con `aliVincularLoteSimple` o regresar a pendiente con `aliRegresarItemSimple`. El libro no se toca: el movimiento original y su
+        anulación siguen ahí. Solo anular desliga.
+
+
         **Quién lee (RLS):** dueño, pareja, cuenta maestra (solo lectura) y **el familiar, con los precios, solo si Papá está conectado** (D32; sin la conexión, lista vacía).
         Cuidadora, Casa y quien ya no es del hogar: lista vacía. Quien sale del hogar conserva sus renglones con su `agregado_por`; nadie hereda el gasto. Dinero: nunca a la
         IA en la nube ni a las bocinas (D3, D6).
@@ -15744,7 +15930,7 @@ paths:
         Fase 8 (migración `20261169`, presupuesto de comida simple). Fija el monto semanal **desde la semana `p_semana`** (lunes): del hogar (`p_persona_id` omitido o nulo) o
         propio (`p_persona_id` = quien llama). Fijarlo en una semana **no cambia las anteriores**; si ya había un monto fijado en esa misma semana, lo reemplaza. El umbral
         de «Ya casi» (`p_umbral_cerca_pb`, 1000 = 10 %) se hereda con el monto: el de esa semana, si no el del último monto anterior del mismo ámbito, si no 10 %. Devuelve
-        el renglón guardado (la misma forma que `leerAliPresupuestoSemanal`).
+        el renglón guardado (la misma forma que `leerAliPresupuestoSemanal`). Para quitar un monto en vez de reemplazarlo, usa `aliQuitarMontoSemanal`.
 
 
         **Quién:** dueño y pareja. El monto de una persona solo lo fija ella. La cuenta maestra (solo lectura), el familiar, la cuidadora y Casa no fijan monto.
@@ -15806,6 +15992,77 @@ paths:
           $ref: '#/components/responses/Prohibido'
         '500':
           $ref: '#/components/responses/EstadoPresupuestoSimple'
+  /rest/v1/rpc/ali_quitar_monto_semanal:
+    post:
+      tags: [Base de datos]
+      operationId: aliQuitarMontoSemanal
+      summary: Quitar el monto semanal de comida de una semana (hogar o persona)
+      description: >-
+        Fase 8 (migración `20261170`, presupuesto de comida simple; respuesta del dueño del 10/dic/2026). Quita el monto semanal **fijado en la semana `p_semana`** (lunes): del hogar
+        (`p_persona_id` omitido o nulo) o propio (`p_persona_id` = quien llama). Borra solo **esa** fila de `ali_presupuesto_semanal`: las otras semanas no cambian y esa semana
+        **vuelve a heredar el último monto anterior de su ámbito** (hogar o persona), con su umbral de «Ya casi», o, si no hay ninguno, a **«sin monto»** (el resumen sin monto ni restante, el
+        indicador `sin_monto`; la lista sigue sumando lo anotado). Para reemplazar un monto en vez de quitarlo, usa `aliFijarMontoSemanal`. Nadie borra directo: la tabla sigue sin DELETE.
+        Es `SECURITY DEFINER`, concedida solo a `authenticated`. Devuelve `{quitado, semana, persona_id}`, sin cifras.
+
+
+        **Quién:** dueño y pareja quitan el monto del hogar; el monto propio de una persona solo lo quita esa persona. La cuenta maestra (solo lectura), el familiar, la cuidadora, Casa,
+        quien ya no es del hogar y la sesión anónima: 403.
+
+
+        **Solo hoy o el futuro:** una semana **pasada** no se quita (su resumen ya se vio y cambiaría lo definido hacia atrás; para corregirla se fija otro monto con `aliFijarMontoSemanal`):
+        22023. La semana de hoy (el lunes de la fecha de hoy en México) y las futuras sí.
+
+
+        **Errores** (PostgREST traduce 42501 a 403 y 22023 a 400): **42501** (403) sin sesión, cuenta que no quita el monto de comida o `p_persona_id` de otra persona; **22023** (400) `p_semana`
+        nula, que no es lunes o anterior a la semana de hoy.
+
+
+        **Idempotente:** repetirla (cola sin conexión, doble clic) no falla: si en esa semana ya no hay monto fijado devuelve `quitado: false` (también cuando la semana solo hereda un monto
+        anterior, que esta RPC no toca). Sin bitácora. Dinero: la respuesta no lleva cifras y el monto nunca va a la IA ni a las bocinas (D3, D6).
+      x-roles: [dueno, coadministrador]
+      x-escribe: true
+      x-solo-local: true
+      x-fase: 8
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [p_hogar_id, p_semana]
+              properties:
+                p_hogar_id:
+                  $ref: '#/components/schemas/Uuid'
+                p_semana:
+                  type: string
+                  format: date
+                  description: Lunes de la semana cuyo monto se quita (22023 si es nula, no es lunes o es anterior a la semana de hoy).
+                p_persona_id:
+                  $ref: '#/components/schemas/UuidONulo'
+                  description: Nulo u omitido = monto del hogar; si no, tu propio `persona_id` (el de otra persona da 42501).
+            example:
+              p_hogar_id: b0000000-0000-4000-8000-000000000001
+              p_semana: '2026-12-14'
+      responses:
+        '200':
+          description: Qué se quitó. `quitado` es `false` si en esa semana no había monto fijado (nada cambió).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AliQuitarMontoResultado'
+              examples:
+                quitado:
+                  summary: Se quitó el monto de la semana
+                  value: {"quitado": true, "semana": "2026-12-14", "persona_id": null}
+                sin_monto:
+                  summary: 'Reintento: ya no había monto en esa semana'
+                  value: {"quitado": false, "semana": "2026-12-14", "persona_id": null}
+        '400':
+          $ref: '#/components/responses/ReglaPresupuestoSimple'
+        '401':
+          $ref: '#/components/responses/SinSesion'
+        '403':
+          $ref: '#/components/responses/Prohibido'
   /rest/v1/rpc/ali_agregar_item_simple:
     post:
       tags: [Base de datos]
@@ -16082,7 +16339,8 @@ paths:
       summary: Regresar un producto comprado a pendiente
       description: >-
         Fase 8 (migración `20261169`, presupuesto de comida simple). Regresa un producto comprado a pendiente: su costo vuelve a «por comprar». Un producto que ya estaba
-        pendiente devuelve el renglón con `ya_estaba: true` (reintento idempotente).
+        pendiente devuelve el renglón con `ya_estaba: true` (reintento idempotente). Un producto comprado **sin `movimiento_id`** se regresa sin problema, también el que quedó sin movimiento porque el
+        movimiento de Finanzas al que estaba ligado se **anuló** (el servidor lo desliga solo, `20261170`: sigue comprado hasta que lo regresas).
 
 
         **Quién:** solo dueño y pareja. La cuenta maestra (solo lectura), el familiar, la cuidadora y Casa: 403.
@@ -16090,7 +16348,7 @@ paths:
 
         **Errores** (PostgREST traduce 42501 a 403, 22023 a 400 y P0002 a 500): **P0002** (500, sin traducción propia en PostgREST) el producto no existe o tu cuenta no lo lee;
         **42501** (403) sin sesión o cuenta que no regresa productos; **22023** (400) la compra **ya está en Finanzas** (tiene `movimiento_id`): libro solo-agregar, se corrige
-        allá con una anulación. Dinero: solo a la pantalla; nunca a la IA ni a las bocinas (D3, D6).
+        allá con una anulación (y una vez anulada, el producto queda sin movimiento y esta RPC sí lo regresa). Dinero: solo a la pantalla; nunca a la IA ni a las bocinas (D3, D6).
       x-roles: [dueno, coadministrador]
       x-escribe: true
       x-solo-local: true
@@ -16133,7 +16391,8 @@ paths:
         app registró en el libro compartido de la casa (`ali_ajustes.libro_casa_id`), con la confirmación de la persona. **No crea movimientos:** solo valida y liga. Exige que
         sea un gasto vigente (no anulado) de ese libro, que quien llama escriba en él, que ningún producto esté ya en otro movimiento ni el movimiento respalde otras compras, y
         que la **suma de los totales sea exactamente el monto** del movimiento (una sola compra, un solo movimiento). Desde entonces el producto ya no se regresa ni se edita
-        (libro solo-agregar). Idempotente: repetir lo mismo responde `ya_estaba: true`. Responde solo ids y conteos.
+        (libro solo-agregar), **salvo que ese movimiento se anule en Finanzas**: entonces el servidor desliga solo los productos (`movimiento_id` nulo, siguen comprados; `20261170`) y se pueden
+        volver a ligar **a otro movimiento vigente** con esta misma RPC (al anulado da 22023) para cerrar la compra otra vez. Idempotente: repetir lo mismo responde `ya_estaba: true`. Responde solo ids y conteos.
 
 
         **Quién:** solo dueño y pareja (y que además escriban en el libro de la casa). La cuenta maestra, el familiar, la cuidadora y Casa: 403.
@@ -16739,6 +16998,31 @@ components:
               movimientos nuevos.
             details: null
             hint: null
+    ReglaMsiCrear:
+      description: >-
+        No cumple una regla al crear la compra a meses (se deshace todo; no queda ninguna pieza): **22023** (ids, hogar, libro o piezas que no se corresponden, una
+        clave que no es columna, apertura que no es de la cuenta nueva o una regla de negocio de alguna pieza), **23514** (una restricción de la fila de alguna pieza) o
+        **`FN001`** (la compra supera lo disponible de la tarjeta; mensaje `limite_tarjeta_excedido`, sin cifras; PostgREST lo devuelve como un error 4xx, no verificado
+        contra un Supabase real).
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorPostgrest'
+          examples:
+            incoherente:
+              summary: Las piezas no se corresponden
+              value:
+                code: '22023'
+                message: La ficha y la deuda del MSI usan la cuenta y la deuda de esta compra.
+                details: null
+                hint: null
+            limite:
+              summary: La tarjeta no tiene disponible
+              value:
+                code: FN001
+                message: limite_tarjeta_excedido
+                details: null
+                hint: Esta compra supera lo disponible de la tarjeta. Registra un abono primero.
     ConflictoReparto:
       description: >-
         **40001** (PostgREST lo devuelve como 409): «El reparto cambió, vuelve a cargar.» El reparto que el dispositivo vio ya no es el vigente con esa
@@ -19057,6 +19341,24 @@ components:
           description: >-
             Opcional (Fase 8): lo que habría costado de contado, para el sobreprecio. Solo se manda al crear el MSI;
             para corregirlo se declara de nuevo el propósito de la deuda (`fin_deuda_declarar`).
+    FinMsiCrearResultado:
+      type: object
+      description: >-
+        Resultado de `finMsiCrear`: solo ids y un booleano (nada de dinero). `ya_estaba` es `true` si la ficha ya existía con el mismo contenido (reintento) o la otra
+        llamada simultánea con los mismos ids ya la dejó.
+      required: [ya_estaba, msi_id, cuenta_id, deuda_id, apertura_id]
+      properties:
+        ya_estaba:
+          type: boolean
+        msi_id:
+          $ref: '#/components/schemas/Uuid'
+        cuenta_id:
+          $ref: '#/components/schemas/Uuid'
+        deuda_id:
+          $ref: '#/components/schemas/Uuid'
+        apertura_id:
+          $ref: '#/components/schemas/UuidONulo'
+          description: El `id` de la apertura que se mandó; nulo si no se mandó ninguna.
     FinEstadoCuenta:
       type: object
       description: Estado de cuenta capturado a mano (**solo agregar**); para un corte vale el más reciente.
@@ -20778,7 +21080,7 @@ components:
     AliPresupuestoSemanal:
       type: object
       description: >-
-        Una fila de `ali_presupuesto_semanal`: el monto semanal de comida desde la semana `semana` (se hereda hasta que se fije otro). Solo cambia por `aliFijarMontoSemanal`.
+        Una fila de `ali_presupuesto_semanal`: el monto semanal de comida desde la semana `semana` (se hereda hasta que se fije otro). Solo cambia por `aliFijarMontoSemanal` (y desaparece con `aliQuitarMontoSemanal`).
         Dinero: nunca a la IA ni a las bocinas (D3, D6).
       required: [id, hogar_id, persona_id, semana, monto_centavos, umbral_cerca_pb]
       properties:
@@ -20793,10 +21095,19 @@ components:
         umbral_cerca_pb: {type: integer, minimum: 0, maximum: 5000, description: 'Puntos base del monto bajo los cuales el estado es «cerca» («Ya casi»): 1000 = 10 %.'}
         actualizado_por: {type: [string, 'null'], format: uuid, readOnly: true}
         actualizado_en: {type: string, format: date-time, readOnly: true}
+    AliQuitarMontoResultado:
+      type: object
+      description: >-
+        Resultado de `aliQuitarMontoSemanal`: si había un monto fijado en esa semana y se quitó. Sin cifras.
+      required: [quitado, semana, persona_id]
+      properties:
+        quitado: {type: boolean, description: 'Verdadero si había un monto fijado en esa semana y se quitó; falso si ya no había (idempotente).'}
+        semana: {type: string, format: date, description: 'El lunes pedido.'}
+        persona_id: {type: [string, 'null'], format: uuid, description: 'Nulo = el monto del hogar; si no, la persona (la que llama) cuyo monto se quitó.'}
     AliListaSimple:
       type: object
       description: >-
-        Una fila de `ali_lista_simple`: un producto de la lista de compras simple del hogar. Solo cambia por las RPC `ali_*_item_simple` y `ali_vincular_lote_simple`. El
+        Una fila de `ali_lista_simple`: un producto de la lista de compras simple del hogar. Solo cambia por las RPC `ali_*_item_simple` y `ali_vincular_lote_simple` (y el servidor suelta su `movimiento_id` si ese movimiento se anula en Finanzas). El
         familiar con Papá conectado la lee con precios. Dinero: nunca a la IA ni a las bocinas (D3, D6).
       required: [id, hogar_id, semana, nombre, cantidad_milesimas, comprado]
       properties:
@@ -20812,7 +21123,7 @@ components:
         comprado: {type: boolean}
         comprado_en: {type: [string, 'null'], format: date-time}
         comprado_por: {type: [string, 'null'], format: uuid}
-        movimiento_id: {type: [string, 'null'], format: uuid, readOnly: true, description: 'Gasto del libro de la casa en Finanzas que registró esta compra. Solo lo pone `aliVincularLoteSimple`.'}
+        movimiento_id: {type: [string, 'null'], format: uuid, readOnly: true, description: 'Gasto del libro de la casa en Finanzas que registró esta compra. Solo lo pone `aliVincularLoteSimple`. Puede quedar nulo con `comprado` verdadero: si ese movimiento se anula en Finanzas, el servidor lo suelta solo (20261170) y la compra se puede cerrar otra vez con otro movimiento.'}
         actualizado_por: {type: [string, 'null'], format: uuid, readOnly: true}
         actualizado_en: {type: string, format: date-time, readOnly: true}
     AliListaSimpleConYaEstaba:

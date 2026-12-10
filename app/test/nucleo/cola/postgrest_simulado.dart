@@ -13,6 +13,11 @@
 ///   cierra si ya tiene su cierre (`55000`), y cerrar una semana cerrada es
 ///   `55000`.
 /// - `GET … ?select=id&id=eq.X`.
+/// - `POST /rpc/fin_msi_crear` (migración 20261171): cuenta, deuda, ficha y
+///   apertura de una compra a meses en UNA transacción. Todo o nada (un `FN001`
+///   o un `23503` en cualquier pieza deshace las demás, también el disponible de
+///   la tarjeta), idempotente por id (`ya_estaba`), `22023` por piezas
+///   incoherentes y `42501` por columnas que pone el servidor.
 /// - Errores forzados por tabla, respuestas perdidas y servidor caído.
 library;
 
@@ -75,6 +80,10 @@ class PeticionRecibida {
   String? get id {
     final cuerpo = this.cuerpo;
     if (cuerpo is Map && cuerpo['id'] != null) return '${cuerpo['id']}';
+    // `fin_msi_crear`: el id de la compra es el de la ficha.
+    if (cuerpo is Map && cuerpo['p_msi'] is Map) {
+      return '${(cuerpo['p_msi'] as Map)['id']}';
+    }
     // Las banderas del hogar (`hogar_conexion_papa`) no tienen `id`: su llave
     // es `hogar_id`.
     for (final llave in const ['id', 'hogar_id']) {
@@ -302,8 +311,182 @@ class PostgrestSimulado {
   /// y guardan lo que recibieron en [llamadas].
   final Map<String, Object?> respuestasDeFunciones = {};
 
-  (int, Object?) _funcion(PeticionRecibida p) =>
-      (HttpStatus.ok, respuestasDeFunciones[p.tabla] ?? <String, Object?>{});
+  (int, Object?) _funcion(PeticionRecibida p) => p.tabla == 'fin_msi_crear'
+      ? _msiCrear(p)
+      : (HttpStatus.ok, respuestasDeFunciones[p.tabla] ?? <String, Object?>{});
+
+  /// Se llama dentro de `fin_msi_crear`, después de crear la cuenta y la deuda y
+  /// **antes** de la ficha: lo que otro equipo hace en ese instante (consumir el
+  /// límite de la tarjeta). Es la carrera que el flujo por pasos dejaba con una
+  /// cuenta y una deuda huérfanas.
+  void Function()? alCrearMsiAntesDeLaFicha;
+
+  /// Cuántas veces entró `fin_msi_crear` a escribir (no cuenta un reenvío que
+  /// ya estaba ni un rechazo previo a escribir).
+  int escriturasDeMsi = 0;
+
+  static const _uuidSimulado = r'^[0-9a-zA-Z_-]+$';
+
+  /// `fin_msi_crear(p_cuenta, p_deuda, p_msi, p_apertura)`: todo o nada.
+  (int, Object?) _msiCrear(PeticionRecibida p) {
+    final cuerpo = p.cuerpo;
+    Map<String, Object?>? pieza(String nombre) {
+      final v = cuerpo is Map ? cuerpo[nombre] : null;
+      return v is Map ? v.cast<String, Object?>() : null;
+    }
+
+    Never rechazar(String codigo, String mensaje, {int estado = 400}) =>
+        throw _ErrorDelServidor(codigo, mensaje, estado: estado);
+
+    final cuenta = pieza('p_cuenta');
+    final deuda = pieza('p_deuda');
+    final ficha = pieza('p_msi');
+    final apertura = pieza('p_apertura');
+    if (cuenta == null || deuda == null || ficha == null) {
+      rechazar(
+        '22023',
+        'La cuenta, la deuda y la ficha del MSI son objetos.',
+      );
+    }
+    final rawApertura = cuerpo is Map ? cuerpo['p_apertura'] : null;
+    if (rawApertura != null && apertura == null) {
+      rechazar(
+        '22023',
+        'La cuenta, la deuda y la ficha del MSI son objetos.',
+      );
+    }
+    // Columnas que pone el servidor: sin permiso de INSERT.
+    for (final (tabla, fila) in [
+      ('fin_cuentas', cuenta),
+      ('fin_deudas', deuda),
+      ('fin_msi', ficha),
+      if (apertura != null) ('fin_movimientos', apertura),
+    ]) {
+      final prohibidas = columnasQuePoneElServidorDeLaApp[tabla];
+      final enviadas = fila.keys
+          .where((c) => prohibidas?.contains(c) ?? false)
+          .toList();
+      if (enviadas.isNotEmpty) {
+        rechazar(
+          '42501',
+          'permission denied for column ${enviadas.first} of table $tabla',
+          estado: 403,
+        );
+      }
+    }
+    String? texto(Map<String, Object?> f, String c) {
+      final v = f[c];
+      return v is String && RegExp(_uuidSimulado).hasMatch(v) ? v : null;
+    }
+
+    final idCuenta = texto(cuenta, 'id');
+    final idDeuda = texto(deuda, 'id');
+    final idMsi = texto(ficha, 'id');
+    final hogar = texto(ficha, 'hogar_id');
+    final libro = texto(ficha, 'libro_id');
+    if (idCuenta == null ||
+        idDeuda == null ||
+        idMsi == null ||
+        hogar == null ||
+        libro == null ||
+        texto(ficha, 'deuda_id') == null ||
+        texto(ficha, 'cuenta_pasivo_id') == null ||
+        texto(deuda, 'cuenta_pasivo_id') == null) {
+      rechazar(
+        '22023',
+        'Faltan ids válidos en la cuenta, la deuda o la ficha del MSI.',
+      );
+    }
+    if (cuenta['hogar_id'] != hogar || deuda['hogar_id'] != hogar) {
+      rechazar('22023', 'Las piezas de un MSI son del mismo hogar.');
+    }
+    if (cuenta['libro_id'] != libro || deuda['libro_id'] != libro) {
+      rechazar('22023', 'Las piezas de un MSI son del mismo libro.');
+    }
+    if (ficha['cuenta_pasivo_id'] != idCuenta ||
+        deuda['cuenta_pasivo_id'] != idCuenta ||
+        ficha['deuda_id'] != idDeuda) {
+      rechazar(
+        '22023',
+        'La ficha y la deuda del MSI usan la cuenta y la deuda de esta compra.',
+      );
+    }
+    if (apertura != null) {
+      if (texto(apertura, 'id') == null || apertura['hogar_id'] != hogar) {
+        rechazar(
+          '22023',
+          'La apertura del MSI es del mismo hogar y lleva su id.',
+        );
+      }
+      if (apertura['tipo'] != 'apertura' ||
+          (apertura['cuenta_origen_id'] != idCuenta &&
+              apertura['cuenta_destino_id'] != idCuenta)) {
+        rechazar(
+          '22023',
+          'La apertura del MSI es un movimiento de apertura de su cuenta.',
+        );
+      }
+    }
+
+    // Reenvío: la ficha ya existe. Mismo contenido → ya estaba; otro → 23505.
+    final respuesta = {
+      'msi_id': idMsi,
+      'cuenta_id': idCuenta,
+      'deuda_id': idDeuda,
+      'apertura_id': apertura?['id'],
+    };
+    final existente = filas['fin_msi']?[idMsi];
+    if (existente != null) {
+      final igual =
+          existente['libro_id'] == libro &&
+          existente['deuda_id'] == idDeuda &&
+          existente['cuenta_pasivo_id'] == idCuenta &&
+          existente['monto_total_centavos'] == ficha['monto_total_centavos'] &&
+          existente['mensualidades'] == ficha['mensualidades'] &&
+          existente['fecha_compra'] == ficha['fecha_compra'];
+      if (igual) return (HttpStatus.ok, {'ya_estaba': true, ...respuesta});
+      rechazar(
+        '23505',
+        'Ya existe una compra a meses con ese id y otro contenido.',
+        estado: 409,
+      );
+    }
+
+    // Una sola transacción: si algo falla se restaura TODO (filas y límites).
+    final copia = {
+      for (final t in const [
+        'fin_cuentas',
+        'fin_deudas',
+        'fin_msi',
+        'fin_movimientos',
+      ])
+        t: {
+          for (final e in (filas[t] ?? {}).entries) e.key: {...e.value},
+        },
+    };
+    final tarjetas = {...disponiblePorTarjeta};
+    final tarjetasMsi = {...disponiblePorTarjetaDeuda};
+    try {
+      _insertarFila('fin_cuentas', cuenta);
+      _insertarFila('fin_deudas', deuda);
+      alCrearMsiAntesDeLaFicha?.call();
+      _insertarFila('fin_msi', ficha);
+      if (apertura != null) _insertarFila('fin_movimientos', apertura);
+    } on _ErrorDelServidor {
+      for (final MapEntry(key: t, value: f) in copia.entries) {
+        filas[t] = f;
+      }
+      disponiblePorTarjeta
+        ..clear()
+        ..addAll(tarjetas);
+      disponiblePorTarjetaDeuda
+        ..clear()
+        ..addAll(tarjetasMsi);
+      rethrow;
+    }
+    escriturasDeMsi++;
+    return (HttpStatus.ok, {'ya_estaba': false, ...respuesta});
+  }
 
   (int, Object?) _insertar(PeticionRecibida p, Map<String, String> cabeceras) {
     final fila = p.cuerpo;
@@ -323,19 +506,27 @@ class PostgrestSimulado {
         );
       }
     }
+    _insertarFila(p.tabla, nueva);
+    return (201, null);
+  }
+
+  /// Inserta [nueva] en [tabla] con las reglas del servidor (idempotencia por
+  /// id, solo agregar, límites de la tarjeta, llaves foráneas). Lanza
+  /// [_ErrorDelServidor]; una sentencia que falla no deja nada.
+  void _insertarFila(String tabla, Map<String, Object?> nueva) {
     final id = '${nueva['id'] ?? nueva['hogar_id']}';
-    final existente = filas[p.tabla]?[id];
+    final existente = filas[tabla]?[id];
     if (existente != null) {
-      if (_mismoContenido(p.tabla, existente, nueva)) return (201, null);
-      if (soloAgregar.contains(p.tabla)) {
+      if (_mismoContenido(tabla, existente, nueva)) return;
+      if (soloAgregar.contains(tabla)) {
         throw _ErrorDelServidor(
           '23505',
-          'Ya existe un registro $id en ${p.tabla} con otro contenido.',
+          'Ya existe un registro $id en $tabla con otro contenido.',
           estado: 409,
         );
       }
       // Configuración y plan: ON CONFLICT DO NOTHING lo ignora.
-      return (201, null);
+      return;
     }
     // Disparador BEFORE INSERT del límite de tarjeta (D36): después de la
     // idempotencia (arriba: el mismo id no se reevalúa) y antes de las llaves
@@ -344,12 +535,12 @@ class PostgrestSimulado {
     // del límite descontó): se guarda para restaurarlo si falla una llave.
     final disponibleAntes = {...disponiblePorTarjeta};
     final disponibleMsiAntes = {...disponiblePorTarjetaDeuda};
-    if (p.tabla == 'fin_movimientos') _revisarLimiteDeTarjeta(nueva);
-    if (p.tabla == 'fin_msi') _revisarLimiteDeMsi(nueva);
+    if (tabla == 'fin_movimientos') _revisarLimiteDeTarjeta(nueva);
+    if (tabla == 'fin_msi') _revisarLimiteDeMsi(nueva);
     for (final MapEntry(key: columna, value: destino)
         in {
-          ...?referencias[p.tabla],
-          if (exigirDependenciasDeMsi) ...?referenciasDeMsi[p.tabla],
+          ...?referencias[tabla],
+          if (exigirDependenciasDeMsi) ...?referenciasDeMsi[tabla],
         }.entries) {
       final valor = nueva[columna];
       if (valor != null && filas[destino]?['$valor'] == null) {
@@ -362,12 +553,12 @@ class PostgrestSimulado {
         throw _ErrorDelServidor(
           '23503',
           'Falta ${destino.replaceFirst('fin_', '')} $valor '
-              '(${p.tabla}.$columna; ¿aún no se sube?).',
+              '($tabla.$columna; ¿aún no se sube?).',
           estado: 409,
         );
       }
     }
-    if (p.tabla == 'fin_cierres') {
+    if (tabla == 'fin_cierres') {
       final semana = filas['fin_semanas']?['${nueva['semana_id']}'];
       if (semana != null && semana['estado'] == 'cerrada') {
         throw _ErrorDelServidor(
@@ -377,13 +568,13 @@ class PostgrestSimulado {
       }
     }
     final guardada = {...nueva};
-    if (p.tabla == 'fin_movimientos') {
+    if (tabla == 'fin_movimientos') {
       // Lo que pone el servidor.
       guardada['recibido_en'] = '2026-10-22T00:00:00Z';
       guardada['libro_origen_id'] = 'libro-del-servidor';
     }
-    (filas[p.tabla] ??= {})[id] = guardada;
-    return (201, null);
+    (filas[tabla] ??= {})[id] = guardada;
+    return;
   }
 
   /// Disponible de cada tarjeta (id de cuenta → centavos). Solo las tarjetas
