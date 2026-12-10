@@ -66,6 +66,9 @@ dependencies:
   # Lógica pura de Hábitos (agente habitos, Fase 3).
   habitos_dominio:
     path: ../paquetes/habitos_dominio
+  # Lógica pura de Alimentación: presupuesto de comida simple (Fase 8).
+  alimentacion_dominio:
+    path: ../paquetes/alimentacion_dominio
   # Selector de archivos nativo (Android y Windows) para Finanzas › Importar
   # datos (decisión del dueño, 23/oct/2026).
   file_picker: ^13.1.0

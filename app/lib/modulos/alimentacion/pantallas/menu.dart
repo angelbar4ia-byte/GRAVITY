@@ -16,6 +16,7 @@ import '../datos/perfiles.dart';
 import '../datos/modelos.dart';
 import '../estado/proveedores.dart';
 import 'selector_menu.dart';
+import 'tarjeta_presupuesto.dart';
 
 String _fechaCorta(DateTime d) => '${d.day}/${d.month}';
 
@@ -60,7 +61,13 @@ class PantallaMenuSemana extends ConsumerWidget {
                 detalle: 'Pide al dueño que te dé acceso.',
                 icono: Icons.lock_outline,
               )
-            : _CuerpoMenu(menu: menu, visibles: visibles),
+            : _CuerpoMenu(
+                menu: menu,
+                visibles: visibles,
+                // El presupuesto de comida no depende de receta ni de menú:
+                // va arriba, y lo del menú queda debajo (Fase 8, sección 2).
+                encabezado: const TarjetaPresupuestoComida(),
+              ),
       ),
     );
   }
@@ -108,21 +115,36 @@ class _CuerpoMenu extends ConsumerWidget {
     required this.menu,
     required this.visibles,
     this.soloLectura = false,
+    this.encabezado,
   });
   final MenuId menu;
   final List<MenuId> visibles;
   final bool soloLectura;
+
+  /// Tarjeta que va arriba de todo (el presupuesto de comida). No sale en la
+  /// vista de solo lectura de la cuidadora.
+  final Widget? encabezado;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final semana = ref.watch(semanaAlimentacionProvider);
     final domingo = semana.add(const Duration(days: 6));
     if (ref.watch(alimentacionSinServidorProvider)) {
-      return const EstadoVacio(
+      const vacio = EstadoVacio(
         mensaje: 'Sin menú todavía',
         detalle:
             'El menú de la semana aparecerá cuando Alimentación esté activa en tu hogar.',
         icono: Icons.restaurant_menu_outlined,
+      );
+      final arriba = encabezado;
+      if (arriba == null) return vacio;
+      // Sin menú, la tarjeta del presupuesto es lo principal de la pantalla.
+      return SingleChildScrollView(
+        padding: const EdgeInsets.all(16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [arriba, vacio],
+        ),
       );
     }
     return Column(
@@ -163,6 +185,7 @@ class _CuerpoMenu extends ConsumerWidget {
                         entradas: m,
                         platillos: platillos,
                         soloLectura: soloLectura,
+                        encabezado: encabezado,
                       ),
                     ),
               ),
@@ -214,10 +237,14 @@ class _ListaDias extends ConsumerWidget {
     required this.entradas,
     required this.platillos,
     this.soloLectura = false,
+    this.encabezado,
   });
   final MenuId menu;
   final List<EntradaMenu> entradas;
   final List<Platillo> platillos;
+
+  /// Primera fila de la lista (el presupuesto de comida).
+  final Widget? encabezado;
 
   /// Sin controles de edición aunque el rol pudiera editar (vista desde
   /// Cuidados).
@@ -240,6 +267,8 @@ class _ListaDias extends ConsumerWidget {
     return ListView(
       padding: const EdgeInsets.all(16),
       children: [
+        if (encabezado != null)
+          Padding(padding: const EdgeInsets.only(bottom: 12), child: encabezado),
         if (!editar)
           Padding(
             padding: const EdgeInsets.only(bottom: 8),

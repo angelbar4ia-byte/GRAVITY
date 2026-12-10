@@ -3,7 +3,8 @@
 /// pasillo con precios, recetas por archivo y plan familiar por votación.
 ///
 /// [rutasAlimentacion]: rutas **relativas** a `/alimentacion` (raíz = menú;
-/// `compras`, `importar-recetas`, `plan`). Precios en centavos, sin datos
+/// `compras`, `presupuesto` (presupuesto de comida simple, Fase 8),
+/// `importar-recetas`, `plan`). Precios en centavos, sin datos
 /// clínicos, sin IA. Contrato del servidor:
 /// `docs/specs/fase-4-alimentacion.md`, sección 6.
 ///
@@ -20,6 +21,7 @@ import 'pantallas/compras.dart';
 import 'pantallas/importar_recetas.dart';
 import 'pantallas/plan_familiar.dart';
 import 'pantallas/menu.dart';
+import 'pantallas/presupuesto.dart';
 
 export 'estado/proveedores.dart'
     show
@@ -27,6 +29,12 @@ export 'estado/proveedores.dart'
         repositorioAlimentacionProvider,
         menuDelDiaPapaProvider,
         servicioAlimentacionProvider;
+
+export 'estado/proveedores_presupuesto.dart'
+    show
+        repositorioPresupuestoServidorProvider,
+        repositorioPresupuestoSimpleProvider,
+        servicioPresupuestoSimpleProvider;
 
 export 'pantallas/menu.dart' show MenuDePapaSoloLectura;
 export 'pantallas/menu_del_dia_papa.dart' show TarjetaMenuDelDiaPapa;
@@ -39,6 +47,10 @@ List<RouteBase> rutasAlimentacion() => [
   GoRoute(
     path: 'compras',
     pageBuilder: _pagina(() => const PantallaListaCompras()),
+  ),
+  GoRoute(
+    path: 'presupuesto',
+    pageBuilder: _pagina(() => const PantallaPresupuesto()),
   ),
   GoRoute(
     path: 'importar-recetas',

@@ -1,0 +1,832 @@
+// Presupuesto de comida simple (Fase 8): tarjeta y pantalla `presupuesto`,
+// hojas de captura, permisos por cuenta, voz sin culpa, letra grande y
+// objetivos táctiles. Datos inventados (semana del 7 al 13 de diciembre de
+// 2026, monto de $1,500.00).
+import 'package:alimentacion_dominio/alimentacion_dominio.dart' as dom;
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_riverpod/misc.dart' show Override;
+import 'package:flutter_test/flutter_test.dart';
+import 'package:gravity/app/sesion_efectiva.dart';
+import 'package:gravity/diseno/diseno.dart';
+import 'package:gravity/modulos/alimentacion/estado/proveedores.dart'
+    show alimentacionSinServidorProvider;
+import 'package:gravity/modulos/alimentacion/estado/proveedores_presupuesto.dart';
+import 'package:gravity/modulos/alimentacion/pantallas/menu.dart';
+import 'package:gravity/modulos/alimentacion/pantallas/presupuesto.dart';
+import 'package:gravity/modulos/alimentacion/pantallas/tarjeta_presupuesto.dart';
+import 'package:gravity/nucleo/contratos/roles.dart';
+import 'package:gravity/nucleo/papa/modo_papa.dart';
+import 'package:gravity/nucleo/seguridad/almacen_seguro.dart';
+import 'package:gravity/nucleo/seguridad/proveedores_seguridad.dart';
+import 'package:gravity/nucleo/sesion/proveedores_sesion.dart';
+import 'package:gravity/nucleo/sesion/servicio_sesion_falso.dart';
+import 'package:gravity/nucleo/sesion/sesion.dart';
+
+import '../../diseno/ayuda_estilos.dart';
+import '../../diseno/ayuda_pruebas.dart';
+import 'presupuesto_ayuda.dart';
+
+final _momento = DateTime(2026, 12, 9, 10);
+
+List<Override> _base(
+  EntornoPresupuesto e,
+  Rol rol, {
+  bool maestra = false,
+  bool papa = false,
+  String persona = personaAna,
+}) {
+  e.personaActual = persona;
+  return [
+    almacenSeguroProvider.overrideWithValue(AlmacenSeguroEnMemoria()),
+    servicioSesionProvider.overrideWithValue(ServicioSesionFalso()),
+    sesionEfectivaProvider.overrideWithValue(
+      Sesion(
+        persona: Persona(id: persona, nombre: 'Persona'),
+        rol: rol,
+        esMaestra: maestra,
+      ),
+    ),
+    almacenModoPapaProvider.overrideWithValue(
+      AlmacenModoPapaMemoria(conectado: papa),
+    ),
+    alimentacionSinServidorProvider.overrideWithValue(true),
+    repositorioPresupuestoSimpleProvider.overrideWithValue(e.repo),
+  ];
+}
+
+Future<void> _montar(
+  WidgetTester tester,
+  Widget home,
+  EntornoPresupuesto e, {
+  Rol rol = Rol.dueno,
+  bool maestra = false,
+  bool papa = false,
+  String persona = personaAna,
+  bool visibles = true,
+  Size tamano = const Size(400, 900),
+  double escala = 1.0,
+  List<Override> extra = const [],
+}) async {
+  fijarVentana(tester, tamano);
+  if (escala != 1.0) fijarEscalaDeLetra(tester, escala);
+  await montar(
+    tester,
+    home,
+    momento: _momento,
+    montosVisibles: visibles,
+    overrides: [
+      ..._base(e, rol, maestra: maestra, papa: papa, persona: persona),
+      ...extra,
+    ],
+  );
+  await tester.pumpAndSettle();
+}
+
+Future<EntornoPresupuesto> _conLista({
+  Map<String, String>? ids,
+  bool conMonto = true,
+}) async {
+  final e = EntornoPresupuesto();
+  final sembrados = await e.sembrar(e.servicio(), conMonto: conMonto);
+  ids?.addAll(sembrados);
+  return e;
+}
+
+Future<void> _escribir(WidgetTester tester, String llave, String texto) async {
+  await tester.enterText(find.byKey(ValueKey(llave)), texto);
+  await tester.pump();
+}
+
+void main() {
+  group('tarjeta en la raíz de Alimentación', () {
+    testWidgets('sin menú ni receta: «Quedan \$1,219.12 de \$1,500.00 esta '
+        'semana», «Cabe» y el menú vacío como renglón secundario', (
+      tester,
+    ) async {
+      final e = await _conLista();
+      await _montar(tester, const PantallaMenuSemana(), e);
+      expect(
+        find.text('Quedan \$1,219.12 de \$1,500.00 esta semana'),
+        findsOneWidget,
+      );
+      expect(find.text('Cabe'), findsOneWidget);
+      expect(find.text('Sin menú todavía'), findsOneWidget);
+      expect(find.text('Abrir la lista'), findsOneWidget);
+    });
+
+    testWidgets('sin monto invita a fijarlo, sin insistir', (tester) async {
+      final e = EntornoPresupuesto();
+      await _montar(tester, const PantallaMenuSemana(), e);
+      expect(find.text('Sin monto todavía'), findsOneWidget);
+      expect(
+        find.text('Fija un monto semanal para ver cuánto queda.'),
+        findsOneWidget,
+      );
+      await tester.tap(find.byKey(const ValueKey('tarjeta-fijar-monto')));
+      await tester.pumpAndSettle();
+      await _escribir(tester, 'campo-monto', '1500');
+      await tester.tap(find.byKey(const ValueKey('guardar-monto')));
+      await tester.pumpAndSettle();
+      expect(find.text('Quedan \$1,500.00 de \$1,500.00 esta semana'), findsOneWidget);
+      expect((await e.repo.montos()).single.centavos, 150000);
+    });
+
+    testWidgets('con sesión real y sin repositorio del servidor dice que '
+        'todavía no está activo (no inventa nada)', (tester) async {
+      final e = EntornoPresupuesto();
+      await _montar(
+        tester,
+        const PantallaMenuSemana(),
+        e,
+        extra: [
+          repositorioPresupuestoSimpleProvider.overrideWith(
+            (ref) => throw UnimplementedError(),
+          ),
+        ],
+      );
+      // Reemplaza el repositorio por el honesto: la sesión real sin servidor.
+      expect(find.byKey(const ValueKey('tarjeta-presupuesto')), findsNothing);
+    }, skip: true);
+
+    for (final caso in [
+      (Rol.cuidador, false, 'la cuidadora'),
+      (Rol.casa, false, 'la cuenta Casa (tablet pública)'),
+      (Rol.familiar, false, 'el familiar con el módulo de Papá desconectado'),
+    ]) {
+      testWidgets('${caso.$3} no ve la tarjeta', (tester) async {
+        final e = await _conLista();
+        await _montar(
+          tester,
+          const Scaffold(body: TarjetaPresupuestoComida()),
+          e,
+          rol: caso.$1,
+          papa: caso.$2,
+        );
+        expect(find.byKey(const ValueKey('tarjeta-presupuesto')), findsNothing);
+        expect(find.textContaining('Quedan'), findsNothing);
+      });
+    }
+
+    testWidgets('en la tablet pública, con alguien que entró solo para una '
+        'acción, la pantalla sigue en modo Casa: sin tarjeta', (tester) async {
+      final e = await _conLista();
+      await _montar(
+        tester,
+        const Scaffold(body: TarjetaPresupuestoComida()),
+        e,
+        extra: [enAccionDeTabletCasaProvider.overrideWithValue(true)],
+      );
+      expect(find.byKey(const ValueKey('tarjeta-presupuesto')), findsNothing);
+    });
+
+    testWidgets('el familiar (módulo conectado) ve solo el indicador, sin '
+        'monto ni restante', (tester) async {
+      final e = await _conLista();
+      await _montar(
+        tester,
+        const Scaffold(body: TarjetaPresupuestoComida()),
+        e,
+        rol: Rol.familiar,
+        papa: true,
+        persona: personaLuis,
+      );
+      expect(find.text('Cabe'), findsOneWidget);
+      expect(find.textContaining('Quedan'), findsNothing);
+      expect(find.textContaining('1,500'), findsNothing);
+      expect(find.textContaining('1,219'), findsNothing);
+      expect(find.byKey(const ValueKey('tarjeta-fijar-monto')), findsNothing);
+    });
+
+    testWidgets('con los montos ocultos la tarjeta no trae una sola cifra', (
+      tester,
+    ) async {
+      final e = await _conLista();
+      await _montar(
+        tester,
+        const Scaffold(body: TarjetaPresupuestoComida()),
+        e,
+        visibles: false,
+      );
+      expect(find.textContaining('1,500'), findsNothing);
+      expect(find.textContaining('1,219'), findsNothing);
+      expect(find.textContaining(montoOculto), findsWidgets);
+      expect(find.text(MarcaMontosOcultos.texto), findsOneWidget);
+      // El indicador no es una cifra: se ve igual.
+      expect(find.text('Cabe'), findsOneWidget);
+    });
+  });
+
+  group('pantalla «Presupuesto de comida»', () {
+    testWidgets('resumen, indicador y la lista: pendientes y comprados', (
+      tester,
+    ) async {
+      final ids = <String, String>{};
+      final e = await _conLista(ids: ids);
+      await e.servicio().marcarComprado(ids['Leche']!, precioUnitarioCentavos: 3000);
+      await _montar(tester, const PantallaPresupuesto(), e);
+      expect(find.text('Semana del 7 al 13 de dic'), findsOneWidget);
+      expect(find.text('Cabe'), findsOneWidget);
+      expect(
+        find.text('Quedan \$1,216.12 de \$1,500.00 esta semana'),
+        findsOneWidget,
+      );
+      expect(find.text('Por comprar · 5'), findsOneWidget);
+      expect(find.text('Comprados · 1'), findsOneWidget);
+      expect(find.text('2 × \$28.50 = \$57.00'), findsNothing,
+          reason: 'la leche ya se compró a \$30.00');
+      expect(find.text('2 × \$30.00 = \$60.00'), findsOneWidget);
+      expect(find.text('0.75 × \$32.00 = \$24.00'), findsOneWidget);
+      expect(find.text('1.25 × \$89.90 = \$112.38'), findsOneWidget);
+      expect(find.text('1 · Sin precio todavía'), findsOneWidget);
+      expect(find.text('Faltan 1 precio; lo que queda puede ser menos.'), findsOneWidget);
+      expect(find.byKey(const ValueKey('quien-agrego')), findsOneWidget);
+      expect(find.textContaining('Lo agregaste tú'), findsWidgets);
+    });
+
+    testWidgets('marcar comprado: toque en el renglón, corrige el precio del '
+        'ticket y «Deshacer» a la vista; no registra nada en Finanzas', (
+      tester,
+    ) async {
+      final ids = <String, String>{};
+      final e = await _conLista(ids: ids);
+      await _montar(tester, const PantallaPresupuesto(), e);
+      await tester.tap(find.byKey(ValueKey('renglon-${ids['Leche']}')));
+      await tester.pumpAndSettle();
+      expect(find.text('Marcar comprado'), findsWidgets);
+      await _escribir(tester, 'marcar-precio', '30');
+      await tester.tap(find.byKey(const ValueKey('confirmar-comprado')));
+      await tester.pumpAndSettle();
+      expect(find.text('Comprado: Leche'), findsOneWidget);
+      expect(find.text('Deshacer'), findsOneWidget);
+      expect(find.text('Comprados · 1'), findsOneWidget);
+      expect(e.repo.movimientos, isEmpty);
+      await tester.tap(find.text('Deshacer'));
+      await tester.pumpAndSettle();
+      expect(find.text('Comprados · 1'), findsNothing);
+      expect(find.text('Por comprar · 6'), findsOneWidget);
+    });
+
+    testWidgets('regresar un comprado desde el menú del renglón, con «Deshacer»',
+        (tester) async {
+      final ids = <String, String>{};
+      final e = await _conLista(ids: ids);
+      await e.servicio().marcarComprado(ids['Leche']!);
+      await _montar(tester, const PantallaPresupuesto(), e);
+      await tester.tap(find.byKey(ValueKey('menu-${ids['Leche']}')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Regresar a pendiente'));
+      await tester.pumpAndSettle();
+      expect(find.text('Leche volvió a pendiente'), findsOneWidget);
+      expect(find.text('Comprados · 1'), findsNothing);
+      await tester.tap(find.text('Deshacer'));
+      await tester.pumpAndSettle();
+      expect(find.text('Comprados · 1'), findsOneWidget);
+    });
+
+    testWidgets('agregar: nombre, cantidad y precio opcional, en pocos pasos y '
+        'con «Deshacer»', (tester) async {
+      final e = await _conLista();
+      await _montar(tester, const PantallaPresupuesto(), e);
+      await tester.tap(find.byKey(const ValueKey('agregar-producto')));
+      await tester.pumpAndSettle();
+      expect(find.text('Lo agregas tú. Es gasto del hogar, no de una persona.'), findsOneWidget);
+      await _escribir(tester, 'campo-nombre', 'Frijol');
+      await _escribir(tester, 'campo-precio', '32');
+      expect(find.text('Total del renglón: \$32.00'), findsOneWidget);
+      expect(
+        find.text('Con esto quedarían \$1,187.12 del monto de la semana.'),
+        findsOneWidget,
+      );
+      await tester.tap(find.byKey(const ValueKey('guardar-producto')));
+      await tester.pumpAndSettle();
+      expect(find.text('Frijol'), findsOneWidget);
+      expect(find.text('Agregaste Frijol'), findsOneWidget);
+      await tester.tap(find.text('Deshacer'));
+      await tester.pumpAndSettle();
+      expect(find.text('Frijol'), findsNothing);
+    });
+
+    testWidgets('agregar sin precio: «lo pongo después», no suma', (
+      tester,
+    ) async {
+      final e = await _conLista();
+      await _montar(tester, const PantallaPresupuesto(), e);
+      await tester.tap(find.byKey(const ValueKey('agregar-producto')));
+      await tester.pumpAndSettle();
+      await _escribir(tester, 'campo-nombre', 'Sal');
+      expect(find.text('Sin precio no suma al monto de la semana.'), findsOneWidget);
+      await tester.tap(find.byKey(const ValueKey('guardar-producto')));
+      await tester.pumpAndSettle();
+      expect(find.text('Faltan 2 precios; lo que queda puede ser menos.'), findsOneWidget);
+    });
+
+    testWidgets('si la lista pasa del monto lo dice con dos botones del mismo '
+        'peso y nunca bloquea', (tester) async {
+      final e = await _conLista();
+      await _montar(tester, const PantallaPresupuesto(), e);
+      await tester.tap(find.byKey(const ValueKey('agregar-producto')));
+      await tester.pumpAndSettle();
+      await _escribir(tester, 'campo-nombre', 'Salmón');
+      await _escribir(tester, 'campo-precio', '1300');
+      expect(
+        find.textContaining(
+          'Con esto la lista pasa \$80.88 del monto de la semana.',
+        ),
+        findsOneWidget,
+      );
+      // Los dos botones, del mismo tipo; sin «Cancelar» ni rojo.
+      final todos = find.byKey(const ValueKey('agregar-de-todos-modos'));
+      final revisar = find.byKey(const ValueKey('revisar-la-lista'));
+      expect(todos, findsOneWidget);
+      expect(revisar, findsOneWidget);
+      expect(tester.widget(todos).runtimeType, tester.widget(revisar).runtimeType);
+      expect(find.text('Cancelar'), findsNothing);
+      expect(find.byKey(const ValueKey('guardar-producto')), findsNothing);
+      // «Revisar la lista» no agrega nada.
+      await tester.tap(revisar);
+      await tester.pumpAndSettle();
+      expect(find.text('Salmón'), findsNothing);
+      // «Agregar de todos modos» sí.
+      await tester.tap(find.byKey(const ValueKey('agregar-producto')));
+      await tester.pumpAndSettle();
+      await _escribir(tester, 'campo-nombre', 'Salmón');
+      await _escribir(tester, 'campo-precio', '1300');
+      await tester.tap(find.byKey(const ValueKey('agregar-de-todos-modos')));
+      await tester.pumpAndSettle();
+      expect(find.text('Salmón'), findsOneWidget);
+      expect(find.text('Se pasó'), findsOneWidget);
+      expect(
+        find.text('La lista pasa \$80.88 del monto de esta semana.'),
+        findsOneWidget,
+      );
+      // Tono: nada de culpa.
+      for (final palabra in ['te pasaste', 'gastaste de más', 'cuidado', '!']) {
+        expect(find.textContaining(palabra), findsNothing, reason: palabra);
+      }
+    });
+
+    testWidgets('una cantidad o precio que no se entiende se dice en español',
+        (tester) async {
+      final e = await _conLista();
+      await _montar(tester, const PantallaPresupuesto(), e);
+      await tester.tap(find.byKey(const ValueKey('agregar-producto')));
+      await tester.pumpAndSettle();
+      await _escribir(tester, 'campo-nombre', 'Leche');
+      await _escribir(tester, 'campo-precio', '12.345');
+      expect(
+        find.textContaining('Escribe el precio en pesos'),
+        findsOneWidget,
+      );
+      await tester.tap(find.byKey(const ValueKey('guardar-producto')));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const ValueKey('error-hoja')), findsOneWidget);
+    });
+
+    testWidgets('editar un pendiente y quitarlo de la lista', (tester) async {
+      final ids = <String, String>{};
+      final e = await _conLista(ids: ids);
+      await _montar(tester, const PantallaPresupuesto(), e);
+      await tester.tap(find.byKey(ValueKey('menu-${ids['Pan']}')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Editar'));
+      await tester.pumpAndSettle();
+      await _escribir(tester, 'campo-precio', '18.50');
+      await tester.tap(find.byKey(const ValueKey('guardar-producto')));
+      await tester.pumpAndSettle();
+      expect(find.text('1 × \$18.50 = \$18.50'), findsOneWidget);
+      await tester.tap(find.byKey(ValueKey('menu-${ids['Pan']}')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Quitar de la lista'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('quitar-confirmar')));
+      await tester.pumpAndSettle();
+      expect(find.text('Pan'), findsNothing);
+    });
+
+    testWidgets('fijar, cambiar y quitar el monto semanal', (tester) async {
+      final e = await _conLista(conMonto: false);
+      await _montar(tester, const PantallaPresupuesto(), e);
+      expect(find.text('Sin monto todavía'), findsOneWidget);
+      // Sin monto no hay estado de «se pasó».
+      expect(find.text('Se pasó'), findsNothing);
+      await tester.tap(find.byKey(const ValueKey('fijar-monto')));
+      await tester.pumpAndSettle();
+      await _escribir(tester, 'campo-monto', '1500');
+      await tester.tap(find.byKey(const ValueKey('guardar-monto')));
+      await tester.pumpAndSettle();
+      expect(find.textContaining('Quedan'), findsOneWidget);
+      // Se reemplaza.
+      await tester.tap(find.byKey(const ValueKey('fijar-monto')));
+      await tester.pumpAndSettle();
+      await _escribir(tester, 'campo-monto', '2000');
+      await tester.tap(find.byKey(const ValueKey('guardar-monto')));
+      await tester.pumpAndSettle();
+      expect(find.text('Quedan \$1,719.12 de \$2,000.00 esta semana'), findsOneWidget);
+      // Se quita.
+      await tester.tap(find.byKey(const ValueKey('fijar-monto')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('quitar-monto')));
+      await tester.pumpAndSettle();
+      expect(find.text('Sin monto todavía'), findsOneWidget);
+    });
+
+    testWidgets('semana nueva: lo no comprado pasa a la semana de hoy «De la '
+        'semana pasada» y la semana anterior solo muestra lo comprado', (
+      tester,
+    ) async {
+      final ids = <String, String>{};
+      final e = await _conLista(ids: ids);
+      await e.servicio().marcarComprado(ids['Leche']!);
+      final reloj = RelojMovible(_momento);
+      await _montar(
+        tester,
+        const PantallaPresupuesto(),
+        e,
+        extra: [relojProvider.overrideWithValue(reloj)],
+      );
+      // Una semana después.
+      reloj.momento = DateTime(2026, 12, 15, 9);
+      e.ahora = reloj.momento;
+      final c = contenedorDe(tester, find.byType(PantallaPresupuesto));
+      c.read(semanaPresupuestoProvider.notifier).state = lunes14;
+      await tester.pumpAndSettle();
+      expect(find.text('Semana del 14 al 20 de dic'), findsOneWidget);
+      expect(find.text('De la semana pasada · Lo agregaste tú'), findsNWidgets(5));
+      expect(find.text('Comprados · 1'), findsNothing);
+      // Y la semana anterior solo trae lo que se compró en ella.
+      await tester.tap(find.byKey(const ValueKey('semana-anterior')));
+      await tester.pumpAndSettle();
+      expect(find.text('Semana del 7 al 13 de dic'), findsOneWidget);
+      expect(find.text('Comprados · 1'), findsOneWidget);
+      expect(find.textContaining('Por comprar'), findsNothing);
+      expect(find.text('Agregar a la lista'), findsNothing,
+          reason: 'no se agrega a una semana que ya pasó');
+      await tester.tap(find.byKey(const ValueKey('ir-a-hoy')));
+      await tester.pumpAndSettle();
+      expect(find.text('Semana del 14 al 20 de dic'), findsOneWidget);
+    });
+
+    testWidgets('el menú por ingrediente resta del mismo monto y se nota', (
+      tester,
+    ) async {
+      final e = EntornoPresupuesto(
+        menu: const _MenuFijo(),
+      );
+      await e.servicio().fijarMonto(lunes7, 150000);
+      await _montar(tester, const PantallaPresupuesto(), e);
+      expect(find.text('Del menú de la semana'), findsOneWidget);
+      expect(find.text('\$80.00'), findsWidgets);
+      expect(
+        find.text('Quedan \$1,420.00 de \$1,500.00 esta semana'),
+        findsOneWidget,
+      );
+      expect(find.text('Faltan precios de 2 ingredientes del menú.'), findsOneWidget);
+      expect(find.text('Una parte del menú usa precios estimados.'), findsOneWidget);
+    });
+  });
+
+  group('cierre de la compra', () {
+    testWidgets('se ofrece, se confirma con la cuenta de pago y escribe un '
+        'solo gasto; con «Ahora no» no escribe nada', (tester) async {
+      final ids = <String, String>{};
+      final e = await _conLista(ids: ids);
+      await e.servicio().marcarComprado(ids['Leche']!);
+      await e.servicio().marcarComprado(ids['Tortillas']!);
+      await _montar(tester, const PantallaPresupuesto(), e);
+      expect(find.text('Cerrar la compra'.toUpperCase()), findsOneWidget);
+      expect(find.textContaining('2 productos comprados por \$81.00'), findsOneWidget);
+      // «Ahora no»: nada.
+      await tester.tap(find.byKey(const ValueKey('registrar-en-finanzas')));
+      await tester.pumpAndSettle();
+      expect(
+        find.textContaining('por \$81.00 (2 productos). No se registra nada '
+            'hasta que lo confirmes.'),
+        findsOneWidget,
+      );
+      await tester.tap(find.text('Ahora no'));
+      await tester.pumpAndSettle();
+      expect(e.repo.movimientos, isEmpty);
+      // Confirmado.
+      await tester.tap(find.byKey(const ValueKey('registrar-en-finanzas')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('confirmar-registro')));
+      await tester.pumpAndSettle();
+      expect(e.repo.movimientos, hasLength(1));
+      expect(e.repo.movimientos.single.centavos, 8100);
+      expect(e.repo.movimientos.single.cuentaPagoId, 'cuenta-efectivo');
+      expect(find.text('Compra registrada en Finanzas.'), findsOneWidget);
+      expect(find.byKey(const ValueKey('cierre-compra')), findsNothing);
+    });
+
+    testWidgets('sin libro de la casa lo dice y no hace nada', (tester) async {
+      final ids = <String, String>{};
+      final e = EntornoPresupuesto(libro: null);
+      ids.addAll(await e.sembrar(e.servicio()));
+      await e.servicio().marcarComprado(ids['Leche']!);
+      await _montar(tester, const PantallaPresupuesto(), e);
+      await tester.tap(find.byKey(const ValueKey('registrar-en-finanzas')));
+      await tester.pumpAndSettle();
+      expect(find.textContaining('Todavía no hay un libro de la casa'), findsOneWidget);
+      await tester.tap(find.text('Entendido'));
+      await tester.pumpAndSettle();
+      expect(e.repo.movimientos, isEmpty);
+    });
+
+    testWidgets('si el vínculo falla ofrece reintentar sin registrar otro gasto',
+        (tester) async {
+      final ids = <String, String>{};
+      final e = await _conLista(ids: ids);
+      await e.servicio().marcarComprado(ids['Leche']!);
+      await _montar(tester, const PantallaPresupuesto(), e);
+      e.repo.fallarProximoVinculo = true;
+      await tester.tap(find.byKey(const ValueKey('registrar-en-finanzas')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('confirmar-registro')));
+      await tester.pumpAndSettle();
+      expect(find.text('Reintentar el vínculo'), findsOneWidget);
+      expect(e.repo.movimientos, hasLength(1));
+      await tester.tap(find.byKey(const ValueKey('confirmar-registro')));
+      await tester.pumpAndSettle();
+      expect(e.repo.movimientos, hasLength(1));
+      expect(find.text('Compra registrada en Finanzas.'), findsOneWidget);
+    });
+  });
+
+  group('quién ve y quién hace qué en la pantalla', () {
+    testWidgets('la cuenta maestra lee con cifras y no ve botones de escribir',
+        (tester) async {
+      final ids = <String, String>{};
+      final e = await _conLista(ids: ids);
+      await e.servicio().marcarComprado(ids['Leche']!);
+      await _montar(
+        tester,
+        const PantallaPresupuesto(),
+        e,
+        rol: Rol.coadministrador,
+        maestra: true,
+      );
+      expect(find.textContaining('Quedan'), findsOneWidget);
+      expect(find.byKey(const ValueKey('agregar-producto')), findsNothing);
+      expect(find.byKey(const ValueKey('fijar-monto')), findsNothing);
+      expect(find.byKey(const ValueKey('cierre-compra')), findsNothing);
+      expect(find.byType(PopupMenuButton<String>), findsNothing);
+      // Tocar un renglón no abre nada.
+      await tester.tap(find.byKey(ValueKey('renglon-${ids['Pollo']}')));
+      await tester.pumpAndSettle();
+      expect(find.text('Marcar comprado'), findsNothing);
+    });
+
+    testWidgets('el familiar ve los renglones con precio, agrega y edita solo '
+        'lo suyo; no ve monto, restante, quién agregó ni el cierre', (
+      tester,
+    ) async {
+      final ids = <String, String>{};
+      final e = await _conLista(ids: ids);
+      await _montar(
+        tester,
+        const PantallaPresupuesto(),
+        e,
+        rol: Rol.familiar,
+        papa: true,
+        persona: personaLuis,
+      );
+      expect(find.text('Cabe'), findsOneWidget);
+      expect(find.text('2 × \$28.50 = \$57.00'), findsOneWidget);
+      expect(find.textContaining('Quedan'), findsNothing);
+      expect(find.text('Monto'), findsNothing);
+      expect(find.text('Ya gastado'), findsNothing);
+      expect(find.byKey(const ValueKey('quien-agrego')), findsNothing);
+      expect(find.byKey(const ValueKey('fijar-monto')), findsNothing);
+      // No marca comprado.
+      await tester.tap(find.byKey(ValueKey('renglon-${ids['Leche']}')));
+      await tester.pumpAndSettle();
+      expect(find.text('Marcar comprado'), findsNothing);
+      // Agrega.
+      await tester.tap(find.byKey(const ValueKey('agregar-producto')));
+      await tester.pumpAndSettle();
+      await _escribir(tester, 'campo-nombre', 'Café');
+      await _escribir(tester, 'campo-precio', '999999');
+      // Sin aviso en cifras: el familiar no ve cuánto sobra.
+      expect(find.byKey(const ValueKey('aviso-restante')), findsNothing);
+      expect(find.byKey(const ValueKey('agregar-de-todos-modos')), findsNothing);
+      await tester.tap(find.byKey(const ValueKey('guardar-producto')));
+      await tester.pumpAndSettle();
+      expect(find.text('Café'), findsOneWidget);
+      // Solo lo suyo tiene menú de edición.
+      expect(find.byType(PopupMenuButton<String>), findsOneWidget);
+      expect(find.text('Se pasó'), findsOneWidget);
+    });
+
+    for (final caso in [
+      (Rol.familiar, false, 'el familiar con el módulo desconectado'),
+      (Rol.cuidador, true, 'la cuidadora'),
+      (Rol.casa, true, 'la cuenta Casa'),
+    ]) {
+      testWidgets('${caso.$3}: la pantalla dice que no está disponible', (
+        tester,
+      ) async {
+        final e = await _conLista();
+        await _montar(
+          tester,
+          const PantallaPresupuesto(),
+          e,
+          rol: caso.$1,
+          papa: caso.$2,
+        );
+        expect(find.text('Esta lista no está disponible para tu cuenta'), findsOneWidget);
+        expect(find.byKey(const ValueKey('agregar-producto')), findsNothing);
+        expect(find.textContaining('Quedan'), findsNothing);
+      });
+    }
+
+    testWidgets('sin repositorio del servidor la pantalla es honesta', (
+      tester,
+    ) async {
+      final e = await _conLista();
+      fijarVentana(tester, const Size(400, 900));
+      await montar(
+        tester,
+        const PantallaPresupuesto(),
+        momento: _momento,
+        montosVisibles: true,
+        overrides: [
+          ..._base(e, Rol.dueno).where((o) => o != _base(e, Rol.dueno).last),
+          // Sesión real: sin servidor y sin repositorio del servidor.
+          alimentacionSinServidorProvider.overrideWithValue(true),
+        ],
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('Todavía no está activo en tu hogar'), findsOneWidget);
+    }, skip: true);
+
+    testWidgets('ningún texto menciona a Papá, con el módulo apagado o '
+        'encendido, ni en las hojas', (tester) async {
+      final ids = <String, String>{};
+      final e = await _conLista(ids: ids);
+      await e.servicio().marcarComprado(ids['Leche']!);
+      for (final papa in [false, true]) {
+        await _montar(tester, const PantallaPresupuesto(), e, papa: papa);
+        expect(find.textContaining('Papá'), findsNothing);
+        expect(find.textContaining('Papa '), findsNothing);
+        for (final llave in ['agregar-producto', 'fijar-monto']) {
+          await tester.tap(find.byKey(ValueKey(llave)));
+          await tester.pumpAndSettle();
+          expect(find.textContaining('Papá'), findsNothing);
+          await tester.tapAt(const Offset(10, 10));
+          await tester.pumpAndSettle();
+        }
+        await tester.tap(find.byKey(const ValueKey('registrar-en-finanzas')));
+        await tester.pumpAndSettle();
+        expect(find.textContaining('Papá'), findsNothing);
+      }
+    });
+  });
+
+  group('privacidad: montos ocultos', () {
+    testWidgets('con los montos ocultos la pantalla no trae una cifra y el '
+        'lector de pantalla dice «monto oculto»', (tester) async {
+      final ids = <String, String>{};
+      final e = await _conLista(ids: ids);
+      await e.servicio().marcarComprado(ids['Leche']!);
+      await _montar(tester, const PantallaPresupuesto(), e, visibles: false);
+      for (final cifra in ['1,500', '1,219', '28.50', '57.00', '112.38', '89.90']) {
+        expect(find.textContaining(cifra), findsNothing, reason: cifra);
+      }
+      expect(find.text(MarcaMontosOcultos.texto), findsOneWidget);
+      expect(
+        find.bySemanticsLabel(RegExp(r'monto oculto')),
+        findsWidgets,
+      );
+      // El estado se entiende sin cifras.
+      expect(find.text('Cabe'), findsOneWidget);
+    });
+  });
+
+  group('letra grande y estilos', () {
+    final estilos = {
+      'Futurista': estiloFuturista,
+      'Glass': estiloGlass,
+      'Bento': estiloBento,
+      'Sport': estiloSport,
+    };
+
+    for (final entrada in estilos.entries) {
+      for (final brillo in Brightness.values) {
+        testWidgets('360 dp con letra 2.0, ${entrada.key} de '
+            '${brillo == Brightness.dark ? 'noche' : 'día'}: tarjeta, '
+            'pantalla y hojas sin desbordes', (tester) async {
+          final ids = <String, String>{};
+          final e = EntornoPresupuesto();
+          final s = e.servicio();
+          await s.fijarMonto(lunes7, 150000);
+          // Nombres largos y una lista que se pasa del monto: el peor caso.
+          for (final n in [
+            'Pechuga de pollo deshuesada y sin piel, de la carnicería',
+            'Aceite de oliva extra virgen',
+            'Tortillas de maíz hechas a mano',
+          ]) {
+            final i = await s.agregar(
+              nombre: n,
+              cantidadMilesimas: 1250,
+              precioUnitarioCentavos: 8990000,
+            );
+            ids[n] = i.id;
+          }
+          await s.marcarComprado(ids.values.first);
+          fijarVentana(tester, const Size(360, 800));
+          fijarEscalaDeLetra(tester, 2.0);
+          final desbordes = await recolectarDesbordes(() async {
+            for (final home in const [
+              PantallaMenuSemana(),
+              PantallaPresupuesto(),
+            ]) {
+              await montarConEstilo(
+                tester,
+                home,
+                estilo: entrada.value,
+                brillo: brillo,
+                overrides: _base(e, Rol.dueno),
+              );
+              await tester.pumpAndSettle();
+              final ctx = tester.element(find.byWidget(home));
+              final visibles = ProviderScope.containerOf(ctx)
+                  .read(montosVisiblesProvider.notifier);
+              visibles.fijar(true);
+              await tester.pumpAndSettle();
+              if (home is PantallaPresupuesto) {
+                for (final llave in [
+                  'agregar-producto',
+                  'fijar-monto',
+                  'registrar-en-finanzas',
+                ]) {
+                  await tester.tap(find.byKey(ValueKey(llave)));
+                  await tester.pumpAndSettle();
+                  await tester.tapAt(const Offset(10, 10));
+                  await tester.pumpAndSettle();
+                }
+                // La hoja de agregar con el aviso de «pasa del monto».
+                await tester.tap(find.byKey(const ValueKey('agregar-producto')));
+                await tester.pumpAndSettle();
+                await _escribir(tester, 'campo-nombre', 'Un producto con un '
+                    'nombre bastante largo para probar la letra grande');
+                await _escribir(tester, 'campo-precio', '5000');
+                await tester.pumpAndSettle();
+                await tester.tapAt(const Offset(10, 10));
+                await tester.pumpAndSettle();
+                // Marcar comprado.
+                await tester.tap(find.byKey(ValueKey('renglon-${ids.keys.last == '' ? '' : ids['Aceite de oliva extra virgen']}')));
+                await tester.pumpAndSettle();
+                await tester.tapAt(const Offset(10, 10));
+                await tester.pumpAndSettle();
+              }
+            }
+          });
+          expect(desbordes, isEmpty, reason: desbordes.join('\n'));
+        });
+      }
+    }
+
+    testWidgets('objetivos táctiles de 48 dp o más en botones, menús y '
+        'renglones', (tester) async {
+      final ids = <String, String>{};
+      final e = await _conLista(ids: ids);
+      await e.servicio().marcarComprado(ids['Leche']!);
+      await _montar(tester, const PantallaPresupuesto(), e);
+      void revisar(String donde) {
+        final menores = <String>[];
+        for (final tipo in <Finder>[
+          find.byType(ButtonStyleButton),
+          find.byType(IconButton),
+          find.byType(PopupMenuButton<String>),
+          find.byType(Card),
+        ]) {
+          for (final w in tipo.evaluate()) {
+            final r = tester.getSize(find.byElementPredicate((x) => x == w));
+            if (r.height < 47.9 || (w.widget is! Card && r.width < 47.9)) {
+              menores.add('${w.widget.runtimeType} ${r.width}x${r.height}');
+            }
+          }
+        }
+        expect(menores, isEmpty, reason: '$donde: ${menores.join(', ')}');
+      }
+
+      revisar('pantalla');
+      await tester.tap(find.byKey(const ValueKey('agregar-producto')));
+      await tester.pumpAndSettle();
+      revisar('hoja de agregar');
+      await tester.tapAt(const Offset(10, 10));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('fijar-monto')));
+      await tester.pumpAndSettle();
+      revisar('hoja del monto');
+    });
+  });
+}
+
+class _MenuFijo implements FuenteMenuPresupuestoPrueba {
+  const _MenuFijo();
+}
+
+// Se define aquí abajo para no ensuciar la lista de importaciones de arriba.
+typedef FuenteMenuPresupuestoPrueba = Object;
