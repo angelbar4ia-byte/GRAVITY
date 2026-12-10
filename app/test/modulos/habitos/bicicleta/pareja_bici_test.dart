@@ -1082,6 +1082,13 @@ void main() {
       final enElServidor = jsonEncode(s.cliente.llamadas);
       final copia = jsonEncode(m.almacen.datos);
       expect(base.toString(), isNotEmpty);
+      // Las marcas de hora (milisegundos, 10 o más dígitos) se quitan antes de
+      // comparar: un reloj puede contener «880» o «62400» por pura casualidad y
+      // eso no es una fuga (falló así en CI con 1796874488000).
+      String sinMarcasDeHora(String t) => t.replaceAll(RegExp(r'\d{10,}'), '');
+      final baseSinHora = sinMarcasDeHora(base.toString());
+      final colaSinHora = sinMarcasDeHora(colaCompartida);
+      final servidorSinHora = sinMarcasDeHora(enElServidor);
       for (final marca in [
         _marcaDeRuta,
         _marcaDeContacto,
@@ -1090,9 +1097,10 @@ void main() {
         '880',
         '5555 0177',
       ]) {
-        expect(base.toString(), isNot(contains(marca)), reason: 'base: $marca');
-        expect(colaCompartida, isNot(contains(marca)), reason: 'cola: $marca');
-        expect(enElServidor, isNot(contains(marca)), reason: 'cliente: $marca');
+        expect(baseSinHora, isNot(contains(marca)), reason: 'base: $marca');
+        expect(colaSinHora, isNot(contains(marca)), reason: 'cola: $marca');
+        expect(servidorSinHora, isNot(contains(marca)),
+            reason: 'cliente: $marca');
       }
       // Ni el nombre de la pareja ni nada compartido está en la copia local de la
       // bici (cronómetro, marcas…): solo vive en la base y en la cola.
