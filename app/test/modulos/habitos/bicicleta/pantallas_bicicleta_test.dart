@@ -266,7 +266,7 @@ void main() {
         '«No se pudo abrir» y no falla (CA-B-14)', (t) async {
       m = MundoBici(ahora: sabado28);
       await m.listaParaSalir();
-      await m.servicio.guardarLista(
+      await m.sembrarLista(
         nombre: 'Para pedalear (ejemplo)',
         enlace: 'https://open.spotify.com/playlist/abc',
       );

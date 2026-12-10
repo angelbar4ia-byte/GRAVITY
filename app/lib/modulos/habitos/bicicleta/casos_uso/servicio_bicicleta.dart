@@ -1494,36 +1494,10 @@ class ServicioBicicleta implements BorradorDeRastroBiciEnAgenda {
   );
 
   // ----------------------------------------------------------------- música
-
-  Future<void> guardarLista({
-    required String nombre,
-    required String enlace,
-    AppMusica app = AppMusica.otra,
-    ActividadMusica actividad = ActividadMusica.bicicleta,
-    int orden = 1,
-  }) async {
-    final l = ListaMusica(
-      id: IdsBici.listaMusica(),
-      nombre: nombre.trim(),
-      actividad: actividad,
-      app: app,
-      enlace: enlace.trim(),
-      orden: orden.clamp(1, 20),
-    );
-    final errores = l.validar();
-    if (errores.isNotEmpty) {
-      // Un enlace de otro sitio se dice aparte (la pantalla muestra «Pega aquí
-      // solo listas de música…»); lo demás, el primer error.
-      throw ArgumentError(
-        errores.contains(errorServicioDeMusicaNoPermitido)
-            ? errorServicioDeMusicaNoPermitido
-            : errores.first,
-      );
-    }
-    await repo.guardarListaMusica(persona, l);
-  }
-
-  Future<void> borrarLista(String id) => repo.borrarListaMusica(persona, id);
+  // Sin altas ni bajas de listas aquí (decisión del dueño, 11/dic/2026): las
+  // listas se crean y se quitan en el módulo Música. La bicicleta solo **lee**
+  // las de su actividad (`DatosBici.listasDeBici`) y «Borrar bicicleta» no las
+  // toca.
 
   // ------------------------------------------ borrar mis datos › bicicleta
 

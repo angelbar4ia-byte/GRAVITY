@@ -49,7 +49,7 @@ Future<MundoBici> mundoConVida(TipoEquipoAvisos equipo, DateTime ahora) async {
   m.ahoraActual = ahora;
   final d = await m.servicio.cargar();
   await m.servicio.marcarMantenimiento(d, TareaMantenimiento.lubricarCadena);
-  await m.servicio.guardarLista(
+  await m.sembrarLista(
     nombre: 'Para pedalear (ejemplo)',
     enlace: 'https://open.spotify.com/playlist/abc123',
   );

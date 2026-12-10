@@ -204,6 +204,26 @@ class MundoBici {
     reprogramaciones = 0;
   }
 
+  /// Deja una lista de música de la bicicleta ya hecha (como si la hubiera creado
+  /// el módulo Música). La bicicleta no crea listas (decisión del dueño,
+  /// 11/dic/2026); esto solo **siembra** el dato directo en el repositorio, que
+  /// aplica las mismas reglas del servidor (rechaza enlaces que no son de música).
+  Future<void> sembrarLista({
+    required String nombre,
+    required String enlace,
+    int orden = 1,
+  }) => repo.guardarListaMusica(
+    quien,
+    ListaMusica(
+      id: IdsBici.listaMusica(),
+      nombre: nombre.trim(),
+      actividad: ActividadMusica.bicicleta,
+      app: AppMusica.otra,
+      enlace: enlace.trim(),
+      orden: orden,
+    ),
+  );
+
   /// El día tipo del diseño: trabajo de 9:00 a 18:00 de lunes a viernes.
   Future<void> diaTipo() async {
     await agenda.guardarBloque(

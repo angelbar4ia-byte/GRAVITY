@@ -1,8 +1,12 @@
 /// B9 · Ajustes › Bicicleta (6.1, 4, 7; RB8): los valores de las reglas son
 /// **datos editables**, no constantes de las pantallas. Duración prevista, margen
 /// antes de la revisión, aviso de salida muy larga, meta del mes, hora y aviso de
-/// la salida, carga de piernas, número de emergencias, listas de música, enlaces
-/// de clima y mapa (solo en este equipo), «Sobre esta guía» y «Mis datos».
+/// la salida, carga de piernas, número de emergencias, enlaces de clima y mapa
+/// (solo en este equipo), «Sobre esta guía» y «Mis datos».
+///
+/// **Sin música** (decisión del dueño, 11/dic/2026): la antigua tarjeta «Mis
+/// listas de música» se retiró; la bicicleta ya no crea listas por su cuenta.
+/// Todo pasa por el módulo Música (botón «Música» de «Planear»).
 ///
 /// **Pareja** (decisión D31, 8/dic/2026): la tarjeta «Salgo con mi pareja»
 /// ([TarjetaParejaBici]) con sus seis fases. Si sale con su pareja, **solo** la
@@ -20,8 +24,6 @@ import '../../../../app/avisos/con_avisos.dart' show tipoEquipoAvisosProvider;
 import '../../../../app/bicicleta/acceso_bicicleta.dart';
 import '../../../../app/bicicleta/proveedores_bicicleta.dart'
     show ubicacionLocalProvider;
-import '../../../../app/musica/proveedores_musica.dart'
-    show RutasMusica, musicaDisponibleProvider;
 import '../../../../diseno/bici/bici.dart' as ui;
 import '../../../../diseno/componentes/tarjeta_modulo.dart';
 import '../../../../diseno/valores_diseno.dart';
@@ -85,12 +87,9 @@ class _EstadoCuerpo extends ConsumerState<_Cuerpo> {
   late final TextEditingController _emergencias = TextEditingController(
     text: widget.plan.reglas.numeroEmergencias,
   );
-  final _nombreLista = TextEditingController();
-  final _enlaceLista = TextEditingController();
   final _clima = TextEditingController();
   final _mapa = TextEditingController();
   bool _enlacesCargados = false;
-  String? _errorLista;
   String? _errorEnlaces;
   String? _errorEmergencias;
 
@@ -99,7 +98,7 @@ class _EstadoCuerpo extends ConsumerState<_Cuerpo> {
 
   @override
   void dispose() {
-    for (final c in [_emergencias, _nombreLista, _enlaceLista, _clima, _mapa]) {
+    for (final c in [_emergencias, _clima, _mapa]) {
       c.dispose();
     }
     super.dispose();
@@ -136,31 +135,6 @@ class _EstadoCuerpo extends ConsumerState<_Cuerpo> {
     setState(() => _errorEnlaces = null);
     ref.read(versionBiciProvider.notifier).state++;
     avisarBici(context, TextosHabitosBici.enlacesGuardados);
-  }
-
-  Future<void> _agregarLista() async {
-    try {
-      await _s.guardarLista(
-        nombre: _nombreLista.text,
-        enlace: _enlaceLista.text,
-        orden: widget.datos.listas.length + 1,
-      );
-    } on ArgumentError catch (e) {
-      setState(
-        () => _errorLista = e.message == dom.errorServicioDeMusicaNoPermitido
-            ? TextosHabitosBici.listaSoloMusica
-            : TextosHabitosBici.enlaceInvalido,
-      );
-      return;
-    } on Exception {
-      setState(() => _errorLista = TextosHabitosBici.noSePudoGuardar);
-      return;
-    }
-    if (!mounted) return;
-    _nombreLista.clear();
-    _enlaceLista.clear();
-    setState(() => _errorLista = null);
-    recargarBici(ref);
   }
 
   Future<void> _horaSalida() async {
@@ -384,64 +358,6 @@ class _EstadoCuerpo extends ConsumerState<_Cuerpo> {
           ),
         ),
         gap,
-        TarjetaModulo(
-          titulo: TextosHabitosBici.musica,
-          icono: Icons.music_note_outlined,
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              // Música es un módulo propio (varias actividades por lista, poner
-              // primero, deshacer): esta tarjeta lleva a él donde existe.
-              if (ref.watch(musicaDisponibleProvider))
-                Align(
-                  alignment: AlignmentDirectional.centerStart,
-                  child: TextButton.icon(
-                    key: const ValueKey('bici-ir-a-musica'),
-                    onPressed: () => context.go(RutasMusica.lista),
-                    icon: const Icon(Icons.queue_music_outlined),
-                    label: const Text('Ver todas mis listas en Música'),
-                  ),
-                ),
-              for (final l in d.listas)
-                ListTile(
-                  key: ValueKey('bici-lista-${l.id}'),
-                  contentPadding: EdgeInsets.zero,
-                  title: Text(l.nombre),
-                  subtitle: Text(l.enlace, overflow: TextOverflow.ellipsis),
-                  trailing: IconButton(
-                    tooltip: TextosHabitosBici.quitar,
-                    icon: const Icon(Icons.delete_outline),
-                    onPressed: () => _seguro(() => _s.borrarLista(l.id)),
-                  ),
-                ),
-              TextField(
-                key: const ValueKey('bici-lista-nombre'),
-                controller: _nombreLista,
-                maxLength: 60,
-                decoration: const InputDecoration(
-                  labelText: TextosHabitosBici.nombreLista,
-                ),
-              ),
-              TextField(
-                key: const ValueKey('bici-lista-enlace'),
-                controller: _enlaceLista,
-                keyboardType: TextInputType.url,
-                decoration: InputDecoration(
-                  labelText: TextosHabitosBici.enlaceLista,
-                  errorText: _errorLista,
-                ),
-              ),
-              Align(
-                alignment: AlignmentDirectional.centerStart,
-                child: OutlinedButton(
-                  key: const ValueKey('bici-lista-agregar'),
-                  onPressed: _agregarLista,
-                  child: const Text(TextosHabitosBici.agregarLista),
-                ),
-              ),
-            ],
-          ),
-        ),
         if (admiteUbicacion && u != null) ...[
           gap,
           TarjetaModulo(

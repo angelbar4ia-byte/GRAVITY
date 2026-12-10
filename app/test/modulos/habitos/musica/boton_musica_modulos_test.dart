@@ -374,7 +374,7 @@ void main() {
       final mb = b.MundoBici(ahora: b.sabado28);
       addTearDown(mb.cerrar);
       await mb.listaParaSalir();
-      await mb.servicio.guardarLista(nombre: 'Para pedalear', enlace: spotify);
+      await mb.sembrarLista(nombre: 'Para pedalear', enlace: spotify);
       final repo = RepositorioMusicaLocal(mb.base, persona: b.persona, cola: mb.cola);
       addTearDown(repo.cerrar);
       await b.montarBici(
@@ -413,7 +413,7 @@ void main() {
       final mb = b.MundoBici(ahora: b.sabado28);
       addTearDown(mb.cerrar);
       await mb.listaParaSalir();
-      await mb.servicio.guardarLista(nombre: 'Para pedalear', enlace: spotify);
+      await mb.sembrarLista(nombre: 'Para pedalear', enlace: spotify);
       final espia = RepositorioEspia(esDisponible: false);
       await b.montarBici(
         t,
