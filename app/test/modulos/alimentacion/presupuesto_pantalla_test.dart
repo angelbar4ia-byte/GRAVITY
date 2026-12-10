@@ -1124,8 +1124,8 @@ void main() {
       expect(find.byKey(const ValueKey('confirmar-registro')), findsOneWidget);
     });
 
-    testWidgets('la pareja, sin libro guardado, ve por qué no puede y no se '
-        'registra nada', (tester) async {
+    testWidgets('la pareja, sin libro guardado, también lo deja guardado '
+        '(ali_fijar_libro_casa) al cerrar', (tester) async {
       final e = await conCompra(guardado: false, compartidos: const [libroGastosCasa]);
       await _montar(
         tester,
@@ -1135,13 +1135,57 @@ void main() {
         persona: personaLuis,
       );
       await abrirCierre(tester);
-      expect(find.textContaining('Solo el dueño deja guardado'), findsOneWidget);
-      expect(find.byKey(const ValueKey('confirmar-registro')), findsNothing);
-      await tester.tap(find.byKey(const ValueKey('entendido')));
+      expect(find.textContaining('Solo el dueño'), findsNothing);
+      expect(find.byKey(const ValueKey('nota-libro-unico')), findsOneWidget);
+      await tester.tap(find.byKey(const ValueKey('confirmar-registro')));
       await tester.pumpAndSettle();
-      expect(e.repo.movimientos, isEmpty);
-      expect(e.repo.libros.guardados, 0);
+      expect(e.repo.movimientos, hasLength(1));
+      expect(e.repo.libros.libroElegido!.id, 'libro-casa');
+      expect(e.repo.libros.guardados, 1);
     });
+
+    for (final (rol, nombre) in [
+      (Rol.dueno, 'el dueño'),
+      (Rol.coadministrador, 'la pareja'),
+    ]) {
+      testWidgets('AL007 con $nombre: el servidor no tiene libro; se muestra '
+          'el selector, se guarda la elección y se cierra con el mismo '
+          'movimiento', (tester) async {
+        final e = await conCompra(compartidos: const [libroGastosCasa, libroViaje]);
+        await _montar(
+          tester,
+          const PantallaPresupuesto(),
+          e,
+          rol: rol,
+          persona: rol == Rol.dueno ? personaAna : personaLuis,
+        );
+        await abrirCierre(tester);
+        expect(find.byKey(const ValueKey('libro-de-la-casa')), findsNothing);
+        e.repo.pedirLibroEnElProximoCierre = true;
+        await tester.tap(find.byKey(const ValueKey('confirmar-registro')));
+        await tester.pumpAndSettle();
+        // El cierre no se hizo y ahora pide el libro.
+        expect(e.repo.movimientos, isEmpty);
+        expect(
+          find.byKey(const ValueKey('aviso-libro-sin-elegir')),
+          findsOneWidget,
+        );
+        expect(find.byKey(const ValueKey('libro-de-la-casa')), findsOneWidget);
+        expect(find.byKey(const ValueKey('confirmar-registro')), findsNothing);
+        expect(find.textContaining('AL007'), findsNothing);
+        await tester.tap(find.byKey(const ValueKey('libro-de-la-casa')));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('Gastos de la casa').last);
+        await tester.pumpAndSettle();
+        await tester.tap(find.byKey(const ValueKey('confirmar-registro')));
+        await tester.pumpAndSettle();
+        expect(e.repo.movimientos, hasLength(1));
+        expect(e.repo.movimientos.single.id, e.repo.cierresPedidos.single);
+        expect(e.repo.libros.libroElegido!.id, 'libro-casa');
+        expect(e.repo.libros.guardados, 1);
+        expect(find.text('Compra registrada en Finanzas.'), findsOneWidget);
+      });
+    }
 
     final estilos = {
       'Futurista': estiloFuturista,
@@ -1224,6 +1268,77 @@ void main() {
             await _ver(tester, 'registrar-en-finanzas');
             await tester.tap(find.byKey(const ValueKey('registrar-en-finanzas')));
             await tester.pumpAndSettle();
+            await tester.ensureVisible(
+              find.byKey(const ValueKey('libro-de-la-casa')),
+            );
+            await tester.pumpAndSettle();
+            await tester.tap(find.byKey(const ValueKey('libro-de-la-casa')));
+            await tester.pumpAndSettle();
+            await tester.tap(find.text('Viaje').last);
+            await tester.pumpAndSettle();
+            await tester.ensureVisible(
+              find.byKey(const ValueKey('confirmar-registro')),
+            );
+            await tester.pumpAndSettle();
+            await _cerrarHoja(tester);
+          });
+          expect(
+            desbordes,
+            isEmpty,
+            reason: desbordes.join('\n'),
+          );
+        });
+
+        testWidgets('360 dp con letra 2.0, ${entrada.key} de '
+            '${brillo == Brightness.dark ? 'noche' : 'día'}: el selector de '
+            'libro tras AL007 sin desbordes', (tester) async {
+          final e = EntornoPresupuesto(
+            hoy: momentoNoche,
+            compartidos: const [
+              LibroCasaAlimentacion(
+                id: 'libro-casa',
+                nombre: 'Gastos de la casa del barrio con un nombre muy largo',
+              ),
+              libroViaje,
+            ],
+          );
+          final s = e.servicio();
+          await s.fijarMonto(dom.lunesDe(momentoNoche), 150000);
+          final id = (await s.agregar(
+            nombre: 'Pechuga de pollo deshuesada y sin piel, de la carnicería',
+            cantidadMilesimas: 1250,
+            precioUnitarioCentavos: 8990,
+          )).id;
+          await s.marcarComprado(id);
+          e.repo.pedirLibroEnElProximoCierre = true;
+          fijarVentana(tester, const Size(360, 800));
+          fijarEscalaDeLetra(tester, 2.0);
+          final desbordes = await recolectarDesbordes(() async {
+            await montarConEstilo(
+              tester,
+              const PantallaPresupuesto(),
+              estilo: entrada.value,
+              brillo: brillo,
+              overrides: [
+                ..._base(e, Rol.coadministrador, persona: personaLuis),
+                montosVisiblesProvider.overrideWith(_Visibles.new),
+              ],
+            );
+            await tester.pumpAndSettle();
+            await _ver(tester, 'registrar-en-finanzas');
+            await tester.tap(find.byKey(const ValueKey('registrar-en-finanzas')));
+            await tester.pumpAndSettle();
+            await tester.ensureVisible(
+              find.byKey(const ValueKey('confirmar-registro')),
+            );
+            await tester.pumpAndSettle();
+            await tester.tap(find.byKey(const ValueKey('confirmar-registro')));
+            await tester.pumpAndSettle();
+            // El aviso y el selector (el servidor no tenía libro).
+            expect(
+              find.byKey(const ValueKey('aviso-libro-sin-elegir')),
+              findsOneWidget,
+            );
             await tester.ensureVisible(
               find.byKey(const ValueKey('libro-de-la-casa')),
             );

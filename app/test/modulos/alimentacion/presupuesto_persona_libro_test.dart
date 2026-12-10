@@ -25,11 +25,13 @@ Future<ResultadoRegistroLote> _cerrar(
   ServicioPresupuestoSimple s, {
   String cuenta = 'cuenta-efectivo',
   String? libroId,
+  ErrorLibroCasaPorElegir? reintento,
 }) async => s.registrarCompraEnFinanzas(
   semana: lunes7,
   cuentaPagoId: cuenta,
   confirmado: (await s.vista(lunes7)).lote,
   libroId: libroId,
+  reintento: reintento,
 );
 
 void main() {
@@ -449,19 +451,142 @@ void main() {
       expect((await s.opcionesDeCierre()).libro!.id, 'libro-viaje');
     });
 
-    test('la pareja no deja guardado el libro (solo el dueño): se le explica',
-        () async {
+    test('la pareja también deja guardado el libro (ali_fijar_libro_casa): el '
+        'único compartido se usa y se guarda', () async {
       final e = EntornoPresupuesto(
         libro: null,
         compartidos: const [libroGastosCasa],
       );
       final s = await conUnaCompra(e, rol: Rol.coadministrador);
       final o = await s.opcionesDeCierre();
-      expect(o.puedeGuardarLibro, isFalse);
+      expect(o.puedeGuardarLibro, isTrue);
       expect(o.seGuardaAlCerrar, isTrue);
-      await expectLater(_cerrar(s), _errorDe('Solo el dueño'));
-      expect(e.repo.movimientos, isEmpty);
+      final r = await _cerrar(s);
+      expect(r.productos, 1);
+      expect(e.repo.movimientos, hasLength(1));
+      expect(e.repo.libros.libroElegido!.id, 'libro-casa');
+      expect(e.repo.libros.guardados, 1);
+    });
+
+    test('la pareja con varios libros: elige y queda guardado', () async {
+      final e = EntornoPresupuesto(
+        libro: null,
+        compartidos: const [libroViaje, libroGastosCasa],
+      );
+      final s = await conUnaCompra(e, rol: Rol.coadministrador);
+      expect((await s.opcionesDeCierre()).hayQueElegirLibro, isTrue);
+      await expectLater(_cerrar(s), _errorDe('Elige el libro de la casa'));
+      await _cerrar(s, libroId: 'libro-viaje');
+      expect(e.repo.libros.libroElegido!.id, 'libro-viaje');
+    });
+
+    test('la cuenta maestra no cierra compras ni guarda el libro: se le '
+        'explica sin mencionar un error del servidor', () async {
+      final e = EntornoPresupuesto(
+        libro: null,
+        compartidos: const [libroGastosCasa],
+      );
+      final m = e.servicio(rol: Rol.coadministrador, maestra: true);
+      expect(m.libroCasa.puedeElegir, isFalse);
+      await expectLater(m.libroCasa.cambiar('libro-casa'), _errorDe('Solo el dueño o la pareja'));
       expect(e.repo.libros.guardados, 0);
+    });
+
+    group('AL007: el servidor no tiene libro guardado ni un único compartido',
+        () {
+      Future<(ServicioPresupuestoSimple, EntornoPresupuesto)> montar(
+        Rol rol,
+      ) async {
+        final e = EntornoPresupuesto(
+          compartidos: const [libroGastosCasa, libroViaje],
+        );
+        final s = await conUnaCompra(e, rol: rol);
+        return (s, e);
+      }
+
+      for (final rol in [Rol.dueno, Rol.coadministrador]) {
+        test('${rol.name}: muestra la elección, la guarda con la función y '
+            'reintenta con el mismo movimiento', () async {
+          final (s, e) = await montar(rol);
+          e.repo.pedirLibroEnElProximoCierre = true;
+          late ErrorLibroCasaPorElegir err;
+          try {
+            await _cerrar(s);
+            fail('debía pedir el libro');
+          } on ErrorLibroCasaPorElegir catch (x) {
+            err = x;
+          }
+          expect([for (final l in err.opciones) l.id], [
+            'libro-casa',
+            'libro-viaje',
+          ]);
+          expect(err.cuentaPagoId, 'cuenta-efectivo');
+          expect(e.repo.movimientos, isEmpty);
+          // Reintentar sin elegir libro no manda nada.
+          await expectLater(
+            _cerrar(s, reintento: err),
+            _errorDe('Elige el libro de la casa'),
+          );
+          expect(e.repo.movimientos, isEmpty);
+          // Elige el libro: se guarda y el cierre usa el MISMO movimiento.
+          final r = await _cerrar(s, libroId: 'libro-viaje', reintento: err);
+          expect(r.movimientoId, err.movimientoId);
+          expect(e.repo.libros.libroElegido!.id, 'libro-viaje');
+          expect(e.repo.libros.guardados, 1);
+          expect(e.repo.movimientos.single.id, err.movimientoId);
+          expect(e.repo.cierresDescartados, isEmpty);
+        });
+      }
+
+      test('si cambia la cuenta de pago, el intento anterior se deja y el '
+          'cierre lleva otro movimiento', () async {
+        final (s, e) = await montar(Rol.dueno);
+        e.repo.pedirLibroEnElProximoCierre = true;
+        late ErrorLibroCasaPorElegir err;
+        try {
+          await _cerrar(s);
+          fail('debía pedir el libro');
+        } on ErrorLibroCasaPorElegir catch (x) {
+          err = x;
+        }
+        final r = await _cerrar(
+          s,
+          cuenta: 'cuenta-tarjeta',
+          libroId: 'libro-casa',
+          reintento: err,
+        );
+        expect(r.movimientoId, isNot(err.movimientoId));
+        expect(e.repo.cierresDescartados, [err.movimientoId]);
+        expect(e.repo.movimientos.single.id, r.movimientoId);
+      });
+
+      test('sin permiso para guardar el libro no se reintenta nada', () async {
+        final e = EntornoPresupuesto(
+          compartidos: const [libroGastosCasa, libroViaje],
+        );
+        final s = await conUnaCompra(e);
+        e.repo.pedirLibroEnElProximoCierre = true;
+        late ErrorLibroCasaPorElegir err;
+        try {
+          await _cerrar(s);
+          fail('debía pedir el libro');
+        } on ErrorLibroCasaPorElegir catch (x) {
+          err = x;
+        }
+        final f = e.servicio(rol: Rol.familiar, papaConectado: true);
+        await expectLater(
+          f.registrarCompraEnFinanzas(
+            semana: lunes7,
+            cuentaPagoId: 'cuenta-efectivo',
+            confirmado: (await s.vista(lunes7)).lote,
+            libroId: 'libro-viaje',
+            reintento: err,
+          ),
+          throwsA(isA<PermisoDenegado>()),
+        );
+        expect(e.repo.movimientos, isEmpty);
+        expect(e.repo.libros.guardados, 0);
+      });
     });
 
     test('la pareja sí cierra cuando el dueño ya dejó el libro guardado',
@@ -500,7 +625,8 @@ void main() {
     });
 
     group('servicio reutilizable (Ajustes de Finanzas)', () {
-      test('cambiar: solo el dueño y solo entre los compartidos', () async {
+      test('cambiar: el dueño y la pareja, solo entre los compartidos; los '
+          'demás no', () async {
         final e = EntornoPresupuesto(
           compartidos: const [libroGastosCasa, libroViaje],
         );
@@ -513,11 +639,25 @@ void main() {
           _errorDe('no es uno de los libros compartidos'),
         );
         final pareja = e.servicio(rol: Rol.coadministrador);
-        await expectLater(
-          pareja.libroCasa.cambiar('libro-casa'),
-          _errorDe('Solo el dueño'),
-        );
-        expect((await pareja.libroCasa.situacion()).libro!.id, 'libro-viaje');
+        expect((await pareja.libroCasa.cambiar('libro-casa')).id, 'libro-casa');
+        expect((await dueno.libroCasa.situacion()).libro!.id, 'libro-casa');
+        expect(e.repo.libros.guardados, 2);
+        for (final (rol, maestra, papa) in [
+          (Rol.coadministrador, true, false),
+          (Rol.familiar, false, true),
+          (Rol.familiar, false, false),
+          (Rol.cuidador, false, false),
+          (Rol.casa, false, false),
+        ]) {
+          final otro = e.servicio(rol: rol, maestra: maestra, papaConectado: papa);
+          await expectLater(
+            otro.libroCasa.cambiar('libro-viaje'),
+            _errorDe('Solo el dueño o la pareja eligen'),
+            reason: '$rol $maestra $papa',
+          );
+        }
+        expect((await pareja.libroCasa.situacion()).libro!.id, 'libro-casa');
+        expect(e.repo.libros.guardados, 2);
       });
 
       test('situación sin servidor: no disponible, sin inventar nada', () async {
@@ -554,7 +694,13 @@ void main() {
       expect(dueno.puedeFijarMontoDePersona('a', 'a'), isTrue);
       expect(maestra.puedeFijarMontoDePersona('a', 'a'), isFalse);
       expect(dueno.puedeElegirLibroDeLaCasa, isTrue);
+      expect(
+        dom.PermisosPresupuestoSimple(dom.CuentaAlimentacion.pareja)
+            .puedeElegirLibroDeLaCasa,
+        isTrue,
+      );
       expect(maestra.puedeElegirLibroDeLaCasa, isFalse);
+      expect(familiar.puedeElegirLibroDeLaCasa, isFalse);
     });
   });
 }

@@ -14,7 +14,7 @@
 ///   `42501` a cualquier otro rol y `22023` si el libro no es compartido y
 ///   activo del hogar. Ya no se escribe `ali_ajustes` directo (esa escritura
 ///   sigue siendo solo del dueño). No hay cola para esto: sin señal no se
-///   guarda y se avisa que hace falta conexión (hueco 15.6 de la
+///   guarda y se avisa que hace falta conexión (sección 17.3 de la
 ///   especificación).
 /// - Los errores del servidor se traducen; su texto nunca se muestra.
 library;

@@ -236,7 +236,7 @@ const Map<String, ContratoRpc> rpcsDePresupuesto = {
 /// ya_estaba}` (migración `20261174`): guarda el libro compartido de las
 /// compras de la casa. Dueño y pareja; `42501` a los demás y `22023` si el
 /// libro no es compartido activo del hogar. **No sube por la cola** (necesita
-/// señal, como una lectura; es idempotente): hueco 15.6 de la especificación.
+/// señal, como una lectura; es idempotente): sección 17.3 de la especificación.
 const String funcionFijarLibroCasa = 'ali_fijar_libro_casa';
 
 /// Parámetros que manda la app a [funcionFijarLibroCasa] (todos obligatorios).

@@ -11,6 +11,8 @@ import 'package:gravity/app/alimentacion/repositorio_presupuesto_servidor.dart';
 import 'package:gravity/modulos/alimentacion/casos_uso/servicio_alimentacion.dart'
     show PermisoDenegado;
 import 'package:gravity/modulos/alimentacion/casos_uso/servicio_presupuesto_simple.dart';
+import 'package:gravity/modulos/alimentacion/datos/libro_casa.dart'
+    show ErrorLibroCasaPorElegir;
 import 'package:gravity/modulos/finanzas/datos/fuente_tablas.dart';
 import 'package:gravity/modulos/finanzas/datos/repositorio_supabase.dart';
 import 'package:gravity/nucleo/base_local/base_local.dart';
@@ -1026,17 +1028,26 @@ void main() {
       _Banco b, {
       required String cuenta,
       String? libroId,
+      ErrorLibroCasaPorElegir? reintento,
     }) async => b.servicio.registrarCompraEnFinanzas(
       semana: lunes,
       cuentaPagoId: cuenta,
       confirmado: (await b.servicio.vista(lunes)).lote,
       libroId: libroId,
+      reintento: reintento,
     );
 
+    /// Las peticiones a `ali_fijar_libro_casa` (la app ya no escribe
+    /// `ali_ajustes` directo).
     List<int> guardados() => [
       for (var i = 0; i < servidor.peticiones.length; i++)
+        if (servidor.peticiones[i].tabla == 'ali_fijar_libro_casa') i,
+    ];
+
+    List<int> escriturasDirectas() => [
+      for (var i = 0; i < servidor.peticiones.length; i++)
         if (servidor.peticiones[i].tabla == 'ali_ajustes' &&
-            servidor.peticiones[i].metodo == 'POST')
+            servidor.peticiones[i].metodo != 'GET')
           i,
     ];
 
@@ -1072,6 +1083,7 @@ void main() {
       );
       expect(i, lessThan(j));
       expect(servidor.movimientos.values.single['libro_origen_id'], 'libro-casa');
+      expect(escriturasDirectas(), isEmpty, reason: 'solo por la función');
       // La segunda compra ya no guarda nada.
       await agregar(b, 'pan', 'Pan', 1000, 1500);
       await b.repo.marcar('pan', compradoEn: ahora);
@@ -1109,35 +1121,289 @@ void main() {
       );
     });
 
-    test('la pareja no puede dejar guardado el libro (RLS: solo el dueño): se '
-        'le explica y no se envía nada', () async {
+    test('la pareja también deja guardado el libro (ali_fijar_libro_casa) y '
+        'cierra; la escritura directa de ali_ajustes sigue siendo del dueño',
+        () async {
       servidor.sembrarLibroDeLaCasa(guardado: false);
       final b = await conCompra('bea', 'pareja');
       final o = await b.servicio.opcionesDeCierre();
-      expect(o.puedeGuardarLibro, isFalse);
+      expect(o.puedeGuardarLibro, isTrue);
+      final r = await cerrar(b, cuenta: 'caja');
+      expect(r.productos, 1);
+      expect(libroGuardado(), 'libro-casa');
+      expect(guardados(), hasLength(1));
+      expect(escriturasDirectas(), isEmpty);
+      expect(servidor.movimientos.values.single['libro_origen_id'], 'libro-casa');
+      // Aunque la app lo intentara directo, la RLS de la tabla lo rechaza.
       await expectLater(
-        cerrar(b, cuenta: 'caja'),
+        b.cliente.from('ali_ajustes').upsert([
+          {'hogar_id': 'hogar-1', 'libro_casa_id': 'libro-casa'},
+        ], onConflict: 'hogar_id'),
         throwsA(
-          isA<dom.ErrorPresupuestoSimple>().having(
-            (e) => e.mensaje,
-            'mensaje',
-            contains('Solo el dueño'),
-          ),
+          isA<PostgrestException>().having((e) => e.code, 'code', '42501'),
         ),
       );
-      expect(guardados(), isEmpty);
+    });
+
+    test('la pareja con varios libros compartidos elige y se guarda con la '
+        'función', () async {
+      servidor.sembrarLibroDeLaCasa(
+        guardado: false,
+        otrosLibros: [
+          {'id': 'libro-viaje', 'nombre': 'Viaje'},
+        ],
+      );
+      final b = await conCompra('bea', 'pareja');
+      final o = await b.servicio.opcionesDeCierre();
+      expect(o.hayQueElegirLibro, isTrue);
+      await cerrar(b, cuenta: 'caja-libro-viaje', libroId: 'libro-viaje');
+      expect(libroGuardado(), 'libro-viaje');
+      expect(guardados(), hasLength(1));
+      expect(escriturasDirectas(), isEmpty);
+    });
+
+    test('el dueño y la pareja cambian el libro en cualquier momento, y repetir '
+        'el mismo no escribe nada (ya_estaba)', () async {
+      servidor.sembrarLibroDeLaCasa(
+        otrosLibros: [
+          {'id': 'libro-viaje', 'nombre': 'Viaje'},
+        ],
+      );
+      for (final (persona, cuenta) in [('ana', 'dueno'), ('bea', 'pareja')]) {
+        final b = await telefono(persona, cuenta);
+        expect((await b.servicio.libroCasa.cambiar('libro-viaje')).id,
+            'libro-viaje');
+        expect(libroGuardado(), 'libro-viaje');
+        await b.servicio.libroCasa.cambiar('libro-casa');
+        expect(libroGuardado(), 'libro-casa');
+        final antes = guardados().length;
+        final r = await b.cliente.rpc('ali_fijar_libro_casa', params: {
+          'p_hogar_id': 'hogar-1',
+          'p_libro_id': 'libro-casa',
+        });
+        expect(r, {'libro_casa_id': 'libro-casa', 'ya_estaba': true});
+        expect(guardados().length, antes + 1);
+        servidor.tablas['ali_ajustes'] = [];
+      }
+      expect(escriturasDirectas(), isEmpty);
+    });
+
+    test('familiar (con Papá conectado o no), cuidadora, Casa y cuenta maestra '
+        'no fijan el libro: 42501 traducido, sin texto del servidor y sin '
+        'cambiar nada', () async {
+      for (final (persona, cuenta, papa) in [
+        ('abu', 'familiar', true),
+        ('abu2', 'familiar', false),
+        ('cui', 'cuidador', false),
+        ('tablet', 'casa', false),
+        ('marta', 'maestra', false),
+      ]) {
+        final b = await telefono(persona, cuenta, papa: papa);
+        await expectLater(
+          b.repo.libros.elegir('libro-casa'),
+          throwsA(
+            isA<dom.ErrorPresupuestoSimple>().having(
+              (e) => e.mensaje,
+              'mensaje',
+              allOf(
+                equals('Solo el dueño o la pareja eligen el libro de la casa.'),
+                isNot(contains('Tu cuenta')),
+              ),
+            ),
+          ),
+          reason: cuenta,
+        );
+        // Y el servicio ni siquiera lo intenta.
+        final antes = guardados().length;
+        await expectLater(
+          b.servicio.libroCasa.cambiar('libro-casa'),
+          throwsA(isA<dom.ErrorPresupuestoSimple>()),
+          reason: cuenta,
+        );
+        expect(guardados().length, antes, reason: cuenta);
+      }
+      expect(libroGuardado(), 'libro-casa', reason: 'el seed ya lo tenía');
+      servidor.tablas['ali_ajustes'] = [];
+      final f = await telefono('abu', 'familiar', papa: true);
+      await expectLater(
+        f.repo.libros.elegir('libro-casa'),
+        throwsA(isA<dom.ErrorPresupuestoSimple>()),
+      );
+      expect(libroGuardado(), isNull);
+    });
+
+    test('un libro que no es compartido activo del hogar da 22023 traducido; '
+        'sin sesión de dueño o pareja, no', () async {
+      servidor.sembrarLibroDeLaCasa(
+        otrosLibros: [
+          {'id': 'libro-mio', 'nombre': 'Mío', 'tipo': 'personal'},
+          {'id': 'libro-viejo', 'nombre': 'Viejo', 'activo': false},
+        ],
+      );
+      final b = await telefono('bea', 'pareja');
+      for (final id in ['libro-mio', 'libro-viejo', 'inventado']) {
+        await expectLater(
+          b.repo.libros.elegir(id),
+          throwsA(
+            isA<dom.ErrorPresupuestoSimple>().having(
+              (e) => e.mensaje,
+              'mensaje',
+              equals('Ese libro no es un libro compartido activo del hogar.'),
+            ),
+          ),
+          reason: id,
+        );
+      }
+      expect(libroGuardado(), 'libro-casa');
+    });
+
+    test('AL007 al cerrar: se muestra la elección, se guarda con la función y '
+        'el cierre se repite con el MISMO movimiento (la pareja también)',
+        () async {
+      servidor.sembrarLibroDeLaCasa(
+        otrosLibros: [
+          {'id': 'libro-viaje', 'nombre': 'Viaje'},
+        ],
+      );
+      final b = await conCompra('bea', 'pareja');
+      // Otro equipo deja el servidor sin libro guardado justo antes del cierre.
+      servidor.alRecibirCierre = () => servidor.tablas['ali_ajustes'] = [];
+      late ErrorLibroCasaPorElegir e;
+      try {
+        await cerrar(b, cuenta: 'caja');
+        fail('debía pedir el libro (AL007)');
+      } on ErrorLibroCasaPorElegir catch (x) {
+        e = x;
+      }
+      expect([for (final l in e.opciones) l.nombre], ['Casa', 'Viaje']);
+      expect(e.mensaje, isNot(contains('AL007')));
       expect(servidor.movimientos, isEmpty);
-      // Aunque la app lo intentara directo, el servidor lo rechaza.
+      expect(libroGuardado(), isNull);
+      expect(guardados(), isEmpty);
+      final primero = [
+        for (final r in await b.cola.registros())
+          if (r.id == e.movimientoId) r,
+      ].single;
+      expect(primero.estado, EstadoPendiente.rechazado);
+      expect(primero.ultimoError, motivoLoteLibroSinElegir);
+      // Sin elegir libro no se reintenta.
       await expectLater(
-        b.repo.libros.elegir('libro-casa'),
+        cerrar(b, cuenta: 'caja', reintento: e),
+        throwsA(isA<dom.ErrorPresupuestoSimple>()),
+      );
+      expect(servidor.movimientos, isEmpty);
+      // Elige el libro: se guarda con la función y se cierra con el mismo id.
+      final r = await cerrar(
+        b,
+        cuenta: 'caja',
+        libroId: 'libro-casa',
+        reintento: e,
+      );
+      expect(r.movimientoId, e.movimientoId);
+      expect(libroGuardado(), 'libro-casa');
+      expect(guardados(), hasLength(1));
+      expect(escriturasDirectas(), isEmpty);
+      expect(servidor.movimientos.keys.single, e.movimientoId);
+      expect(servidor.movimientos.values.single['libro_origen_id'],
+          'libro-casa');
+      final enviados = [
+        for (final l in servidor.llamadas)
+          if (l.$1 == 'ali_registrar_lote_simple') l.$2['p_movimiento_id'],
+      ];
+      expect(enviados, hasLength(2));
+      expect(enviados.toSet(), {e.movimientoId}, reason: 'mismo id');
+      expect(
+        [
+          for (final r in await b.cola.registros())
+            if (r.tipo == TipoColaPresupuesto.registrarLote) r.estado,
+        ],
+        [EstadoPendiente.enviado],
+        reason: 'un solo registro del cierre, no se duplicó',
+      );
+    });
+
+    test('AL007 y la persona elige otro libro (otra cuenta): el intento '
+        'anterior se deja de intentar y el cierre lleva un movimiento nuevo',
+        () async {
+      servidor.sembrarLibroDeLaCasa(
+        otrosLibros: [
+          {'id': 'libro-viaje', 'nombre': 'Viaje'},
+        ],
+      );
+      final b = await conCompra('ana', 'dueno');
+      servidor.alRecibirCierre = () => servidor.tablas['ali_ajustes'] = [];
+      late ErrorLibroCasaPorElegir e;
+      try {
+        await cerrar(b, cuenta: 'caja');
+        fail('debía pedir el libro (AL007)');
+      } on ErrorLibroCasaPorElegir catch (x) {
+        e = x;
+      }
+      final r = await cerrar(
+        b,
+        cuenta: 'caja-libro-viaje',
+        libroId: 'libro-viaje',
+        reintento: e,
+      );
+      expect(r.movimientoId, isNot(e.movimientoId));
+      expect(libroGuardado(), 'libro-viaje');
+      expect(servidor.movimientos.keys.single, r.movimientoId);
+      final viejo = [
+        for (final x in await b.cola.registros())
+          if (x.id == e.movimientoId) x,
+      ].single;
+      expect(viejo.estado, EstadoPendiente.descartado);
+    });
+
+    test('AL007 sin señal para elegir: avisa que hace falta conexión, no '
+        'guarda ni cierra, y al volver la señal se completa con el mismo '
+        'movimiento', () async {
+      servidor.sembrarLibroDeLaCasa(
+        otrosLibros: [
+          {'id': 'libro-viaje', 'nombre': 'Viaje'},
+        ],
+      );
+      final b = await conCompra('ana', 'dueno');
+      servidor.alRecibirCierre = () => servidor.tablas['ali_ajustes'] = [];
+      late ErrorLibroCasaPorElegir e;
+      try {
+        await cerrar(b, cuenta: 'caja');
+        fail('debía pedir el libro (AL007)');
+      } on ErrorLibroCasaPorElegir catch (x) {
+        e = x;
+      }
+      final lote = (await b.servicio.vista(lunes)).lote;
+      servidor.caido = true;
+      await expectLater(
+        b.servicio.registrarCompraEnFinanzas(
+          semana: lunes,
+          cuentaPagoId: 'caja',
+          confirmado: lote,
+          libroId: 'libro-casa',
+          reintento: e,
+        ),
         throwsA(
           isA<dom.ErrorPresupuestoSimple>().having(
-            (e) => e.mensaje,
+            (x) => x.mensaje,
             'mensaje',
-            contains('Solo quien administra'),
+            contains('Sin conexión'),
           ),
         ),
       );
+      servidor.caido = false;
+      expect(libroGuardado(), isNull);
+      expect(servidor.movimientos, isEmpty);
+      // No hay un tipo nuevo de cola para elegir el libro: nada quedó pendiente
+      // de subir (el cierre rechazado sigue en «Por revisar»).
+      expect(await b.cola.contarPendientes(), 0);
+      final r = await cerrar(
+        b,
+        cuenta: 'caja',
+        libroId: 'libro-casa',
+        reintento: e,
+      );
+      expect(r.movimientoId, e.movimientoId);
+      expect(libroGuardado(), 'libro-casa');
     });
 
     test('con el libro ya guardado por el dueño, la pareja sí cierra',

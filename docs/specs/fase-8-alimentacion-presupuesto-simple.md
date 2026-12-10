@@ -299,6 +299,8 @@ Lo que cambió en la app (la sección 14.1 describía el cierre en dos pasos; es
 
 > Cierra el pendiente de la sección 13.2, punto 5 («falta que alguien defina quién fija el libro de la casa»), con la decisión del dueño del 11/dic/2026 (`docs/DECISIONES.md`, «Decisiones del dueño tras el PR #5», punto 2): se combinan los tres caminos. **(a)** Con **un único libro compartido** en el hogar, se usa ese. **(b)** Con **varios**, Alimentación **pregunta al cerrar la primera compra** y lo elegido queda guardado. **(c)** Se puede **cambiar después en Ajustes de Finanzas**. La categoría «Alimentación» es una cuenta de tipo `de_gasto` dentro de un libro; lo que se elige es **el libro compartido**.
 
+> **Nota (sección 17):** lo que sigue es la descripción original. Hoy la tarjeta usa el servicio de Alimentación (sin lector propio), el dueño **y la pareja** cambian el libro con `ali_fijar_libro_casa`, y el texto de solo lectura es «Solo lectura: lo cambian el dueño y la pareja» (la cuenta maestra sigue en solo lectura). Los huecos 1 de 15.3 y 15.2.1 quedaron resueltos.
+
 ### 15.1 Lo que se construyó (solo la parte (c), en la carpeta de Finanzas)
 
 - **Pantalla:** Finanzas › Ajustes › tarjeta «Libro de la casa para la comida» (`app/lib/modulos/finanzas/pantallas/laptop/libro_casa_alimentacion.dart`). Muestra el libro elegido (o «Todavía no hay un libro elegido»), la lista de libros compartidos vigentes donde la persona escribe (nombre y quiénes lo llevan; ni saldos ni montos) y, ya elegido, «Sin elegir» (Alimentación vuelve a preguntar al cerrar la compra). **Solo el dueño cambia**; la pareja y la cuenta maestra lo ven con «Solo lectura: lo cambia el dueño». No se dibuja para el familiar, la cuidadora ni Casa. Al abrir Ajustes se vuelve a leer lo del servidor.
@@ -347,23 +349,58 @@ Lo que cambió en la app (la sección 14.1 describía el cierre en dos pasos; es
 
 La categoría «Alimentación» es una cuenta `de_gasto` dentro de un libro; **se elige el libro** (un libro compartido y activo).
 
-1. **Un único libro compartido:** se usa solo y se **guarda** al confirmar el primer cierre (el servidor exige el libro guardado: `AL007`). La hoja lo dice.
+1. **Un único libro compartido:** se usa solo y se **guarda** al confirmar el primer cierre. La hoja lo dice. (Desde la `20261174` el servidor también lo usa y lo guarda él mismo; ver la sección 17.)
 2. **Varios:** la hoja pregunta con una lista («Libro de la casa»), carga las cuentas de pago de ese libro y, al confirmar, guarda la elección y registra el gasto en él.
 3. **Cambiarlo después:** `ServicioLibroCasa.cambiar(libroId)`, reutilizable por Ajustes de Finanzas.
 4. **Nombres reutilizables** (exportados por `app/lib/modulos/alimentacion/alimentacion.dart`): `servicioLibroCasaProvider` (`ServicioLibroCasa`: `situacion()`, `usarParaLaCompra({libroId})`, `cambiar(libroId)`), `libroCasaProvider` (`SituacionLibroCasa`; tras `cambiar` hacer `ref.invalidate(libroCasaProvider)`), `EstadoLibroCasa`, `LibroCasaAlimentacion`. El repositorio del servidor vive en `app/lib/app/alimentacion/repositorio_libro_casa_servidor.dart`.
-5. **Quién puede guardarlo: solo el dueño** (política de `ali_ajustes`). La pareja y la cuenta maestra ven un aviso («Solo el dueño deja guardado el libro de la casa…») y no se envía nada; si el libro ya está guardado, la pareja cierra normal.
+5. ~~**Quién puede guardarlo: solo el dueño** (política de `ali_ajustes`). La pareja y la cuenta maestra ven un aviso («Solo el dueño deja guardado el libro de la casa…») y no se envía nada.~~ **Reemplazado por la sección 17:** el dueño y la pareja lo guardan con `ali_fijar_libro_casa`; ya no hay aviso de que la pareja no puede.
 
 ### 16.4 Huecos del servidor (para backend; sin migraciones en esta tanda)
 
 | # | Hueco | Recomendación |
 |---|---|---|
-| 1 | La pareja no puede guardar `libro_casa_id` (la política de escritura de `ali_ajustes` es solo del dueño) y **tampoco hay función** para ello: si el dueño no ha cerrado ninguna compra ni lo ha elegido, la pareja no puede cerrar compras. | Función `ali_fijar_libro_casa(p_hogar_id, p_libro_id)` `SECURITY DEFINER` para dueño y pareja que valide libro compartido y activo del hogar y que quien llama escribe en él. |
-| 2 | Con **un único** libro compartido, el servidor sigue exigiendo el libro guardado antes del cierre. | Que `ali_registrar_lote_simple` use ese único libro cuando `libro_casa_id` es nulo (y lo guarde), así la pareja también cierra la primera compra. |
-| 3 | La escritura de `ali_ajustes` es directa y **no pasa por la cola**: sin señal no se guarda y se avisa. | Aceptable (acción rara). Con la función del punto 1 se podría encolar. |
+| 1 | ~~La pareja no puede guardar `libro_casa_id`~~ **Resuelto con la migración `20261174` (`ali_fijar_libro_casa`, dueño y pareja); la app ya la usa (sección 17).** | — |
+| 2 | ~~Con **un único** libro compartido, el servidor exige el libro guardado antes del cierre.~~ **Resuelto con la `20261174`:** el cierre usa y guarda el único libro compartido activo; con cero o varios y ninguno guardado, `AL007`. | — |
+| 3 | La elección del libro **no pasa por la cola**: sin señal no se guarda y se avisa. | **Sigue abierto a propósito (sección 17.3):** no se creó un tipo de cola; hace falta conexión para elegir el libro. |
 | 4 | Fase 7: `ali_marcar_comprada` (compras de la casa) también se beneficia del libro guardado. | Sin cambio. |
 
-**Coordinación con Finanzas (sección 15.2):** hoy hay dos lectores de `ali_ajustes` (el de Finanzas y el de Alimentación); ambos leen y escriben la misma fila. Recomendación: que Ajustes de Finanzas use `servicioLibroCasaProvider`/`libroCasaProvider` o que, tras cambiar, invalide el otro provider; a decidir por el arquitecto.
+**Coordinación con Finanzas (sección 15.2):** ~~hoy hay dos lectores de `ali_ajustes`~~ **Resuelto:** la tarjeta de Ajustes de Finanzas ya usa `servicioLibroCasaProvider`/`libroCasaProvider` de Alimentación (no hay otro lector) y, al cambiar el libro, invalida `libroCasaProvider`.
 
 ### 16.5 Qué no se verificó
 
 Nada corrió contra un Supabase real; la escritura directa de `ali_ajustes` y las lecturas por persona se probaron contra el servidor simulado, cuyas reglas se tomaron de las migraciones. No se probaron lector de pantalla ni dispositivos reales.
+
+## 17. La pareja también fija el libro de la casa y el cierre usa el único libro compartido (agente alimentacion, 11/dic/2026)
+
+> Decisión del dueño (10/dic/2026), con la migración ya verificada `20261174000000_alimentacion_fijar_libro_casa.sql` (`supabase/README.md`, sección de la `20261174`; prueba `supabase/tests/160_alimentacion_fijar_libro_casa.sql`). No se agregaron paquetes ni permisos. **Cierra el hueco de la pareja** de las secciones 15.3 (1) y 16.4 (1 y 2).
+
+### 17.1 Qué cambió en el servidor y qué usa la app
+
+- **`ali_fijar_libro_casa(p_hogar_id, p_libro_id) -> {libro_casa_id, ya_estaba}`:** el dueño y la pareja la llaman en cualquier momento (fijar o cambiar). `42501` a cualquier otro rol (familiar con o sin Papá, Casa, cuidadora, cuenta maestra); `22023` si el libro no es compartido, activo y del hogar. Idempotente (`ya_estaba`). La escritura directa de `ali_ajustes` sigue siendo solo del dueño y **la app ya no la usa**.
+- **`ali_registrar_lote_simple`** (misma firma): con `libro_casa_id` nulo usa y guarda el **único** libro compartido activo del hogar; con cero o varios y ninguno guardado responde **`AL007`** (ahora: «no hay libro guardado y no hay un único compartido»). Quien cierra debe escribir en ese libro (`42501` si no).
+- **En la app:** `RepositorioLibroCasaServidor.elegir` llama a la función (`fuente.rpc(funcionFijarLibroCasa, …)`); `ServicioLibroCasa.cambiar` / `usarParaLaCompra` la usan para el dueño **y la pareja** (`PermisosPresupuestoSimple.puedeElegirLibroDeLaCasa` ahora es dueño o pareja; la cuenta maestra no). Mensajes en español, sin texto del servidor: `42501` → «Solo el dueño o la pareja eligen el libro de la casa.»; `22023` → «Ese libro no es un libro compartido activo del hogar.»; sin señal → «Sin conexión: elegir el libro de la casa necesita señal…». Se quitó el aviso de que la pareja no puede guardar el libro.
+- **Contrato:** `funcionFijarLibroCasa` y `parametrosFijarLibroCasa` en `app/lib/nucleo/cola/contrato_alimentacion.dart`; la prueba de contrato lee la migración `20261174` (firma, `jsonb`, `SECURITY DEFINER`, concesión solo a `authenticated`, `42501` y `22023`, `AL007`) y comprueba que la app no escribe `ali_ajustes` directo. `ali_libro_casa_unico` es un auxiliar del servidor que la app **no** llama.
+
+### 17.2 `AL007` al cerrar una compra
+
+Si el servidor responde `AL007`, el cierre queda en «Por revisar» con el motivo («Falta elegir el libro compartido de las compras de la casa. Elígelo y cierra la compra otra vez.»), y el repositorio lanza `ErrorLibroCasaPorElegir` (lleva el `movimientoId`, la cuenta pedida y los libros compartidos). La hoja «Registrar la compra en Finanzas» muestra el aviso «Falta elegir el libro de la casa…» y el **selector de libros compartidos**; al confirmar guarda la elección con la función y **reintenta el cierre con el mismo `p_movimiento_id`** (se reactiva el mismo registro de la cola; no se duplica). Si la persona eligió otra cuenta de pago (por ejemplo, de otro libro), el intento anterior se descarta y el cierre lleva un movimiento nuevo. Funciona igual para el dueño y para la pareja. Con la regla del servidor, el camino normal sigue siendo: libro guardado, o el único compartido (se guarda solo), o la pregunta con varios antes de enviar nada; `AL007` es la red de seguridad cuando la vista de la app y la del servidor no coinciden.
+
+### 17.3 Sin conexión (hueco documentado, sin tipo nuevo de cola)
+
+Elegir o cambiar el libro **necesita señal**: no hay un tipo de cola para `ali_fijar_libro_casa`. Sin conexión se avisa («Sin conexión: elegir el libro de la casa necesita señal. Inténtalo de nuevo cuando vuelva.»), no se guarda nada y el cierre rechazado por `AL007` sigue en «Por revisar» (nada queda pendiente de subir). Con señal se elige y el cierre se reintenta. Es lo mismo que pasaba con la escritura directa. **Hueco:** una elección hecha sin señal se pierde (hay que repetirla); la función es idempotente, así que encolarla sería seguro si el dueño lo pide (tipo de cola `alimentacion.presupuesto.fijar_libro_casa`, nivel 0, antes del cierre).
+
+### 17.4 Ajustes de Finanzas
+
+La tarjeta «Libro de la casa para la comida» sigue siendo la de `app/lib/modulos/finanzas/pantallas/laptop/libro_casa_alimentacion.dart` y usa el servicio de Alimentación; no hay otro lector del libro. El dueño **y la pareja** eligen; la cuenta maestra lo ve («Solo lectura: lo cambian el dueño y la pareja»). Al cambiar se invalida `libroCasaProvider`.
+
+### 17.5 Pruebas
+
+`paquetes/alimentacion_dominio/test/permisos_test.dart` (dueño y pareja sí; maestra, familiar con y sin Papá, cuidadora y Casa no); `app/test/nucleo/cola/contrato_presupuesto_test.dart` (contrato de la `20261174`); `app/test/nucleo/cola/repositorio_presupuesto_servidor_test.dart` (servidor simulado con las reglas de la migración: dueño y pareja guardan, cambian y repiten; familiar, Casa, cuidadora y maestra reciben `42501` traducido; `22023`; `AL007` con selector y mismo movimiento; otra cuenta, nuevo movimiento; sin señal); `app/test/modulos/alimentacion/presupuesto_persona_libro_test.dart` y `presupuesto_pantalla_test.dart` (servicio y hoja, incluido el selector tras `AL007` a 360 dp con letra 2.0 en Futurista, Glass, Bento y Sport, de día y de noche); `app/test/modulos/finanzas/libro_casa_alimentacion_test.dart` (la pareja cambia; la maestra no; se invalida `libroCasaProvider`).
+
+### 17.6 Qué no se verificó
+
+Nada corrió contra un Supabase real (solo el servidor HTTP simulado, con las reglas leídas de la migración). Lo que la prueba SQL `160` cubre en el servidor no se repite aquí. Falta una prueba en dispositivo real y con lector de pantalla del selector tras `AL007`.
+
+### 17.7 Pregunta pendiente para el dueño (de backend)
+
+¿La pareja puede **cambiar** un libro que ya eligió el dueño, o solo elegirlo cuando está vacío? Hoy puede cambiarlo (la app lo permite porque el servidor lo permite); si debe ser solo-si-está-vacío es un cambio de una línea en `ali_fijar_libro_casa` y la app tendría que mostrar el libro como solo lectura para la pareja cuando ya hay uno guardado.

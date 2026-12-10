@@ -82,6 +82,11 @@ class ServidorPresupuestoSimulado {
   int menuGastado = 0;
   int menuPorComprar = 0;
 
+  /// Se ejecuta una sola vez justo antes de atender el próximo cierre de la
+  /// compra (`ali_registrar_lote_simple`): sirve para cambiar el servidor en
+  /// medio (otro equipo, un libro nuevo) y provocar `AL007`.
+  void Function()? alRecibirCierre;
+
   /// Todas las peticiones que llegaron, en orden.
   final List<PeticionRecibida> peticiones = [];
 
@@ -762,6 +767,9 @@ class ServidorPresupuestoSimulado {
   /// `ali_registrar_lote_simple` (20261172 y 20261174): todo o nada, también el
   /// libro que el cierre guarda al usar el único compartido.
   Map<String, Object?> _registrarLote(String quien, Map<String, Object?> p) {
+    final gancho = alRecibirCierre;
+    alRecibirCierre = null;
+    gancho?.call();
     final antes = [...?tablas['ali_ajustes']];
     try {
       return _registrarLoteInterno(quien, p);
