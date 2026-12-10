@@ -11,6 +11,7 @@ abstract final class CodigosPdf {
   static const archivoVacio = 'archivo_vacio';
   static const noEsPdf = 'no_es_pdf';
   static const conElementosActivos = 'con_elementos_activos';
+  static const conArchivoAdjunto = 'con_archivo_adjunto';
   static const conContrasena = 'con_contrasena';
   static const cifrado = 'cifrado';
   static const paginasGiradas = 'paginas_giradas';
@@ -28,6 +29,9 @@ const Map<String, String> _mensajes = {
   CodigosPdf.noEsPdf: 'Este archivo no es un PDF.',
   CodigosPdf.conElementosActivos:
       'Este PDF trae elementos activos y no se abre.',
+  CodigosPdf.conArchivoAdjunto:
+      'Este PDF trae un archivo adjunto y no se abre. Descarga el estado de '
+      'cuenta sin adjuntos desde tu banca en línea o captúralo a mano.',
   CodigosPdf.conContrasena:
       'Este PDF está protegido con contraseña y no lo abro. Descarga el '
       'estado de cuenta sin contraseña desde tu banca en línea o captúralo a '

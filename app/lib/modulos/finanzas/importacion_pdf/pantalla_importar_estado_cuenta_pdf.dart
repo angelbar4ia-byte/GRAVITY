@@ -905,7 +905,7 @@ class _BotonCapturarAMano extends StatelessWidget {
 }
 
 /// Lo que se ofrece cuando el PDF no se pudo leer: tarjeta, captura en blanco
-/// y, si hay, copiar el reporte de forma.
+/// y, si hay, el reporte de forma para leerlo en pantalla.
 class _AccionesSinLectura extends StatelessWidget {
   const _AccionesSinLectura({
     required this.selector,

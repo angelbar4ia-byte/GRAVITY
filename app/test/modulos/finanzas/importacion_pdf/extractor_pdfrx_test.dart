@@ -194,10 +194,16 @@ void main() {
       for (final p in [
         generarPdf(const [PaginaDePrueba([])], conJavaScript: true),
         generarPdf(const [PaginaDePrueba([])], conLanzar: true),
-        generarPdf(const [PaginaDePrueba([])], conArchivoIncrustado: true),
       ]) {
         expect((await _falla(p)).codigo, CodigosPdf.conElementosActivos);
       }
+      // Un archivo adjunto no ejecuta nada: tiene su propio código.
+      expect(
+        (await _falla(
+          generarPdf(const [PaginaDePrueba([])], conArchivoIncrustado: true),
+        )).codigo,
+        CodigosPdf.conArchivoAdjunto,
+      );
     }, skip: _omitir ? 'GRAVITY_OMITIR_PDFIUM' : false);
 
     test('31 páginas: demasiadas (antes de extraer)', () async {

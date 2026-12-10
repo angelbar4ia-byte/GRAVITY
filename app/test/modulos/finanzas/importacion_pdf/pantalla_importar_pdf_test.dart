@@ -422,6 +422,12 @@ void main() {
       await _abrirYElegir(tester);
       expect(_clave('pdf-no-reconocido'), findsOneWidget);
       expect(find.text('No reconozco este formato'), findsOneWidget);
+      // B-1: el aviso manda a leer el reporte en pantalla; no pide copiarlo
+      // (Finanzas no usa el portapapeles, D3) y el reporte no se selecciona.
+      expect(find.textContaining('léelo en pantalla'), findsOneWidget);
+      expect(find.textContaining('copia'), findsNothing);
+      expect(find.textContaining('Copia'), findsNothing);
+      expect(find.byType(SelectableText), findsNothing);
       // El reporte se lee en pantalla (Finanzas no usa el portapapeles, D3).
       final reporte = tester.widget<Text>(_clave('pdf-reporte-forma')).data!;
       expect(reporte, startsWith('reporte_de_forma'));

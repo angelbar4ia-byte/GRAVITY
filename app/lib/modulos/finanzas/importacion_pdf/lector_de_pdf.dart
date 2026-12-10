@@ -49,7 +49,7 @@ class LecturaDePdf {
   bool get hayVistaPrevia =>
       resultado == ResultadoDeLectura.leido && analisis?.lectura != null;
 
-  /// El reporte de forma (solo tokens y conteos; se puede copiar).
+  /// El reporte de forma (solo tokens y conteos; se lee en pantalla).
   ReporteDeForma? get reporte => analisis?.reporte;
 
   @override
@@ -128,8 +128,10 @@ const String mensajeDePdfImagen =
     'Este PDF parece una imagen, no trae texto. Descarga el PDF original desde '
     'la banca en línea (no una foto ni un escaneo) o captura el estado a mano.';
 
-/// El mensaje de «no reconozco este formato».
+/// El mensaje de «no reconozco este formato». El reporte de forma se **lee en
+/// pantalla** (no se copia: Finanzas no usa el portapapeles ni texto
+/// seleccionable, D3), así que el mensaje no pide copiarlo.
 const String mensajeDeFormatoNoReconocido =
     'No reconozco este formato de estado de cuenta. Captura el estado a mano; '
-    'si quieres que lo aprenda, copia el reporte de forma (no lleva cifras ni '
-    'texto de tu estado).';
+    'si quieres que lo aprenda, léelo en pantalla en el «Reporte de forma» de '
+    'abajo (no lleva cifras ni texto de tu estado).';
