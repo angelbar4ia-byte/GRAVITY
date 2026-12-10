@@ -1,0 +1,203 @@
+# Fase 8 · Alimentación: presupuesto de comida simple (monto semanal y lista con precios)
+
+> v0.1, 10/dic/2026. Agente: alimentacion. Origen: decisión del dueño del 10/dic/2026. Base: D3, D5, D6, D14, D19, D23, D28 y D32; especificaciones `fase-7-alimentacion.md` (v1.2) y `fase-8-alimentacion-ampliaciones.md`. **Borrador para aprobar.** Lo que dice «Propuesta» no está decidido; las preguntas del dueño están en la sección 11.
+
+## 0. La decisión del dueño (10/dic/2026)
+
+Si no hay receta, se puede llevar un **presupuesto de alimentación simple**:
+
+1. Un **monto semanal de alimentación del hogar**.
+2. Una **lista de compras con precios**. La lista **resta** del monto semanal y se ve **cuánto queda**.
+3. Cada persona del hogar **con acceso a Alimentación** puede agregar un producto, pero **al final es gasto del hogar**, no de la persona.
+4. Semana en lunes; dinero en centavos; los precios los **escribe el usuario** (no se inventan ni se consultan en la red).
+5. Papá y Cuidados están desconectados (D32): no se muestra nada de Papá mientras `modoPapaConectadoProvider` sea falso.
+6. El dinero y la lista con precios **nunca** van a la IA en la nube ni a las bocinas (D3, D6).
+
+## 1. Alcance
+
+**Entra:** monto semanal del hogar; lista de productos con nombre, cantidad, precio, quién lo agregó y estado comprado; cuánto queda; aviso amable si la lista pasa del monto; manejo de la semana nueva; resumen por semana.
+
+**No entra (queda como está):**
+- La **lista por ingrediente** que sale del menú (`ali_compras`, por cuenta y pasillo) sigue su camino. Esta lista es **otra**: sin catálogo de ingredientes, sin menú, sin receta, sin despensa.
+- Los **precios base supuestos** y el **historial de precios** del catálogo (Fase 7) no se tocan; la lista simple no los usa ni los alimenta.
+- Nada de Papá: la lista es **del hogar**. Las compras de Papá siguen su flujo con el albacea (D19, D28) y quedan ocultas mientras el interruptor esté apagado.
+- Sin IA, sin bocinas con dinero, sin red para consultar precios, sin lector de código en esta tanda.
+
+## 2. Dónde vive en la pantalla
+
+Debe funcionar **sin receta y sin menú**. Hoy, con sesión real y sin menú, Alimentación dice «Sin menú todavía»; el presupuesto simple no depende de eso.
+
+- **Entrada principal (Propuesta):** la raíz de Alimentación muestra arriba una tarjeta **«Presupuesto de comida»** («Quedan $1,219.12 de $1,500.00 esta semana») y debajo lo de siempre (menú). Si no hay menú, la tarjeta y la lista **son** la pantalla; el vacío del menú pasa a ser un renglón secundario.
+- **Ruta nueva** relativa a `/alimentacion`: `presupuesto` (la lista completa). El botón de la tarjeta la abre. La ruta existente `compras` (lista del menú) no cambia.
+- **Pantalla «Presupuesto de comida»:**
+  1. Encabezado de la semana (lunes a domingo, con «Anterior» y «Siguiente»; por omisión, la semana de hoy).
+  2. **Resumen:** monto, ya gastado, por comprar y **cuánto queda** (texto, no solo color). Quien no ve cifras (sección 5) ve solo el indicador.
+  3. **Lista** (pendientes primero y comprados abajo, en el orden en que se agregaron). Cada renglón: nombre, cantidad, precio unitario, total del renglón, quién lo agregó y, si viene de una semana anterior, «De la semana pasada».
+  4. **Botón (+) «Agregar a la lista»:** hoja de captura con nombre, cantidad y precio, pensada para menos de 10 segundos. El precio es opcional («lo pongo después»).
+  5. **Marcar comprado:** toque sobre el renglón; deja corregir el precio y la cantidad reales (el ticket manda) antes de confirmar. «Deshacer» a la vista.
+- **Teléfono (D4):** «Agregar algo a la lista de compras» ya es una acción mínima del teléfono; esta lista la usa. **Laptop:** además fija el monto y ve las semanas anteriores.
+- **Semáforo sin culpa:** colores del tema más texto e icono; nunca rojo de alarma (sección 6).
+
+## 3. Modelo
+
+Todo en centavos (`int`); cantidades en **milésimas** (`int`; 1 unidad = 1000) para no usar `double`.
+
+**Monto semanal (`MontoSemanal`)**: `(semana lunes, centavos > 0)`. Se **hereda**: la semana usa el último monto fijado en esa semana o antes. Fijarlo en una semana no cambia las anteriores. Sin ningún monto fijado: «Sin monto todavía» (la lista funciona y suma, pero no hay «cuánto queda»).
+
+**Producto (`ItemLista`)**
+
+| Campo | Regla |
+|---|---|
+| `id` | UUID generado en el dispositivo (cola sin conexión idempotente) |
+| `nombre` | 1 a 80 caracteres visibles; se recortan espacios y se juntan los repetidos |
+| `cantidadMilesimas` | 1 a 9,999,999 (0.001 a 9,999.999) |
+| `precioUnitarioCentavos` | `null` (sin precio todavía) o 1 a 10,000,000 ($0.01 a $100,000.00). **Nunca se inventa**: sin precio no suma |
+| `semana` | lunes de la semana en que se agregó (o la futura elegida) |
+| `agregadoPorId`, `agregadoEn` | quién y cuándo; **solo atribución**, no da propiedad del gasto |
+| `comprado`, `compradoEn`, `compradoPorId` | los tres a la vez o ninguno |
+| `movimientoId` | `null` mientras no exista decisión sobre Finanzas (sección 4); si algún día se registra, la compra ya no se regresa |
+
+**Cálculos** (regla de redondeo R1 de Finanzas: al centavo más cercano, medios lejos de cero)
+- **Total de un renglón** = `R1(precioUnitario × cantidadMilesimas / 1000)`. El total de la lista es la **suma de los renglones ya redondeados** (como un ticket).
+- **Gastado** = suma de los renglones comprados en la semana. **Por comprar** = suma de los pendientes de la semana con precio. **Comprometido** = gastado + por comprar.
+- **Restante** = monto − comprometido (puede ser negativo). **Sobregiro** = lo que falta para llegar a cero cuando el restante es negativo, si no, 0.
+- **Sin precio:** los renglones sin precio no suman; el resumen los cuenta (`sinPrecio`) y avisa «Faltan N precios; lo que queda puede ser menos».
+- **Estado:** `sinMonto`; `pasado` si restante < 0; `cerca` si 0 ≤ restante ≤ 10 % del monto **[Propuesta: umbral editable]**; si no, `dentro`.
+- **Quién agregó:** por persona, cuántos productos y cuánto suman (informativo). **No se reparte el gasto**: nadie «debe» nada por lo que agregó.
+- **Semana de un renglón** (a qué semana cuenta): comprado → la semana de `compradoEn`; pendiente → la semana de hoy si se agregó en una semana anterior (arrastre), o su propia semana si es de hoy o futura.
+
+## 4. Al marcar comprado: ¿se registra el gasto en Finanzas? (Propuesta; decisión del dueño)
+
+**Hoy no se conecta nada.** Marcar comprado solo cambia el estado del renglón, guarda quién y cuándo, y mueve el dinero de «por comprar» a «gastado» dentro de esta lista. La app **no escribe movimientos**.
+
+**Propuesta, para que el dueño elija:**
+
+| Opción | Qué hace | Lo bueno | Lo malo |
+|---|---|---|---|
+| **A. Nunca** | La lista es autónoma; el gasto real se registra en Finanzas a mano, como siempre | Cero riesgo de duplicar | Se captura dos veces |
+| **B. Ofrecer al cerrar la compra (recomendada)** | Un botón «Registrar la compra en Finanzas» suma todo lo comprado y aún no registrado en **un solo movimiento** de gasto, categoría **Alimentación**, en el **libro compartido de la casa** (`ali_ajustes.libro_casa_id`), con nota «Compra de la lista (N productos)». Pide confirmación y la cuenta de pago; si no hay libro de la casa elegido, avisa y no hace nada | Una sola captura por salida al súper; es gasto del hogar, no de la persona; usa lo que ya existe | Hay que elegir cuenta de pago; falta que el dueño fije el libro de la casa |
+| **C. Automática** | Cada renglón comprado crea su movimiento | Cero pasos | Veinte movimientos por visita; errores del ticket se vuelven contraasientos |
+
+- La categoría «Alimentación» ya existe en el sistema (`ali7_cuenta_gasto_por_omision`). El movimiento sale por una función del servidor (como `ali_marcar_comprada`), no por inserción directa del cliente.
+- **Dinero que salió de la bolsa de una persona:** si alguien paga con su tarjeta personal un gasto del hogar, el libro correcto es el de la casa y su aportación es una transferencia entre libros (D19). Eso se resuelve con la cuenta de pago elegida, no con esta lista.
+- **Detalle del libro solo-agregar:** un renglón con `movimientoId` ya no se «regresa» a pendiente; se corrige en Finanzas con anulación (misma regla que `ali_compras`).
+- El dominio ya sabe calcular el **lote por registrar** (comprados, con precio, sin movimiento) para B, pero no hay nada conectado.
+
+## 5. Quién ve qué (D5, D14, D23, D28, D32)
+
+«Acceso a Alimentación» es el que hoy da la matriz. Con el módulo de Papá y Cuidados **desconectado** (por omisión), el **familiar no ve Alimentación** (`moduloOcultoSinPapa`); con Papá conectado, el familiar entra como en la Fase 7.
+
+| Cuenta | Ve la lista (nombres y precios) | Ve monto, gastado y restante | Fija el monto | Agrega | Edita o borra | Marca comprado y lo regresa |
+|---|---|---|---|---|---|---|
+| **Dueño** | Sí | Sí | Sí | Sí | Cualquier pendiente | Sí |
+| **Pareja** (coadministrador) | Sí | Sí | Sí | Sí | Cualquier pendiente | Sí |
+| **Cuenta maestra** | Sí, solo lectura (D19) | Sí, solo lectura | No | No | No | No |
+| **Familiar** (solo con Papá conectado) | Sí (los precios, como en la Fase 7, 5a.5) | **No**: solo el indicador «Cabe / Ya casi / Se pasó» sin cifras | No | Sí | Solo los **suyos** pendientes | No (pide a dueño o pareja) |
+| **Cuidadora** | No (D5) | No | No | No | No | No |
+| **Casa** (tablet pública, «Hogar») | **No** (D28: Casa solo ve el menú del día de Papá y el plan familiar; sin dinero en modo Casa, D5 y D14) | No | No | No | No | No |
+
+- **Tablet pública:** en modo Casa **no aparece** nada del presupuesto. Quien entra con **nombre y PIN** ve lo de su rol. Con Papá desconectado no hay entrada de Cuidados ni de Papá.
+- **Cuidadora y Casa según D28:** no se amplía lo que ven. Si el dueño quiere que alguien agregue un producto desde la tablet de la casa (sin precio, eligiendo su nombre, D14), es una **decisión nueva** (pregunta 5), no algo que esta especificación habilite.
+- **Voz y bocinas (D6) y GRAVITY (D3):** el dominio ofrece solo una proyección **sin dinero** (nombre y cantidad de los pendientes). Ningún precio, monto ni restante sale a las bocinas ni al proveedor de IA; si algún día GRAVITY agrega un producto por orden, el modelo ve solo el nombre y la cantidad, y el precio se escribe en pantalla.
+- **Lo que no se muestra con Papá apagado:** ningún texto, cuenta, compra ni solicitud de Papá aparece en la pantalla, el resumen, el aviso ni los ejemplos de la lista.
+
+## 6. Si la lista pasa del monto (sin culpa)
+
+- **Nunca se bloquea** agregar, editar ni marcar comprado. Es una guía, no un tope.
+- **Al agregar:** la hoja muestra, antes de confirmar, cómo quedaría («Con esto la lista pasa $80.88 del monto de la semana») con dos botones del mismo peso: **«Agregar de todos modos»** y **«Revisar la lista»**. No hay «Cancelar» alarmante ni pantallas rojas.
+- **Tono:** hechos y opciones. Sí: «La lista pasa $80.88 del monto de esta semana. Puedes quitar algo, subir el monto o dejarlo así.» No: «Te pasaste», «gastaste de más», «cuidado», signos de exclamación.
+- **Color:** el estado `pasado` usa el ámbar del módulo (no rojo) más un icono y el texto; el contraste cumple la regla de letra grande.
+- **Aviso:** solo dentro de la pantalla; **sin push** y sin avisos de sistema (D20: nada de dinero en avisos).
+- **Sin monto:** no hay estado de «pasado»; la tarjeta invita a fijar un monto, sin insistir.
+
+## 7. Semana nueva (Propuesta: se conserva lo no comprado)
+
+- **Lo comprado se queda** en la semana en que se compró: ahí cuenta como gastado y forma el historial.
+- **Lo pendiente se conserva y pasa a la semana de hoy** («De la semana pasada»): quien hacía la lista no la rehace. Cuenta en la semana nueva y **solo ahí** (no se cuenta dos veces). Una semana pasada solo muestra lo comprado en ella.
+- **Quitar de la lista** es borrar un pendiente (no es libro de movimientos); lo hace quien lo agregó o dueño o pareja.
+- **El monto se hereda** (sección 3): no se vuelve a escribir cada lunes; se cambia cuando cambie.
+- **Alternativa (si el dueño prefiere reiniciar):** al cambiar de semana, los pendientes se archivan y la lista arranca vacía. Se descarta como propuesta porque obliga a rehacer lo que no se pudo comprar. Pregunta 3.
+- **Compra hecha el domingo tarde o el lunes temprano:** la semana la decide la fecha **local** del dispositivo en `compradoEn`.
+
+## 8. Qué necesita el servidor (para backend; sin migraciones en esta tanda)
+
+La verdad de los permisos es el servidor (RLS). Todo es del **hogar** (`hogar_id`); la persona solo queda como atribución.
+
+**Tablas nuevas (propuesta de nombres)**
+
+```
+ali_presupuesto_semanal(hogar_id uuid, semana date check (extract(isodow from semana) = 1),
+    monto_centavos bigint check (monto_centavos > 0), actualizado_por uuid, actualizado_en timestamptz,
+    primary key (hogar_id, semana))
+ali_lista_simple(id uuid primary key,                     -- generado en el dispositivo
+    hogar_id uuid, semana date check (extract(isodow from semana) = 1),
+    nombre text check (char_length(btrim(nombre)) between 1 and 80),
+    cantidad_milesimas integer check (cantidad_milesimas between 1 and 9999999),
+    precio_unitario_centavos bigint null check (precio_unitario_centavos between 1 and 10000000),
+    agregado_por uuid default persona_actual(), agregado_en timestamptz default now(),
+    comprado boolean default false, comprado_en timestamptz, comprado_por uuid,
+    movimiento_id uuid null references fin_movimientos,    -- solo si se aprueba la opción B de la sección 4
+    unique (hogar_id, id),
+    check (comprado = (comprado_en is not null and comprado_por is not null)))
+```
+
+- **El monto va en su propia tabla** para que RLS pueda ocultárselo al familiar sin ocultar la lista (RLS no oculta columnas).
+- **Lectura:** `ali_presupuesto_semanal`: dueño, pareja y maestra. `ali_lista_simple`: dueño, pareja, maestra y familiar (con Papá conectado). Cuidadora y Casa: nada. Extender `ali_puede7` con los objetos `presupuesto_simple` y `lista_simple`, sin tocar `permisos_rol` (que no distingue partes, ver Fase 4, sección 6).
+- **Escritura por funciones** (security definer, con `persona_actual()` y sin aceptar `agregado_por` del cliente): `ali_fijar_monto_semanal(semana, centavos)` (dueño y pareja); `ali_agregar_item_simple(id, nombre, cantidad, precio?)` (dueño, pareja, familiar; idempotente por `id`); `ali_editar_item_simple(...)` (dueño y pareja cualquiera pendiente; familiar solo los suyos); `ali_borrar_item_simple(id)` (misma regla, solo pendientes); `ali_marcar_item_simple(id, precio?, cantidad?)` y `ali_regresar_item_simple(id)` (dueño y pareja; no regresa si hay `movimiento_id`). Sin escritura directa a las tablas.
+- **Indicador sin cifras para el familiar:** `ali_estado_presupuesto_simple(hogar_id, semana)` devuelve solo `'sin_monto' | 'dentro' | 'cerca' | 'pasado'` (mismo espíritu que `ali_hay_presupuesto`: nunca el monto ni el restante). El cálculo debe coincidir con `alimentacion_dominio` (misma regla de redondeo y el mismo umbral).
+- **Ownership del hogar:** si una persona sale del hogar, sus renglones quedan con su `agregado_por` (las personas se conservan, D17). Nadie hereda el gasto.
+- **Cuota de filas** como las demás tablas `ali_*` (propuesta: 20,000 por hogar para `ali_lista_simple`, 600 para el monto). Sin bitácora de montos en avisos ni push (D20).
+- **Cola sin conexión (plataforma):** el teléfono agrega productos sin señal; la cola los sube idempotentes por `id`. Marcar comprado sin señal también se encola.
+- **Realtime:** opcional; no hace falta para esta tanda.
+- **Casa y Papá:** sin políticas para `casa` ni `cuidador`. Nada que ver con el libro ni las solicitudes de Papá.
+
+## 9. Qué ya está en el código (esta tanda)
+
+`paquetes/alimentacion_dominio` (Dart puro, sin paquetes nuevos): cálculo de totales, restante, sobregiro y estado; monto heredado; semana de cada renglón con arrastre; resumen por semana y por persona; simulación de «agregar» para el aviso; permisos por cuenta; proyección sin dinero para voz; lote por registrar (inactivo). Pruebas con `dart test`. **No se tocó la app, ni pantallas, ni Flutter.**
+
+## 10. Criterios de aceptación
+
+Datos de ejemplo inventados. Semana del 7 al 13 de diciembre de 2026 (lunes 2026-12-07), monto de **$1,500.00 = 150000 centavos**.
+
+1. **Total de renglón:** 2 × $28.50 = **5700**; 0.750 kg × $32.00 = **2400**; 1.250 kg × $89.90 = 11237.5, que sube a **11238** (medio centavo, lejos de cero); 0.333 × $10.00 = **333**.
+2. **Restante de la lista de ejemplo** (leche 5700, jitomate 2400, pollo 11238, tortillas 2400, arroz 6350 y pan **sin precio**): comprometido **28088**, restante **121912**, `sinPrecio` 1, estado `dentro`.
+3. **Marcar comprado:** leche comprada a $30.00 (6000): gastado **6000**, por comprar **22388**, comprometido **28388**, restante **121612**.
+4. **Sobregiro:** con monto **20000** y la lista del criterio 2: restante **−8088**, sobregiro **8088**, estado `pasado`. Agregar y comprar siguen permitidos.
+5. **Umbrales:** restante 15000 de 150000 → `cerca`; 15001 → `dentro`; 0 → `cerca`; −1 → `pasado`.
+6. **Sin monto:** restante nulo, estado `sinMonto`, y los totales de la lista se calculan igual.
+7. **Monto heredado:** $1,500.00 fijado en la semana del 7/dic: la del 14/dic usa 150000; si el 14/dic se fija $1,600.00 (160000), la del 7/dic sigue en 150000 y la del 28/dic usa 160000. Una semana anterior a toda fijación no tiene monto.
+8. **Arrastre:** un pendiente agregado el 9/dic aparece el 14/dic (hoy 15/dic) como «de la semana pasada», cuenta en la semana del 14/dic y **no** en la del 7/dic.
+9. **Compra tardía:** un renglón agregado el 9/dic y comprado el 14/dic cuenta como gastado en la semana del 14/dic y no en la del 7/dic.
+10. **Frontera de semana:** comprado el domingo 13/dic a las 23:59 cuenta en la semana del 7/dic; el lunes 14/dic a las 00:00, en la del 14/dic.
+11. **Quién agregó:** el resumen por persona suma lo mismo que el comprometido (**28088** en el criterio 2) y cuenta el producto sin precio como producto, no como dinero. Quien agregó no es dueño del gasto: no hay saldo entre personas.
+12. **Aviso al agregar:** con restante 121912, agregar un renglón de 130000 deja restante **−8088** y avisa que pasa; con restante −8088, agregar uno de 5700 avisa que **ya estaba pasado** y que ahora pasa **13788**. El aviso nunca impide agregar.
+13. **Validación:** nombre vacío o de más de 80 caracteres, cantidad 0 o mayor que 9,999.999, precio 0 o mayor que $100,000.00 y una semana que no es lunes se rechazan con un mensaje en español.
+14. **Regresar a pendiente:** un comprado sin movimiento vuelve a pendiente y su costo regresa a «por comprar»; con movimiento, se rechaza.
+15. **Permisos:** la tabla de la sección 5 se cumple celda por celda, incluido que el familiar sin Papá conectado no ve nada y que cuidadora y Casa nunca ven ni agregan.
+16. **Voz sin dinero:** la proyección para voz trae solo nombre y cantidad de los pendientes; ni el texto ni el tipo incluyen precios, montos o restante.
+17. **Lote por registrar (inactivo):** con leche comprada a 6000 y tortillas compradas a 2400 sin movimiento, el lote es **8400** y 2 productos; un comprado sin precio no entra y se cuenta aparte.
+18. **Resumen por semanas:** la semana del 7/dic y la del 14/dic se calculan por separado y la suma de lo gastado de ambas es la de todas las compras hechas en ellas.
+19. **Pantalla (siguiente tanda):** funciona sin menú ni receta; 360 dp y letra 2.0 sin desbordes; el estado se entiende sin color; el servicio rechaza lo que la interfaz oculta; la tablet pública no muestra nada del presupuesto; ninguna cadena menciona a Papá con el interruptor apagado.
+20. **Servidor (siguiente tanda):** las funciones de la sección 8 rechazan al familiar para fijar monto y marcar comprado, a la cuidadora y a Casa para todo, y a quien no agregó el renglón para editarlo (si es familiar); el indicador del familiar no revela cifras.
+
+## 11. Preguntas para el dueño
+
+| # | Pregunta | Propuesta |
+|---|---|---|
+| 1 | **Finanzas al marcar comprado (sección 4):** ¿nunca, ofrecer al cerrar la compra, o automático? | **B**: ofrecer al cerrar la compra, un solo movimiento de Alimentación en el libro compartido de la casa, con confirmación |
+| 2 | ¿La lista resta **lo planeado** (todo lo de la lista) o **solo lo comprado**? | Resta **todo** y muestra aparte lo ya gastado; así ves cuánto queda si compras todo lo que anotaste |
+| 3 | **Semana nueva:** ¿se conserva lo no comprado o se reinicia? | Se **conserva** y pasa a la semana de hoy |
+| 4 | **Familiar** (cuando Papá se reconecte): ¿ve el monto y el restante, o solo «Cabe / Ya casi / Se pasó»? | Solo el indicador; los precios de los renglones sí |
+| 5 | **Tablet de la casa:** ¿puede alguien agregar un producto (sin precio, eligiendo su nombre, D14)? Hoy D28 dice que no | No en esta tanda; se decide aparte |
+| 6 | ¿El **umbral de «ya casi»** es 10 % del monto? | Sí, editable más adelante |
+| 7 | ¿La lista del **menú** (por ingrediente, con precios base) también debe restar del mismo monto cuando exista menú? | No en esta tanda; mostrarla aparte, sin restar, para no contar doble |
+| 8 | ¿Basta con **un monto** para todo el hogar o quieres uno por persona? | Uno solo, del hogar (así lo pediste) |
+| 9 | ¿La **cuenta maestra** ve esta lista? | Sí, solo lectura, como el resto de Alimentación (D19) |
+
+## 12. Trabajo por agente (siguientes tandas)
+
+- **alimentacion:** servicio y repositorio (en memoria primero), tarjeta y pantalla `presupuesto`, hoja de captura, integración con `modoPapaConectadoProvider` y con la matriz de permisos; pruebas de pantalla y de 360 dp con letra 2.0.
+- **backend:** tablas, RLS por `ali_puede7`, funciones y prueba SQL de la sección 8 (no se escriben aquí).
+- **plataforma:** tipo de cola sin conexión para agregar y marcar; ruta `presupuesto`.
+- **finanzas:** solo si el dueño elige la opción B: la función del servidor que registra el lote en el libro de la casa.
+- **calidad:** revisión al cierre (D3, D6, D28, D32; ningún precio en voz ni en IA).

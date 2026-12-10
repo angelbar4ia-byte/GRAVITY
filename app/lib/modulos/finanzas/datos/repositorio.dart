@@ -23,7 +23,10 @@ class PermisoServidor {
   final bool escribir;
   final bool administrar;
 
-  Map<String, Object?> aJson() => {'escribir': escribir, 'administrar': administrar};
+  Map<String, Object?> aJson() => {
+    'escribir': escribir,
+    'administrar': administrar,
+  };
 
   static PermisoServidor deJson(Map<Object?, Object?> j) => PermisoServidor(
     escribir: j['escribir'] == true,
@@ -115,12 +118,47 @@ enum ResultadoEscritura {
 
 /// Error con un mensaje listo para la interfaz.
 class ErrorFinanzas implements Exception {
-  const ErrorFinanzas(this.mensaje, {this.sinConexion = false});
+  const ErrorFinanzas(
+    this.mensaje, {
+    this.sinConexion = false,
+    this.topeAlcanzado = false,
+    this.repartoCambio = false,
+    this.codigoServidor,
+    this.mensajeServidor,
+  });
 
   final String mensaje;
 
+  /// Código (SQLSTATE) con que el servidor rechazó la llamada, si fue él. **No
+  /// se muestra**: sirve para que quien llama traduzca el error a su propio
+  /// mensaje (p. ej. `mensajeDeBajaDeMsi`).
+  final String? codigoServidor;
+
+  /// Texto del servidor (tampoco se muestra).
+  final String? mensajeServidor;
+
   /// No hubo conexión con el servidor.
   final bool sinConexion;
+
+  /// El servidor llegó a su tope de avisos del día (22023): no se reintenta
+  /// en bucle.
+  final bool topeAlcanzado;
+
+  /// El control de versión del servidor rechazó el cambio de un reparto
+  /// (40001, «El reparto cambió, vuelve a cargar.»): otro dispositivo lo
+  /// cambió, lo deshizo o anuló el ingreso. La app recarga y avisa.
+  final bool repartoCambio;
+
+  /// Mensaje de [repartoCambio] en la interfaz.
+  static const mensajeRepartoCambio =
+      'El reparto cambió en otro dispositivo. Ya lo volví a cargar: revisa '
+      'cómo quedó y, si quieres, vuelve a cambiarlo.';
+
+  /// `FN001` del servidor (D36, `limite_tarjeta_excedido`) al guardar una
+  /// ficha de MSI: la tarjeta ya no tiene lugar para esta compra. Sin cifras.
+  static const limiteTarjetaServidor =
+      'Esta compra supera lo disponible de la tarjeta. Registra un abono '
+      'primero.';
 
   static const conexion = ErrorFinanzas(
     'Sin conexión: este cambio necesita señal. Inténtalo de nuevo cuando '
@@ -128,8 +166,48 @@ class ErrorFinanzas implements Exception {
     sinConexion: true,
   );
 
+  /// Estados de cuenta, aportaciones y retiros de ahorro: el servidor liga el
+  /// movimiento al guardarlo, así que no van por la cola (Fase 4, F4-3.7).
+  static const necesitaConexion = ErrorFinanzas(
+    'Esto necesita conexión: el servidor liga el movimiento al guardarlo. '
+    'Tus datos siguen aquí; intenta de nuevo cuando tengas señal.',
+    sinConexion: true,
+  );
+
   @override
   String toString() => mensaje;
+}
+
+/// Una compra con tarjeta que **supera lo disponible** (decisión del dueño,
+/// 10/dic/2026; `docs/specs/fase-8-finanzas-limite-y-totales.md`). La compra no
+/// se registra: ni al libro ni a la cola. Lleva el [exceso] para que la
+/// pantalla ofrezca **Registrar pago** (sin cambiar el límite ni «registrar de
+/// todos modos»).
+class ErrorLimiteTarjeta extends ErrorFinanzas {
+  ErrorLimiteTarjeta(this.exceso) : super(exceso.mensaje);
+
+  /// El [mensaje] no lleva cifras (también lo leen los registros y la voz);
+  /// las cifras salen de [ExcesoDeLimite.cifras] y se pintan solo en pantalla.
+  final ExcesoDeLimite exceso;
+}
+
+/// Revisa los movimientos [nuevos] (que **aún no están** en [datos]) contra lo
+/// disponible de cada tarjeta que tocan y lanza [ErrorLimiteTarjeta] si una
+/// compra no cabe. Los dos repositorios la llaman antes de guardar o encolar
+/// nada, así que ningún camino (gasto, recibo, cuidados, movimiento de la
+/// laptop) puede saltársela. Apertura, anulaciones, reembolsos, pagos, cargos
+/// del banco e importaciones no son compras y pasan.
+void exigirLimiteDeTarjeta(
+  DatosFinanzas datos,
+  Iterable<Movimiento> nuevos, {
+  bool msiOcupanLimite = true,
+}) {
+  final exceso = excesoDeCompras(
+    datos,
+    nuevos,
+    msiOcupanLimite: msiOcupanLimite,
+  );
+  if (exceso != null) throw ErrorLimiteTarjeta(exceso);
 }
 
 /// Todo lo que la app lee y escribe de Finanzas.
@@ -143,6 +221,11 @@ abstract interface class RepositorioFinanzas {
   /// Carga todo lo que la persona puede ver. Sin conexión, devuelve lo último
   /// cargado (marcado [CargaFinanzas.desdeCopia]) o lanza [ErrorFinanzas].
   Future<CargaFinanzas> cargar();
+
+  /// Igual que [cargar], pero no deja copia local ni publica el estado. La
+  /// vista temporal de Papá (D24) la usa para que sus cifras no sobrevivan a
+  /// la autorización.
+  Future<CargaFinanzas> cargarSinPersistir();
 
   // --------------------------------------------- libro (solo agregar, cola)
 
@@ -183,12 +266,49 @@ abstract interface class RepositorioFinanzas {
 
   // ------------------------------------------------ deudas y ahorro (Fase 2)
 
-  /// Guarda una compra a meses sin intereses (su deuda y su cuenta pasivo ya
-  /// existen).
-  Future<void> guardarMsi(Msi msi);
+  /// Crea una compra a meses sin intereses **completa** y de una vez: su cuenta
+  /// pasivo, su deuda, la ficha ([msi]) y la apertura del saldo de la cuenta
+  /// ([apertura]). Con servidor sube **por la cola sin conexión como un solo
+  /// registro** (`finanzas.msi`): sin señal queda en el teléfono; si el servidor
+  /// la rechaza por el límite de la tarjeta (`FN001`) se reintenta hasta ~24 h
+  /// y después pasa a «Por revisar», **sin dejar cuenta pasivo, deuda ni
+  /// apertura** en el servidor (la cola las crea con una sola llamada,
+  /// `fin_msi_crear`, que lo hace todo o nada y es idempotente por id).
+  /// No hay camino directo: así no quedan restos si el servidor rechaza.
+  Future<ResultadoEscritura> crearMsiCompleto({
+    required Cuenta cuentaPasivo,
+    required Deuda deuda,
+    required Msi msi,
+    Movimiento? apertura,
+  });
+
+  /// «Dar de baja el MSI» (P-C12, migración 20261167): el servidor, en una sola
+  /// transacción, agrega el contraasiento de la apertura de la cuenta del MSI
+  /// con el [motivo] y desactiva el MSI y su deuda. **Necesita señal** (no va
+  /// por la cola: la persona confirma y el servidor responde de inmediato).
+  /// [anulacionId] lo genera el cliente: repetir la llamada con el mismo id no
+  /// duplica nada. Devuelve `true` si el MSI **ya estaba** dado de baja.
+  ///
+  /// Con pagos o ajustes vivos el servidor rechaza (22023): primero hay que
+  /// anular los pagos del MSI. Los errores llegan como [ErrorFinanzas] con un
+  /// mensaje en español y sin códigos.
+  Future<bool> darDeBajaMsi({
+    required String msiId,
+    required String motivo,
+    required String anulacionId,
+  });
 
   /// Agrega un estado de cuenta (solo agregar; se corrige con otro).
   Future<void> agregarEstadoDeCuenta(EstadoDeCuenta estado);
+
+  /// Agrega vínculos del libro con un corte (solo agregar, idempotente por id;
+  /// conciliación con el estado de cuenta, Fase 8). Se guardan **después** del
+  /// movimiento del que dependen y nunca sin señal.
+  Future<void> agregarVinculosEstadoCuenta(List<VinculoEstadoCuenta> vinculos);
+
+  /// Agrega el resumen sin cifras de la conciliación de un corte (solo agregar,
+  /// idempotente por id).
+  Future<void> agregarCorteConciliado(CorteConciliado corte);
 
   Future<void> guardarBolsa(BolsaAhorro bolsa);
 
@@ -270,4 +390,20 @@ abstract interface class RepositorioFinanzas {
   /// llamarla **antes** de pedir los datos de ese libro. Devuelve `false` si el
   /// libro es de la propia persona (no se registra nada).
   Future<bool> registrarConsultaMaestra(String libroId);
+
+  /// Emite un aviso de los que solo la app sabe calcular
+  /// (`fin_emitir_aviso`: `flujo_negativo`, `abono_bajo_minimo`…). **No lleva
+  /// dinero ni texto libre**: solo el tipo del catálogo, el objeto y una clave
+  /// estable. Es idempotente por `(persona, clave)`: repetir la misma clave
+  /// devuelve 0. Devuelve cuántos avisos creó. Necesita señal (nunca va a la
+  /// cola: no se guarda nada sin conexión) y lanza [ErrorFinanzas] con
+  /// `sinConexion` si no la hay, o con `topeAlcanzado` si el servidor ya llegó
+  /// a su tope de 60 por día.
+  Future<int> emitirAviso({
+    required String libroId,
+    required String tipo,
+    required String? objetoTipo,
+    required String? objetoId,
+    required String clave,
+  });
 }

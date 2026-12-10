@@ -86,7 +86,7 @@ El aspecto se arma en **cuatro capas**. Así cada módulo tiene personalidad sin
 | **C · Claro sereno** | Fondo claro, GRAVITY en una franja superior | Uso de día |
 | **D · Arquitectónico** | Retícula de fondo, ejes con globos (A, B, C), cotas como barras de avance, cajetín con proyecto, plano, escala y usuario, flecha de norte. Variantes **cianotipo** y **papel** | Laptop |
 | **E · Glass** | Paneles translúcidos y esmerilados sobre un fondo de color difuminado; versión de noche y de día | Laptop y tablet |
-| **F · Swagger** | Con actitud: letra grande y condensada, negro y blanco con un color neón, etiquetas tipo sticker | Personalidad sport (bici, entrenamiento) y para quien la quiera global |
+| **F · Swagger** *(eliminado, D27; «Sport» por definir, D33)* | Con actitud: letra grande y condensada, negro y blanco con un color neón, etiquetas tipo sticker | Personalidad sport (bici, entrenamiento) y para quien la quiera global |
 
 **Reglas (propuesto)**
 - **Claro / oscuro automático por hora:** claro de 07:00 a 19:00 por defecto (editable) o según el amanecer y el atardecer. El cambio es suave y nunca a mitad de una acción. Cada estilo tiene su versión de día y de noche.
@@ -106,7 +106,7 @@ El aspecto se arma en **cuatro capas**. Así cada módulo tiene personalidad sin
 | **GRAVITY (pantalla principal)** | Asistente | El estilo elegido completo, núcleo animado | Es la cara del sistema |
 | **Finanzas** | Precisa y serena | Acento índigo, números de ancho fijo, tablas, medidores, poca animación | Se lee con calma y sin errores |
 | **Hábitos · Espiritual** | Contemplativa | Acento violeta, letra de lectura más grande, sin animación | Lectura larga, a menudo de noche |
-| **Hábitos · Entrenamiento y bici** | Sport (estilo F) | Neón, números enormes y condensados, alto contraste, cronómetros | Se ve de reojo, en movimiento y al sol |
+| **Hábitos · Entrenamiento y bici** | Sport (personalidad; como estilo, por definir en D33) | Neón, números enormes y condensados, alto contraste, cronómetros | Se ve de reojo, en movimiento y al sol |
 | **Hábitos · Inglés** | Lúdica | Acento naranja, progreso por niveles | Motivación diaria |
 | **Hábitos a eliminar** | Empática | Terracota, contador grande, botón SOS siempre visible | Momentos de antojo; sin culpa |
 | **Cuidados** | Clara y cálida | Rosa oscuro, letra y botones grandes, alto contraste | Se usa con interrupciones; no puede haber confusión |

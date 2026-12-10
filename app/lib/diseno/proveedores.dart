@@ -18,10 +18,13 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../nucleo/contratos/roles.dart';
+import 'almacen_apariencia.dart';
 import 'estilo.dart';
 import 'estilos/catalogo.dart';
+import 'garantia_contraste.dart';
 import 'modo_claro_oscuro.dart';
 import 'personalidad_modulo.dart';
+import 'solar.dart';
 import 'tema.dart';
 import 'valores_diseno.dart';
 
@@ -83,9 +86,35 @@ class HoraActual extends Notifier<DateTime> {
 
 // --- Capa 2: estilo ----------------------------------------------------------
 
-/// Estilos que se pueden elegir (Fase 0: solo Futurista).
+// --- Apariencia por persona ---------------------------------------------------
+
+/// Dónde se guarda la apariencia de cada persona. Plataforma lo reemplaza con
+/// su almacén local; por omisión es en memoria (ver [AlmacenApariencia]).
+final almacenAparienciaProvider = Provider<AlmacenApariencia>(
+  (ref) => AlmacenAparienciaMemoria(),
+);
+
+/// Clave de la apariencia en pantalla: la persona que está frente a la
+/// pantalla ([personaEnPantallaProvider]) o, sin persona, la de la tablet de
+/// la casa. Al cambiar de persona, estilo, claro/oscuro y alto contraste se
+/// vuelven a leer: cada quien ve su apariencia.
+final claveAparienciaProvider = Provider<String>(
+  (ref) => ref.watch(personaEnPantallaProvider) ?? claveHogar,
+);
+
+/// Estilos que se pueden elegir (Futurista, Glass, Bento y Sport).
 final estilosDisponiblesProvider = Provider<List<Estilo>>(
   (ref) => estilosIncluidos,
+);
+
+/// Estilos que se pueden dar a **un módulo** («Elegir otro estilo»): los
+/// disponibles que cumplen el contraste mínimo de día y de noche
+/// ([estiloCumpleContraste]). Ningún módulo puede quedar con uno que no.
+final estilosParaModulosProvider = Provider<List<Estilo>>(
+  (ref) => [
+    for (final estilo in ref.watch(estilosDisponiblesProvider))
+      if (estiloCumpleContraste(estilo)) estilo,
+  ],
 );
 
 /// Estilo global. Cambiarlo no reinicia la app: los temas se recalculan.
@@ -93,12 +122,29 @@ final estiloProvider = NotifierProvider<EstiloActual, Estilo>(EstiloActual.new);
 
 class EstiloActual extends Notifier<Estilo> {
   @override
-  Estilo build() => estiloPorDefecto;
+  Estilo build() {
+    final clave = ref.watch(claveAparienciaProvider);
+    final id = ref
+        .watch(almacenAparienciaProvider)
+        .leer(clave, CampoApariencia.estilo);
+    if (id == null) return estiloPorDefecto;
+    return estiloPorId(id, catalogo: ref.read(estilosDisponiblesProvider));
+  }
 
-  void elegir(Estilo estilo) => state = estilo;
+  /// Cambia el estilo de la persona en pantalla y lo guarda para ella.
+  void elegir(Estilo estilo) {
+    state = estilo;
+    ref
+        .read(almacenAparienciaProvider)
+        .guardar(
+          ref.read(claveAparienciaProvider),
+          CampoApariencia.estilo,
+          estilo.id,
+        );
+  }
 
   void elegirPorId(String id) =>
-      state = estiloPorId(id, catalogo: ref.read(estilosDisponiblesProvider));
+      elegir(estiloPorId(id, catalogo: ref.read(estilosDisponiblesProvider)));
 }
 
 // --- Capa 4: claro / oscuro --------------------------------------------------
@@ -111,14 +157,57 @@ final preferenciaClaroOscuroProvider =
 
 class PreferenciaClaroOscuroActual extends Notifier<PreferenciaClaroOscuro> {
   @override
-  PreferenciaClaroOscuro build() => const PreferenciaClaroOscuro();
+  PreferenciaClaroOscuro build() => leerPreferenciaClaroOscuro(
+    ref.watch(almacenAparienciaProvider),
+    ref.watch(claveAparienciaProvider),
+  );
 
-  void cambiarModo(ModoClaroOscuro modo) => state = state.copyWith(modo: modo);
+  void cambiarModo(ModoClaroOscuro modo) => fijar(state.copyWith(modo: modo));
 
   void cambiarHorario(HorarioClaro horario) =>
-      state = state.copyWith(horario: horario);
+      fijar(state.copyWith(horario: horario));
 
-  void fijar(PreferenciaClaroOscuro preferencia) => state = preferencia;
+  void cambiarLugar(LugarSolar lugar) => fijar(state.copyWith(lugar: lugar));
+
+  /// Cambia la preferencia de la persona en pantalla y la guarda para ella.
+  void fijar(PreferenciaClaroOscuro preferencia) {
+    state = preferencia;
+    guardarPreferenciaClaroOscuro(
+      ref.read(almacenAparienciaProvider),
+      ref.read(claveAparienciaProvider),
+      preferencia,
+    );
+  }
+}
+
+/// Alto contraste global (7:1, respuesta P6): todo el texto y los estados llegan
+/// a [contrasteMinimoAlto] en cualquier estilo, y se apaga la decoración.
+/// Es por persona. Cuidados y la bici ya van siempre así.
+final altoContrasteProvider = NotifierProvider<AltoContrasteActual, bool>(
+  AltoContrasteActual.new,
+);
+
+class AltoContrasteActual extends Notifier<bool> {
+  @override
+  bool build() =>
+      ref
+          .watch(almacenAparienciaProvider)
+          .leer(
+            ref.watch(claveAparienciaProvider),
+            CampoApariencia.altoContraste,
+          ) ==
+      'true';
+
+  void fijar(bool activo) {
+    state = activo;
+    ref
+        .read(almacenAparienciaProvider)
+        .guardar(
+          ref.read(claveAparienciaProvider),
+          CampoApariencia.altoContraste,
+          activo ? 'true' : null,
+        );
+  }
 }
 
 /// Si en este momento toca la versión clara según el horario.
@@ -129,10 +218,20 @@ final esHorarioClaroProvider = Provider<bool>((ref) {
   return horario.contiene(ref.watch(horaActualProvider));
 });
 
+/// Si en este momento es de día según el sol real del lugar de la persona.
+final esDeDiaSolarProvider = Provider<bool>((ref) {
+  final lugar = ref.watch(
+    preferenciaClaroOscuroProvider.select((p) => p.lugar),
+  );
+  return esDeDiaSolar(ref.watch(horaActualProvider), lugar);
+});
+
 /// `ThemeMode` para `MaterialApp`.
 final modoTemaProvider = Provider<ThemeMode>((ref) {
   final modo = ref.watch(preferenciaClaroOscuroProvider.select((p) => p.modo));
   return switch (modo) {
+    ModoClaroOscuro.automaticoSolar =>
+      ref.watch(esDeDiaSolarProvider) ? ThemeMode.light : ThemeMode.dark,
     ModoClaroOscuro.automaticoPorHora =>
       ref.watch(esHorarioClaroProvider) ? ThemeMode.light : ThemeMode.dark,
     ModoClaroOscuro.sistema => ThemeMode.system,
@@ -151,18 +250,93 @@ Brightness brilloGlobal(BuildContext context, WidgetRef ref) =>
 
 // --- Capa 3: personalidad ----------------------------------------------------
 
-/// Opción elegida por módulo en Ajustes › Apariencia (por defecto, automática).
+/// Lo elegido en Ajustes › Apariencia para cada módulo y submódulo (por
+/// defecto, automática). Es **por persona**: se guarda en el mismo almacén de
+/// apariencia que el estilo global y no lleva nada sensible (una opción y el id
+/// de un estilo).
+///
+/// Un submódulo sin elección propia hereda la de su módulo
+/// ([eleccionEfectiva]).
 final opcionesPersonalidadProvider =
-    NotifierProvider<OpcionesPersonalidad, Map<Modulo, OpcionPersonalidad>>(
-      OpcionesPersonalidad.new,
-    );
+    NotifierProvider<
+      OpcionesPersonalidad,
+      Map<DestinoPersonalidad, EleccionModulo>
+    >(OpcionesPersonalidad.new);
 
-class OpcionesPersonalidad extends Notifier<Map<Modulo, OpcionPersonalidad>> {
+/// La elección que rige en [destino]: la propia o, en un submódulo, la de su
+/// módulo; sin ninguna, la automática.
+EleccionModulo eleccionEfectiva(
+  Map<DestinoPersonalidad, EleccionModulo> elecciones,
+  DestinoPersonalidad destino,
+) {
+  final propia = elecciones[destino];
+  if (propia != null) return propia;
+  if (destino.submodulo != null) {
+    return elecciones[DestinoPersonalidad(destino.modulo)] ??
+        EleccionModulo.automatica;
+  }
+  return EleccionModulo.automatica;
+}
+
+class OpcionesPersonalidad
+    extends Notifier<Map<DestinoPersonalidad, EleccionModulo>> {
   @override
-  Map<Modulo, OpcionPersonalidad> build() => const {};
+  Map<DestinoPersonalidad, EleccionModulo> build() {
+    final almacen = ref.watch(almacenAparienciaProvider);
+    final clave = ref.watch(claveAparienciaProvider);
+    final estilos = ref.watch(estilosParaModulosProvider);
+    final elecciones = <DestinoPersonalidad, EleccionModulo>{};
+    for (final destino in DestinoPersonalidad.todos) {
+      final guardada = eleccionDeTexto(
+        almacen.leer(clave, CampoApariencia.personalidad(destino.id)),
+      );
+      if (guardada == null) continue;
+      if (guardada.opcion == OpcionPersonalidad.otroEstilo &&
+          !estilos.any((e) => e.id == guardada.estiloId)) {
+        // El estilo ya no existe o ya no cumple el contraste: el módulo vuelve
+        // al estilo global (no se pierde la elección de "otro estilo" a medias).
+        elecciones[destino] = EleccionModulo.igualAlEstilo;
+        continue;
+      }
+      elecciones[destino] = guardada;
+    }
+    return elecciones;
+  }
 
-  void fijar(Modulo modulo, OpcionPersonalidad opcion) =>
-      state = {...state, modulo: opcion};
+  /// Fija la opción de un módulo o, con [submodulo], de uno de sus submódulos,
+  /// y la guarda para la persona en pantalla.
+  ///
+  /// Con [OpcionPersonalidad.otroEstilo] hace falta [estiloId] de un estilo de
+  /// [estilosParaModulosProvider]; si no lo es, no cambia nada y regresa
+  /// `false`. GRAVITY (la pantalla principal) es el estilo global y no admite
+  /// otro estilo.
+  bool fijar(
+    Modulo modulo,
+    OpcionPersonalidad opcion, {
+    Submodulo? submodulo,
+    String? estiloId,
+  }) {
+    if (opcion == OpcionPersonalidad.otroEstilo) {
+      final valido =
+          modulo != Modulo.gravity &&
+          ref.read(estilosParaModulosProvider).any((e) => e.id == estiloId);
+      if (!valido) return false;
+    }
+    final destino = DestinoPersonalidad(modulo, submodulo);
+    final eleccion = EleccionModulo(
+      opcion,
+      estiloId: opcion == OpcionPersonalidad.otroEstilo ? estiloId : null,
+    );
+    state = {...state, destino: eleccion};
+    ref
+        .read(almacenAparienciaProvider)
+        .guardar(
+          ref.read(claveAparienciaProvider),
+          CampoApariencia.personalidad(destino.id),
+          eleccionATexto(eleccion),
+        );
+    return true;
+  }
 }
 
 /// Personalidad de un módulo.
@@ -170,34 +344,59 @@ final personalidadProvider = Provider.family<PersonalidadModulo, Modulo>((
   ref,
   modulo,
 ) {
-  final opcion = ref.watch(
-    opcionesPersonalidadProvider.select(
-      (m) => m[modulo] ?? OpcionPersonalidad.automatica,
-    ),
+  final destino = DestinoPersonalidad(modulo);
+  final eleccion = ref.watch(
+    opcionesPersonalidadProvider.select((m) => eleccionEfectiva(m, destino)),
   );
-  return PersonalidadModulo.resolver(modulo, opcion: opcion);
+  return PersonalidadModulo.resolver(modulo, opcion: eleccion.opcion);
 });
 
-/// Personalidad de un submódulo (usa la opción de su módulo).
+/// Personalidad de un submódulo (si no tiene elección propia, la de su módulo).
 final personalidadSubmoduloProvider =
     Provider.family<PersonalidadModulo, Submodulo>((ref, submodulo) {
-      final opcion = ref.watch(
+      final destino = DestinoPersonalidad(submodulo.modulo, submodulo);
+      final eleccion = ref.watch(
         opcionesPersonalidadProvider.select(
-          (m) => m[submodulo.modulo] ?? OpcionPersonalidad.automatica,
+          (m) => eleccionEfectiva(m, destino),
         ),
       );
       return PersonalidadModulo.resolver(
         submodulo.modulo,
         submodulo: submodulo,
-        opcion: opcion,
+        opcion: eleccion.opcion,
       );
     });
+
+/// Estilo que rige en un módulo o submódulo: el global o, con «Elegir otro
+/// estilo», el elegido (siempre uno que cumple el contraste; si ya no existe,
+/// el global). La bici y Cuidados conservan sus excepciones por función con
+/// cualquier estilo (las pone la personalidad, no el estilo).
+final estiloDestinoProvider = Provider.family<Estilo, DestinoPersonalidad>((
+  ref,
+  destino,
+) {
+  final global = ref.watch(estiloProvider);
+  final eleccion = ref.watch(
+    opcionesPersonalidadProvider.select((m) => eleccionEfectiva(m, destino)),
+  );
+  if (eleccion.opcion != OpcionPersonalidad.otroEstilo) return global;
+  for (final estilo in ref.watch(estilosParaModulosProvider)) {
+    if (estilo.id == eleccion.estiloId) return estilo;
+  }
+  return global;
+});
 
 // --- Densidad por dispositivo -----------------------------------------------
 
 /// Densidad base del dispositivo. Plataforma la reemplaza en el arranque:
 /// `densidadBaseProvider.overrideWithValue(densidadPara(TipoDispositivo.laptop))`.
 final densidadBaseProvider = Provider<Densidad>((ref) => Densidad.comoda);
+
+/// Si este equipo puede esmerilar los paneles de vidrio: la laptop (densidad
+/// compacta) y la tablet (grande) sí; el teléfono (cómoda) no.
+final esmeriladoPermitidoProvider = Provider<bool>(
+  (ref) => ref.watch(densidadBaseProvider) != Densidad.comoda,
+);
 
 // --- Temas de la app ---------------------------------------------------------
 
@@ -208,6 +407,8 @@ final temaClaroProvider = Provider<ThemeData>(
     brillo: Brightness.light,
     personalidad: ref.watch(personalidadProvider(Modulo.gravity)),
     densidadBase: ref.watch(densidadBaseProvider),
+    altoContrasteGlobal: ref.watch(altoContrasteProvider),
+    esmerilar: ref.watch(esmeriladoPermitidoProvider),
   ),
 );
 
@@ -218,6 +419,8 @@ final temaOscuroProvider = Provider<ThemeData>(
     brillo: Brightness.dark,
     personalidad: ref.watch(personalidadProvider(Modulo.gravity)),
     densidadBase: ref.watch(densidadBaseProvider),
+    altoContrasteGlobal: ref.watch(altoContrasteProvider),
+    esmerilar: ref.watch(esmeriladoPermitidoProvider),
   ),
 );
 

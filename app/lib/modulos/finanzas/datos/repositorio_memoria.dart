@@ -10,6 +10,7 @@ import 'package:finanzas_dominio/finanzas_dominio.dart';
 import 'package:uuid/uuid.dart';
 
 import 'demostracion.dart' show datosDeLibros;
+import 'baja_msi.dart';
 import 'repositorio.dart';
 
 class RepositorioFinanzasEnMemoria implements RepositorioFinanzas {
@@ -132,6 +133,9 @@ class RepositorioFinanzasEnMemoria implements RepositorioFinanzas {
     return _vista;
   }
 
+  @override
+  Future<CargaFinanzas> cargarSinPersistir() async => _vista;
+
   DatosFinanzas get _d => _carga.datos;
 
   void _publicar(DatosFinanzas datos, {Map<String, String>? personas}) {
@@ -151,10 +155,13 @@ class RepositorioFinanzasEnMemoria implements RepositorioFinanzas {
     var encontrado = false;
     final resultado = [
       for (final x in lista)
-        if (mismo(x)) () {
-          encontrado = true;
-          return nuevo;
-        }() else x,
+        if (mismo(x))
+          () {
+            encontrado = true;
+            return nuevo;
+          }()
+        else
+          x,
     ];
     if (!encontrado) resultado.add(nuevo);
     return resultado;
@@ -185,6 +192,8 @@ class RepositorioFinanzasEnMemoria implements RepositorioFinanzas {
       }
       nuevos.add(m);
     }
+    // Tarjeta al límite: después de las reglas del libro y antes de guardar.
+    exigirLimiteDeTarjeta(_d, nuevos);
     if (nuevos.isNotEmpty) {
       _publicar(_d.copiar(movimientos: [..._d.movimientos, ...nuevos]));
     }
@@ -340,9 +349,103 @@ class RepositorioFinanzasEnMemoria implements RepositorioFinanzas {
   }
 
   @override
-  Future<void> guardarMsi(Msi msi) async {
+  Future<ResultadoEscritura> crearMsiCompleto({
+    required Cuenta cuentaPasivo,
+    required Deuda deuda,
+    required Msi msi,
+    Movimiento? apertura,
+  }) async {
+    final antes = _d;
+    _publicar(
+      _d.copiar(
+        cuentas: _reemplazar(
+          _d.cuentas,
+          cuentaPasivo,
+          (c) => c.id == cuentaPasivo.id,
+        ),
+        deudas: _reemplazar(_d.deudas, deuda, (x) => x.id == deuda.id),
+        msi: _reemplazar(_d.msi, msi, (x) => x.id == msi.id),
+      ),
+    );
+    try {
+      return apertura == null
+          ? ResultadoEscritura.guardado
+          : await agregarMovimientos([apertura]);
+    } catch (_) {
+      // Todo o nada: si la apertura no entra, no queda la cuenta ni la deuda.
+      _publicar(antes);
+      rethrow;
+    }
+  }
+
+  @override
+  Future<bool> darDeBajaMsi({
+    required String msiId,
+    required String motivo,
+    required String anulacionId,
+  }) async {
     _requiereConexion();
-    _publicar(_d.copiar(msi: _reemplazar(_d.msi, msi, (x) => x.id == msi.id)));
+    final msi = _d.msi.where((m) => m.id == msiId).firstOrNull;
+    if (msi == null) {
+      throw const ErrorFinanzas(mensajeBajaMsiSinPermiso);
+    }
+    final libro = _d.nuevoLibroHogar();
+    bool deLaCuenta(Movimiento m) =>
+        m.cuentaOrigenId == msi.cuentaPasivoId ||
+        m.cuentaDestinoId == msi.cuentaPasivoId;
+    final aperturas = [
+      for (final m in _d.movimientos)
+        if (m.tipo == TipoMovimiento.apertura &&
+            deLaCuenta(m) &&
+            libro.contraasientoDe(m.id) == null)
+          m,
+    ];
+    final deuda = _d.deudas.where((d) => d.id == msi.deudaId).firstOrNull;
+    if (aperturas.isEmpty && !msi.activo && !(deuda?.activa ?? false)) {
+      return true;
+    }
+    final vivos = _d.movimientos.any(
+      (m) =>
+          deLaCuenta(m) &&
+          m.tipo != TipoMovimiento.apertura &&
+          m.tipo != TipoMovimiento.anulacion &&
+          libro.contraasientoDe(m.id) == null,
+    );
+    if (vivos) throw const ErrorFinanzas(mensajeBajaMsiConPagos);
+    final nuevos = <Movimiento>[];
+    for (final apertura in aperturas) {
+      try {
+        nuevos.add(
+          libro.anular(
+            apertura.id,
+            nuevoId: anulacionId,
+            motivo: motivo,
+            registradoPor: personaId ?? apertura.registradoPor,
+            registradoEn: _reloj(),
+          ),
+        );
+      } on ErrorLibro catch (e) {
+        throw ErrorFinanzas(e.mensaje);
+      }
+    }
+    _publicar(
+      _d.copiar(
+        movimientos: [..._d.movimientos, ...nuevos],
+        msi: _reemplazar(
+          _d.msi,
+          msi.copiar(activo: false),
+          (x) => x.id == msi.id,
+        ),
+        deudas: deuda == null
+            ? _d.deudas
+            : _reemplazar(
+                _d.deudas,
+                deuda.copiar(activa: false),
+                (x) => x.id == deuda.id,
+              ),
+      ),
+    );
+    return false;
   }
 
   @override
@@ -350,6 +453,28 @@ class RepositorioFinanzasEnMemoria implements RepositorioFinanzas {
     _requiereConexion();
     if (_d.estadosDeCuenta.any((x) => x.id == estado.id)) return;
     _publicar(_d.copiar(estadosDeCuenta: [..._d.estadosDeCuenta, estado]));
+  }
+
+  @override
+  Future<void> agregarVinculosEstadoCuenta(
+    List<VinculoEstadoCuenta> vinculos,
+  ) async {
+    _requiereConexion();
+    final nuevos = [
+      for (final v in vinculos)
+        if (!_d.vinculosEstadoCuenta.any((x) => x.id == v.id)) v,
+    ];
+    if (nuevos.isEmpty) return;
+    _publicar(
+      _d.copiar(vinculosEstadoCuenta: [..._d.vinculosEstadoCuenta, ...nuevos]),
+    );
+  }
+
+  @override
+  Future<void> agregarCorteConciliado(CorteConciliado corte) async {
+    _requiereConexion();
+    if (_d.cortesConciliados.any((x) => x.id == corte.id)) return;
+    _publicar(_d.copiar(cortesConciliados: [..._d.cortesConciliados, corte]));
   }
 
   @override
@@ -440,7 +565,9 @@ class RepositorioFinanzasEnMemoria implements RepositorioFinanzas {
       throw const ErrorFinanzas('No existe ese libro compartido.');
     }
     if (personaId == null || !libro.esAdministrador(personaId!)) {
-      throw const ErrorFinanzas('No tienes permiso para hacer eso en este libro.');
+      throw const ErrorFinanzas(
+        'No tienes permiso para hacer eso en este libro.',
+      );
     }
     return libro;
   }
@@ -511,7 +638,11 @@ class RepositorioFinanzasEnMemoria implements RepositorioFinanzas {
       (l) => l.copiar(
         miembros: [
           ...l.miembros,
-          MiembroLibro(personaId: persona, papel: PapelLibro.miembro, desde: hoy),
+          MiembroLibro(
+            personaId: persona,
+            papel: PapelLibro.miembro,
+            desde: hoy,
+          ),
         ],
       ),
     );
@@ -568,10 +699,12 @@ class RepositorioFinanzasEnMemoria implements RepositorioFinanzas {
       tipo: TipoLibro.representado,
       titularId: titular,
       miembros: [
-        if (yo != null)
-          MiembroLibro(personaId: yo, papel: PapelLibro.albacea),
+        if (yo != null) MiembroLibro(personaId: yo, papel: PapelLibro.albacea),
         if (suplenteId != null)
-          MiembroLibro(personaId: suplenteId, papel: PapelLibro.albaceaSuplente),
+          MiembroLibro(
+            personaId: suplenteId,
+            papel: PapelLibro.albaceaSuplente,
+          ),
       ],
     );
     final (cuentas, parametros) = _arranqueDeLibro(id);
@@ -612,11 +745,15 @@ class RepositorioFinanzasEnMemoria implements RepositorioFinanzas {
       );
     }
     if (personaId == libro.titularId) {
-      throw const ErrorFinanzas('La persona representada no es miembro de su libro.');
+      throw const ErrorFinanzas(
+        'La persona representada no es miembro de su libro.',
+      );
     }
     final hoy = Fecha.deDateTime(_reloj());
     final vigentes = libro.vigentes(hoy);
-    if (vigentes.any((m) => m.papel == papel && adultos.contains(m.personaId))) {
+    if (vigentes.any(
+      (m) => m.papel == papel && adultos.contains(m.personaId),
+    )) {
       throw const ErrorFinanzas(
         'Ese cargo ya lo ocupa alguien: quien lo tiene debe dejarlo primero.',
       );
@@ -748,6 +885,48 @@ class RepositorioFinanzasEnMemoria implements RepositorioFinanzas {
     consultasMaestra.add(libroId);
     _consultas[libroId] = _reloj();
     return true;
+  }
+
+  /// Avisos que la app emitió (para las pruebas): lo mismo que recibiría
+  /// `fin_emitir_aviso`, sin dinero ni texto libre.
+  final List<
+    ({
+      String libroId,
+      String tipo,
+      String? objetoTipo,
+      String? objetoId,
+      String clave,
+    })
+  >
+  avisosEmitidos = [];
+
+  /// Tope de `fin_emitir_aviso` por persona al día (el servidor: 60).
+  int topeAvisosPorDia = 60;
+
+  @override
+  Future<int> emitirAviso({
+    required String libroId,
+    required String tipo,
+    required String? objetoTipo,
+    required String? objetoId,
+    required String clave,
+  }) async {
+    _requiereConexion();
+    if (avisosEmitidos.any((a) => a.clave == clave)) return 0; // idempotente
+    if (avisosEmitidos.length >= topeAvisosPorDia) {
+      throw const ErrorFinanzas(
+        'Se llegó al tope de avisos al día por persona.',
+        topeAlcanzado: true,
+      );
+    }
+    avisosEmitidos.add((
+      libroId: libroId,
+      tipo: tipo,
+      objetoTipo: objetoTipo,
+      objetoId: objetoId,
+      clave: clave,
+    ));
+    return 1;
   }
 
   Future<void> cerrar() => _cambios.close();

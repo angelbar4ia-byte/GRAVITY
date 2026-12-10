@@ -32,8 +32,33 @@ const Map<String, Set<String>> columnasQuePoneElServidor = {
   },
   'fin_estados_cuenta': {'recibido_en'},
   'fin_retiros_ahorro': {'recibido_en'},
+  // Conciliación con el estado de cuenta (migración 20261161, D36): las dos
+  // tablas son solo-agregar y `recibido_en` lo pone el servidor.
+  'fin_vinculos_estado_cuenta': {'recibido_en'},
+  'fin_cortes_conciliados': {'recibido_en'},
   'fin_cierre_abonos': {'diferido'},
   'fin_conciliaciones': {'diferencia'},
+  // Bloque 1 de ampliaciones (migraciones 20261132 y 20261133): la app solo
+  // manda las columnas con GRANT INSERT; el libro, quién actualizó y cuándo los
+  // pone el servidor, y la subcuenta de una referencia solo se fija por
+  // fin_casa_fijar_referencia (RPC).
+  'fin_casa_referencias': {
+    'libro_id',
+    'subcuenta_id',
+    'actualizado_por',
+    'actualizado_en',
+  },
+  'fin_casa_ingresos': {'libro_id', 'actualizado_por', 'actualizado_en'},
+  'fin_casa_subcuentas': {'creada_por', 'creada_en'},
+  // Dispersión de ingresos (migración 20261147): las columnas del reparto de
+  // `fin_parametros` no tienen GRANT de INSERT ni de UPDATE; solo las cambia
+  // `fin_dispersion_parametros_cambiar` (RPC, administrar).
+  'fin_parametros': {
+    'dispersion_modo',
+    'dispersion_desde',
+    'dispersion_parte_libre_pb',
+    'dispersion_tope_ahorro',
+  },
 };
 
 /// [carga] sin las columnas que pone el servidor para [tabla]. Devuelve una
@@ -85,6 +110,10 @@ const Map<String, int> nivelesDeSubidaFinanzas = {
   'fin_bolsas_ahorro': 3,
   'fin_dias_inhabiles': 3,
   'fin_semanas': 3,
+  // Casa (bloque 1): dependen de libros y categorías.
+  'fin_casa_referencias': 3,
+  'fin_casa_ingresos': 3,
+  'fin_casa_subcuentas': 3,
   // Dependen de lo anterior.
   'fin_vigencias_ingreso': 4,
   'fin_partidas_semana': 4,
@@ -94,6 +123,13 @@ const Map<String, int> nivelesDeSubidaFinanzas = {
   'fin_estados_cuenta': 4,
   // El libro de movimientos.
   'fin_movimientos': 5,
+  // Conciliación con el estado de cuenta (migración 20261161): el vínculo
+  // apunta al movimiento (23503 si aún no subió: la cola reintenta y nunca
+  // queda un vínculo sin movimiento) y al corte de la tarjeta; el resumen del
+  // corte exige que el estado de cuenta ya esté en el servidor. Por eso van
+  // después de `fin_estados_cuenta` (4) y de `fin_movimientos` (5).
+  'fin_vinculos_estado_cuenta': 6,
+  'fin_cortes_conciliados': 6,
   // Dependen de movimientos, semanas o partidas.
   'fin_ocurrencias': 6,
   'fin_conciliaciones': 6,
@@ -107,4 +143,46 @@ const Map<String, int> nivelesDeSubidaFinanzas = {
   'fin_cierre_abonos': 7,
   // Marcar la semana cerrada: al final.
   'fin_semanas#actualizar': 8,
+};
+
+// ---------------------------------------------------------------------------
+// Alta con dependencias en un solo registro de la cola (compra a meses, MSI)
+// ---------------------------------------------------------------------------
+
+/// Función del servidor que crea una compra a meses (MSI) **en una sola
+/// transacción** (migración 20261171): `fin_msi_crear(p_cuenta, p_deuda, p_msi,
+/// p_apertura default null)`. Recibe las filas con las mismas claves de columna
+/// que se mandarían a la tabla, con los ids que pone el cliente, y devuelve
+/// `{ya_estaba, msi_id, cuenta_id, deuda_id, apertura_id}`. Es idempotente por
+/// id (`ya_estaba = true` es un éxito) y, si el servidor rechaza la compra (p. ej.
+/// `FN001`, la tarjeta ya no tiene lugar, D36), **deshace todo**: no quedan una
+/// cuenta pasivo ni una deuda huérfanas.
+const String funcionCrearMsi = 'fin_msi_crear';
+
+/// Nombres de los parámetros de [funcionCrearMsi].
+const String parametroMsiCuenta = 'p_cuenta';
+const String parametroMsiDeuda = 'p_deuda';
+const String parametroMsiFicha = 'p_msi';
+const String parametroMsiApertura = 'p_apertura';
+
+/// Clave reservada de la carga de un alta: filas que deben existir **antes** que
+/// la fila principal (para un MSI, su cuenta pasivo y su deuda). Es una lista de
+/// `{'tabla': …, 'fila': {…}}` en el orden en que se crean.
+///
+/// Un registro con esta clave (o con [claveFilasDespues]) sube **de una sola
+/// vez** por [funcionCrearMsi]: cuenta, deuda, ficha y apertura en una
+/// transacción del servidor. Un rechazo propio del servidor (`FN001`) deshace
+/// todo, y el reintento es idempotente por id, así que no hay nada que limpiar.
+const String claveFilasAntes = '_antes';
+
+/// Clave reservada: filas que se crean **después** de la principal (para un MSI,
+/// la apertura de su cuenta). Mismo formato que [claveFilasAntes].
+const String claveFilasDespues = '_despues';
+
+/// Tablas que un alta con dependencias puede crear además de la principal. Lo
+/// demás se rechaza (la carga no puede mandar el registro a cualquier tabla).
+const Set<String> tablasEnAltaConDependencias = {
+  'fin_cuentas',
+  'fin_deudas',
+  'fin_movimientos',
 };

@@ -21,6 +21,11 @@ Map<String, Object?> filaMsi(Msi m, {required String hogarId}) => {
   'monto_total_centavos': m.montoTotal,
   'mensualidades': m.mensualidades,
   'activo': m.activo,
+  // Migración 20261163 (D36): sin estas dos, el servidor toma `manual` y 0
+  // pagadas (lo más estricto) y rechaza con FN001 toda ficha que no quepa en el
+  // límite de su tarjeta, también la de un MSI en curso o importado.
+  'via': m.via.clave,
+  'pagadas_al_crear': m.pagadasAlCrear,
 };
 
 Msi msiDeFila(Map<String, dynamic> f) => Msi(
@@ -35,6 +40,9 @@ Msi msiDeFila(Map<String, dynamic> f) => Msi(
   montoTotal: entero(f['monto_total_centavos']),
   mensualidades: entero(f['mensualidades']),
   activo: booleano(f['activo'], true),
+  // Sin las columnas (servidor anterior a 20261163) se lee lo más estricto.
+  via: ViaMsi.deClave(f['via']),
+  pagadasAlCrear: entero(f['pagadas_al_crear']),
 );
 
 Map<String, Object?> filaEstadoDeCuenta(
@@ -54,8 +62,20 @@ Map<String, Object?> filaEstadoDeCuenta(
   'cargos_centavos': e.cargos,
   'tasa_declarada_pb': e.tasaDeclaradaPb,
   'cat_pb': e.catPb,
-  'via': 'manual',
+  'via': e.via.clave,
   'registrado_en': horaIso(e.registradoEn),
+  // Solo cuando hay límite disponible: un estado sin él se guarda igual que
+  // antes (`limite_disponible_centavos` es de la migración 20261159; `..._origen`
+  // y `rectifica_a`, de la 20261160).
+  if (e.limiteDisponible != null) ...{
+    'limite_disponible_centavos': e.limiteDisponible,
+    'limite_disponible_origen': e.limiteDisponibleOrigen?.clave,
+  },
+  if (e.rectificaA != null) 'rectifica_a': e.rectificaA,
+  // Migración 20261160: el límite de crédito que trae el lector de PDF (o que
+  // una rectificación copia del vigente). Pago mínimo con mensualidades, IVA y
+  // plantilla esperan al lector de PDF (E4): el dominio aún no los tiene.
+  if (e.limiteCredito != null) 'limite_credito_centavos': e.limiteCredito,
 };
 
 EstadoDeCuenta estadoDeCuentaDeFila(Map<String, dynamic> f) => EstadoDeCuenta(
@@ -71,8 +91,102 @@ EstadoDeCuenta estadoDeCuentaDeFila(Map<String, dynamic> f) => EstadoDeCuenta(
   cargos: entero(f['cargos_centavos']),
   tasaDeclaradaPb: enteroONulo(f['tasa_declarada_pb']),
   catPb: enteroONulo(f['cat_pb']),
-  registradoEn: horaDe(f['registrado_en']) ?? DateTime.fromMillisecondsSinceEpoch(0),
+  limiteDisponible: enteroONulo(f['limite_disponible_centavos']),
+  // Sin la columna de origen (aún no existe en el servidor) se lee como
+  // `manual`: es lo que escribe la app.
+  limiteDisponibleOrigen: f['limite_disponible_centavos'] == null
+      ? null
+      : (OrigenLimiteDisponible.deClave(f['limite_disponible_origen']) ??
+            OrigenLimiteDisponible.manual),
+  rectificaA: texto(f['rectifica_a']),
+  via: ViaEstadoCuenta.deClave(f['via']),
+  limiteCredito: enteroONulo(f['limite_credito_centavos']),
+  registradoEn:
+      horaDe(f['registrado_en']) ?? DateTime.fromMillisecondsSinceEpoch(0),
 );
+
+/// Un vínculo del libro con un corte (`fin_vinculos_estado_cuenta`, migración
+/// 20261161). **Sin** importes, comercios, texto ni nombre de archivo
+/// (R19 del lector): solo ids, fecha del corte y resultado. `registrado_por` y
+/// `recibido_en` los pone el servidor.
+///
+/// Un vínculo es **de un movimiento o de una compra a meses (MSI), nunca de
+/// los dos** (migración 20261165, check `fin_vinculos_ec_objeto`): la fila lleva
+/// `movimiento_id` o `msi_id`, y solo uno. `como = 'difiere'` solo con un MSI y
+/// `resultado = 'conciliado'` (check `fin_vinculos_ec_difiere`); la fila que no
+/// lo cumple no se arma.
+Map<String, Object?> filaVinculoEstadoCuenta(
+  VinculoEstadoCuenta v, {
+  required String hogarId,
+}) {
+  if (v.como == ComoVinculo.difiere &&
+      !(v.esDeMsi && v.resultado == ResultadoVinculo.conciliado)) {
+    throw ArgumentError(
+      '«Otro saldo restante» solo vale para una compra a meses conciliada.',
+    );
+  }
+  return {
+    'id': v.id,
+    'hogar_id': hogarId,
+    'libro_id': v.libroId,
+    'deuda_id': v.deudaId,
+    'fecha_corte': fechaIso(v.fechaCorte),
+    if (v.esDeMsi) 'msi_id': v.movimientoId else 'movimiento_id': v.movimientoId,
+    'resultado': v.resultado.clave,
+    'como': v.como.clave,
+    'nota': v.nota,
+    'registrado_en': horaIso(v.registradoEn),
+  };
+}
+
+VinculoEstadoCuenta vinculoEstadoCuentaDeFila(Map<String, dynamic> f) =>
+    VinculoEstadoCuenta(
+      id: '${f['id']}',
+      libroId: '${f['libro_id']}',
+      deudaId: '${f['deuda_id']}',
+      fechaCorte: fechaReq(f['fecha_corte']),
+      // Un vínculo es de un movimiento o de una compra a meses (msi_id).
+      movimientoId: '${f['msi_id'] ?? f['movimiento_id']}',
+      esDeMsi: f['msi_id'] != null,
+      resultado:
+          ResultadoVinculo.deClave(f['resultado']) ?? ResultadoVinculo.enEspera,
+      como: ComoVinculo.deClave(f['como']) ?? ComoVinculo.manual,
+      nota: texto(f['nota']),
+      registradoPor: '${f['registrado_por'] ?? ''}',
+      registradoEn:
+          horaDe(f['registrado_en']) ?? DateTime.fromMillisecondsSinceEpoch(0),
+    );
+
+/// El resumen sin cifras de la conciliación de un corte (`fin_cortes_
+/// conciliados`, migración 20261161).
+Map<String, Object?> filaCorteConciliado(
+  CorteConciliado c, {
+  required String hogarId,
+}) => {
+  'id': c.id,
+  'hogar_id': hogarId,
+  'libro_id': c.libroId,
+  'deuda_id': c.deudaId,
+  'fecha_corte': fechaIso(c.fechaCorte),
+  'via': c.via.clave,
+  'comparables': c.comparables,
+  'lineas_sin_capturar': c.lineasSinCapturar,
+  'registrado_en': horaIso(c.registradoEn),
+};
+
+CorteConciliado corteConciliadoDeFila(Map<String, dynamic> f) =>
+    CorteConciliado(
+      id: '${f['id']}',
+      libroId: '${f['libro_id']}',
+      deudaId: '${f['deuda_id']}',
+      fechaCorte: fechaReq(f['fecha_corte']),
+      via: ViaConciliacion.deClave(f['via']),
+      comparables: entero(f['comparables']),
+      lineasSinCapturar: entero(f['lineas_sin_capturar']),
+      registradoPor: '${f['registrado_por'] ?? ''}',
+      registradoEn:
+          horaDe(f['registrado_en']) ?? DateTime.fromMillisecondsSinceEpoch(0),
+    );
 
 Map<String, Object?> filaBolsa(BolsaAhorro b, {required String hogarId}) => {
   'id': b.id,
@@ -162,5 +276,6 @@ RetiroAhorro retiroDeFila(Map<String, dynamic> f) => RetiroAhorro(
   tipo: enumDe(TipoRetiro.values, f['tipo']),
   motivo: texto(f['motivo']),
   bolsaDestinoId: texto(f['bolsa_destino_id']),
-  registradoEn: horaDe(f['registrado_en']) ?? DateTime.fromMillisecondsSinceEpoch(0),
+  registradoEn:
+      horaDe(f['registrado_en']) ?? DateTime.fromMillisecondsSinceEpoch(0),
 );

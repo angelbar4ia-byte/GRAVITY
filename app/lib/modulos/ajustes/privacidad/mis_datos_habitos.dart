@@ -11,6 +11,8 @@ import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../app/musica/proveedores_musica.dart'
+    show musicaDisponibleProvider;
 import '../../../app/sensibles/puerta_reservada.dart';
 import '../../../app/sensibles/sensibles.dart';
 import '../../../app/sesion_efectiva.dart';
@@ -95,11 +97,16 @@ class MisDatosDeHabitos extends ConsumerWidget {
     );
   }
 
+  /// Un solo PIN (D22, E5 de la Fase 4): la puerta reservada ya lo pidió al
+  /// entrar y se mantiene abierta mientras no pasen 2 minutos sin uso. Mientras
+  /// siga abierta, exportar y borrar no lo piden otra vez; si se cerró (o el
+  /// modo privado la cubrió) se vuelve a pedir.
   static Future<bool> _pedirPin(
     BuildContext context,
     WidgetRef ref,
     String motivo,
   ) async {
+    if (ref.read(reservadoAbiertoProvider)) return true;
     final pin = await showDialog<String>(
       context: context,
       builder: (_) => _DialogoTexto(
@@ -219,6 +226,30 @@ class MisDatosDeHabitos extends ConsumerWidget {
             onPressed: () => Navigator.pop(c, AlcanceDeBorrado.diario),
             child: const Text('Diario y oración'),
           ),
+          SimpleDialogOption(
+            key: const ValueKey('borrar-entrenamiento'),
+            onPressed: () => Navigator.pop(c, AlcanceDeBorrado.entrenamiento),
+            child: const Text('Mi gimnasio (y las molestias de este equipo)'),
+          ),
+          SimpleDialogOption(
+            key: const ValueKey('borrar-bicicleta'),
+            onPressed: () => Navigator.pop(c, AlcanceDeBorrado.bicicleta),
+            child: const Text(
+              'Mi bicicleta (y las rutas y el contacto de este equipo; '
+              'no toca la música)',
+            ),
+          ),
+          // Música (Fase 8, PM-08): solo donde hay música (no en la tablet
+          // pública). Borra únicamente las listas; no toca la bici ni el
+          // gimnasio.
+          if (ref.read(musicaDisponibleProvider))
+            SimpleDialogOption(
+              key: const ValueKey('borrar-musica'),
+              onPressed: () => Navigator.pop(c, AlcanceDeBorrado.musica),
+              child: const Text(
+                'Mis listas de música (no toca la bicicleta ni el gimnasio)',
+              ),
+            ),
           SimpleDialogOption(
             key: const ValueKey('borrar-todo'),
             onPressed: () => Navigator.pop(c, AlcanceDeBorrado.todo),

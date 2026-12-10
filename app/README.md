@@ -91,6 +91,13 @@ Todo pasa por `lib/app/pantallas_externas.dart`: cada función dice en su coment
 - La cola sin conexión solo envía con la sesión de quien registró; lo que el servidor no acepta (p. ej. sin permiso) aparece en un aviso "requiere atención" y en `/pendientes`, para reintentar o descartar (I4).
 - Android no respalda la base local ni las preferencias en la nube ni al pasar de equipo (`allowBackup="false"` y `res/xml/reglas_extraccion_datos.xml`, I9).
 
+### Módulo de Papá y Cuidados: un interruptor (9/dic/2026)
+
+- Papá falleció (7/dic/2026) y el dueño decidió dejar todo lo de Papá fuera del trabajo **sin borrar nada**. Un solo interruptor local por equipo, `modoPapaConectadoProvider` (`lib/nucleo/papa/modo_papa.dart`, `shared_preferences`), **apagado por omisión**. Se enciende en Ajustes › «Módulo de Papá y Cuidados» (solo el dueño, con confirmación).
+- Apagado se oculta: Cuidados completo (pestañas, «Más», rutas, «Mi turno», solicitudes, instrucciones, consentimientos, resumen del día), el menú, las compras y los pagos de Papá en Alimentación, el libro de Papá, su vista temporal (D24) y sus albaceas en Finanzas, «Algo de Cuidados» y el PIN de la cuidadora en la tablet, las herramientas y órdenes de GRAVITY de Cuidados, los recordatorios locales y los avisos push de esos tipos, y lo que «Hoy» diría de Papá. La cuenta de la cuidadora ve «Esta cuenta no está activa por ahora».
+- No cambia permisos ni RLS (la matriz espejo sigue igual) ni toca el servidor: los datos, tablas, migraciones, pruebas y especificaciones siguen. Las funciones puras reciben `papaConectado` (por omisión `true`, lo de siempre); lo real lo pasa el router y los proveedores.
+- Pruebas: `test/nucleo/papa/modo_papa_test.dart` y `test/app/modo_papa_apagado_test.dart`. El arnés (`test/flutter_test_config.dart`) enciende el módulo por omisión para las pruebas anteriores; las nuevas piden `papaConectado: false` (`montarApp`) o `AlmacenModoPapaMemoria(conectado: false)`.
+
 ## Pendientes
 
 - Al entrar, la app lee `personas` (por `usuario_id`) y la membresía vigente en `membresias` (esquema base de `supabase/`). Si cambia el esquema, se ajusta `leerPerfilPorOmision` en `lib/nucleo/sesion/servicio_sesion_supabase.dart`. Propuesta al backend: una función `mi_perfil()` que lo entregue en una sola llamada.

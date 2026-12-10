@@ -10,13 +10,20 @@ import '../modulos/ajustes/pantalla_ajustes.dart';
 import '../modulos/ajustes/secciones_ajustes.dart';
 import '../nucleo/contratos/roles.dart';
 import '../nucleo/contratos/rutas.dart';
+import '../nucleo/papa/modo_papa.dart';
 import '../nucleo/permisos/permisos.dart';
+import 'avisos/con_avisos.dart' show tipoEquipoAvisosProvider;
+import 'bicicleta/rutas_bicicleta.dart';
 import 'cascarones/cascaron.dart';
 import 'dispositivo.dart';
+import 'gimnasio/rutas_gimnasio.dart';
+import 'musica/rutas_musica.dart';
 import 'navegacion.dart';
 import 'pantalla_segura.dart';
 import 'avisos/pantalla_bandeja_avisos.dart';
+import 'pantallas/pantalla_cuenta_inactiva.dart';
 import 'pantallas/pantalla_entrar.dart';
+import 'pantallas/pantalla_invitacion.dart';
 import 'pantallas/pantalla_inicio.dart';
 import 'pantallas/pantalla_mas.dart';
 import 'pantallas/pantalla_proximamente.dart';
@@ -32,9 +39,23 @@ final rutasFinanzasProvider = Provider<List<RouteBase>>(
 );
 
 /// Rutas de Hábitos (agente habitos, `pantallas_externas.dart`).
-final rutasHabitosProvider = Provider<List<RouteBase>>(
-  (ref) => rutasHabitos(),
+final rutasHabitosProvider = Provider<List<RouteBase>>((ref) => rutasHabitos());
+
+/// Rutas de «Mi gimnasio» (Fase 8, G3): cuelgan de Hábitos
+/// (`/habitos/entrenamiento/…`). Las pantallas las pone `pantallaGimnasioProvider`.
+final rutasGimnasioProvider = Provider<List<RouteBase>>(
+  (ref) => rutasGimnasio(),
 );
+
+/// Rutas de «Bicicleta» (Fase 8, B3): cuelgan de Hábitos
+/// (`/habitos/bicicleta/…`). Las pantallas las pone `pantallaBicicletaProvider`.
+final rutasBicicletaProvider = Provider<List<RouteBase>>(
+  (ref) => rutasBicicleta(),
+);
+
+/// Rutas de «Música» (Fase 8, M3): cuelgan de Hábitos (`/habitos/musica…`). Las
+/// pantallas las pone `pantallaMusicaProvider`. La tablet pública no las tiene.
+final rutasMusicaProvider = Provider<List<RouteBase>>((ref) => rutasMusica());
 
 final routerProvider = Provider<GoRouter>((ref) {
   // Cada cambio de rol (entrar, salir, PIN en la tablet) vuelve a evaluar
@@ -42,6 +63,8 @@ final routerProvider = Provider<GoRouter>((ref) {
   final aviso = ValueNotifier<int>(0);
   ref.listen(rolEfectivoProvider, (_, _) => aviso.value++);
   ref.listen(esCuentaMaestraProvider, (_, _) => aviso.value++);
+  // El interruptor de Papá y Cuidados también vuelve a evaluarlas.
+  ref.listen(modoPapaConectadoProvider, (_, _) => aviso.value++);
   final router = GoRouter(
     initialLocation: Rutas.inicio,
     refreshListenable: aviso,
@@ -52,10 +75,16 @@ final routerProvider = Provider<GoRouter>((ref) {
       accion: accionExigida(estado.metadata),
       esMaestra: ref.read(esCuentaMaestraProvider),
       enAccionDeTabletCasa: ref.read(enAccionDeTabletCasaProvider),
+      equipo: ref.read(tipoEquipoAvisosProvider),
+      papaConectado: ref.read(modoPapaConectadoProvider),
     ),
     routes: rutasDeGravity(
       finanzas: ref.read(rutasFinanzasProvider),
-      habitos: ref.read(rutasHabitosProvider),
+      habitos: _conSubmodulos(ref.read(rutasHabitosProvider), [
+        ...ref.read(rutasGimnasioProvider),
+        ...ref.read(rutasBicicletaProvider),
+        ...ref.read(rutasMusicaProvider),
+      ]),
     ),
     errorBuilder: (context, estado) => const _PantallaNoEncontrada(),
   );
@@ -66,17 +95,28 @@ final routerProvider = Provider<GoRouter>((ref) {
   return router;
 });
 
+/// Las rutas de Hábitos con las de «Mi gimnasio», «Bicicleta» y «Música». Si Hábitos no
+/// tiene rutas (el módulo aún no está montado), el módulo sigue en
+/// «Próximamente».
+List<RouteBase> _conSubmodulos(
+  List<RouteBase> habitos,
+  List<RouteBase> submodulos,
+) => habitos.isEmpty ? habitos : [...habitos, ...submodulos];
+
 /// Página sin animación para cambiar de pestaña.
 Page<void> _sinAnimacion(GoRouterState estado, Widget pantalla) =>
     NoTransitionPage<void>(key: estado.pageKey, child: pantalla);
 
-GoRoute _modulo(String ruta, Modulo modulo, {List<RouteBase> rutas = const []}) =>
-    GoRoute(
-      path: ruta,
-      pageBuilder: (context, estado) =>
-          _sinAnimacion(estado, PantallaProximamente.modulo(modulo)),
-      routes: rutas,
-    );
+GoRoute _modulo(
+  String ruta,
+  Modulo modulo, {
+  List<RouteBase> rutas = const [],
+}) => GoRoute(
+  path: ruta,
+  pageBuilder: (context, estado) =>
+      _sinAnimacion(estado, PantallaProximamente.modulo(modulo)),
+  routes: rutas,
+);
 
 /// Monta las rutas que exporta un módulo bajo [base] (p. ej. `/finanzas`).
 ///
@@ -107,9 +147,8 @@ List<RouteBase> montarRutasDeModulo(
     return [
       GoRoute(
         path: base,
-        redirect: (context, estado) => estado.uri.path == base
-            ? '$base/${primera.path}'
-            : null,
+        redirect: (context, estado) =>
+            estado.uri.path == base ? '$base/${primera.path}' : null,
         routes: resto,
       ),
     ];
@@ -120,7 +159,8 @@ List<RouteBase> montarRutasDeModulo(
     GoRoute(
       path: base,
       name: raiz.name,
-      pageBuilder: pageBuilder ??
+      pageBuilder:
+          pageBuilder ??
           (builder == null
               ? null
               : (context, estado) =>
@@ -135,20 +175,10 @@ List<RouteBase> montarRutasDeModulo(
   ];
 }
 
-GoRoute _cuidados(String segmento, String titulo, IconData icono) => GoRoute(
-  path: segmento,
-  pageBuilder: (context, estado) => _sinAnimacion(
-    estado,
-    PantallaProximamente(titulo: titulo, icono: icono, fase: 5),
-  ),
-);
-
 /// Navegador de las pantallas dentro del cascarón. Con él y el navegador raíz
 /// se cierran las hojas y diálogos de una persona al cambiar de persona en la
 /// tablet (revisión de la Fase 0, B2).
-final navegadorCascaronKey = GlobalKey<NavigatorState>(
-  debugLabel: 'cascaron',
-);
+final navegadorCascaronKey = GlobalKey<NavigatorState>(debugLabel: 'cascaron');
 
 /// Cierra todo lo que está encima de las pantallas (hojas, diálogos, menús y
 /// avisos), sin tocar las pantallas mismas.
@@ -169,6 +199,16 @@ List<RouteBase> rutasDeGravity({
     path: Rutas.entrar,
     builder: (context, estado) => const PantallaEntrar(),
   ),
+  GoRoute(
+    path: RutasApp.invitacion,
+    builder: (context, estado) => const PantallaInvitacion(),
+  ),
+  // Con el módulo de Papá y Cuidados desconectado, la cuenta de la cuidadora
+  // no tiene nada que ver: pantalla neutra, sin datos (fuera del cascarón).
+  GoRoute(
+    path: RutasApp.cuentaInactiva,
+    builder: (context, estado) => const PantallaCuentaInactiva(),
+  ),
   ShellRoute(
     navigatorKey: navegadorCascaronKey,
     builder: (context, estado, child) => GuardiaDePantallaSegura(
@@ -181,36 +221,25 @@ List<RouteBase> rutasDeGravity({
         pageBuilder: (context, estado) =>
             _sinAnimacion(estado, const PantallaInicio()),
       ),
-      ...montarRutasDeModulo(
-        Rutas.finanzas,
-        finanzas,
-        modulo: Modulo.finanzas,
-      ),
+      ...montarRutasDeModulo(Rutas.finanzas, finanzas, modulo: Modulo.finanzas),
       if (habitos.isEmpty)
         _modulo(Rutas.habitos, Modulo.habitos)
       else
         ...montarRutasDeModulo(Rutas.habitos, habitos, modulo: Modulo.habitos),
-      GoRoute(
-        path: Rutas.cuidados,
-        pageBuilder: (context, estado) => _sinAnimacion(
-          estado,
-          const PantallaProximamente(
-            titulo: 'Mi turno',
-            icono: Icons.assignment_ind_outlined,
-            fase: 5,
-            detalle:
-                'Entrega de turno, siguiente medicamento, comidas y gastos '
-                'de cuidado.',
-          ),
-        ),
-        routes: [
-          _cuidados('medicamentos', 'Medicamentos', Icons.medication_outlined),
-          _cuidados('comidas', 'Comidas', Icons.restaurant_outlined),
-          _cuidados('bitacora', 'Bitácora', Icons.menu_book_outlined),
-        ],
+      ...montarRutasDeModulo(
+        Rutas.cuidados,
+        rutasCuidados(),
+        modulo: Modulo.cuidados,
       ),
-      _modulo(Rutas.alimentacion, Modulo.alimentacion),
-      _modulo(Rutas.casa, Modulo.casa),
+      ...montarRutasDeModulo(
+        Rutas.alimentacion,
+        rutasAlimentacion(),
+        modulo: Modulo.alimentacion,
+      ),
+      GoRoute(
+        path: Rutas.casa,
+        pageBuilder: (context, estado) => _sinAnimacion(estado, pantallaCasa()),
+      ),
       GoRoute(
         path: RutasApp.pendientes,
         pageBuilder: (context, estado) =>

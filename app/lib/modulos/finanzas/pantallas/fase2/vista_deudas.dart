@@ -17,14 +17,19 @@ import 'package:finanzas_dominio/finanzas_dominio.dart'
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../conciliacion/bloque_conciliacion.dart';
 import '../../../../diseno/diseno.dart';
 import '../../casos_uso/servicio_fase2.dart';
 import '../../estado/proveedores.dart';
 import '../../estado/proveedores_fase2.dart';
+import '../../estado/proveedores_fugas.dart';
+import '../../casos_uso/servicio_fugas.dart' show DeudaConCalidad;
+import '../fugas/vista_calidad_deuda.dart';
 import '../comunes.dart';
 import 'ayuda_fase2.dart';
 import 'dialogos_fase2.dart';
 import 'hoja_pago.dart';
+import 'totales_deudas.dart';
 
 class VistaDeudas extends ConsumerWidget {
   const VistaDeudas({super.key, required this.contexto, this.telefono = false});
@@ -41,11 +46,24 @@ class VistaDeudas extends ConsumerWidget {
     final costo = svc.costoDeDeberDe(c.libroId);
     final ocultos = ref.watch(montosOcultosProvider);
     final hueco = SizedBox(height: ValoresDiseno.de(context).espacio * 2);
+    // Buena o mala (Fase 8, bloque 6): solo quien lleva el libro la ve.
+    final verCalidad = ref.watch(puedeVerFugasProvider);
+    final calidad = verCalidad
+        ? {
+            for (final x in ref.watch(calidadDeudasProvider(c.libroId)))
+              x.deuda.id: x,
+          }
+        : const <String, DeudaConCalidad>{};
+    final resumenMsi = verCalidad
+        ? ref.watch(resumenMsiProvider(c.libroId))
+        : null;
 
     if (resumenes.isEmpty) {
       return ListView(
         padding: const EdgeInsets.all(16),
         children: [
+          // Aunque este libro no tenga deudas, otros que ve la persona sí.
+          TarjetaTotalesDeudas(contexto: c),
           EstadoVacio(
             mensaje: 'Sin deudas registradas.',
             detalle: c.puedeAdministrar
@@ -97,6 +115,8 @@ class VistaDeudas extends ConsumerWidget {
               ],
             ),
           ),
+        TarjetaTotalesDeudas(contexto: c),
+        hueco,
         TarjetaModulo(
           key: const ValueKey('deudas-costo'),
           titulo: 'Cuánto cuesta deber',
@@ -118,6 +138,10 @@ class VistaDeudas extends ConsumerWidget {
                 ),
         ),
         hueco,
+        if (resumenMsi != null && resumenMsi.activos > 0) ...[
+          GadgetMsiIngreso(resumen: resumenMsi),
+          hueco,
+        ],
         if (resumenes.any((r) => (r.saldo ?? 0) > 0)) ...[
           _TarjetaAbonoExtra(contexto: c),
           hueco,
@@ -146,6 +170,7 @@ class VistaDeudas extends ConsumerWidget {
             ocultos: ocultos,
             telefono: telefono,
             interesMensual: costo.mensualDeReferencia[r.deuda.id],
+            calidad: calidad[r.deuda.id],
           ),
           hueco,
         ],
@@ -161,8 +186,10 @@ class _TarjetaDeDeuda extends ConsumerWidget {
     required this.ocultos,
     required this.telefono,
     this.interesMensual,
+    this.calidad,
   });
 
+  final DeudaConCalidad? calidad;
   final ResumenDeuda resumen;
   final ContextoFinanzas contexto;
   final bool ocultos;
@@ -207,6 +234,12 @@ class _TarjetaDeDeuda extends ConsumerWidget {
                 )
               : null,
         ),
+        DatosDeLaDeuda(contexto: c, deuda: d, saldo: resumen.saldo),
+        if (calidad != null)
+          TarjetaCalidadDeuda(item: calidad!, contexto: c, telefono: telefono),
+        if (resumen.tarjeta != null) _DisponibleParaComprar(resumen: resumen),
+        if (resumen.tarjeta != null)
+          BloqueConciliacionTarjeta(deuda: d, telefono: telefono),
         if (resumen.uso != null)
           Padding(
             padding: const EdgeInsets.only(top: 8),
@@ -217,7 +250,9 @@ class _TarjetaDeDeuda extends ConsumerWidget {
               etiqueta: 'Uso del límite',
             ),
           ),
-        if (!telefono && (puedeRegistrar || c.puedeAdministrar))
+        if (puedeRegistrar ||
+            (!telefono && c.puedeAdministrar) ||
+            (!telefono && c.puedeAdministrar && resumen.tarjeta != null))
           Padding(
             padding: const EdgeInsets.only(top: 4),
             child: Wrap(
@@ -226,10 +261,35 @@ class _TarjetaDeDeuda extends ConsumerWidget {
                 if (puedeRegistrar)
                   TextButton(
                     key: ValueKey('pagar-${d.id}'),
+                    // Mismo botón y misma hoja en teléfono y laptop; en el
+                    // teléfono con alto táctil de 48 dp.
+                    style: TextButton.styleFrom(
+                      minimumSize: const Size(48, 48),
+                    ),
                     onPressed: () => mostrarHojaPago(context, deuda: d),
                     child: const Text('Registrar pago'),
                   ),
-                if (c.puedeEscribir &&
+                // El límite solo se edita aquí, en la ficha de la tarjeta.
+                if (!telefono && c.puedeAdministrar && resumen.tarjeta != null)
+                  TextButton(
+                    key: ValueKey('limite-editar-${d.id}'),
+                    onPressed: () => showDialog<void>(
+                      context: context,
+                      builder: (_) => DialogoLimiteTarjeta(
+                        deuda: d,
+                        limiteActual: resumen.tarjeta!.sinLimite
+                            ? null
+                            : resumen.tarjeta!.limite,
+                      ),
+                    ),
+                    child: Text(
+                      resumen.tarjeta!.sinLimite
+                          ? 'Definir límite'
+                          : 'Cambiar límite',
+                    ),
+                  ),
+                if (!telefono &&
+                    c.puedeEscribir &&
                     (d.clase == ClaseDeuda.tarjeta ||
                         d.clase == ClaseDeuda.credito))
                   TextButton(
@@ -244,6 +304,79 @@ class _TarjetaDeDeuda extends ConsumerWidget {
             ),
           ),
       ],
+    );
+  }
+}
+
+/// Lo disponible para comprar con la tarjeta (decisión del 10/dic/2026), o el
+/// aviso de que sin límite definido la app no revisa nada.
+class _DisponibleParaComprar extends StatelessWidget {
+  const _DisponibleParaComprar({required this.resumen});
+
+  final ResumenDeuda resumen;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = resumen.tarjeta!;
+    final v = ValoresDiseno.de(context);
+    final estilo = v.lectura(tamano: 13, color: v.texto);
+    final referencia = t.limiteDisponibleDelEstado;
+    return Padding(
+      padding: EdgeInsets.only(top: v.espacio * 0.5),
+      child: t.sinLimite
+          ? Text(
+              'Sin límite definido: la app no revisa lo disponible. '
+              'Defínelo en la ficha de la tarjeta.',
+              key: ValueKey('disponible-${resumen.deuda.id}'),
+              style: estilo,
+            )
+          : Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Wrap(
+                  key: ValueKey('disponible-${resumen.deuda.id}'),
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  children: [
+                    Text('Disponible para comprar: ', style: estilo),
+                    // Nunca negativo: si se rebasó el límite se ve 0 y el aviso.
+                    Monto(t.disponible ?? 0),
+                  ],
+                ),
+                if (t.estaSobreElLimite)
+                  Wrap(
+                    key: ValueKey('sobre-limite-${resumen.deuda.id}'),
+                    crossAxisAlignment: WrapCrossAlignment.center,
+                    children: [
+                      Text('Tu tarjeta está ', style: estilo),
+                      Monto(t.sobreLimite),
+                      Text(
+                        ' sobre el límite. Las compras nuevas esperan a que '
+                        'tus abonos lo levanten.',
+                        style: estilo,
+                      ),
+                    ],
+                  ),
+                // El límite disponible que imprimió el banco en el último
+                // estado de cuenta: solo referencia, no sustituye al libro.
+                if (referencia != null)
+                  Wrap(
+                    key: ValueKey('referencia-estado-${resumen.deuda.id}'),
+                    crossAxisAlignment: WrapCrossAlignment.center,
+                    children: [
+                      Text(
+                        'Según tu estado de cuenta'
+                        '${t.corteDelEstado == null ? '' : ' (corte ${textoFecha(t.corteDelEstado!)})'}'
+                        ': ',
+                        style: v.lectura(tamano: 12, color: v.textoTenue),
+                      ),
+                      Monto(
+                        referencia < 0 ? 0 : referencia,
+                        estilo: v.numero(tamano: 12, color: v.textoTenue),
+                      ),
+                    ],
+                  ),
+              ],
+            ),
     );
   }
 }

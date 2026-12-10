@@ -9,7 +9,10 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../diseno/diseno.dart';
 import '../estado/proveedores.dart';
+import '../estado/proveedores_dispersion.dart';
+import 'cambiar_reparto.dart';
 import 'comunes.dart';
+import 'dialogo_cambiar_tipo.dart';
 
 IconData iconoDe(TipoMovimiento t) => switch (t) {
   TipoMovimiento.gasto => Icons.shopping_bag_outlined,
@@ -44,7 +47,7 @@ Future<bool> anularConMotivo(
         '$ayudaDelMotivo No se borra: se registra un contraasiento con el '
         'mismo monto y la misma fecha, y queda en la bitácora.',
     textoAccion: 'Anular',
-    minimoVisibles: minimoCaracteresDeMotivo,
+    esMotivo: true,
   );
   if (motivo == null || !context.mounted) return false;
   final ok = await intentar(
@@ -74,14 +77,17 @@ class FilaMovimiento extends ConsumerWidget {
     final m = movimiento;
     final c = contexto;
     final vista = c.datos.vista(c.libroId);
+    final repartos = ref.watch(dispersionesProvider);
     final anulado = vista.estaAnulado(m.id);
     final enCola = c.carga.movimientosEnCola.contains(m.id);
     final v = ValoresDiseno.de(context);
     final detalles = [
       textoFecha(m.fecha),
       if (m.tipo == TipoMovimiento.gasto) vista.cuenta(m.cuentaOrigenId).nombre,
-      if (m.registradoPor != c.personaId) 'por ${c.carga.nombreDe(m.registradoPor)}',
-      if (m.enNombreDe != null) 'en nombre de ${c.carga.nombreDe(m.enNombreDe)}',
+      if (m.registradoPor != c.personaId)
+        'por ${c.carga.nombreDe(m.registradoPor)}',
+      if (m.enNombreDe != null)
+        'en nombre de ${c.carga.nombreDe(m.enNombreDe)}',
       if (anulado) 'Anulado',
       if (enCola) 'Por subir',
     ];
@@ -158,9 +164,29 @@ class FilaMovimiento extends ConsumerWidget {
                     PopupMenuButton<String>(
                       key: ValueKey('movimiento-menu-${m.id}'),
                       tooltip: 'Opciones',
-                      onSelected: (_) => anularConMotivo(context, ref, m),
-                      itemBuilder: (_) => const [
-                        PopupMenuItem(value: 'anular', child: Text('Anular…')),
+                      onSelected: (accion) => switch (accion) {
+                        'tipo' => mostrarDialogoCambiarTipo(
+                          context,
+                          movimientoId: m.id,
+                        ),
+                        'reparto' => abrirCambiarReparto(context, c, m),
+                        _ => anularConMotivo(context, ref, m),
+                      },
+                      itemBuilder: (_) => [
+                        const PopupMenuItem(
+                          value: 'anular',
+                          child: Text('Anular…'),
+                        ),
+                        if (sePuedeCambiarTipo(m, vista, c))
+                          const PopupMenuItem(
+                            value: 'tipo',
+                            child: Text('Cambiar tipo…'),
+                          ),
+                        if (sePuedeCambiarReparto(m, vista, c, repartos))
+                          const PopupMenuItem(
+                            value: 'reparto',
+                            child: Text('Cambiar reparto…'),
+                          ),
                       ],
                     ),
                 ],

@@ -102,6 +102,32 @@ const Set<String> _palabrasSensibles = {
   'notas',
   'pausa',
   'reservado',
+  // Entrenamiento (Fase 8, docs/specs/fase-8-habitos-gimnasio.md, 4.3 y 8.5):
+  // las molestias nunca salen del equipo ni quedan en un historial, y una
+  // orden del gimnasio tampoco se guarda tal cual (es de Hábitos).
+  'entrenamiento',
+  'entrenar',
+  'gimnasio',
+  'molestia',
+  'molestias',
+  'lesion',
+  'lesiones',
+  'dolor',
+  'duele',
+  // Bicicleta (Fase 8, docs/specs/fase-8-habitos-bicicleta.md, 7 y 7.3): una
+  // orden de la bici, de una ruta o de una ubicación tampoco se guarda tal cual
+  // (rutas, coordenadas y contacto nunca salen del equipo).
+  'bici',
+  'bicicleta',
+  'bicicletas',
+  'ciclismo',
+  'ruta',
+  'rutas',
+  'gps',
+  'ubicacion',
+  'coordenadas',
+  'odometro',
+  'kilometraje',
 };
 
 /// Texto que puede guardarse en un historial (el de GRAVITY o cualquier otro)
@@ -125,13 +151,16 @@ final class InterpreteOrdenes {
   /// D16) y, con [esMaestra], no escribe ni administra lo ajeno y, si [rol]
   /// no es el dueño, tampoco abre una hoja de registro (D19). Sin
   /// [dispositivo] no se ofrece nada que dependa del dispositivo. La bandeja
-  /// de solicitudes no es una pantalla de módulo: [puedeVer] no la quita.
+  /// de solicitudes no es una pantalla de módulo: [puedeVer] no la quita. Con
+  /// [papaConectado] `false` (módulo de Papá y Cuidados desconectado) no se
+  /// ofrece ninguna orden de Cuidados ni la bandeja de solicitudes.
   InterpreteOrdenes({
     required this.rol,
     this.dispositivo,
     this.esMaestra = false,
     PuedeVerModulo? puedeVer,
     Set<Modulo>? modulosActivos,
+    bool papaConectado = true,
     List<HerramientaNavegacion>? catalogo,
   }) : _destinos = _armar(
          rol: rol,
@@ -139,6 +168,7 @@ final class InterpreteOrdenes {
          esMaestra: esMaestra,
          puedeVer: puedeVer ?? puedeVerPorDefecto(rol),
          modulosActivos: modulosActivos,
+         papaConectado: papaConectado,
          catalogo: catalogo ?? herramientasNavegacion,
        );
 
@@ -158,6 +188,7 @@ final class InterpreteOrdenes {
     required bool esMaestra,
     required PuedeVerModulo puedeVer,
     required Set<Modulo>? modulosActivos,
+    required bool papaConectado,
     required List<HerramientaNavegacion> catalogo,
   }) {
     final permitidas = RegistroHerramientas(catalogo)
@@ -165,6 +196,7 @@ final class InterpreteOrdenes {
           rol: rol,
           modulosActivos: modulosActivos,
           esMaestra: esMaestra,
+          papaConectado: papaConectado,
         )
         .whereType<HerramientaNavegacion>()
         .where(

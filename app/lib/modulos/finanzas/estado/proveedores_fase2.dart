@@ -12,6 +12,8 @@ import '../../../app/avisos/con_avisos.dart' show servicioAvisosProvider;
 import '../../../nucleo/avisos/aviso.dart';
 import '../../../nucleo/avisos/proveedores_avisos.dart';
 import '../../../nucleo/avisos/recordatorios.dart' as av;
+import '../../../nucleo/conectividad/conectividad.dart' show hayRedProvider;
+import '../../../nucleo/papa/modo_papa.dart';
 import '../casos_uso/servicio_fase2.dart';
 import '../../../diseno/proveedores.dart' show montosOcultosProvider;
 import '../datos/ids.dart';
@@ -24,6 +26,7 @@ import 'proveedores.dart';
 final servicioFase2Provider = Provider<ServicioDeudasAhorro>((ref) {
   return ServicioDeudasAhorro(
     ref.watch(servicioFinanzasProvider),
+    hayRed: () => ref.read(hayRedProvider),
     alRegistrarPago: (objetoId, fecha) {
       try {
         final avisos = ref.read(servicioAvisosProvider);
@@ -105,9 +108,13 @@ class FuenteVencimientosFinanzas implements av.FuenteDeVencimientos {
 /// detalle de la bandeja. El arranque los suma a los `overrides` de Riverpod.
 final List<Override> sobrescriturasAvisosFinanzas = [
   fuenteDeVencimientosProvider.overrideWith(
-    (ref) => FuenteVencimientosFinanzas(
-      () => ref.read(repositorioFinanzasProvider).actual?.datos,
-    ),
+    (ref) => FuenteVencimientosFinanzas(() {
+      final datos = ref.read(repositorioFinanzasProvider).actual?.datos;
+      // Con el módulo de Papá y Cuidados desconectado no se programan
+      // recordatorios de los pagos del libro de Papá.
+      if (datos == null || ref.read(modoPapaConectadoProvider)) return datos;
+      return datosSinLibroDePapa(datos);
+    }),
   ),
   detalleDeAvisoProvider.overrideWithValue(
     (BuildContext context, Object aviso) =>
@@ -156,7 +163,11 @@ final consultaLocalFinanzasProvider =
             for (final r in svc.deudas(c.libroId)) {
               final p = proximoPagoDe(c.datos, r.deuda, c.hoy);
               if (p != null) {
-                pagos.add((nombre: r.deuda.titulo, fecha: p.fecha, monto: p.monto));
+                pagos.add((
+                  nombre: r.deuda.titulo,
+                  fecha: p.fecha,
+                  monto: p.monto,
+                ));
               }
             }
             if (pagos.isEmpty) return 'No tienes pagos próximos registrados.';

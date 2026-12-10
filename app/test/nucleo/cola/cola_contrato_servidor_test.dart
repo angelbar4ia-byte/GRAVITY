@@ -11,7 +11,9 @@
 //   antes que su conciliación; el cierre (con sus partidas y abonos) antes de
 //   marcar la semana cerrada.
 // - La carga nunca lleva columnas que pone el servidor.
+import 'package:finanzas_dominio/finanzas_dominio.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:gravity/modulos/finanzas/datos/filas_fase2.dart';
 import 'package:gravity/nucleo/base_local/base_local.dart';
 import 'package:gravity/nucleo/cola/cola_sin_conexion.dart';
 import 'package:gravity/nucleo/cola/contrato_servidor.dart';
@@ -28,6 +30,9 @@ const _tablas = {
   'finanzas.cierre_partida': 'fin_cierre_partidas',
   'finanzas.cierre_abono': 'fin_cierre_abonos',
   'finanzas.importacion': 'fin_importaciones',
+  // Hoy la ficha del MSI se guarda directo (necesita señal); la cola, si algún
+  // día la sube, ya la trata igual que a un movimiento (spec 13.8, punto 4).
+  'finanzas.msi': 'fin_msi',
 };
 const _actualizaciones = {'finanzas.semana_cerrada': 'fin_semanas'};
 
@@ -48,10 +53,11 @@ Map<String, Object?> mov(
   String destino = 'c2',
   int monto = 18500,
   String? anulaA,
+  String? tipo,
 }) => {
   'id': id,
   'hogar_id': 'h1',
-  'tipo': anulaA == null ? 'gasto' : 'anulacion',
+  'tipo': tipo ?? (anulaA == null ? 'gasto' : 'anulacion'),
   'fecha': '2026-10-22',
   'registrado_en': '2026-10-22T14:00:00.000Z',
   'cuenta_origen_id': origen,
@@ -258,6 +264,518 @@ void main() {
       },
     );
   });
+
+  group('FN001: compra que excede el límite de la tarjeta (D36)', () {
+    // c1 es la tarjeta (origen de la compra); c2 es el comercio/destino.
+    // Un abono sale de c3 (banco) hacia la tarjeta c1.
+    void sembrarConTarjeta(int disponible) {
+      servidor
+        ..sembrar('fin_cuentas', cuenta('c1'))
+        ..sembrar('fin_cuentas', cuenta('c2'))
+        ..sembrar('fin_cuentas', cuenta('c3'))
+        ..disponiblePorTarjeta['c1'] = disponible;
+    }
+
+    Map<String, Object?> abono(String id, int monto) =>
+        mov(id, origen: 'c3', destino: 'c1', monto: monto, tipo: 'pago');
+
+    test(
+      'se reintenta como dependencia: no es rechazo y la ronda sigue',
+      () async {
+        sembrarConTarjeta(10000);
+        await poner('finanzas.movimiento', mov('m1', monto: 18500)); // excede
+        await poner('finanzas.importacion', importacion('i1')); // no depende
+
+        final r = await cola.procesar();
+        expect((r.enviados, r.reintentos, r.rechazados), (1, 1, 0));
+        expect(servidor.idsDe('fin_importaciones'), ['i1']);
+        expect(servidor.idsDe('fin_movimientos'), isEmpty);
+
+        final m1 = await registro('m1');
+        expect(m1.estado, EstadoPendiente.pendiente);
+        expect(m1.intentos, 1);
+        expect(m1.siguienteIntento, ahora.add(const Duration(seconds: 5)));
+        expect(await cola.requierenAtencion(), isEmpty);
+        // Lo guardado para mostrar no es el texto crudo del servidor.
+        expect(m1.ultimoError, motivoLimiteTarjetaExcedido);
+        expect(m1.ultimoError, isNot(contains('FN001')));
+        expect(m1.ultimoError, isNot(contains('limite_tarjeta_excedido')));
+      },
+    );
+
+    test('tras un abono que sube lo disponible, la compra pasa', () async {
+      sembrarConTarjeta(10000);
+      await poner('finanzas.movimiento', mov('m1', monto: 18500));
+      await cola.procesar();
+      expect((await registro('m1')).estado, EstadoPendiente.pendiente);
+
+      // El abono llega después (de otro dispositivo o encolado más tarde).
+      await poner('finanzas.movimiento', abono('a1', 10000));
+      ahora = ahora.add(const Duration(seconds: 5));
+      // Misma ronda: la compra (creada antes) se reintenta primero y aún no
+      // cabe; el abono sube y deja lugar.
+      final r = await cola.procesar();
+      expect((r.enviados, r.reintentos, r.rechazados), (1, 1, 0));
+      expect(servidor.idsDe('fin_movimientos'), ['a1']);
+      expect((await registro('m1')).intentos, 2);
+
+      ahora = ahora.add(const Duration(seconds: 10));
+      expect((await cola.procesar()).enviados, 1);
+      expect(servidor.idsDe('fin_movimientos'), containsAll(['m1', 'a1']));
+      expect(servidor.idsDe('fin_movimientos'), hasLength(2));
+      expect((await registro('m1')).estado, EstadoPendiente.enviado);
+      expect((await registro('m1')).ultimoError, isNull);
+      expect(await cola.requierenAtencion(), isEmpty);
+    });
+
+    // CAMBIO DE COMPORTAMIENTO (decisión del dueño, 10/dic/2026): antes `FN001`
+    // compartía el límite de las demás dependencias
+    // (`intentosMaximosPorDependencia`: 100 intentos, unos dos días). Ahora pasa
+    // a «Por revisar» a las 24 horas aproximadamente, con límite propio. Las dos
+    // pruebas que fijaban lo anterior («agota los intentos» con
+    // `intentosMaximosPorDependencia: 3` y «con límite por omisión sigue en la
+    // cola» tras 25 h) se reemplazan por estas, con el reloj simulado.
+
+    /// Reintenta la compra `m1` cada vez que le toca (siguiendo su
+    /// `siguienteIntento`, como lo haría el temporizador de la app) hasta que
+    /// deja de estar pendiente. Devuelve el tiempo transcurrido desde el primer
+    /// intento y el registro final.
+    Future<({Duration transcurrido, RegistroPendiente fin})> hastaQueSeResuelva(
+      ColaSinConexion c, {
+      int maximoDeRondas = 500,
+    }) async {
+      final inicio = ahora;
+      for (var ronda = 0; ronda < maximoDeRondas; ronda++) {
+        await c.procesar();
+        final r = await registro('m1');
+        if (r.estado != EstadoPendiente.pendiente) {
+          return (transcurrido: ahora.difference(inicio), fin: r);
+        }
+        ahora = r.siguienteIntento!;
+      }
+      throw StateError('No se resolvió en $maximoDeRondas rondas');
+    }
+
+    test('pasa a Por revisar a las ~24 h (57 intentos con la espera por '
+        'omisión), con su motivo y sin perderse ni duplicarse', () async {
+      sembrarConTarjeta(10000);
+      await poner('finanzas.movimiento', mov('m1', monto: 18500));
+
+      // A las 23 h 42 min 35 s (intento 56) todavía sigue en la cola.
+      final inicio = ahora;
+      for (var i = 0; i < 56; i++) {
+        await cola.procesar();
+        final r = await registro('m1');
+        expect(r.estado, EstadoPendiente.pendiente, reason: 'intento ${i + 1}');
+        expect(r.intentos, i + 1);
+        ahora = r.siguienteIntento!;
+      }
+      expect(
+        ahora.difference(inicio),
+        const Duration(hours: 23, minutes: 42, seconds: 35) +
+            const Duration(minutes: 30), // el 57.º intento
+        reason: 'el intento 57 le toca 24 h 12 min 35 s después del primero',
+      );
+      expect(await cola.requierenAtencion(), isEmpty);
+
+      // El intento 57 (24 h 12 min 35 s después del primero) lo manda a revisar.
+      await cola.procesar();
+      final fin = await registro('m1');
+      expect(fin.estado, EstadoPendiente.rechazado);
+      expect(fin.intentos, 57);
+      expect(
+        ahora.difference(inicio),
+        const Duration(hours: 24, minutes: 12, seconds: 35),
+      );
+      expect(fin.ultimoError, motivoLimiteTarjetaExcedido);
+      expect(fin.ultimoError, isNot(contains('Falló')));
+      expect(fin.ultimoError, isNot(contains('FN001')));
+      expect(fin.ultimoError, isNot(contains('limite_tarjeta_excedido')));
+      expect(await cola.requierenAtencion(), hasLength(1));
+      // No se perdió (sigue en la base local) ni subió al servidor.
+      expect(await cola.registros(), hasLength(1));
+      expect(servidor.idsDe('fin_movimientos'), isEmpty);
+
+      // No se reintenta solo: ninguna petición más.
+      final antes = servidor.peticiones.length;
+      ahora = ahora.add(const Duration(days: 1));
+      await cola.procesar();
+      expect(servidor.peticiones, hasLength(antes));
+    });
+
+    test(
+      'el plazo es de 24 h y no de las 25 h ni de los dos días de antes',
+      () async {
+        sembrarConTarjeta(10000);
+        await poner('finanzas.movimiento', mov('m1', monto: 18500));
+        final r = await hastaQueSeResuelva(cola);
+        expect(r.fin.estado, EstadoPendiente.rechazado);
+        expect(
+          r.transcurrido,
+          greaterThanOrEqualTo(plazoLimiteTarjetaExcedido),
+        );
+        // Como mucho, una espera máxima (30 min) por encima de las 24 h.
+        expect(
+          r.transcurrido,
+          lessThanOrEqualTo(
+            plazoLimiteTarjetaExcedido +
+                const PoliticaReintentos().esperaMaxima,
+          ),
+        );
+      },
+    );
+
+    test('un abono que sube antes de las 24 h salva la compra', () async {
+      sembrarConTarjeta(10000);
+      await poner('finanzas.movimiento', mov('m1', monto: 18500));
+      // Pasan unas 20 horas rechazada por el límite.
+      final inicio = ahora;
+      while (ahora.difference(inicio) < const Duration(hours: 20)) {
+        await cola.procesar();
+        ahora = (await registro('m1')).siguienteIntento!;
+      }
+      expect((await registro('m1')).estado, EstadoPendiente.pendiente);
+      // Llega el abono (otro dispositivo): sube el disponible.
+      servidor.disponiblePorTarjeta['c1'] = 20000;
+      await cola.procesar();
+      expect((await registro('m1')).estado, EstadoPendiente.enviado);
+      expect(servidor.idsDe('fin_movimientos'), ['m1']);
+      expect(await cola.requierenAtencion(), isEmpty);
+    });
+
+    test('el límite de FN001 es propio: intentosMaximosPorDependencia no lo '
+        'acorta ni lo alarga', () async {
+      sembrarConTarjeta(10000);
+      final conTope = colaCon(
+        enviadorNormal(),
+        intentosMaximosPorDependencia: 3,
+      );
+      await conTope.encolar(
+        tipo: 'finanzas.movimiento',
+        carga: mov('m1', monto: 18500),
+        id: 'm1',
+      );
+      for (var i = 0; i < 10; i++) {
+        await conTope.procesar();
+        ahora = (await registro('m1')).siguienteIntento!;
+      }
+      final r = await registro('m1');
+      expect(r.estado, EstadoPendiente.pendiente);
+      expect(r.intentos, 10);
+    });
+
+    test(
+      'las demás dependencias (23503) siguen con intentosMaximosPorDependencia '
+      'aunque haya una compra rechazada por el límite',
+      () async {
+        sembrarConTarjeta(10000);
+        final conTope = colaCon(
+          enviadorNormal(),
+          intentosMaximosPorDependencia: 3,
+        );
+        // m1: FN001 (cuentas c1 y c2 existen, excede el disponible).
+        await conTope.encolar(
+          tipo: 'finanzas.movimiento',
+          carga: mov('m1', monto: 18500),
+          id: 'm1',
+        );
+        // m2: 23503 (su cuenta de origen no existe en el servidor).
+        await conTope.encolar(
+          tipo: 'finanzas.movimiento',
+          carga: mov('m2', origen: 'no-existe', destino: 'c2'),
+          id: 'm2',
+        );
+        for (var i = 0; i < 3; i++) {
+          await conTope.procesar();
+          ahora = ahora.add(const Duration(hours: 1));
+        }
+        final m1 = (await conTope.registros()).singleWhere((r) => r.id == 'm1');
+        final m2 = (await conTope.registros()).singleWhere((r) => r.id == 'm2');
+        expect(m1.estado, EstadoPendiente.pendiente, reason: 'FN001: ~24 h');
+        expect(
+          m2.estado,
+          EstadoPendiente.rechazado,
+          reason: '23503: 3 intentos',
+        );
+        expect(
+          m2.ultimoError,
+          allOf(contains('Falló 3 veces'), contains('23503')),
+        );
+      },
+    );
+
+    test(
+      'el plazo sigue la política de espera de la cola (no un número fijo)',
+      () async {
+        sembrarConTarjeta(10000);
+        // Espera de 1 hora fija: 24 h = 25 intentos (el 25.º llega a las 24 h).
+        final fija = ColaSinConexion(
+          base: base,
+          enviador: enviadorNormal(),
+          reloj: () => ahora,
+          politica: const PoliticaReintentos(
+            esperaInicial: Duration(hours: 1),
+            factor: 1,
+            esperaMaxima: Duration(hours: 1),
+          ),
+        );
+        await fija.encolar(
+          tipo: 'finanzas.movimiento',
+          carga: mov('m1', monto: 18500),
+          id: 'm1',
+        );
+        final r = await hastaQueSeResuelva(fija);
+        expect(r.fin.estado, EstadoPendiente.rechazado);
+        expect(r.fin.intentos, 25);
+        expect(r.transcurrido, const Duration(hours: 24));
+      },
+    );
+
+    test('un reenvío tras una respuesta perdida no duplica ni se reevalúa '
+        'contra su propio monto', () async {
+      sembrarConTarjeta(10000);
+      await poner('finanzas.movimiento', mov('m1', monto: 10000)); // cabe justo
+      servidor.perderRespuestas = 1; // guardó, pero el cliente no lo supo
+      await cola.procesar();
+      expect((await registro('m1')).estado, EstadoPendiente.pendiente);
+      expect(servidor.idsDe('fin_movimientos'), ['m1']);
+
+      ahora = ahora.add(const Duration(hours: 1));
+      final r = await cola.procesar();
+      expect((r.enviados, r.rechazados), (1, 0));
+      expect(servidor.idsDe('fin_movimientos'), ['m1']); // una sola fila
+      expect((await registro('m1')).estado, EstadoPendiente.enviado);
+      expect(servidor.disponiblePorTarjeta['c1'], 0); // consumió una vez
+    });
+
+    test('FN001 forzado por el servidor tampoco detiene al resto', () async {
+      sembrarCuentas();
+      servidor.fallar(
+        'fin_movimientos',
+        const ErrorForzado('FN001', 'limite_tarjeta_excedido'),
+      );
+      await poner('finanzas.movimiento', mov('m1'));
+      await poner('finanzas.movimiento', mov('m2'));
+      final r = await cola.procesar();
+      expect((r.enviados, r.reintentos, r.rechazados), (1, 1, 0));
+      expect(servidor.idsDe('fin_movimientos'), ['m2']);
+      expect((await registro('m1')).estado, EstadoPendiente.pendiente);
+    });
+
+    test(
+      'el enviador lanza FaltaDependenciaEnvio con motivo legible',
+      () async {
+        sembrarCuentas();
+        servidor.fallar(
+          'fin_movimientos',
+          const ErrorForzado('FN001', 'limite_tarjeta_excedido'),
+        );
+        await expectLater(
+          enviadorNormal().enviar(
+            PeticionEnvio(
+              id: 'm1',
+              tipo: 'finanzas.movimiento',
+              carga: mov('m1'),
+              creadoEn: ahora,
+              intento: 1,
+            ),
+          ),
+          throwsA(
+            isA<FaltaDependenciaEnvio>()
+                .having((e) => e.motivo, 'motivo', motivoLimiteTarjetaExcedido)
+                .having((e) => e.motivoLegible, 'motivoLegible', isTrue),
+          ),
+        );
+      },
+    );
+
+    test('el enviador de un MSI completo lanza FaltaDependenciaEnvio con el '
+        'mismo motivo legible cuando fin_msi_crear da FN001', () async {
+      servidor.fallar(
+        'fin_msi_crear',
+        const ErrorForzado('FN001', 'limite_tarjeta_excedido'),
+      );
+      await expectLater(
+        enviadorNormal().enviar(
+          PeticionEnvio(
+            id: 'msi1',
+            tipo: 'finanzas.msi',
+            carga: {
+              'hogar_id': 'h1',
+              'libro_id': 'l1',
+              'deuda_id': 'd-msi1',
+              'cuenta_pasivo_id': 'cp-msi1',
+              claveFilasAntes: [
+                {
+                  'tabla': 'fin_cuentas',
+                  'fila': {'id': 'cp-msi1', 'hogar_id': 'h1'},
+                },
+                {
+                  'tabla': 'fin_deudas',
+                  'fila': {'id': 'd-msi1', 'hogar_id': 'h1'},
+                },
+              ],
+            },
+            creadoEn: ahora,
+            intento: 1,
+          ),
+        ),
+        throwsA(
+          isA<FaltaDependenciaEnvio>()
+              .having((e) => e.motivo, 'motivo', motivoLimiteTarjetaExcedido)
+              .having((e) => e.motivoLegible, 'motivoLegible', isTrue)
+              .having(
+                (e) => e.plazoMaximo,
+                'plazo',
+                plazoLimiteTarjetaExcedido,
+              ),
+        ),
+      );
+      expect(servidor.peticiones.map((p) => p.tabla), ['fin_msi_crear']);
+    });
+
+    test(
+      'el resto de la clasificación no cambia (400/42P10, 23514…)',
+      () async {
+        sembrarCuentas();
+        for (final codigo in ['42P10', '23514', '22023', '42501']) {
+          servidor.fallar(
+            'fin_movimientos',
+            ErrorForzado(codigo, 'texto del servidor'),
+          );
+        }
+        for (final id in ['m1', 'm2', 'm3', 'm4']) {
+          await poner('finanzas.movimiento', mov(id));
+        }
+        final r = await cola.procesar();
+        expect((r.enviados, r.reintentos, r.rechazados), (0, 0, 4));
+        for (final id in ['m1', 'm2', 'm3', 'm4']) {
+          final m = await registro(id);
+          expect(m.estado, EstadoPendiente.rechazado);
+          expect(m.ultimoError, isNot(motivoLimiteTarjetaExcedido));
+        }
+        expect(clasificarErrorPostgrest('42P10'), ResultadoEnvio.rechazado);
+      },
+    );
+  });
+
+  group(
+    'FN001: ficha de un MSI nuevo que no cabe en la tarjeta (D36, CE41)',
+    () {
+      Msi msi({
+        String id = 'msi1',
+        int total = 600000,
+        ViaMsi via = ViaMsi.manual,
+        int pagadas = 0,
+      }) => Msi(
+        id: id,
+        libroId: 'l1',
+        deudaId: 'd-$id',
+        tarjetaDeudaId: 'tarjeta1',
+        cuentaPasivoId: 'cp-$id',
+        fechaCompra: Fecha(2026, 10, 1),
+        montoTotal: total,
+        mensualidades: 12,
+        via: via,
+        pagadasAlCrear: pagadas,
+      );
+
+      Future<void> ponerMsi(Msi m) =>
+          poner('finanzas.msi', filaMsi(m, hogarId: 'h1'));
+
+      test('se reintenta como dependencia con el motivo legible, sin detener '
+          'la ronda', () async {
+        servidor.disponiblePorTarjetaDeuda['tarjeta1'] = 100000;
+        await ponerMsi(msi());
+        await poner('finanzas.importacion', importacion('i1'));
+        final r = await cola.procesar();
+        expect((r.enviados, r.reintentos, r.rechazados), (1, 1, 0));
+        expect(servidor.idsDe('fin_msi'), isEmpty);
+        final m = await registro('msi1');
+        expect(m.estado, EstadoPendiente.pendiente);
+        expect(m.ultimoError, motivoLimiteTarjetaExcedido);
+        expect(m.ultimoError, isNot(contains('FN001')));
+        expect(await cola.requierenAtencion(), isEmpty);
+      });
+
+      test('pasa a Por revisar a las ~24 h (57 intentos), igual que un '
+          'movimiento', () async {
+        servidor.disponiblePorTarjetaDeuda['tarjeta1'] = 100000;
+        await ponerMsi(msi());
+        final inicio = ahora;
+        for (var i = 0; i < 56; i++) {
+          await cola.procesar();
+          final r = await registro('msi1');
+          expect(
+            r.estado,
+            EstadoPendiente.pendiente,
+            reason: 'intento ${i + 1}',
+          );
+          ahora = r.siguienteIntento!;
+        }
+        await cola.procesar();
+        final fin = await registro('msi1');
+        expect(fin.estado, EstadoPendiente.rechazado);
+        expect(fin.intentos, 57);
+        expect(
+          ahora.difference(inicio),
+          const Duration(hours: 24, minutes: 12, seconds: 35),
+        );
+        expect(fin.ultimoError, motivoLimiteTarjetaExcedido);
+        expect(servidor.idsDe('fin_msi'), isEmpty);
+      });
+
+      test('un MSI importado o en curso pasa aunque no quepa; sin las dos '
+          'columnas el servidor lo rechaza (lo más estricto)', () async {
+        servidor.disponiblePorTarjetaDeuda['tarjeta1'] = 100000;
+        await ponerMsi(msi(id: 'a', via: ViaMsi.importacion));
+        await ponerMsi(msi(id: 'b', pagadas: 3));
+        // La fila sin `via` ni `pagadas_al_crear` (la app anterior a 20261163).
+        final vieja =
+            filaMsi(
+                msi(id: 'c', via: ViaMsi.importacion),
+                hogarId: 'h1',
+              )
+              ..remove('via')
+              ..remove('pagadas_al_crear');
+        await poner('finanzas.msi', vieja);
+        final r = await cola.procesar();
+        expect((r.enviados, r.reintentos, r.rechazados), (2, 1, 0));
+        expect(servidor.idsDe('fin_msi'), unorderedEquals(['a', 'b']));
+        expect((await registro('c')).estado, EstadoPendiente.pendiente);
+      });
+
+      test('un MSI que cabe justo pasa; con un abono posterior pasa el que '
+          'no cabía', () async {
+        servidor.disponiblePorTarjetaDeuda['tarjeta1'] = 600000;
+        await ponerMsi(msi());
+        expect((await cola.procesar()).enviados, 1);
+        expect(servidor.idsDe('fin_msi'), ['msi1']);
+
+        await ponerMsi(msi(id: 'msi2'));
+        await cola.procesar();
+        expect((await registro('msi2')).estado, EstadoPendiente.pendiente);
+        servidor.disponiblePorTarjetaDeuda['tarjeta1'] =
+            600000; // llegó un abono
+        ahora = ahora.add(const Duration(hours: 1));
+        await cola.procesar();
+        expect((await registro('msi2')).estado, EstadoPendiente.enviado);
+      });
+
+      test('la fila del MSI no lleva columnas del servidor y cabe en el '
+          'contrato', () {
+        final fila = filaMsi(msi(), hogarId: 'h1');
+        expect(
+          fila.keys.where(
+            (c) => (columnasQuePoneElServidor['fin_msi'] ?? {}).contains(c),
+          ),
+          isEmpty,
+        );
+        expect(fila['via'], 'manual');
+        expect(fila['pagadas_al_crear'], 0);
+      });
+    },
+  );
 
   group('23505: mismo id', () {
     test(

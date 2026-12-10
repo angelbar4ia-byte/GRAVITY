@@ -8,6 +8,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../nucleo/contratos/roles.dart';
+import '../../nucleo/papa/modo_papa.dart';
 import '../../nucleo/permisos/permisos.dart';
 import '../../nucleo/sesion/proveedores_sesion.dart';
 import '../../nucleo/tablet/controlador_tablet.dart';
@@ -17,25 +18,48 @@ import 'dialogo_agregar_persona.dart';
 import 'dialogo_pin.dart';
 import 'registro_tablet_casa.dart';
 
-/// Tarjetas de cada contexto (se llenan conforme entran los módulos).
+/// Tarjetas de cada contexto. Lo que la cuenta Casa todavía no puede mostrar
+/// (D3, D23: sin dinero, sin datos clínicos, sin Alimentación) lo dice así, sin
+/// prometer una fase. Hábitos es personal: se abre con nombre y PIN.
+/// Título de la tarjeta de Cuidados del contexto general (se oculta con el
+/// módulo de Papá y Cuidados desconectado).
+const String tarjetaTurnoDeCuidados = 'Turno de cuidados';
+
 const Map<String, List<(String, String)>> tarjetasPorContexto = {
   'general': [
-    ('Hoy en la casa', 'Lo del día de la casa; se llena con cada módulo.'),
+    ('Hoy en la casa', 'Aún no hay nada del día de la casa por mostrar.'),
     ('Avisos', 'Sin avisos por ahora.'),
-    (
-      'Turno de cuidados',
-      'Recordatorios genéricos, sin nombres ni medicamentos (Fase 5).',
-    ),
+    (tarjetaTurnoDeCuidados, 'Entra con tu PIN para ver tu turno.'),
   ],
   'cocina': [
-    ('Receta paso a paso', 'Con letra enorme y voz (Fase 7).'),
-    ('Lista de compras', 'Llega con Alimentación (Fase 7).'),
+    (
+      'Receta paso a paso',
+      'Todavía no se muestra en la tablet de la casa; búscala en Alimentación '
+          'con tu PIN.',
+    ),
+    (
+      'Lista de compras',
+      'Todavía no se muestra en la tablet de la casa; se usa en Alimentación '
+          'desde el teléfono.',
+    ),
   ],
+  // Mi gimnasio (Fase 8, PG-17): con nombre y PIN, cada persona abre su
+  // Entrenamiento de hoy y su sesión; la sesión retiene la tablet 10 minutos
+  // desde el último toque. Las molestias nunca están aquí.
   'gimnasio': [
-    ('Serie y descanso', 'Llega con Hábitos (Fase 3).'),
+    (
+      'Serie y descanso',
+      'Elige tu nombre y escribe tu PIN para abrir tu entrenamiento de hoy. '
+          'Aquí ves tu serie y tu descanso; las molestias están solo en tu '
+          'teléfono y aquí no se tienen en cuenta.',
+    ),
   ],
   'cuidados': [
-    ('Recordatorios del turno', 'Genéricos, sin datos clínicos (Fase 5).'),
+    (
+      'Recordatorios del turno',
+      'Todavía no se muestran aquí; sin nombres ni medicamentos cuando '
+          'lleguen.',
+    ),
     ('Mi turno', 'La cuidadora entra con su PIN para ver su turno.'),
   ],
 };
@@ -53,8 +77,13 @@ class PantallaModoCasa extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final estado = ref.watch(controladorTabletProvider);
+    final papa = ref.watch(modoPapaConectadoProvider);
     final tema = Theme.of(context);
-    final contexto = estado.configuracion.contexto;
+    // Con el módulo de Papá y Cuidados desconectado no hay contexto de
+    // Cuidados: si era el elegido, se muestra el general.
+    final contexto = !papa && estado.configuracion.contexto == 'cuidados'
+        ? 'general'
+        : estado.configuracion.contexto;
     return Scaffold(
       body: SafeArea(
         child: Padding(
@@ -72,7 +101,10 @@ class PantallaModoCasa extends ConsumerWidget {
                     child: Wrap(
                       alignment: WrapAlignment.end,
                       children: [
-                        for (final modulo in modulosNavegables(Rol.casa))
+                        for (final modulo in modulosNavegables(
+                          Rol.casa,
+                          papaConectado: papa,
+                        ))
                           TextButton.icon(
                             onPressed: () => context.go(rutaDeModulo(modulo)),
                             icon: Icon(iconoDeModulo(modulo)),
@@ -84,14 +116,20 @@ class PantallaModoCasa extends ConsumerWidget {
                 ],
               ),
               const SizedBox(height: 16),
-              _SelectorContexto(actual: contexto),
+              _SelectorContexto(actual: contexto, papa: papa),
               const SizedBox(height: 16),
               Expanded(
                 child: LayoutBuilder(
                   builder: (context, limites) {
                     final horizontal = limites.maxWidth > limites.maxHeight;
-                    final contenido = _ContenidoContexto(contexto: contexto);
-                    final personas = _SelectorPersona(estado: estado);
+                    final contenido = _ContenidoContexto(
+                      contexto: contexto,
+                      papa: papa,
+                    );
+                    final personas = _SelectorPersona(
+                      estado: estado,
+                      papa: papa,
+                    );
                     return horizontal
                         ? Row(
                             crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -120,16 +158,10 @@ class PantallaModoCasa extends ConsumerWidget {
                   children: [
                     Expanded(
                       child: FilledButton.tonalIcon(
-                        onPressed: () =>
-                            ScaffoldMessenger.of(context).showSnackBar(
-                              const SnackBar(
-                                content: Text(
-                                  'Hablar con GRAVITY llega en la Fase 6.',
-                                ),
-                              ),
-                            ),
-                        icon: const Icon(Icons.mic_none),
-                        label: const Text('Mantén para hablar'),
+                        key: const ValueKey('escribir-a-gravity'),
+                        onPressed: () => escribirAGravityEnTabletCasa(context),
+                        icon: const Icon(Icons.chat_bubble_outline),
+                        label: const Text('Escribir a GRAVITY'),
                       ),
                     ),
                     const SizedBox(width: 12),
@@ -151,9 +183,10 @@ class PantallaModoCasa extends ConsumerWidget {
 }
 
 class _SelectorContexto extends ConsumerWidget {
-  const _SelectorContexto({required this.actual});
+  const _SelectorContexto({required this.actual, required this.papa});
 
   final String actual;
+  final bool papa;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) => Wrap(
@@ -161,22 +194,24 @@ class _SelectorContexto extends ConsumerWidget {
     runSpacing: 8,
     children: [
       for (final contexto in contextosCasa)
-        ChoiceChip(
-          avatar: Icon(iconoDeContexto(contexto.id)),
-          label: Text(contexto.nombre),
-          selected: contexto.id == actual,
-          onSelected: (_) => ref
-              .read(controladorTabletProvider.notifier)
-              .elegirContexto(contexto.id),
-        ),
+        if (papa || contexto.id != 'cuidados')
+          ChoiceChip(
+            avatar: Icon(iconoDeContexto(contexto.id)),
+            label: Text(contexto.nombre),
+            selected: contexto.id == actual,
+            onSelected: (_) => ref
+                .read(controladorTabletProvider.notifier)
+                .elegirContexto(contexto.id),
+          ),
     ],
   );
 }
 
 class _ContenidoContexto extends StatelessWidget {
-  const _ContenidoContexto({required this.contexto});
+  const _ContenidoContexto({required this.contexto, required this.papa});
 
   final String contexto;
+  final bool papa;
 
   @override
   Widget build(BuildContext context) {
@@ -185,22 +220,25 @@ class _ContenidoContexto extends StatelessWidget {
     return ListView(
       children: [
         for (final (titulo, detalle) in tarjetas)
-          Card(
-            child: ListTile(
-              title: Text(titulo),
-              subtitle: Text(detalle),
-              minTileHeight: 64,
+          // «Turno de cuidados» no se muestra con el módulo desconectado.
+          if (papa || titulo != tarjetaTurnoDeCuidados)
+            Card(
+              child: ListTile(
+                title: Text(titulo),
+                subtitle: Text(detalle),
+                minTileHeight: 64,
+              ),
             ),
-          ),
       ],
     );
   }
 }
 
 class _SelectorPersona extends ConsumerWidget {
-  const _SelectorPersona({required this.estado});
+  const _SelectorPersona({required this.estado, required this.papa});
 
   final EstadoTablet estado;
+  final bool papa;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -232,17 +270,18 @@ class _SelectorPersona extends ConsumerWidget {
                   : ListView(
                       children: [
                         for (final usuario in estado.usuarios)
-                          ListTile(
-                            leading: CircleAvatar(
-                              child: Text(
-                                usuario.nombre.characters.first.toUpperCase(),
+                          if (papa || !rolInactivoSinPapa(usuario.rol))
+                            ListTile(
+                              leading: CircleAvatar(
+                                child: Text(
+                                  usuario.nombre.characters.first.toUpperCase(),
+                                ),
                               ),
+                              title: Text(usuario.nombre),
+                              subtitle: Text(nombreRol(usuario.rol)),
+                              minTileHeight: 56,
+                              onTap: () => mostrarDialogoPin(context, usuario),
                             ),
-                            title: Text(usuario.nombre),
-                            subtitle: Text(nombreRol(usuario.rol)),
-                            minTileHeight: 56,
-                            onTap: () => mostrarDialogoPin(context, usuario),
-                          ),
                       ],
                     ),
             ),

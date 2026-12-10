@@ -11,9 +11,12 @@ import '../../nucleo/avisos/aviso.dart';
 import '../../nucleo/avisos/catalogo_avisos.dart';
 import '../../nucleo/avisos/proveedores_avisos.dart';
 import '../../nucleo/avisos/repositorio_avisos.dart';
+import '../../nucleo/papa/modo_papa.dart';
 import '../pantallas/marco_pantalla.dart';
 
-final bandejaDeAvisosProvider = StreamProvider.autoDispose<List<Aviso>>((ref) async* {
+final bandejaDeAvisosProvider = StreamProvider.autoDispose<List<Aviso>>((
+  ref,
+) async* {
   final repo = ref.watch(repositorioAvisosProvider);
   if (repo == null) {
     yield const [];
@@ -47,6 +50,8 @@ class PantallaBandejaAvisos extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final avisos = ref.watch(bandejaDeAvisosProvider);
+    // Con el módulo de Papá y Cuidados desconectado, sus avisos no se ven.
+    final papa = ref.watch(modoPapaConectadoProvider);
     return MarcoPantalla(
       titulo: 'Avisos',
       cuerpo: avisos.when(
@@ -54,18 +59,26 @@ class PantallaBandejaAvisos extends ConsumerWidget {
         error: (_, _) => const Center(
           child: Text('No se pudieron leer los avisos. Revisa tu conexión.'),
         ),
-        data: (lista) => lista.isEmpty
-            ? const Center(
-                key: ValueKey('bandeja-vacia'),
-                child: Text('No tienes avisos.'),
-              )
-            : ListView(
-                padding: const EdgeInsets.all(16),
-                children: [for (final a in lista) _FilaAviso(aviso: a)],
-              ),
+        data: (todos) {
+          final lista = [
+            for (final a in todos)
+              if (papa || !avisosDePapa.contains(a.tipo)) a,
+          ];
+          return _listaDeAvisos(lista);
+        },
       ),
     );
   }
+
+  Widget _listaDeAvisos(List<Aviso> lista) => lista.isEmpty
+      ? const Center(
+          key: ValueKey('bandeja-vacia'),
+          child: Text('No tienes avisos.'),
+        )
+      : ListView(
+          padding: const EdgeInsets.all(16),
+          children: [for (final a in lista) _FilaAviso(aviso: a)],
+        );
 }
 
 class _FilaAviso extends ConsumerWidget {

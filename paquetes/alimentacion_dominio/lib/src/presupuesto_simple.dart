@@ -1,0 +1,650 @@
+/// Presupuesto de comida simple (decisión del dueño, 10/dic/2026): un monto
+/// semanal del hogar y una lista de compras con precios que **resta** del
+/// monto. Especificación: `docs/specs/fase-8-alimentacion-presupuesto-simple.md`.
+///
+/// Reglas que este archivo cumple:
+/// - Dinero en centavos (`int`); cantidades en milésimas (`int`).
+/// - Semana de lunes a domingo.
+/// - Los precios los escribe el usuario: un renglón sin precio **no suma**
+///   (nunca se inventa uno); el resumen solo avisa cuántos faltan.
+/// - Todo es gasto **del hogar**: quién agregó un producto es solo atribución;
+///   no hay saldos entre personas.
+/// - Sin red, sin IA y sin Flutter. Nada de Papá: la lista es del hogar.
+library;
+
+import 'dinero.dart';
+import 'semana.dart';
+
+/// Umbral por omisión de «ya casi»: 10 % del monto, en puntos base
+/// (10,000 puntos base = 100 %). **Propuesta**, editable más adelante.
+const int umbralCercaPorOmision = 1000;
+
+/// Monto máximo semanal que acepta el dominio: $1,000,000.00.
+const int maxMontoSemanalCentavos = 100000000;
+
+/// Largo máximo del nombre de un producto.
+const int maxNombreProducto = 80;
+
+/// Error de una regla del presupuesto simple. El [mensaje] va en español y se
+/// puede mostrar tal cual.
+class ErrorPresupuestoSimple implements Exception {
+  const ErrorPresupuestoSimple(this.mensaje);
+  final String mensaje;
+
+  @override
+  String toString() => 'ErrorPresupuestoSimple: $mensaje';
+}
+
+/// Nombre sin espacios de sobra: recorta y junta los espacios repetidos.
+String limpiarNombre(String nombre) =>
+    nombre.trim().replaceAll(RegExp(r'\s+'), ' ');
+
+/// Monto semanal de comida del hogar: desde la semana [semana] (lunes) vale
+/// [centavos], hasta que se fije otro.
+class MontoSemanal {
+  factory MontoSemanal({required DateTime semana, required int centavos}) {
+    if (!esLunes(semana)) {
+      throw const ErrorPresupuestoSimple('La semana empieza en lunes.');
+    }
+    if (centavos <= 0 || centavos > maxMontoSemanalCentavos) {
+      throw const ErrorPresupuestoSimple(
+        'El monto semanal va en centavos, mayor que cero y de hasta '
+        '\$1,000,000.00.',
+      );
+    }
+    return MontoSemanal._(soloDia(semana), centavos);
+  }
+
+  const MontoSemanal._(this.semana, this.centavos);
+
+  /// Lunes desde el que vale.
+  final DateTime semana;
+  final int centavos;
+}
+
+/// Monto que vale en la semana de [semana]: el último fijado en esa semana o
+/// antes (el monto se **hereda**). `null` si todavía no se fijó ninguno. Si
+/// una semana trae dos montos, gana el que va después en la lista.
+int? montoVigente(Iterable<MontoSemanal> montos, DateTime semana) {
+  final lunes = lunesDe(semana);
+  MontoSemanal? mejor;
+  for (final m in montos) {
+    if (m.semana.isAfter(lunes)) continue;
+    if (mejor == null || !m.semana.isBefore(mejor.semana)) mejor = m;
+  }
+  return mejor?.centavos;
+}
+
+/// Un producto de la lista de compras del hogar.
+///
+/// Inmutable: cada cambio devuelve otro renglón. Todas las reglas de campos
+/// se validan al construirlo (también al leerlo del servidor).
+class ItemLista {
+  /// Construye y valida un renglón. [semana] es el lunes en que cuenta al
+  /// agregarse; por omisión, el de [agregadoEn]. Los tres campos de compra
+  /// ([compradoEn], [compradoPorId] y [comprado]) van todos o ninguno.
+  factory ItemLista({
+    required String id,
+    required String nombre,
+    required int cantidadMilesimas,
+    required String agregadoPorId,
+    required DateTime agregadoEn,
+    int? precioUnitarioCentavos,
+    DateTime? semana,
+    bool comprado = false,
+    DateTime? compradoEn,
+    String? compradoPorId,
+    String? movimientoId,
+  }) {
+    if (id.trim().isEmpty) {
+      throw const ErrorPresupuestoSimple('El producto necesita un id.');
+    }
+    if (agregadoPorId.trim().isEmpty) {
+      throw const ErrorPresupuestoSimple('Falta quién agregó el producto.');
+    }
+    final limpio = limpiarNombre(nombre);
+    if (limpio.isEmpty) {
+      throw const ErrorPresupuestoSimple('Escribe el nombre del producto.');
+    }
+    if (limpio.length > maxNombreProducto) {
+      throw const ErrorPresupuestoSimple(
+        'El nombre del producto es de hasta $maxNombreProducto caracteres.',
+      );
+    }
+    if (cantidadMilesimas < 1 || cantidadMilesimas > maxCantidadMilesimas) {
+      throw const ErrorPresupuestoSimple(
+        'La cantidad es mayor que cero y de hasta 9,999.999.',
+      );
+    }
+    if (precioUnitarioCentavos != null &&
+        (precioUnitarioCentavos < 1 ||
+            precioUnitarioCentavos > maxPrecioUnitarioCentavos)) {
+      throw const ErrorPresupuestoSimple(
+        'El precio va en centavos, mayor que cero y de hasta \$100,000.00. '
+        'Sin precio, déjalo vacío.',
+      );
+    }
+    final lunes = semana ?? lunesDe(agregadoEn);
+    if (!esLunes(lunes)) {
+      throw const ErrorPresupuestoSimple('La semana empieza en lunes.');
+    }
+    final fueComprado = comprado;
+    if (fueComprado != (compradoEn != null && compradoPorId != null) ||
+        (!fueComprado && (compradoEn != null || compradoPorId != null))) {
+      throw const ErrorPresupuestoSimple(
+        'Una compra lleva quién la hizo y cuándo; un pendiente, ninguno.',
+      );
+    }
+    if (movimientoId != null && !fueComprado) {
+      throw const ErrorPresupuestoSimple(
+        'Solo una compra marcada puede tener movimiento.',
+      );
+    }
+    return ItemLista._(
+      id: id,
+      nombre: limpio,
+      cantidadMilesimas: cantidadMilesimas,
+      precioUnitarioCentavos: precioUnitarioCentavos,
+      semana: soloDia(lunes),
+      agregadoPorId: agregadoPorId,
+      agregadoEn: agregadoEn,
+      comprado: fueComprado,
+      compradoEn: compradoEn,
+      compradoPorId: compradoPorId,
+      movimientoId: movimientoId,
+    );
+  }
+
+  const ItemLista._({
+    required this.id,
+    required this.nombre,
+    required this.cantidadMilesimas,
+    required this.precioUnitarioCentavos,
+    required this.semana,
+    required this.agregadoPorId,
+    required this.agregadoEn,
+    required this.comprado,
+    required this.compradoEn,
+    required this.compradoPorId,
+    required this.movimientoId,
+  });
+
+  final String id;
+  final String nombre;
+  final int cantidadMilesimas;
+
+  /// `null`: todavía sin precio (no suma).
+  final int? precioUnitarioCentavos;
+
+  /// Lunes de la semana en que se agregó (o de la futura elegida).
+  final DateTime semana;
+
+  /// Quién lo agregó: solo atribución, no da propiedad del gasto.
+  final String agregadoPorId;
+  final DateTime agregadoEn;
+  final bool comprado;
+  final DateTime? compradoEn;
+  final String? compradoPorId;
+
+  /// Movimiento de Finanzas que lo registró. Hoy siempre `null`: la conexión
+  /// con Finanzas es una decisión pendiente del dueño (especificación, sección 4).
+  final String? movimientoId;
+
+  /// `true` si ya tiene precio.
+  bool get tienePrecio => precioUnitarioCentavos != null;
+
+  /// Total del renglón en centavos (R1), o `null` si no tiene precio.
+  int? get totalCentavos => precioUnitarioCentavos == null
+      ? null
+      : totalDeRenglon(precioUnitarioCentavos!, cantidadMilesimas);
+
+  /// Cambia el nombre, la cantidad o el precio de un pendiente. [quitarPrecio]
+  /// lo deja sin precio. Un renglón comprado no se edita (se regresa antes).
+  ItemLista editar({
+    String? nombre,
+    int? cantidadMilesimas,
+    int? precioUnitarioCentavos,
+    bool quitarPrecio = false,
+  }) {
+    if (comprado) {
+      throw const ErrorPresupuestoSimple(
+        'Un producto comprado no se edita: regrésalo a pendiente primero.',
+      );
+    }
+    return _copiar(
+      nombre: nombre,
+      cantidadMilesimas: cantidadMilesimas,
+      precio: quitarPrecio
+          ? null
+          : (precioUnitarioCentavos ?? this.precioUnitarioCentavos),
+    );
+  }
+
+  /// Marca el producto como comprado por [porId] en [en]. Con [precioUnitarioCentavos]
+  /// o [cantidadMilesimas] se corrigen a lo que dice el ticket.
+  ItemLista marcarComprado({
+    required String porId,
+    required DateTime en,
+    int? precioUnitarioCentavos,
+    int? cantidadMilesimas,
+  }) {
+    if (comprado) {
+      throw const ErrorPresupuestoSimple('El producto ya está comprado.');
+    }
+    return _copiar(
+      cantidadMilesimas: cantidadMilesimas,
+      precio: precioUnitarioCentavos ?? this.precioUnitarioCentavos,
+      comprado: true,
+      compradoEn: en,
+      compradoPorId: porId,
+    );
+  }
+
+  /// Regresa una compra a pendiente. Si ya tiene movimiento en Finanzas no se
+  /// regresa: se corrige allá con una anulación (libro solo-agregar).
+  ItemLista regresarAPendiente() {
+    if (!comprado) {
+      throw const ErrorPresupuestoSimple('El producto ya está pendiente.');
+    }
+    if (movimientoId != null) {
+      throw const ErrorPresupuestoSimple(
+        'Esta compra ya está en Finanzas: se corrige allá con una anulación.',
+      );
+    }
+    return _copiar(comprado: false, borrarCompra: true);
+  }
+
+  /// Anota el movimiento de Finanzas que registró esta compra (solo si el
+  /// dueño aprueba la conexión; hoy nadie lo llama).
+  ItemLista conMovimiento(String movimientoId) {
+    if (!comprado) {
+      throw const ErrorPresupuestoSimple(
+        'Solo una compra marcada se registra en Finanzas.',
+      );
+    }
+    return _copiar(movimientoId: movimientoId);
+  }
+
+  ItemLista _copiar({
+    String? nombre,
+    int? cantidadMilesimas,
+    Object? precio = _igual,
+    bool? comprado,
+    DateTime? compradoEn,
+    String? compradoPorId,
+    String? movimientoId,
+    bool borrarCompra = false,
+  }) => ItemLista(
+    id: id,
+    nombre: nombre ?? this.nombre,
+    cantidadMilesimas: cantidadMilesimas ?? this.cantidadMilesimas,
+    precioUnitarioCentavos: identical(precio, _igual)
+        ? precioUnitarioCentavos
+        : precio as int?,
+    semana: semana,
+    agregadoPorId: agregadoPorId,
+    agregadoEn: agregadoEn,
+    comprado: comprado ?? this.comprado,
+    compradoEn: borrarCompra ? null : (compradoEn ?? this.compradoEn),
+    compradoPorId: borrarCompra ? null : (compradoPorId ?? this.compradoPorId),
+    movimientoId: borrarCompra ? null : (movimientoId ?? this.movimientoId),
+  );
+}
+
+const Object _igual = Object();
+
+/// Estado de la semana frente al monto. No lleva cifras: sirve también para
+/// quien solo ve el indicador.
+enum EstadoPresupuesto {
+  /// Todavía no hay monto fijado.
+  sinMonto,
+
+  /// Queda más del umbral.
+  dentro,
+
+  /// Queda poco (de cero al umbral, ambos incluidos).
+  cerca,
+
+  /// La lista pasa del monto.
+  pasado,
+}
+
+/// Estado según [montoCentavos] y [restanteCentavos]. `cerca` si el restante
+/// es de 0 a [umbralCercaPuntosBase] del monto (comparación exacta, sin
+/// decimales).
+EstadoPresupuesto estadoDe({
+  required int? montoCentavos,
+  required int? restanteCentavos,
+  int umbralCercaPuntosBase = umbralCercaPorOmision,
+}) {
+  if (montoCentavos == null || restanteCentavos == null) {
+    return EstadoPresupuesto.sinMonto;
+  }
+  if (restanteCentavos < 0) return EstadoPresupuesto.pasado;
+  if (restanteCentavos * 10000 <= montoCentavos * umbralCercaPuntosBase) {
+    return EstadoPresupuesto.cerca;
+  }
+  return EstadoPresupuesto.dentro;
+}
+
+/// Un renglón tal como se ve en una semana concreta.
+class ItemEnSemana {
+  const ItemEnSemana(this.item, {required this.arrastrado});
+  final ItemLista item;
+
+  /// Pendiente que se agregó en una semana anterior y se conserva en la
+  /// actual («De la semana pasada»).
+  final bool arrastrado;
+}
+
+/// Semana a la que cuenta un renglón estando hoy en [hoy]:
+/// - comprado: la semana de `compradoEn`;
+/// - pendiente: su propia semana, salvo que sea anterior a la de hoy, y
+///   entonces se conserva en la de hoy (**arrastre**).
+DateTime semanaEfectiva(ItemLista item, DateTime hoy) {
+  if (item.comprado) return lunesDe(item.compradoEn!);
+  final actual = lunesDe(hoy);
+  return item.semana.isBefore(actual) ? actual : item.semana;
+}
+
+/// La lista de [semana]: pendientes primero y comprados abajo, cada grupo en
+/// el orden en que se agregaron.
+List<ItemEnSemana> listaDeSemana(
+  Iterable<ItemLista> items, {
+  required DateTime semana,
+  required DateTime hoy,
+}) {
+  final lunes = lunesDe(semana);
+  final r = [
+    for (final i in items)
+      if (semanaEfectiva(i, hoy) == lunes)
+        ItemEnSemana(i, arrastrado: !i.comprado && i.semana.isBefore(lunes)),
+  ];
+  int orden(ItemEnSemana a, ItemEnSemana b) {
+    if (a.item.comprado != b.item.comprado) return a.item.comprado ? 1 : -1;
+    final f = a.item.agregadoEn.compareTo(b.item.agregadoEn);
+    return f != 0 ? f : a.item.id.compareTo(b.item.id);
+  }
+
+  r.sort(orden);
+  return r;
+}
+
+/// Totales de una semana frente a su monto.
+class ResumenSemana {
+  const ResumenSemana({
+    required this.semana,
+    required this.montoCentavos,
+    required this.gastadoCentavos,
+    required this.porComprarCentavos,
+    required this.sinPrecio,
+    required this.productos,
+    required this.comprados,
+    required this.estado,
+  });
+
+  /// Lunes de la semana.
+  final DateTime semana;
+
+  /// Monto que vale esa semana; `null` si todavía no hay ninguno.
+  final int? montoCentavos;
+
+  /// Suma de los renglones comprados en la semana (con precio).
+  final int gastadoCentavos;
+
+  /// Suma de los pendientes de la semana (con precio).
+  final int porComprarCentavos;
+
+  /// Renglones de la semana sin precio: no suman.
+  final int sinPrecio;
+  final int productos;
+  final int comprados;
+  final EstadoPresupuesto estado;
+
+  int get pendientes => productos - comprados;
+
+  /// Gastado + por comprar.
+  int get comprometidoCentavos => gastadoCentavos + porComprarCentavos;
+
+  /// Monto − comprometido (negativo si la lista pasa del monto). `null` sin monto.
+  int? get restanteCentavos =>
+      montoCentavos == null ? null : montoCentavos! - comprometidoCentavos;
+
+  /// Cuánto pasa la lista del monto; 0 si no pasa o no hay monto.
+  int get sobregiroCentavos {
+    final r = restanteCentavos;
+    return r != null && r < 0 ? -r : 0;
+  }
+}
+
+/// Resumen de [semana] con el monto heredado de [montos].
+ResumenSemana resumenDeSemana({
+  required Iterable<ItemLista> items,
+  required Iterable<MontoSemanal> montos,
+  required DateTime semana,
+  required DateTime hoy,
+  int umbralCercaPuntosBase = umbralCercaPorOmision,
+}) {
+  final lunes = lunesDe(semana);
+  final lista = listaDeSemana(items, semana: lunes, hoy: hoy);
+  var gastado = 0;
+  var porComprar = 0;
+  var sinPrecio = 0;
+  var comprados = 0;
+  for (final e in lista) {
+    final i = e.item;
+    if (i.comprado) comprados++;
+    final t = i.totalCentavos;
+    if (t == null) {
+      sinPrecio++;
+    } else if (i.comprado) {
+      gastado += t;
+    } else {
+      porComprar += t;
+    }
+  }
+  final monto = montoVigente(montos, lunes);
+  final restante = monto == null ? null : monto - gastado - porComprar;
+  return ResumenSemana(
+    semana: lunes,
+    montoCentavos: monto,
+    gastadoCentavos: gastado,
+    porComprarCentavos: porComprar,
+    sinPrecio: sinPrecio,
+    productos: lista.length,
+    comprados: comprados,
+    estado: estadoDe(
+      montoCentavos: monto,
+      restanteCentavos: restante,
+      umbralCercaPuntosBase: umbralCercaPuntosBase,
+    ),
+  );
+}
+
+/// Un resumen por cada semana de [desde] a [hasta] (ambas incluidas).
+List<ResumenSemana> resumenesPorSemana({
+  required Iterable<ItemLista> items,
+  required Iterable<MontoSemanal> montos,
+  required DateTime desde,
+  required DateTime hasta,
+  required DateTime hoy,
+  int umbralCercaPuntosBase = umbralCercaPorOmision,
+}) => [
+  for (final s in semanasEntre(desde, hasta))
+    resumenDeSemana(
+      items: items,
+      montos: montos,
+      semana: s,
+      hoy: hoy,
+      umbralCercaPuntosBase: umbralCercaPuntosBase,
+    ),
+];
+
+/// Lo que agregó una persona en una semana. Solo informa: el gasto es del
+/// hogar y nadie debe nada por lo que agregó.
+class AporteDePersona {
+  const AporteDePersona({
+    required this.personaId,
+    required this.productos,
+    required this.sinPrecio,
+    required this.gastadoCentavos,
+    required this.porComprarCentavos,
+  });
+
+  final String personaId;
+  final int productos;
+  final int sinPrecio;
+  final int gastadoCentavos;
+  final int porComprarCentavos;
+
+  int get comprometidoCentavos => gastadoCentavos + porComprarCentavos;
+}
+
+/// Quién agregó qué en la lista de una semana: de mayor a menor monto
+/// comprometido (empates por id de persona). Pasa la lista que devuelve
+/// [listaDeSemana] (con `.map((e) => e.item)`).
+List<AporteDePersona> aportesPorPersona(Iterable<ItemLista> itemsDeLaSemana) {
+  final acum =
+      <
+        String,
+        List<int>
+      >{}; // id -> [productos, sinPrecio, gastado, porComprar]
+  for (final i in itemsDeLaSemana) {
+    final a = acum.putIfAbsent(i.agregadoPorId, () => [0, 0, 0, 0]);
+    a[0]++;
+    final t = i.totalCentavos;
+    if (t == null) {
+      a[1]++;
+    } else if (i.comprado) {
+      a[2] += t;
+    } else {
+      a[3] += t;
+    }
+  }
+  final r = [
+    for (final e in acum.entries)
+      AporteDePersona(
+        personaId: e.key,
+        productos: e.value[0],
+        sinPrecio: e.value[1],
+        gastadoCentavos: e.value[2],
+        porComprarCentavos: e.value[3],
+      ),
+  ];
+  r.sort((a, b) {
+    final c = b.comprometidoCentavos.compareTo(a.comprometidoCentavos);
+    return c != 0 ? c : a.personaId.compareTo(b.personaId);
+  });
+  return r;
+}
+
+/// Cómo quedaría la semana si se agrega un producto: para el aviso amable.
+/// Nunca impide agregar.
+class SimulacionAgregado {
+  const SimulacionAgregado({
+    required this.costoCentavos,
+    required this.sinPrecio,
+    required this.restanteDespuesCentavos,
+    required this.sobregiroAntesCentavos,
+    required this.sobregiroDespuesCentavos,
+    required this.estadoDespues,
+  });
+
+  /// Lo que suma el producto (0 si no tiene precio).
+  final int costoCentavos;
+
+  /// `true` si el producto no tiene precio y por eso no suma.
+  final bool sinPrecio;
+
+  /// `null` si no hay monto.
+  final int? restanteDespuesCentavos;
+  final int sobregiroAntesCentavos;
+  final int sobregiroDespuesCentavos;
+  final EstadoPresupuesto estadoDespues;
+
+  /// La lista pasa del monto con este producto.
+  bool get pasaDelMonto => sobregiroDespuesCentavos > 0;
+
+  /// La lista ya pasaba del monto antes de agregarlo.
+  bool get yaEstabaPasado => sobregiroAntesCentavos > 0;
+}
+
+SimulacionAgregado simularAgregar(
+  ResumenSemana resumen,
+  ItemLista nuevo, {
+  int umbralCercaPuntosBase = umbralCercaPorOmision,
+}) {
+  final costo = nuevo.totalCentavos ?? 0;
+  final antes = resumen.restanteCentavos;
+  final despues = antes == null ? null : antes - costo;
+  return SimulacionAgregado(
+    costoCentavos: costo,
+    sinPrecio: !nuevo.tienePrecio,
+    restanteDespuesCentavos: despues,
+    sobregiroAntesCentavos: resumen.sobregiroCentavos,
+    sobregiroDespuesCentavos: despues != null && despues < 0 ? -despues : 0,
+    estadoDespues: estadoDe(
+      montoCentavos: resumen.montoCentavos,
+      restanteCentavos: despues,
+      umbralCercaPuntosBase: umbralCercaPuntosBase,
+    ),
+  );
+}
+
+/// Nombre sin mayúsculas, acentos ni espacios de sobra, para detectar un
+/// producto repetido («Leche», «leche » y «LÉCHE» son el mismo).
+String claveDeNombre(String nombre) {
+  const de = 'áàäâéèëêíìïîóòöôúùüûñÁÀÄÂÉÈËÊÍÌÏÎÓÒÖÔÚÙÜÛÑ';
+  const a = 'aaaaeeeeiiiioooouuuunAAAAEEEEIIIIOOOOUUUUN';
+  final sb = StringBuffer();
+  for (final r in limpiarNombre(nombre).runes) {
+    final c = String.fromCharCode(r);
+    final k = de.indexOf(c);
+    sb.write(k >= 0 ? a[k] : c);
+  }
+  return sb.toString().toLowerCase();
+}
+
+/// `true` si ya hay un pendiente con ese nombre (para avisar «ya está en la
+/// lista»; agregarlo otra vez sigue permitido).
+bool hayPendienteRepetido(Iterable<ItemLista> items, String nombre) {
+  final k = claveDeNombre(nombre);
+  return items.any((i) => !i.comprado && claveDeNombre(i.nombre) == k);
+}
+
+/// Compras marcadas que aún no están en Finanzas, listas para registrarse en
+/// **un solo movimiento** (opción B de la especificación, sección 4). Hoy no
+/// hay nada conectado: es solo el cálculo.
+class LotePorRegistrar {
+  const LotePorRegistrar({
+    required this.ids,
+    required this.totalCentavos,
+    required this.sinPrecio,
+  });
+
+  /// Renglones que entran al lote (comprados, con precio y sin movimiento).
+  final List<String> ids;
+  final int totalCentavos;
+
+  /// Comprados sin precio: no entran al lote.
+  final int sinPrecio;
+
+  int get productos => ids.length;
+}
+
+LotePorRegistrar lotePorRegistrar(Iterable<ItemLista> items) {
+  final ids = <String>[];
+  var total = 0;
+  var sinPrecio = 0;
+  for (final i in items) {
+    if (!i.comprado || i.movimientoId != null) continue;
+    final t = i.totalCentavos;
+    if (t == null) {
+      sinPrecio++;
+    } else {
+      ids.add(i.id);
+      total += t;
+    }
+  }
+  return LotePorRegistrar(ids: ids, totalCentavos: total, sinPrecio: sinPrecio);
+}

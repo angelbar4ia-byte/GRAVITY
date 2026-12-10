@@ -69,6 +69,36 @@ const Map<String, String> titulosDeAviso = {
   'retiro_bolsa_compartida': 'Hay un movimiento por revisar',
   'resumen_lunes': 'Tu resumen de la semana está listo',
   'recordatorio_cierre': 'Es hora de cerrar la semana',
+  'solicitud_vista': 'Solicitud de vista: Familiar',
+  // Cuidados (Fase 5, D6): genéricos, sin medicamento ni dato clínico.
+  'recordatorio_toma': 'Hora de un recordatorio de cuidado',
+  'recordatorio_comida': 'Hora de la comida',
+  'entrega_turno': 'Es hora de dejar tus notas',
+  'cambio_urgente_cuidados': 'Cambio urgente en los cuidados',
+  // Alimentación (Fase 7): genéricos, sin cifras, nombres ni productos.
+  'compra_papa_albacea': 'Hay una compra esperando tu pago',
+  'votacion_abierta': 'Hay un menú por votar',
+  'votacion_empate': 'La votación del menú terminó en empate',
+  'reposicion_suplemento': 'Hay un suplemento por reponer',
+  // Transferencias (Fase 8): sin monto ni nota; el detalle va en la bandeja.
+  'transferencia_pendiente': 'Tienes una transferencia por confirmar.',
+  // Dispersión de ingresos (Fase 8): sin monto ni nombre; el detalle va en la bandeja.
+  'ingreso_por_repartir': 'Tienes un ingreso por repartir',
+  // H-03 (F8-6.9): sin cifras; el mismo título que fin_dispersion_aviso_titulo.
+  'ingreso_anulado_con_reparto': 'Un ingreso anulado tenía reparto',
+  // Fugas y deuda buena o mala (Fase 8, bloque 6): sin cifras, comercios ni
+  // nombres; los mismos títulos que fin_fugas_aviso_titulo en el servidor.
+  'fuga_por_reconocer': 'Hay un cobro por reconocer',
+  'fuga_revision_mensual': 'Tienes una revisión de cobros',
+  'deuda_en_vigilancia': 'Revisa una deuda a meses',
+  'deuda_se_volvio_mala': 'Una deuda necesita atención',
+  // Conciliación con el estado de cuenta (Fase 8, D36): títulos discretos, sin
+  // cifras, comercios ni nombre de tarjeta. La frase fija completa («Revisa tu
+  // tarjeta: hay movimientos que registraste y no salen en el estado de
+  // cuenta.», 85 caracteres) no cabe en el título (regla 42): se ve solo al
+  // abrir el aviso dentro de Finanzas (`detalle_aviso.dart`).
+  'movimiento_fuera_de_estado': 'Revisa tu tarjeta',
+  'linea_sin_capturar': 'Revisa los cobros de tu tarjeta',
   'base_80': 'Revisa el almacenamiento de GRAVITY',
   'base_90': 'Revisa el almacenamiento de GRAVITY',
 };
@@ -88,6 +118,33 @@ const Map<String, SeveridadAviso> severidadDeAviso = {
   'fondo_bajo': SeveridadAviso.importante,
   'salida_libro_representado': SeveridadAviso.importante,
   'base_80': SeveridadAviso.importante,
+  // Conciliación (D36): importantes, nunca críticos; llegan a todos los que
+  // escriben en el libro de la tarjeta (P-C6).
+  'movimiento_fuera_de_estado': SeveridadAviso.importante,
+  'linea_sin_capturar': SeveridadAviso.importante,
+  // El receptor debe confirmar o rechazar con un botón (objeto 'transferencia').
+  'transferencia_pendiente': SeveridadAviso.importante,
+  // Informativo: no urge; la hoja «Repartir ingreso» vive en Finanzas.
+  'ingreso_por_repartir': SeveridadAviso.informativa,
+  // Informativo: la persona decide en la tarjeta de Finanzas (deshacer o dejarlo así).
+  'ingreso_anulado_con_reparto': SeveridadAviso.informativa,
+  // Fugas y deuda (mismas severidades que avisos_severidad en el servidor).
+  'deuda_se_volvio_mala': SeveridadAviso.critica,
+  'fuga_por_reconocer': SeveridadAviso.importante,
+  'deuda_en_vigilancia': SeveridadAviso.importante,
+  'fuga_revision_mensual': SeveridadAviso.informativa,
+  // D24: el familiar pidió la vista temporal de Finanzas de Papá.
+  'solicitud_vista': SeveridadAviso.critica,
+  // Cuidados: el cambio urgente del dueño llega al instante a quien está de turno.
+  'cambio_urgente_cuidados': SeveridadAviso.critica,
+  'recordatorio_toma': SeveridadAviso.importante,
+  'recordatorio_comida': SeveridadAviso.importante,
+  'entrega_turno': SeveridadAviso.informativa,
+  // Alimentación: el pago y la reposición importan; la votación solo informa.
+  'compra_papa_albacea': SeveridadAviso.importante,
+  'reposicion_suplemento': SeveridadAviso.importante,
+  'votacion_abierta': SeveridadAviso.informativa,
+  'votacion_empate': SeveridadAviso.informativa,
   'partida_80': SeveridadAviso.informativa,
   'uso_limite': SeveridadAviso.informativa,
   'aportacion_pendiente': SeveridadAviso.informativa,
@@ -100,8 +157,38 @@ const Map<String, SeveridadAviso> severidadDeAviso = {
 /// Los que no cuentan para el tope diario de avisos no críticos.
 const Set<String> avisosFijos = {'resumen_lunes', 'recordatorio_cierre'};
 
+/// Tipos de Cuidados: los recibe también quien no ve dinero (el cuidador).
+const Set<String> avisosDeCuidados = {
+  'recordatorio_toma',
+  'recordatorio_comida',
+  'entrega_turno',
+  'cambio_urgente_cuidados',
+};
+
+/// Tipos de aviso que tienen que ver con Papá o con Cuidados: los de Cuidados,
+/// la compra de Papá en Alimentación, la solicitud de vista de sus finanzas
+/// (D24) y las salidas de su libro. Con el módulo de Papá y Cuidados
+/// desconectado (`nucleo/papa/modo_papa.dart`) el cliente los ignora: no se
+/// muestran, ni salen en la bandeja. El servidor no cambia: siguen existiendo.
+const Set<String> avisosDePapa = {
+  ...avisosDeCuidados,
+  'compra_papa_albacea',
+  'solicitud_vista',
+  'salida_libro_representado',
+};
+
+/// Tipos de Alimentación: los recibe también quien no ve dinero (familiar).
+/// Usan los canales generales por severidad (no hay canales propios).
+const Set<String> avisosDeAlimentacion = {
+  'compra_papa_albacea',
+  'votacion_abierta',
+  'votacion_empate',
+  'reposicion_suplemento',
+};
+
 /// Título para [tipo]; el genérico si no está en el catálogo.
-String tituloDeAviso(String? tipo) => titulosDeAviso[tipo] ?? textoAvisoGenerico;
+String tituloDeAviso(String? tipo) =>
+    titulosDeAviso[tipo] ?? textoAvisoGenerico;
 
 SeveridadAviso severidadDe(String? tipo) =>
     severidadDeAviso[tipo] ?? SeveridadAviso.informativa;

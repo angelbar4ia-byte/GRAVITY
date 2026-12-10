@@ -35,6 +35,9 @@ class ResultadoRegistro {
   bool get enCola => resultado == ResultadoEscritura.enCola;
 }
 
+/// Máximo de caracteres del comercio de un gasto (`fin_movimientos.comercio`).
+const comercioMaximo = 80;
+
 /// Motivo de la anulación al deshacer justo después de capturar (F1).
 const motivoDeshacer = 'Deshecho al capturar';
 
@@ -46,6 +49,7 @@ class ServicioFinanzas {
     this.esMaestra = false,
     this.soloLectura = false,
     this.esDueno = false,
+    this.alCambiarLibro,
     DateTime Function()? reloj,
     String Function()? generarId,
   }) : _reloj = reloj ?? DateTime.now,
@@ -65,6 +69,12 @@ class ServicioFinanzas {
   /// La persona es el dueño del hogar (puede cambiar la membresía de un
   /// compartido del que es miembro, aunque no lo haya creado).
   final bool esDueno;
+
+  /// Se llama (sin esperarla) cuando algo guardado puede cambiar el cálculo de
+  /// la semana de un libro: un gasto, un ingreso, un movimiento, una
+  /// anulación o un cierre. La app emite con él los avisos que solo ella sabe
+  /// calcular (`fin_emitir_aviso`, Fase 4) sin frenar el guardado.
+  final void Function(String libroId)? alCambiarLibro;
   final DateTime Function() _reloj;
   final String Function() _generarId;
 
@@ -72,6 +82,21 @@ class ServicioFinanzas {
   /// (índice único en `anula_a`), así que reintentar "Deshacer" no duplica.
   static String idAnulacionDe(String movimientoId) =>
       idEstable(ClavesId.anulacion(movimientoId));
+
+  /// Avisa que el libro cambió (recordatorios y avisos se vuelven a armar).
+  void avisarCambioDeLibro(String libroId) => _cambio([libroId]);
+
+  void _cambio(Iterable<String> libroIds) {
+    final alCambiar = alCambiarLibro;
+    if (alCambiar == null) return;
+    for (final id in libroIds.toSet()) {
+      try {
+        alCambiar(id);
+      } catch (e) {
+        // Un aviso nunca debe impedir un guardado.
+      }
+    }
+  }
 
   DatosFinanzas get _d => repositorio.actual?.datos ?? DatosFinanzas.vacio;
   DateTime get _ahora => _reloj();
@@ -113,7 +138,9 @@ class ServicioFinanzas {
 
   void _exigirEscribir(String libroId) {
     if (soloLectura) {
-      throw const ErrorFinanzas('La cuenta maestra solo lee: no registra nada.');
+      throw const ErrorFinanzas(
+        'La cuenta maestra solo lee: no registra nada.',
+      );
     }
     final libro = _d.libro(libroId);
     if (libro != null && libro.archivado && permiso(libroId).leer) {
@@ -191,8 +218,11 @@ class ServicioFinanzas {
     String? nota,
     String? motivo,
     ViaCaptura via = ViaCaptura.manual,
+    String? comercio,
+    bool cobroAutomatico = false,
   }) async {
     _exigirEscribir(libroId);
+    final comercioLimpio = _comercioLimpio(comercio);
     if (lineas.isEmpty || lineas.any((l) => l.monto <= 0)) {
       throw const ErrorFinanzas('Escribe un monto mayor que cero.');
     }
@@ -232,11 +262,25 @@ class ServicioFinanzas {
           nota: _limpio(l.nota ?? nota),
           motivo: _limpio(motivo),
           enNombreDe: quien.enNombreDe,
+          comercio: comercioLimpio,
+          cobroAutomatico: cobroAutomatico,
         ),
       );
     }
     final r = await repositorio.agregarMovimientos(movimientos);
+    _cambio([libroId]);
     return ResultadoRegistro(movimientos, r);
+  }
+
+  /// Comercio opcional de un gasto (fugas silenciosas): sin espacios de más,
+  /// hasta [comercioMaximo] caracteres; vacío = sin comercio.
+  static String? _comercioLimpio(String? texto) {
+    final t = texto?.trim().replaceAll(RegExp(r'\s+'), ' ');
+    if (t == null || t.isEmpty) return null;
+    if (t.runes.length > comercioMaximo) {
+      throw ErrorFinanzas('El comercio admite hasta $comercioMaximo letras.');
+    }
+    return t;
   }
 
   String? _cuentaPorClasificar(String libroId) =>
@@ -256,7 +300,10 @@ class ServicioFinanzas {
 
   /// Anula un movimiento con un contraasiento (motivo obligatorio). Lleva la
   /// misma fecha económica: la semana del original se recalcula (P14).
-  Future<Movimiento> anular(String movimientoId, {required String motivo}) async {
+  Future<Movimiento> anular(
+    String movimientoId, {
+    required String motivo,
+  }) async {
     if (!motivoValido(motivo)) {
       throw const ErrorFinanzas(
         'Escribe el motivo de la anulación: $mensajeMotivoCorto',
@@ -265,7 +312,9 @@ class ServicioFinanzas {
     final original = _d.movimientos
         .where((m) => m.id == movimientoId)
         .firstOrNull;
-    if (original == null) throw const ErrorFinanzas('No existe ese movimiento.');
+    if (original == null) {
+      throw const ErrorFinanzas('No existe ese movimiento.');
+    }
     final libros = {
       for (final id in [original.cuentaOrigenId, original.cuentaDestinoId])
         ?_d.cuenta(id)?.libroId,
@@ -296,6 +345,7 @@ class ServicioFinanzas {
         enNombreDe: representado?.titularId,
       );
       await repositorio.agregarMovimientos([contra]);
+      _cambio(libros.cast<String>());
       return contra;
     } on ErrorLibro catch (e) {
       throw ErrorFinanzas(e.mensaje);
@@ -315,7 +365,9 @@ class ServicioFinanzas {
     String? motivo,
   }) async {
     _exigirEscribir(libroId);
-    if (monto <= 0) throw const ErrorFinanzas('Escribe un monto mayor que cero.');
+    if (monto <= 0) {
+      throw const ErrorFinanzas('Escribe un monto mayor que cero.');
+    }
     final destino = _d.cuenta(cuentaDestinoId);
     if (destino == null ||
         destino.libroId != libroId ||
@@ -339,6 +391,7 @@ class ServicioFinanzas {
       enNombreDe: quien.enNombreDe,
     );
     final r = await repositorio.agregarMovimientos([m]);
+    _cambio([libroId]);
     return ResultadoRegistro([m], r);
   }
 
@@ -359,7 +412,9 @@ class ServicioFinanzas {
     // Id estable: si el primer intento creó la cuenta y falló después, el
     // reintento no choca con el único (libro, nombre).
     final nueva = Cuenta(
-      id: idEstable(ClavesId.cuentaDeLibro(libroId, 'origen_ingreso', 'Extras')),
+      id: idEstable(
+        ClavesId.cuentaDeLibro(libroId, 'origen_ingreso', 'Extras'),
+      ),
       nombre: 'Extras',
       tipo: TipoCuenta.origenIngreso,
       libroId: libroId,
@@ -381,7 +436,9 @@ class ServicioFinanzas {
     String? nota,
     String? motivo,
   }) async {
-    if (monto <= 0) throw const ErrorFinanzas('Escribe un monto mayor que cero.');
+    if (monto <= 0) {
+      throw const ErrorFinanzas('Escribe un monto mayor que cero.');
+    }
     if (tipo == TipoMovimiento.anulacion ||
         tipo == TipoMovimiento.ajuste ||
         tipo == TipoMovimiento.apertura) {
@@ -390,7 +447,8 @@ class ServicioFinanzas {
       );
     }
     final libros = [
-      for (final id in [cuentaOrigenId, cuentaDestinoId]) ?_d.cuenta(id)?.libroId,
+      for (final id in [cuentaOrigenId, cuentaDestinoId])
+        ?_d.cuenta(id)?.libroId,
     ];
     if (libros.isEmpty) {
       throw const ErrorFinanzas('Una de las cuentas debe ser de un libro.');
@@ -426,6 +484,7 @@ class ServicioFinanzas {
       enNombreDe: quien.enNombreDe,
     );
     final r = await repositorio.agregarMovimientos([m]);
+    _cambio(libros.cast<String>());
     return ResultadoRegistro([m], r);
   }
 
@@ -456,28 +515,75 @@ class ServicioFinanzas {
     }
     _exigirEscribir(libroId);
     if (saldo <= 0) return;
+    await repositorio.agregarMovimientos([
+      _movimientoDeApertura(cuenta, saldo: saldo, fecha: fecha, motivo: motivo),
+    ]);
+  }
+
+  /// El movimiento de apertura de [cuenta] (sin guardarlo): del lado de la
+  /// cuenta, contra la cuenta técnica «Apertura» del libro.
+  Movimiento _movimientoDeApertura(
+    Cuenta cuenta, {
+    required int saldo,
+    required Fecha fecha,
+    String? motivo,
+  }) {
+    final libroId = cuenta.libroId!;
     final apertura = _cuentaTecnica(libroId, TipoCuenta.apertura);
     if (apertura == null) {
       throw const ErrorFinanzas('El libro no tiene su cuenta de apertura.');
     }
     final pasivo = cuenta.clase == ClaseCuenta.pasivo;
-    final quien = _quien(libroId, motivo ?? (
-        _libro(libroId).tipo == TipoLibro.representado ? 'Saldo inicial' : null));
-    await repositorio.agregarMovimientos([
-      Movimiento(
-        id: _generarId(),
-        tipo: TipoMovimiento.apertura,
-        fecha: fecha,
-        registradoEn: _ahora,
-        cuentaOrigenId: pasivo ? cuentaId : apertura,
-        cuentaDestinoId: pasivo ? apertura : cuentaId,
-        monto: saldo,
-        realizadoPor: quien.realizadoPor,
-        registradoPor: personaId,
-        motivo: quien.enNombreDe == null ? null : (motivo ?? 'Saldo inicial'),
-        enNombreDe: quien.enNombreDe,
-      ),
-    ]);
+    final quien = _quien(
+      libroId,
+      motivo ??
+          (_libro(libroId).tipo == TipoLibro.representado
+              ? 'Saldo inicial'
+              : null),
+    );
+    return Movimiento(
+      id: _generarId(),
+      tipo: TipoMovimiento.apertura,
+      fecha: fecha,
+      registradoEn: _ahora,
+      cuentaOrigenId: pasivo ? cuenta.id : apertura,
+      cuentaDestinoId: pasivo ? apertura : cuenta.id,
+      monto: saldo,
+      realizadoPor: quien.realizadoPor,
+      registradoPor: personaId,
+      motivo: quien.enNombreDe == null ? null : (motivo ?? 'Saldo inicial'),
+      enNombreDe: quien.enNombreDe,
+    );
+  }
+
+  /// Arma, **sin guardar nada**, la cuenta pasivo de una compra a meses y la
+  /// apertura de su saldo, para que suban juntas con el MSI por la cola
+  /// ([RepositorioFinanzas.crearMsiCompleto]).
+  ({Cuenta cuenta, Movimiento? apertura}) armarCuentaConApertura({
+    required String libroId,
+    required String nombre,
+    required TipoCuenta tipo,
+    required int saldoInicial,
+    required Fecha fechaSaldo,
+  }) {
+    _exigirAdministrar(libroId);
+    _exigirEscribir(libroId);
+    final cuenta = Cuenta(
+      id: _generarId(),
+      nombre: nombre.trim(),
+      tipo: tipo,
+      libroId: libroId,
+    );
+    return (
+      cuenta: cuenta,
+      apertura: saldoInicial > 0
+          ? _movimientoDeApertura(
+              cuenta,
+              saldo: saldoInicial,
+              fecha: fechaSaldo,
+            )
+          : null,
+    );
   }
 
   /// Crea una cuenta del libro y, si se da, su saldo inicial.
@@ -505,10 +611,13 @@ class ServicioFinanzas {
       throw const ErrorFinanzas('Ese tipo de cuenta no se crea a mano.');
     }
     final repetido = _d.cuentas.any(
-      (c) => normalizarNombre(c.nombre) == normalizarNombre(nombre) &&
+      (c) =>
+          normalizarNombre(c.nombre) == normalizarNombre(nombre) &&
           c.libroId == libroId,
     );
-    if (repetido) throw const ErrorFinanzas('Ya hay una cuenta con ese nombre.');
+    if (repetido) {
+      throw const ErrorFinanzas('Ya hay una cuenta con ese nombre.');
+    }
     final cuenta = Cuenta(
       id: _generarId(),
       nombre: nombre.trim(),
@@ -789,7 +898,9 @@ class ServicioFinanzas {
   }) async {
     _exigirAdministrar(libroId);
     if (nombre.trim().isEmpty) throw const ErrorFinanzas('Escribe un nombre.');
-    if (montoNeto <= 0) throw const ErrorFinanzas('El neto debe ser mayor que cero.');
+    if (montoNeto <= 0) {
+      throw const ErrorFinanzas('El neto debe ser mayor que cero.');
+    }
     try {
       calendario.calendario;
     } on ArgumentError catch (e) {
@@ -808,9 +919,11 @@ class ServicioFinanzas {
         )
         .firstOrNull;
     if (previa == null &&
-        _d.cuentasDe(libroId).any(
-          (c) => normalizarNombre(c.nombre) == normalizarNombre(nombre),
-        )) {
+        _d
+            .cuentasDe(libroId)
+            .any(
+              (c) => normalizarNombre(c.nombre) == normalizarNombre(nombre),
+            )) {
       throw const ErrorFinanzas(
         'Ya hay una cuenta con ese nombre en el libro: usa otro nombre.',
       );
@@ -831,8 +944,10 @@ class ServicioFinanzas {
     final ingreso = Ingreso(
       id: id,
       libroId: libroId,
-      personaId: personaId ??
-          (libro.tipo == TipoLibro.personal || libro.tipo == TipoLibro.representado
+      personaId:
+          personaId ??
+          (libro.tipo == TipoLibro.personal ||
+                  libro.tipo == TipoLibro.representado
               ? libro.titularId
               : this.personaId),
       nombre: nombre.trim(),
@@ -980,7 +1095,9 @@ class ServicioFinanzas {
         if (p != personaId) p,
     ];
     if (demas.isEmpty) {
-      throw const ErrorFinanzas('Un libro compartido se crea con 2 o más miembros.');
+      throw const ErrorFinanzas(
+        'Un libro compartido se crea con 2 o más miembros.',
+      );
     }
     final id = idEstable(ClavesId.libroCompartido(hogarId, nombre.trim()));
     await repositorio.crearLibroCompartido(
@@ -1035,7 +1152,9 @@ class ServicioFinanzas {
       !soloLectura &&
       libro.tipo == TipoLibro.compartido &&
       (libro.esAdministrador(personaId) ||
-          (esDueno && libro.papelDe(personaId, hoy) != null && !libro.archivado));
+          (esDueno &&
+              libro.papelDe(personaId, hoy) != null &&
+              !libro.archivado));
 
   /// Agrega a [persona] a un compartido (su administrador).
   Future<void> agregarMiembroLibro(String libroId, String persona) async {
@@ -1232,6 +1351,7 @@ class ServicioFinanzas {
           conPendientes: conPendientes,
         );
     await repositorio.agregarCierre(cierre, libroId: libroId);
+    _cambio([libroId]);
     return cierre;
   }
 
@@ -1240,10 +1360,13 @@ class ServicioFinanzas {
   Future<int> cerrarSemanasVencidas(String libroId) async {
     if (!permiso(libroId).escribir) return 0;
     var cerradas = 0;
-    final abiertas = _d.semanas
-        .where((s) => s.libroId == libroId && s.estado != EstadoSemana.cerrada)
-        .toList()
-      ..sort((a, b) => a.semana.compareTo(b.semana));
+    final abiertas =
+        _d.semanas
+            .where(
+              (s) => s.libroId == libroId && s.estado != EstadoSemana.cerrada,
+            )
+            .toList()
+          ..sort((a, b) => a.semana.compareTo(b.semana));
     for (final s in abiertas) {
       if (!vista(libroId, s.semana).debeCerrarseSola) continue;
       await cerrarSemana(
@@ -1348,17 +1471,18 @@ class ServicioFinanzas {
     _exigirEscribir(libroId);
     // Si dos pagos del mismo ingreso caen el mismo día (30 y último en
     // febrero; M4), la ocurrencia (única por fecha programada) vale los dos.
-    final delDia = vencimientosEntre(
-      _d,
-      libroId,
-      v.fecha.ajustada,
-      v.fecha.ajustada,
-    ).where(
-      (x) =>
-          x.origen == v.origen &&
-          x.origenId == v.origenId &&
-          x.fecha.programada == v.fecha.programada,
-    );
+    final delDia =
+        vencimientosEntre(
+          _d,
+          libroId,
+          v.fecha.ajustada,
+          v.fecha.ajustada,
+        ).where(
+          (x) =>
+              x.origen == v.origen &&
+              x.origenId == v.origenId &&
+              x.fecha.programada == v.fecha.programada,
+        );
     final montoEsperado = delDia.isEmpty
         ? v.monto
         : delDia.fold<int>(0, (t, x) => t + x.monto);

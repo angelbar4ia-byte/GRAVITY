@@ -35,6 +35,10 @@ class ModosLocales {
       'hab.modo.$persona.${tipo.valor}';
 
   Future<ModoSensible> modo(String persona, TipoSensible tipo) async {
+    // Lo que no admite nube (las molestias y la ubicación) es siempre solo
+    // teléfono: no se lee nada del almacén, así no hay valor guardado que lo
+    // contradiga.
+    if (!tipo.admiteNube) return ModoSensible.soloTelefono;
     final v = await _almacen.leer(_clave(persona, tipo));
     return ModoSensible.values.firstWhere(
       (m) => m.valor == v,
@@ -42,11 +46,22 @@ class ModosLocales {
     );
   }
 
-  Future<void> fijar(String persona, TipoSensible tipo, ModoSensible modo) =>
-      _almacen.escribir(_clave(persona, tipo), modo.valor);
+  Future<void> fijar(String persona, TipoSensible tipo, ModoSensible modo) {
+    if (!tipo.admiteNube) {
+      if (modo == ModoSensible.nubeCifrada) {
+        throw ArgumentError.value(
+          tipo.valor,
+          'tipo',
+          'Este tipo nunca se guarda en la nube.',
+        );
+      }
+      return Future.value(); // ya es solo teléfono: nada que guardar
+    }
+    return _almacen.escribir(_clave(persona, tipo), modo.valor);
+  }
 
   Future<void> borrar(String persona) async {
-    for (final t in TipoSensible.values) {
+    for (final t in TipoSensible.enNube) {
       await _almacen.borrar(_clave(persona, t));
     }
   }
@@ -89,10 +104,7 @@ class SubidaDiferidaDeSobres {
   /// y al abrir la app; solo sube si pasaron 6 horas desde la última vez (o si
   /// [forzar], que es *Sincronizar*). Los tipos en
   /// `solo_telefono` nunca se encolan. Devuelve cuántos sobres encoló.
-  Future<int> encolarPendientes(
-    String persona, {
-    bool forzar = false,
-  }) async {
+  Future<int> encolarPendientes(String persona, {bool forzar = false}) async {
     final ahora = _reloj();
     if (!tocaSubir(
       ahora: ahora,
@@ -102,14 +114,17 @@ class SubidaDiferidaDeSobres {
       return 0;
     }
     var total = 0;
-    for (final tipo in TipoSensible.values) {
+    // Solo los tipos que admiten nube (nunca las molestias, PG-03).
+    for (final tipo in TipoSensible.enNube) {
       if (await modos.modo(persona, tipo) != ModoSensible.nubeCifrada) continue;
       final pendientes = await sobres.porSubir(persona, tipo);
       for (var i = 0; i < pendientes.length; i += maximoSobresPorLlamada) {
         final lote = pendientes.skip(i).take(maximoSobresPorLlamada).toList();
         await cola.encolar(
           tipo: tipoColaSobres,
-          carga: {'p_sobres': [for (final s in lote) s.aJson()]},
+          carga: {
+            'p_sobres': [for (final s in lote) s.aJson()],
+          },
           personaId: persona,
         );
         await sobres.marcarEncolados(persona, lote);
@@ -117,16 +132,21 @@ class SubidaDiferidaDeSobres {
       }
     }
     if (total > 0) {
-      await almacen.escribir(_claveUltima(persona), ahora.toUtc().toIso8601String());
+      await almacen.escribir(
+        _claveUltima(persona),
+        ahora.toUtc().toIso8601String(),
+      );
     }
     return total;
   }
 
   /// Los sobres que lleva una carga de la cola, para pruebas y revisión: solo
   /// campos opacos.
-  static List<Map<String, Object?>> sobresDeCarga(Map<String, Object?> carga) => [
-    for (final s in (carga['p_sobres'] as List)) (s as Map).cast<String, Object?>(),
-  ];
+  static List<Map<String, Object?>> sobresDeCarga(Map<String, Object?> carga) =>
+      [
+        for (final s in (carga['p_sobres'] as List))
+          (s as Map).cast<String, Object?>(),
+      ];
 
   /// La carga como texto (para comprobar que no lleva texto claro).
   static String comoTexto(Map<String, Object?> carga) => jsonEncode(carga);

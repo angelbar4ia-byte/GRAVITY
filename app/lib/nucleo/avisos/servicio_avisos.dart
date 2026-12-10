@@ -37,6 +37,8 @@ class ContextoAvisos {
     this.esMaestra = false,
     this.puedeRecibir = true,
     this.usaHabitos = false,
+    this.recibeCuidados = false,
+    this.papaConectado = true,
   });
 
   final TipoEquipoAvisos tipo;
@@ -52,6 +54,18 @@ class ContextoAvisos {
   /// `true` si la sesión usa Hábitos (dueño, coadministrador o familiar que no
   /// son la cuenta maestra): recibe sus recordatorios locales.
   final bool usaHabitos;
+
+  /// `true` para el cuidador (y el dueño, que cubre turnos): recibe solo los
+  /// avisos de Cuidados aunque no vea dinero.
+  final bool recibeCuidados;
+
+  /// `false` con el módulo de Papá y Cuidados desconectado (interruptor local,
+  /// `nucleo/papa/modo_papa.dart`): los avisos de Papá y de Cuidados
+  /// ([avisosDePapa]) se ignoran. Sin el parámetro vale lo de siempre.
+  final bool papaConectado;
+
+  /// Puede recibir avisos de algún tipo en este equipo.
+  bool get puedeRecibirAvisos => puedeRecibir || recibeCuidados;
 }
 
 /// Cómo se presenta un aviso (reglas 35 y 36).
@@ -77,6 +91,13 @@ Presentacion decidirPresentacion({
 }) {
   if (preferencias.tiposSilenciados.contains(tipo)) {
     return Presentacion.soloBandeja;
+  }
+  // Cuidados (spec fase-5 8g): tomas, comidas y el cambio urgente siempre
+  // suenan, también en horas silenciosas.
+  if (tipo == 'recordatorio_toma' ||
+      tipo == 'recordatorio_comida' ||
+      tipo == 'cambio_urgente_cuidados') {
+    return Presentacion.sonar;
   }
   final enSilencio = preferencias.enSilencio(ahora);
   final silencioso = enSilencio ? Presentacion.silenciosa : Presentacion.sonar;
@@ -191,7 +212,7 @@ class ServicioAvisos {
     final c = contexto();
     if (c.tipo == TipoEquipoAvisos.tabletPublica ||
         c.esMaestra ||
-        !c.puedeRecibir) {
+        !c.puedeRecibirAvisos) {
       return false;
     }
     if (c.tipo == TipoEquipoAvisos.laptop) return !porPush;
@@ -202,7 +223,8 @@ class ServicioAvisos {
     }
     // Tablet personal: apagada por omisión.
     final persona = c.personaId;
-    return persona != null && await almacen.leer(_claveActivado(persona)) == '1';
+    return persona != null &&
+        await almacen.leer(_claveActivado(persona)) == '1';
   }
 
   /// Si la persona activó los avisos en este equipo (teléfono: sí por
@@ -224,7 +246,7 @@ class ServicioAvisos {
     if (persona == null ||
         c.tipo == TipoEquipoAvisos.tabletPublica ||
         c.esMaestra ||
-        !c.puedeRecibir) {
+        !c.puedeRecibirAvisos) {
       return false;
     }
     await almacen.escribir(_claveActivado(persona), activar ? '1' : '0');
@@ -232,7 +254,8 @@ class ServicioAvisos {
       await alSalirPersona(conservarToken: true);
       return true;
     }
-    final permiso = await notificador.permisoConcedido() ||
+    final permiso =
+        await notificador.permisoConcedido() ||
         await notificador.pedirPermiso();
     await alEntrarPersona();
     return permiso;
@@ -247,7 +270,7 @@ class ServicioAvisos {
     if (c.personaId == null ||
         c.tipo == TipoEquipoAvisos.tabletPublica ||
         c.esMaestra ||
-        !c.puedeRecibir) {
+        !c.puedeRecibirAvisos) {
       return;
     }
     _preferencias = null;
@@ -356,6 +379,14 @@ class ServicioAvisos {
       await _mostrarGenerico();
       return;
     }
+    // Con el módulo de Papá y Cuidados desconectado, esos avisos se ignoran.
+    if (!c.papaConectado && avisosDePapa.contains(aviso.tipo)) return;
+    // Quien no ve dinero solo recibe los avisos de Cuidados y Alimentación.
+    if (!c.puedeRecibir &&
+        !avisosDeCuidados.contains(aviso.tipo) &&
+        !avisosDeAlimentacion.contains(aviso.tipo)) {
+      return;
+    }
     await _mostrar(aviso, persona);
   }
 
@@ -431,6 +462,7 @@ class ServicioAvisos {
     ];
     _primeraEmision = false;
     for (final aviso in nuevos) {
+      if (!c.papaConectado && avisosDePapa.contains(aviso.tipo)) continue;
       if (aviso.estado == EstadoAviso.pendiente ||
           aviso.estado == EstadoAviso.enviada) {
         await _mostrar(aviso, persona);

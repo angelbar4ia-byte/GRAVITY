@@ -3,6 +3,7 @@
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:finanzas_dominio/finanzas_dominio.dart' as dom;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:gravity/nucleo/avisos/aviso.dart';
 import 'package:gravity/nucleo/avisos/catalogo_avisos.dart';
@@ -47,7 +48,48 @@ void main() {
 
     test('todo tipo tiene severidad y canal, y la lista es la de la especificación', () {
       expect(titulosDeAviso.keys.toSet(), severidadDeAviso.keys.toSet());
-      expect(titulosDeAviso, hasLength(19));
+      // 35 + los dos de la conciliación con el estado de cuenta (D36).
+      expect(titulosDeAviso, hasLength(37));
+      // H-08: los cuatro avisos de fugas y deuda, con la severidad del servidor.
+      expect(severidadDeAviso['deuda_se_volvio_mala'], SeveridadAviso.critica);
+      expect(severidadDeAviso['fuga_por_reconocer'], SeveridadAviso.importante);
+      expect(
+        severidadDeAviso['deuda_en_vigilancia'],
+        SeveridadAviso.importante,
+      );
+      expect(
+        severidadDeAviso['fuga_revision_mensual'],
+        SeveridadAviso.informativa,
+      );
+      // Dispersión de ingresos (F8-6.5): informativo, sin cifras ni nombres.
+      expect(canalDe('ingreso_por_repartir'), CanalAviso.informativos);
+      expect(
+        titulosDeAviso['ingreso_por_repartir'],
+        'Tienes un ingreso por repartir',
+      );
+      expect(
+        textoDeAvisoEsDiscreto(titulosDeAviso['ingreso_por_repartir']!),
+        isTrue,
+      );
+      // H-03 (F8-6.9): ingreso anulado con reparto, informativo y sin cifras.
+      expect(canalDe('ingreso_anulado_con_reparto'), CanalAviso.informativos);
+      expect(
+        titulosDeAviso['ingreso_anulado_con_reparto'],
+        'Un ingreso anulado tenía reparto',
+      );
+      expect(
+        severidadDeAviso['ingreso_anulado_con_reparto'],
+        SeveridadAviso.informativa,
+      );
+      expect(
+        textoDeAvisoEsDiscreto(titulosDeAviso['ingreso_anulado_con_reparto']!),
+        isTrue,
+      );
+      expect(canalDe('compra_papa_albacea'), CanalAviso.avisos);
+      expect(canalDe('reposicion_suplemento'), CanalAviso.avisos);
+      expect(canalDe('votacion_abierta'), CanalAviso.informativos);
+      expect(canalDe('votacion_empate'), CanalAviso.informativos);
+      expect(avisosDeAlimentacion.every(titulosDeAviso.containsKey), isTrue);
       expect(canalDe('pago_proximo'), CanalAviso.urgentes);
       expect(canalDe('partida_100'), CanalAviso.avisos);
       expect(canalDe('partida_80'), CanalAviso.informativos);
@@ -62,6 +104,51 @@ void main() {
         'Hábitos · Reservados',
         'Hábitos · Revisión',
       ]);
+    });
+
+    test('conciliación con el estado de cuenta: títulos discretos y de severidad '
+        'importante (D36)', () {
+      const esperados = {
+        'movimiento_fuera_de_estado': 'Revisa tu tarjeta',
+        'linea_sin_capturar': 'Revisa los cobros de tu tarjeta',
+      };
+      for (final e in esperados.entries) {
+        final t = titulosDeAviso[e.key];
+        expect(t, e.value);
+        expect(tituloDeAviso(e.key), e.value);
+        expect(t!.length, lessThanOrEqualTo(largoMaximoTituloAviso));
+        expect(textoDeAvisoEsDiscreto(t), isTrue, reason: t);
+        // Ni cifras ni comercios ni el nombre de la tarjeta en el título.
+        expect(RegExp(r'[0-9$]').hasMatch(t), isFalse, reason: t);
+        expect(t.toLowerCase(), isNot(contains('ejemplo')));
+        expect(severidadDe(e.key), SeveridadAviso.importante);
+        expect(canalDe(e.key), CanalAviso.avisos);
+        // No son de Papá ni de Cuidados: no se ocultan al desconectarlo.
+        expect(avisosDePapa, isNot(contains(e.key)));
+      }
+      // Los títulos del catálogo y los del dominio son los mismos, y la frase
+      // fija completa (más larga que el título) solo se ve dentro de Finanzas.
+      expect(
+        dom.TipoAlerta.movimientoFueraDeEstado.titulo,
+        esperados.values.first,
+      );
+      expect(dom.TipoAlerta.lineaSinCapturar.titulo, esperados.values.last);
+      for (final t in dom.TipoAvisoConciliacion.values) {
+        expect(titulosDeAviso[t.tipoDeAlerta], isNotNull);
+        expect(t.frase.length, greaterThan(largoMaximoTituloAviso));
+        expect(titulosDeAviso[t.tipoDeAlerta], isNot(t.frase));
+      }
+    });
+
+    test('los títulos de Alimentación no llevan dígitos ni nombres', () {
+      for (final tipo in avisosDeAlimentacion) {
+        final t = titulosDeAviso[tipo]!;
+        expect(RegExp(r'[0-9]').hasMatch(t), isFalse, reason: t);
+        expect(textoDeAvisoEsDiscreto(t), isTrue, reason: t);
+        for (final nombre in ['Papá', 'Mamá', 'Alex', 'Familiar']) {
+          expect(t, isNot(contains(nombre)), reason: t);
+        }
+      }
     });
 
     test(
@@ -204,6 +291,22 @@ void main() {
           prefs: p.copiarCon(criticasEnSilencio: true),
         ),
         Presentacion.sonar,
+      );
+    });
+
+    test('Cuidados: toma, comida y cambio urgente suenan también de noche', () {
+      for (final t in [
+        'recordatorio_toma',
+        'recordatorio_comida',
+        'cambio_urgente_cuidados',
+      ]) {
+        expect(decide(t, const HoraDelDia(23), hoy: 99), Presentacion.sonar);
+        expect(decide(t, const HoraDelDia(3)), Presentacion.sonar);
+      }
+      // La entrega de turno (informativa) sí respeta el silencio.
+      expect(
+        decide('entrega_turno', const HoraDelDia(23)),
+        Presentacion.silenciosa,
       );
     });
 

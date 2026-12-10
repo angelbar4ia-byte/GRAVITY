@@ -61,7 +61,9 @@ void main() {
     }
     expect(find.text('¿Quién usa la tablet?'), findsOneWidget);
     expect(find.text(nombreDueno), findsOneWidget);
-    expect(find.text('Mantén para hablar'), findsOneWidget);
+    // F8-7.1: la voz todavía no existe; el botón es honesto (texto).
+    expect(find.text('Escribir a GRAVITY'), findsOneWidget);
+    expect(find.text('Mantén para hablar'), findsNothing);
     revisarSinDinero(tester);
 
     await tester.tap(find.text('Cocina'));
@@ -286,12 +288,12 @@ void main() {
       sesion: sesionCasa(),
       almacen: await almacenConPersonas({Rol.dueno: '246813'}),
     );
-    await tester.tap(find.text('Alimentación'));
+    await tester.tap(find.text('Cuidados').first);
     await tester.pumpAndSettle();
-    expect(ubicacion(tester), Rutas.alimentacion);
+    expect(ubicacion(tester), Rutas.cuidados);
     await tester.pump(const Duration(minutes: 5));
     await tester.pumpAndSettle();
-    expect(ubicacion(tester), Rutas.alimentacion);
+    expect(ubicacion(tester), Rutas.cuidados);
   });
 
   testWidgets('volver al modo Casa a mano', (tester) async {

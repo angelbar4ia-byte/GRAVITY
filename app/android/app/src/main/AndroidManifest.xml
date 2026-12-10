@@ -11,6 +11,14 @@
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS"/>
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED"/>
     <uses-permission android:name="android.permission.VIBRATE"/>
+    <!-- Cámara solo para escanear códigos de barras; se pide al tocar
+         "Escanear", no al abrir la app. -->
+    <uses-permission android:name="android.permission.CAMERA"/>
+    <!-- Dictado (Fase 8): el micrófono se pide al tocar el micrófono del panel
+         de conversación, no al abrir la app. -->
+    <uses-permission android:name="android.permission.RECORD_AUDIO"/>
+    <!-- La foto de recibos usa la cámara (mismo permiso), solo al tocar
+         "Fotografiar recibo". -->
     <!-- Sin respaldo automático de Android (revisión de la Fase 0, I9): la
          base local (cola de registros), las preferencias y el almacenamiento
          seguro no salen del dispositivo (D13). allowBackup="false" apaga la
@@ -73,6 +81,47 @@
         <intent>
             <action android:name="android.intent.action.PROCESS_TEXT"/>
             <data android:mimeType="text/plain"/>
+        </intent>
+        <intent>
+            <action android:name="android.speech.RecognitionService"/>
+        </intent>
+        <!-- Voz del dispositivo (motor de voz de GRAVITY, fuente A): desde
+             Android 11, flutter_tts necesita ver el servicio de texto a voz
+             del sistema (README de flutter_tts, "Android 11"). Sin esto la
+             lista de voces sale vacía. -->
+        <intent>
+            <action android:name="android.intent.action.TTS_SERVICE"/>
+        </intent>
+        <!-- Bicicleta (Fase 8, B3): url_launcher abre enlaces de OTRAS apps
+             (música, mapa, clima) y el marcador y los mensajes del teléfono
+             con un toque de la persona. Desde Android 11, para poder
+             comprobar si hay una app que los abra hay que declarar estos
+             cuatro esquemas (README de url_launcher, "Android"). Son
+             consultas, NO permisos: la app no pide ubicación, ni permiso de
+             llamadas, de mensajes ni de contactos; no llama ni envía nada sola. -->
+        <intent>
+            <action android:name="android.intent.action.VIEW"/>
+            <data android:scheme="https"/>
+        </intent>
+        <intent>
+            <action android:name="android.intent.action.VIEW"/>
+            <data android:scheme="tel"/>
+        </intent>
+        <intent>
+            <action android:name="android.intent.action.DIAL"/>
+            <data android:scheme="tel"/>
+        </intent>
+        <intent>
+            <action android:name="android.intent.action.VIEW"/>
+            <data android:scheme="sms"/>
+        </intent>
+        <intent>
+            <action android:name="android.intent.action.SENDTO"/>
+            <data android:scheme="sms"/>
+        </intent>
+        <intent>
+            <action android:name="android.intent.action.VIEW"/>
+            <data android:scheme="geo"/>
         </intent>
     </queries>
 </manifest>

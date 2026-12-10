@@ -12,6 +12,7 @@ import 'package:go_router/go_router.dart';
 import '../../nucleo/contratos/rutas.dart';
 import '../../nucleo/permisos/permisos.dart';
 import '../../nucleo/contratos/roles.dart';
+import '../../nucleo/papa/modo_papa.dart';
 import '../navegacion.dart';
 import '../pantallas/registro_rapido.dart';
 import '../pantallas/registros_atencion.dart';
@@ -34,13 +35,17 @@ class CascaronLaptop extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final rol = ref.watch(rolEfectivoProvider);
     final esMaestra = ref.watch(esCuentaMaestraProvider);
+    final papa = ref.watch(modoPapaConectadoProvider);
     return CallbackShortcuts(
       bindings: {
         const SingleActivator(LogicalKeyboardKey.escape): () =>
             context.go(Rutas.inicio),
         if (rol != null)
           for (var i = 0; i < modulosDeTrabajo.length; i++)
-            if (puedeAbrir(rol, modulosDeTrabajo[i]))
+            // Cuidados no tiene atajo con el módulo de Papá desconectado (el
+            // resto conserva su número).
+            if (puedeAbrir(rol, modulosDeTrabajo[i]) &&
+                (papa || modulosDeTrabajo[i] != Modulo.cuidados))
               SingleActivator(_teclas[i], control: true): () =>
                   context.go(rutaDeModulo(modulosDeTrabajo[i])),
         if (rol != null &&
@@ -48,10 +53,7 @@ class CascaronLaptop extends ConsumerWidget {
           const SingleActivator(LogicalKeyboardKey.keyN, control: true): () =>
               abrirRegistroEnDialogo(context),
       },
-      child: Focus(
-        autofocus: true,
-        child: ConAvisoAtencion(child: child),
-      ),
+      child: Focus(autofocus: true, child: ConAvisoAtencion(child: child)),
     );
   }
 }

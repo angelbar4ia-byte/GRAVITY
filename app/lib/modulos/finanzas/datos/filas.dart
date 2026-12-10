@@ -44,12 +44,23 @@ abstract final class TablasFinanzas {
   static const importaciones = 'fin_importaciones';
   static const msi = 'fin_msi';
   static const estadosCuenta = 'fin_estados_cuenta';
+
+  /// Vínculos solo agregar del libro con un corte, sin importes ni texto
+  /// (migración 20261161; spec de conciliación, 5.1).
+  static const vinculosEstadoCuenta = 'fin_vinculos_estado_cuenta';
+
+  /// Resumen sin cifras de cada conciliación de un corte (cuándo, cuántos
+  /// comparables, cuántas líneas sin capturar; migración 20261161).
+  static const cortesConciliados = 'fin_cortes_conciliados';
   static const bolsasAhorro = 'fin_bolsas_ahorro';
   static const aportacionesAhorro = 'fin_aportaciones_ahorro';
   static const retirosAhorro = 'fin_retiros_ahorro';
 
   /// Función que deja en la bitácora la consulta de la cuenta maestra.
   static const consultaMaestra = 'fin_registrar_consulta_maestra';
+
+  /// Función que emite los avisos que solo la app sabe calcular (sin dinero).
+  static const emitirAviso = 'fin_emitir_aviso';
 
   /// Función que dice si existe la cuenta maestra y de quién es.
   static const cuentaMaestra = 'cuenta_maestra';
@@ -63,6 +74,9 @@ abstract final class TablasFinanzas {
   /// en un libro (la que usa la RLS).
   static const puede = 'fin_puede';
 
+  /// RPC «Dar de baja el MSI» (migración 20261167, P-C12).
+  static const msiDarDeBaja = 'fin_msi_dar_de_baja';
+
   /// Función que crea el libro de una persona representada (papá).
   static const crearLibroRepresentado = 'fin_crear_libro_representado';
 
@@ -75,10 +89,8 @@ abstract final class TablasFinanzas {
 // ------------------------------------------------------------------ ayudas
 
 /// `pagoDeuda` → `pago_deuda`.
-String aSnake(String camel) => camel.replaceAllMapped(
-  RegExp('[A-Z]'),
-  (m) => '_${m[0]!.toLowerCase()}',
-);
+String aSnake(String camel) =>
+    camel.replaceAllMapped(RegExp('[A-Z]'), (m) => '_${m[0]!.toLowerCase()}');
 
 String nombreEnum(Enum valor) => aSnake(valor.name);
 
@@ -279,7 +291,10 @@ ParametrosFinanzas parametrosDeFila(Map<String, dynamic> f) =>
           ? const ParametrosFinanzas(libroId: '').ordenAhorro
           : [for (final x in (f['orden_ahorro'] as List)) '$x'],
       dependientesCuidados: booleano(f['dependientes_cuidados']),
-      esencialesIncluyenMinimos: booleano(f['esenciales_incluyen_minimos'], true),
+      esencialesIncluyenMinimos: booleano(
+        f['esenciales_incluyen_minimos'],
+        true,
+      ),
       diasAvisoDeuda: f['dias_aviso_deuda'] == null
           ? const [3, 1]
           : enteros(f['dias_aviso_deuda']),
@@ -386,6 +401,10 @@ Map<String, Object?> filaMovimiento(Movimiento m, {required String hogarId}) =>
       'anula_a': m.anulaA,
       'en_nombre_de': m.enNombreDe,
       'estado_inicial': nombreEnum(m.estadoInicial),
+      // Fugas silenciosas (migración 20261146): solo se mandan si la persona
+      // los llenó; sin ellos la fila queda igual que antes.
+      if (m.comercio != null) 'comercio': m.comercio,
+      if (m.cobroAutomatico) 'cobro_automatico': true,
     };
 
 Movimiento movimientoDeFila(Map<String, dynamic> f) => Movimiento(
@@ -408,6 +427,8 @@ Movimiento movimientoDeFila(Map<String, dynamic> f) => Movimiento(
   estadoInicial:
       enumONulo(EstadoMovimiento.values, f['estado_inicial']) ??
       EstadoMovimiento.confirmado,
+  comercio: texto(f['comercio']),
+  cobroAutomatico: f['cobro_automatico'] == true,
 );
 
 // --------------------------------------------------------------- calendario
@@ -438,7 +459,8 @@ CalendarioConfig? calendarioDeFila(
     diasMes: enteros(f['dias_mes']),
     fechaAncla: fechaDe(f['fecha_ancla']),
     intervaloMeses: enteroONulo(f['intervalo_meses']),
-    regla: enumONulo(ReglaDiaInhabil.values, f['regla_inhabil']) ??
+    regla:
+        enumONulo(ReglaDiaInhabil.values, f['regla_inhabil']) ??
         reglaPorOmision,
   );
 }
@@ -468,10 +490,7 @@ Map<String, Object?> filaVigencia(
   'libro_id': libroId,
   'ingreso_id': v.ingresoId,
   'monto_neto_centavos': v.montoNeto,
-  ...filaCalendario(
-    v.calendario,
-    porOmision: CalendarioConfig.reglaDeIngreso,
-  ),
+  ...filaCalendario(v.calendario, porOmision: CalendarioConfig.reglaDeIngreso),
   'desde': fechaIso(v.desde),
   'hasta': v.hasta == null ? null : fechaIso(v.hasta!),
 };
@@ -508,28 +527,27 @@ Ingreso ingresoDeFila(
 
 // ------------------------------------------------------------ compromisos
 
-Map<String, Object?> filaCompromiso(Compromiso c, {required String hogarId}) =>
-    {
-      'id': c.id,
-      'hogar_id': hogarId,
-      'libro_id': c.libroId,
-      'nombre': c.nombre,
-      'tipo': nombreEnum(c.tipo),
-      'cuenta_gasto_id': c.cuentaGastoId,
-      'categoria_id': c.categoriaId,
-      'monto_centavos': c.monto,
-      'frecuencia': nombreEnum(c.frecuencia),
-      'dias_activos': c.diasActivos,
-      ...filaCalendario(
-        c.calendario,
-        porOmision: CalendarioConfig.reglaDeSalida,
-      ),
-      'protegida': c.protegida,
-      'prioridad': nombreEnum(c.prioridad),
-      'desde': c.desde == null ? null : fechaIso(c.desde!),
-      'hasta': c.hasta == null ? null : fechaIso(c.hasta!),
-      'activo': c.activo,
-    };
+Map<String, Object?> filaCompromiso(
+  Compromiso c, {
+  required String hogarId,
+}) => {
+  'id': c.id,
+  'hogar_id': hogarId,
+  'libro_id': c.libroId,
+  'nombre': c.nombre,
+  'tipo': nombreEnum(c.tipo),
+  'cuenta_gasto_id': c.cuentaGastoId,
+  'categoria_id': c.categoriaId,
+  'monto_centavos': c.monto,
+  'frecuencia': nombreEnum(c.frecuencia),
+  'dias_activos': c.diasActivos,
+  ...filaCalendario(c.calendario, porOmision: CalendarioConfig.reglaDeSalida),
+  'protegida': c.protegida,
+  'prioridad': nombreEnum(c.prioridad),
+  'desde': c.desde == null ? null : fechaIso(c.desde!),
+  'hasta': c.hasta == null ? null : fechaIso(c.hasta!),
+  'activo': c.activo,
+};
 
 Compromiso compromisoDeFila(Map<String, dynamic> f) => Compromiso(
   id: '${f['id']}',

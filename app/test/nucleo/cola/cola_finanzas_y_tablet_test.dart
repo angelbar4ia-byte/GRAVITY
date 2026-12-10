@@ -92,10 +92,14 @@ void main() {
         );
       }
       expect((await cola.procesar()).enviados, tipos.length);
-      for (var i = 0; i < tipos.length; i++) {
-        final peticion = recibidas[i];
+      // La cola sube por niveles (la ficha de MSI antes que su vínculo), así
+      // que no se compara posición por posición sino cada tabla con su tipo.
+      final rutas = [for (final p in recibidas) p.uri.path]..sort();
+      expect(rutas, [
+        for (final tipo in tipos) '/rest/v1/${tablasColaFinanzas[tipo]}',
+      ]..sort());
+      for (final peticion in recibidas) {
         expect(peticion.metodo, 'POST');
-        expect(peticion.uri.path, '/rest/v1/${tablasColaFinanzas[tipos[i]]}');
         expect(peticion.uri.queryParameters['on_conflict'], 'id');
         expect(
           peticion.encabezados['prefer'],

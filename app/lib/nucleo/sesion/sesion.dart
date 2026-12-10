@@ -121,6 +121,7 @@ class ErrorSesion implements Exception {
   static const sinConexion = ErrorSesion(
     'Sin conexión. Intenta de nuevo cuando haya señal.',
   );
+
   /// El servidor no pudo atender ahora (límite de peticiones, tiempo agotado,
   /// algo inesperado): la credencial sigue buena y se reintenta más tarde.
   static const servidorOcupado = ErrorSesion(
@@ -248,6 +249,37 @@ abstract interface class SesionesPorPersona {
     String credencial, {
     required void Function(String credencial) alRenovar,
   });
+
+  /// Cierra **en el servidor** la sesión de [credencial] (B4 de la revisión de
+  /// la Fase 1b): el permiso de subida caducó o se descartó y la sesión que
+  /// quedó viva en el servidor no debe servirle a quien se llevó una copia.
+  ///
+  /// Solo esa sesión (alcance local): no toca la del equipo, ni la de quien
+  /// esté dentro, ni las otras sesiones de la misma persona (su teléfono, su
+  /// laptop). Nunca lanza: devuelve [ResultadoRevocacion.cerrada] si el
+  /// servidor la cerró **o ya no la conocía** (credencial vencida, ya usada,
+  /// sesión ya cerrada: no hay nada más que revocar) y
+  /// [ResultadoRevocacion.reintentar] si no se pudo saber (sin señal, límite de
+  /// peticiones, servidor ocupado).
+  ///
+  /// Como el servidor **rota** el refresh token al renovar, cada vez que lo
+  /// hace se llama a [alRenovar] con la credencial nueva para que quien llama
+  /// guarde esa y no la anterior.
+  ///
+  /// Nunca se imprime ni se registra la [credencial].
+  Future<ResultadoRevocacion> revocarSesion(
+    String credencial, {
+    required void Function(String credencial) alRenovar,
+  });
+}
+
+/// Resultado de [SesionesPorPersona.revocarSesion].
+enum ResultadoRevocacion {
+  /// El servidor cerró la sesión, o ya no la conocía: la orden se cumplió.
+  cerrada,
+
+  /// No se pudo saber (sin señal, servidor ocupado): se intenta otra vez.
+  reintentar,
 }
 
 /// Una sesión de [personaId] abierta **aparte** de la de la tablet y de la de
@@ -258,6 +290,38 @@ abstract interface class SesionAparte {
 
   /// Cierra la sesión **sin revocarla** y devuelve la credencial vigente.
   Future<String?> cerrar();
+}
+
+/// Resultado de [AceptaInvitaciones.aceptarInvitacion].
+class ResultadoInvitacion {
+  const ResultadoInvitacion.dentro(Sesion this.sesion)
+    : faltaConfirmarCorreo = false;
+
+  /// La cuenta se creó, pero el servidor pide confirmar el correo antes de
+  /// aceptar la invitación: se confirma y se vuelve a intentar (el código
+  /// sigue valiendo).
+  const ResultadoInvitacion.faltaConfirmar()
+    : sesion = null,
+      faltaConfirmarCorreo = true;
+
+  /// Sesión abierta, con el rol de la invitación; `null` si falta confirmar.
+  final Sesion? sesion;
+  final bool faltaConfirmarCorreo;
+}
+
+/// Capacidad de los servicios con servidor: "Tengo una invitación" (E3 de la
+/// Fase 4). Crea la cuenta (o entra con la que ya tiene) y acepta la
+/// invitación con `aceptar_invitacion`; el servidor exige que el correo sea
+/// el invitado y esté confirmado. Lanza [ErrorSesion] con un mensaje listo
+/// para mostrar.
+abstract interface class AceptaInvitaciones {
+  Future<ResultadoInvitacion> aceptarInvitacion({
+    required String token,
+    required String correo,
+    required String contrasena,
+    String? nombre,
+    required bool cuentaNueva,
+  });
 }
 
 /// Capacidad extra del modo demostración: entrar con un rol elegido.

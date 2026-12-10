@@ -133,9 +133,65 @@ void main() {
       // Fila y de vuelta.
       final fila = filaMsi(msi, hogarId: hogarDeEjemplo);
       expect(msiDeFila(fila).mensualidades, 12);
+      // Migración 20261163: con una mensualidad pagada es compra en curso.
+      expect(fila['via'], 'manual');
+      expect(fila['pagadas_al_crear'], 1);
+      expect(msiDeFila(fila).pagadasAlCrear, 1);
       final dFila = filaDeuda(deuda, hogarId: hogarDeEjemplo);
       expect(dFila['clase'], 'msi');
       expect(deudaDeFila(dFila).clase, ClaseDeuda.msi);
+    });
+
+    test('una compra nueva va como manual y 0 pagadas; la importada, como '
+        'importacion (D36, el servidor la revisa solo si es nueva)', () async {
+      final nueva = await svc.crearMsi(
+        libroId: libro,
+        comercio: 'Nueva',
+        total: 600000,
+        meses: 12,
+        fechaCompra: Fecha(2026, 9, 1),
+        diaPago: 5,
+        revisarLimite: false,
+      );
+      final f = filaMsi(nueva, hogarId: hogarDeEjemplo);
+      // Sin tarjeta ni límite que revisar, `revisarLimite: false` es lo
+      // importado de la ficha: historia.
+      expect(f['via'], 'importacion');
+      expect(f['pagadas_al_crear'], 0);
+      expect(msiDeFila(f).via, ViaMsi.importacion);
+
+      final manual = await svc.crearMsi(
+        libroId: libro,
+        comercio: 'A mano',
+        total: 600000,
+        meses: 12,
+        fechaCompra: Fecha(2026, 9, 1),
+        diaPago: 5,
+      );
+      final fm = filaMsi(manual, hogarId: hogarDeEjemplo);
+      expect(fm['via'], 'manual');
+      expect(fm['pagadas_al_crear'], 0);
+      // Una fila de un servidor anterior (sin las columnas) se lee estricta.
+      final vieja = {...fm}..remove('via');
+      vieja.remove('pagadas_al_crear');
+      expect(msiDeFila(vieja).via, ViaMsi.manual);
+      expect(msiDeFila(vieja).pagadasAlCrear, 0);
+    });
+
+    test('las mensualidades pagadas no pasan de los meses (el servidor lo '
+        'exige)', () async {
+      await expectLater(
+        svc.crearMsi(
+          libroId: libro,
+          comercio: 'X',
+          total: 1000,
+          meses: 3,
+          fechaCompra: Fecha(2026, 9, 1),
+          diaPago: 5,
+          pagadas: 4,
+        ),
+        throwsA(isA<ErrorFinanzas>()),
+      );
     });
 
     test('valida los meses y el total', () async {

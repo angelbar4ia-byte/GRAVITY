@@ -1,0 +1,92 @@
+# Ejemplo patrón · Cambridge B2 First · Reading and Use of English, parte 2
+# Muestra: huecos de palabra gramatical (preposiciones, relativos, partículas,
+# conectores), con TODAS las respuestas válidas en `aceptadas`. Ningún hueco
+# pide una palabra de contenido con varias alternativas.
+esquema: gravity-ingles-v1
+tipo: unidad
+id: ej-cam-b2-ue2-0001
+estado: borrador
+formato: cambridge-b2-first
+parte: use-of-english-2
+nivel: B2
+variante: en-GB
+origen: nuevo
+estimulo:
+  tipo: texto
+  titulo: "The return of the night train"
+  texto: |
+    Twenty years ago, sleeper trains seemed to belong to the past. Cheap
+    flights had made them look slow and old-fashioned, and one route after
+    {1} was closed. Many people assumed they would disappear completely.
+    Today, however, night trains are coming back, and the most popular
+    services are often sold {2} weeks in advance.
+
+    There are several reasons {3} this change. Many travellers are worried
+    about the effect that flying has {4} the environment. Others simply
+    enjoy the experience: you fall asleep in one country and wake up in
+    another, and you do it {5} having to queue at an airport. A night on the
+    train can also save the cost of a hotel room, {6} makes the journey
+    better value than it first appears.
+
+    Not everything is perfect. The carriages on some routes have been in
+    service ever {7} the 1980s, and delays are common. Tickets can also
+    cost more than a budget flight. {8} of these three problems,
+    however, has stopped passenger numbers from rising, and several
+    companies have ordered new trains.
+preguntas:
+  - id: ej-cam-b2-ue2-0001-1
+    tipo: hueco_abierto
+    habilidad: gramatica
+    hueco: 1
+    clase: gramatical
+    aceptadas: ["another"]
+    porque: "Expresión fija 'one … after another': una ruta tras otra."
+  - id: ej-cam-b2-ue2-0001-2
+    tipo: hueco_abierto
+    habilidad: gramatica
+    hueco: 2
+    clase: gramatical
+    aceptadas: ["out"]
+    porque: "Verbo frasal 'be sold out': agotarse. Con 'are … sold' solo cabe la partícula 'out'."
+  - id: ej-cam-b2-ue2-0001-3
+    tipo: hueco_abierto
+    habilidad: gramatica
+    hueco: 3
+    clase: gramatical
+    aceptadas: ["for", "behind"]
+    porque: "'Reasons for' y 'reasons behind' son las dos preposiciones que acepta 'reason' con un sustantivo."
+  - id: ej-cam-b2-ue2-0001-4
+    tipo: hueco_abierto
+    habilidad: gramatica
+    hueco: 4
+    clase: gramatical
+    aceptadas: ["on", "upon"]
+    porque: "'Have an effect on something'. 'Upon' es la variante formal."
+  - id: ej-cam-b2-ue2-0001-5
+    tipo: hueco_abierto
+    habilidad: gramatica
+    hueco: 5
+    clase: gramatical
+    aceptadas: ["without"]
+    porque: "'Do it without + -ing': lo haces sin tener que hacer fila."
+  - id: ej-cam-b2-ue2-0001-6
+    tipo: hueco_abierto
+    habilidad: gramatica
+    hueco: 6
+    clase: gramatical
+    aceptadas: ["which"]
+    porque: "Relativo tras coma que retoma toda la idea anterior; 'that' no puede ir después de coma."
+  - id: ej-cam-b2-ue2-0001-7
+    tipo: hueco_abierto
+    habilidad: gramatica
+    hueco: 7
+    clase: gramatical
+    aceptadas: ["since"]
+    porque: "'Ever since' + punto de inicio, con presente perfecto. El 'ever' anterior descarta 'from', que la primera revisión a ciegas propuso como alternativa."
+  - id: ej-cam-b2-ue2-0001-8
+    tipo: hueco_abierto
+    habilidad: gramatica
+    hueco: 8
+    clase: gramatical
+    aceptadas: ["None"]
+    porque: "'None of these three problems … has stopped': ninguno frenó el aumento. 'Few' pediría 'have', 'neither' solo vale para dos (por eso el texto dice 'three': la segunda revisión a ciegas propuso 'neither'), y 'one' o 'each' contradicen el resto del texto. Antes el hueco era 'Even so', y la revisión a ciegas mostró que 'Even then' también cabía."

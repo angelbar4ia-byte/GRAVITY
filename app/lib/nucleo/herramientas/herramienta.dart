@@ -85,6 +85,12 @@ abstract class Herramienta {
   /// Roles que la pueden usar (D5). Fuera de estos roles la herramienta no existe.
   Set<Rol> get roles;
 
+  /// Módulo de cuya fila de la matriz de permisos depende la herramienta.
+  /// Por omisión, [modulo]. Las herramientas de voz de Alimentación (bocinas,
+  /// D6) lo fijan en Casa: la cuenta Casa no abre Alimentación, pero sí usa
+  /// la bocina de la casa (casa × casa × leer).
+  Modulo get moduloDePermiso => modulo;
+
   /// `true` si escribe datos: siempre pide confirmación antes de ejecutarse.
   bool get escribe;
 
@@ -180,6 +186,7 @@ final class ContextoHerramienta {
     this.confirmado = false,
     this.esMaestra = false,
     this.modulosActivos,
+    this.papaConectado = true,
     this.navegar,
     this.abrirHoja,
     this.consultaLocal,
@@ -202,6 +209,12 @@ final class ContextoHerramienta {
   /// Módulos activos en esta instalación; `null` significa todos.
   final Set<Modulo>? modulosActivos;
 
+  /// Interruptor «Módulo de Papá y Cuidados» (`nucleo/papa/modo_papa.dart`).
+  /// Desconectado (`false`): las herramientas de Cuidados y la bandeja de
+  /// solicitudes de la cuidadora no existen para GRAVITY (no se reconocen).
+  /// Sin el parámetro vale lo de siempre.
+  final bool papaConectado;
+
   /// Abre una ruta de la app (las de `Rutas`). `null` si no hay pantalla.
   final void Function(String ruta)? navegar;
 
@@ -221,6 +234,7 @@ final class ContextoHerramienta {
     confirmado: true,
     esMaestra: esMaestra,
     modulosActivos: modulosActivos,
+    papaConectado: papaConectado,
     navegar: navegar,
     abrirHoja: abrirHoja,
     consultaLocal: consultaLocal,

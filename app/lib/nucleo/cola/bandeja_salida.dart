@@ -30,9 +30,10 @@
 ///    vuelve a entrar con su PIN, el sobre se abre, la credencial vuelve al
 ///    sobre del PIN y el permiso se borra ([BandejaDeSalida.tomarParaEntrada]).
 /// 4. El permiso **caduca a los 7 días** de haberse creado: la credencial en
-///    claro se borra, lo pendiente pasa a "requiere atención" con aviso y la
-///    persona tendrá que volver a agregarse a la tablet con su correo y su
-///    contraseña.
+///    claro se borra, su sesión se cierra en el servidor (con señal; sin ella, a
+///    la primera ronda con señal, ver B4 abajo), lo pendiente pasa a "requiere
+///    atención" con aviso y la persona tendrá que volver a agregarse a la
+///    tablet con su correo y su contraseña.
 ///
 /// Un candado por persona ([BandejaDeSalida.adquirir]) evita que la subida sin
 /// PIN y la entrada con PIN usen la credencial a la vez.
@@ -42,8 +43,9 @@
 /// - **Mientras hay algo por subir** (hasta 7 días), la credencial de la
 ///   persona está en el almacenamiento seguro del dispositivo **sin el PIN**.
 ///   Quien extraiga ese almacenamiento (equipo con root) podría actuar como esa
-///   persona hasta que la sesión caduque o se revoque. Es lo que el dueño
-///   aceptó; por eso solo existe mientras hay algo por subir y caduca.
+///   persona hasta que la sesión caduque o se revoque (al caducar, B4, la sesión
+///   se cierra también en el servidor). Es lo que el dueño aceptó; por eso solo
+///   existe mientras hay algo por subir y caduca.
 /// - Una sesión de Supabase da **todo** lo que la persona puede, no solo
 ///   "subir su bandeja" (ver "Qué haría falta del servidor", abajo).
 /// - Si la app se cierra justo después de que el servidor renovó el refresh
@@ -72,21 +74,38 @@
 ///   ([BandejaDeSalida.descartarPermiso]): su credencial es de otra cadena de
 ///   renovación y no debe pisar la nueva. Lo que tenía por subir se conserva.
 ///
-/// ## Pendiente: B4, cerrar la sesión en el servidor al caducar o descartar
+/// ## B4 (corregido): cerrar la sesión en el servidor al caducar o descartar
 ///
 /// Caducar un permiso (a los 7 días), descartarlo o quitar a la persona borra la
-/// copia local de su credencial, pero **no cierra la sesión en el servidor**: el
-/// refresh token de Supabase no caduca por tiempo en el plan gratis, así que una
-/// copia sacada del equipo antes sigue sirviendo hasta que alguien cierre la
-/// sesión o cambie la contraseña. "7 días" es, por ahora, un plazo de la
-/// tablet, no del servidor. Se deja para la bandeja acotada (abajo), que lo
-/// resuelve de raíz con un permiso que vence y se revoca en el servidor. Si
-/// antes se quisiera una mitigación solo de la app, haría falta, con señal, abrir
-/// una sesión aparte con la credencial justo antes de borrarla y llamar a
-/// `auth.signOut()` (revoca esa sesión en el servidor); sin señal no hay cómo, y
-/// la caducidad usa el reloj del dispositivo (atrasarlo la alarga). Prueba
-/// pendiente: `f1b_bandeja_hallazgos_test.dart`, "al caducar el permiso se
-/// revoca también la sesión en el servidor" (sigue con la etiqueta `hallazgo`).
+/// copia local de su credencial. Antes eso **no cerraba la sesión en el
+/// servidor**: el refresh token de Supabase no caduca por tiempo en el plan
+/// gratis, así que una copia sacada del equipo seguía sirviendo hasta que
+/// alguien cerrara la sesión o cambiara la contraseña. Ahora:
+///
+/// - [BandejaDeSalida.retirar] (lo que usan `caducar`, `descartarPermiso` y
+///   [SalidaSinPinConSesiones.descartar]) **anota una orden de revocar**
+///   (`revocaciones_pendientes.dart`) y solo entonces borra el permiso. La orden
+///   es un registro **aparte**: no depende de la copia que se acaba de borrar, y
+///   guarda **lo mínimo** (el refresh token, el id de la persona y la fecha).
+/// - En cada ronda de la cola, con señal, [SalidaSinPinConSesiones.revocarPendientes]
+///   abre esa sesión una última vez y la cierra (`POST /auth/v1/logout`, alcance
+///   **local**: solo esa sesión; no toca la del equipo, la de quien esté dentro
+///   ni las otras de la misma persona) y **borra la orden**. Sin señal no se
+///   bloquea nada: el permiso caduca igual y la orden espera (un intento por
+///   minuto, cada uno con tiempo máximo de 10 s).
+/// - La orden se borra cuando el servidor cierra la sesión **o dice que ya no la
+///   conoce** (refresh token no encontrado o ya usado: alguien lo usó y el
+///   servidor revocó la familia, o ya estaba cerrada). Si la red no vuelve en 30
+///   días se abandona y se borra: no se deja un secreto en el equipo para
+///   siempre.
+///
+/// Límites que siguen: la caducidad usa el reloj del dispositivo (atrasarlo la
+/// alarga); un permiso **sellado** (`devuelto`) no se puede revocar sin el PIN
+/// de la persona (su credencial está sellada; si se descarta, esa sesión del
+/// servidor se queda sin cerrar); y entrar con el PIN **no** revoca (la
+/// credencial vuelve a la persona). Pruebas:
+/// `test/nucleo/cola/revocar_sesion_test.dart` y
+/// `test/revision_calidad/f1b_bandeja_hallazgos_test.dart` (B4).
 ///
 /// ## Qué haría falta del servidor para un permiso de subida acotado
 ///
@@ -133,6 +152,7 @@ import '../seguridad/cifrado.dart';
 import '../seguridad/sobre_sellado.dart';
 import '../sesion/sesion.dart' show ErrorSesion, SesionAparte;
 import 'cola_sin_conexion.dart';
+import 'revocaciones_pendientes.dart';
 
 /// Cuánto dura un permiso de subida, desde que se crea.
 const vigenciaDelPermisoDeSubida = Duration(days: 7);
@@ -247,7 +267,10 @@ class BandejaDeSalida {
     this._almacen, {
     DateTime Function()? reloj,
     this.vigencia = vigenciaDelPermisoDeSubida,
-  }) : _reloj = reloj ?? DateTime.now;
+    RevocacionesPendientes? revocaciones,
+  }) : _reloj = reloj ?? DateTime.now,
+       revocaciones =
+           revocaciones ?? RevocacionesPendientes(_almacen, reloj: reloj);
 
   static const prefijo = 'bandeja.permiso.';
   static String clave(String personaId) => '$prefijo$personaId';
@@ -255,6 +278,10 @@ class BandejaDeSalida {
   final AlmacenSeguro _almacen;
   final DateTime Function() _reloj;
   final Duration vigencia;
+
+  /// Las órdenes de cerrar en el servidor la sesión de un permiso que caducó o
+  /// se descartó (B4): viven aparte del permiso, que se borra.
+  final RevocacionesPendientes revocaciones;
 
   // ------------------------------------------------------------- candado
 
@@ -289,7 +316,9 @@ class BandejaDeSalida {
     } finally {
       if (pide) {
         final quedan = (_urgentes[personaId] ?? 1) - 1;
-        quedan <= 0 ? _urgentes.remove(personaId) : _urgentes[personaId] = quedan;
+        quedan <= 0
+            ? _urgentes.remove(personaId)
+            : _urgentes[personaId] = quedan;
       }
     }
     return () {
@@ -348,13 +377,35 @@ class BandejaDeSalida {
     return permisos;
   }
 
-  Future<void> _guardar(PermisoDeSubida permiso) => _almacen.escribir(
-    clave(permiso.personaId),
-    jsonEncode(permiso.aJson()),
-  );
+  Future<void> _guardar(PermisoDeSubida permiso) =>
+      _almacen.escribir(clave(permiso.personaId), jsonEncode(permiso.aJson()));
 
-  /// Borra el permiso (con su credencial) de [personaId].
+  /// Borra el permiso (con su credencial) de [personaId]. **No** cierra su
+  /// sesión en el servidor: para eso, [retirar].
   Future<void> borrar(String personaId) => _almacen.borrar(clave(personaId));
+
+  /// Retira el permiso de [personaId] **porque ya no se va a usar** (caducó, se
+  /// descartó, la persona fue quitada o se volvió a agregar): deja anotada la
+  /// orden de cerrar su sesión en el servidor y luego borra el permiso con su
+  /// credencial (B4 de la revisión de la Fase 1b).
+  ///
+  /// La orden se anota **antes** de borrar: si la app se cierra en medio, queda
+  /// la orden y el permiso, y la próxima vez se repite (anotar es idempotente).
+  /// La orden guarda solo lo mínimo para revocar ([credencialMinima]) y se borra
+  /// cuando el servidor confirma. Un permiso sellado (`devuelto`) no tiene
+  /// credencial en claro: solo el PIN la abre y no hay nada que anotar.
+  ///
+  /// Sin candado: lo llama quien ya lo tiene.
+  Future<void> retirar(String personaId, {PermisoDeSubida? permiso}) async {
+    final actual = permiso ?? await leer(personaId);
+    final credencial = actual?.credencial;
+    if (actual != null &&
+        actual.estado == EstadoPermiso.enEspera &&
+        credencial != null) {
+      await revocaciones.anotar(personaId, credencial);
+    }
+    await borrar(personaId);
+  }
 
   // ------------------------------------------------------- al salir (PIN)
 
@@ -364,30 +415,30 @@ class BandejaDeSalida {
   ///
   /// Si ya había un permiso en espera que no ha caducado se conserva su
   /// vencimiento (los 7 días cuentan desde lo más viejo que sigue pendiente).
-  Future<void> delegar(
-    String personaId,
-    String credencial,
-    LlavePin llave,
-  ) => conCandado(personaId, () async {
-    final ahora = _reloj();
-    final anterior = await leer(personaId);
-    final conserva =
-        anterior != null &&
-        anterior.estado == EstadoPermiso.enEspera &&
-        !anterior.caducadoEn(ahora);
-    final par = SobreSellado.generar();
-    await _guardar(
-      PermisoDeSubida(
-        personaId: personaId,
-        estado: EstadoPermiso.enEspera,
-        credencial: credencial,
-        clavePublica: par.publica,
-        clavePrivadaCifrada: CifradoPin.cifrar(llave, base64Encode(par.privada)),
-        creadoEn: conserva ? anterior.creadoEn : ahora,
-        vence: conserva ? anterior.vence : ahora.add(vigencia),
-      ),
-    );
-  });
+  Future<void> delegar(String personaId, String credencial, LlavePin llave) =>
+      conCandado(personaId, () async {
+        final ahora = _reloj();
+        final anterior = await leer(personaId);
+        final conserva =
+            anterior != null &&
+            anterior.estado == EstadoPermiso.enEspera &&
+            !anterior.caducadoEn(ahora);
+        final par = SobreSellado.generar();
+        await _guardar(
+          PermisoDeSubida(
+            personaId: personaId,
+            estado: EstadoPermiso.enEspera,
+            credencial: credencial,
+            clavePublica: par.publica,
+            clavePrivadaCifrada: CifradoPin.cifrar(
+              llave,
+              base64Encode(par.privada),
+            ),
+            creadoEn: conserva ? anterior.creadoEn : ahora,
+            vence: conserva ? anterior.vence : ahora.add(vigencia),
+          ),
+        );
+      });
 
   // -------------------------------------------------------- al entrar (PIN)
 
@@ -397,30 +448,37 @@ class BandejaDeSalida {
   ///
   /// Espera al candado: si la subida sin PIN está usando la credencial,
   /// termina primero.
-  Future<String?> tomarParaEntrada(String personaId, String pin) =>
-      conCandado(personaId, urgente: true, () async {
-        final permiso = await leer(personaId);
-        if (permiso == null) return null;
-        // Entrar con el PIN siempre puede tomar la credencial, aunque el permiso
-        // haya caducado: el PIN es la identidad.
-        final credencial = switch (permiso.estado) {
-          EstadoPermiso.enEspera => permiso.credencial,
-          EstadoPermiso.devuelto => _abrirSobre(permiso, pin),
-        };
-        if (credencial == null) {
-          // Con el PIN bueno y sin poder abrirlo: está dañado, no sirve.
-          if (permiso.estado == EstadoPermiso.devuelto &&
-              CifradoPin.descifrar(pin, permiso.clavePrivadaCifrada) != null) {
-            await borrar(personaId);
-          }
-          return null;
+  Future<String?> tomarParaEntrada(String personaId, String pin) => conCandado(
+    personaId,
+    urgente: true,
+    () async {
+      final permiso = await leer(personaId);
+      if (permiso == null) return null;
+      // Entrar con el PIN siempre puede tomar la credencial, aunque el permiso
+      // haya caducado: el PIN es la identidad.
+      final credencial = switch (permiso.estado) {
+        EstadoPermiso.enEspera => permiso.credencial,
+        EstadoPermiso.devuelto => await _abrirSobre(permiso, pin),
+      };
+      if (credencial == null) {
+        // Con el PIN bueno y sin poder abrirlo: está dañado, no sirve.
+        if (permiso.estado == EstadoPermiso.devuelto &&
+            await CifradoPin.descifrarAsync(pin, permiso.clavePrivadaCifrada) !=
+                null) {
+          await borrar(personaId);
         }
-        await borrar(personaId);
-        return credencial;
-      });
+        return null;
+      }
+      await borrar(personaId);
+      return credencial;
+    },
+  );
 
-  String? _abrirSobre(PermisoDeSubida permiso, String pin) {
-    final privada = CifradoPin.descifrar(pin, permiso.clavePrivadaCifrada);
+  Future<String?> _abrirSobre(PermisoDeSubida permiso, String pin) async {
+    final privada = await CifradoPin.descifrarAsync(
+      pin,
+      permiso.clavePrivadaCifrada,
+    );
     if (privada == null) return null;
     final (llave, base64Privada) = privada;
     llave.olvidar();
@@ -436,11 +494,14 @@ class BandejaDeSalida {
   ) => conCandado(personaId, urgente: true, () async {
     final permiso = await leer(personaId);
     if (permiso == null) return true;
-    final privada = CifradoPin.descifrar(pinActual, permiso.clavePrivadaCifrada);
+    final privada = await CifradoPin.descifrarAsync(
+      pinActual,
+      permiso.clavePrivadaCifrada,
+    );
     if (privada == null) return false;
     final (llaveVieja, base64Privada) = privada;
     llaveVieja.olvidar();
-    final llaveNueva = LlavePin.derivar(pinNuevo);
+    final llaveNueva = await LlavePin.derivarAsync(pinNuevo);
     await _guardar(
       permiso.copiarCon(
         clavePrivadaCifrada: CifradoPin.cifrar(llaveNueva, base64Privada),
@@ -499,8 +560,11 @@ class BandejaDeSalida {
   /// subida en curso. Es lo que pasa cuando la persona vuelve a agregarse con
   /// una credencial nueva: la del permiso es de otra cadena y no debe pisarla
   /// (B5 de la revisión de la Fase 1b).
+  ///
+  /// Con el permiso borra también su sesión **en el servidor** ([retirar]): es
+  /// la de una cadena que ya nadie usa.
   Future<void> descartarPermiso(String personaId) =>
-      conCandado(personaId, () => borrar(personaId), urgente: true);
+      conCandado(personaId, () => retirar(personaId), urgente: true);
 
   /// Borra los permisos en espera que ya caducaron y devuelve de quiénes eran.
   /// Los devueltos (sellados) no caducan: solo el PIN los abre.
@@ -516,7 +580,9 @@ class BandejaDeSalida {
           if (actual != null &&
               actual.estado == EstadoPermiso.enEspera &&
               actual.caducadoEn(ahora)) {
-            await borrar(permiso.personaId);
+            // Caducar no espera a la red: la copia local se borra ya y la
+            // sesión del servidor se cierra cuando haya señal (B4).
+            await retirar(permiso.personaId, permiso: actual);
             caducadas.add(permiso.personaId);
           }
         });
@@ -532,12 +598,11 @@ class BandejaDeSalida {
 
 /// Cómo se abre una [SesionAparte]: lo ofrecen los servicios con servidor
 /// (`SesionesPorPersona.abrirSesionAparte`).
-typedef AbridorDeSesionAparte =
-    Future<SesionAparte> Function(
-      String personaId,
-      String credencial, {
-      required void Function(String credencial) alRenovar,
-    });
+typedef AbridorDeSesionAparte = Future<SesionAparte> Function(
+  String personaId,
+  String credencial, {
+  required void Function(String credencial) alRenovar,
+});
 
 /// Crea el [Enviador] que sube con la sesión de [sesion].
 typedef FabricaDeEnviador = Enviador Function(SesionAparte sesion);
@@ -548,11 +613,16 @@ class SalidaSinPinConSesiones implements SalidaSinPin {
     required this.bandeja,
     required this._abrir,
     required this._enviadorDe,
+    this._revocar,
   });
 
   final BandejaDeSalida bandeja;
   final AbridorDeSesionAparte _abrir;
   final FabricaDeEnviador _enviadorDe;
+
+  /// Cierra una sesión en el servidor (`SesionesPorPersona.revocarSesion`). Sin
+  /// él las órdenes de revocar se anotan pero no se cumplen.
+  final RevocadorDeSesion? _revocar;
 
   @override
   Future<PreparacionSalida> preparar(
@@ -571,7 +641,10 @@ class SalidaSinPinConSesiones implements SalidaSinPin {
           final actual = await bandeja.leer(permiso.personaId);
           if (actual?.estado == EstadoPermiso.enEspera &&
               actual!.credencial != null) {
-            await bandeja.sellarYDevolver(permiso.personaId, actual.credencial!);
+            await bandeja.sellarYDevolver(
+              permiso.personaId,
+              actual.credencial!,
+            );
           }
         });
       }
@@ -642,7 +715,14 @@ class SalidaSinPinConSesiones implements SalidaSinPin {
 
   @override
   Future<void> descartar(String personaId) =>
-      bandeja.conCandado(personaId, () => bandeja.borrar(personaId));
+      bandeja.conCandado(personaId, () => bandeja.retirar(personaId));
+
+  @override
+  Future<void> revocarPendientes() async {
+    final revocar = _revocar;
+    if (revocar == null) return;
+    await bandeja.revocaciones.ejecutar(revocar);
+  }
 }
 
 /// Envía con el [Enviador] real, pero **cede el turno**: si la persona entra

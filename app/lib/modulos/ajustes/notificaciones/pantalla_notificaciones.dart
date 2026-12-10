@@ -124,7 +124,11 @@ class _Preferencias extends ConsumerWidget {
     ref.invalidate(estadoAvisosEquipoProvider);
   }
 
-  Future<void> _activar(BuildContext context, WidgetRef ref, bool activar) async {
+  Future<void> _activar(
+    BuildContext context,
+    WidgetRef ref,
+    bool activar,
+  ) async {
     final servicio = ref.read(servicioAvisosProvider);
     if (activar && !datos.permiso) {
       // Se explica antes de pedir el permiso del sistema (regla 46).
@@ -210,7 +214,8 @@ class _Preferencias extends ConsumerWidget {
                 key: const ValueKey('avisos-criticas-silencio'),
                 title: const Text('Las críticas también suenan en silencio'),
                 value: p.criticasEnSilencio,
-                onChanged: (v) => _guardar(ref, p.copiarCon(criticasEnSilencio: v)),
+                onChanged: (v) =>
+                    _guardar(ref, p.copiarCon(criticasEnSilencio: v)),
               ),
               ListTile(
                 title: const Text('Tope diario de avisos no críticos'),
@@ -222,7 +227,9 @@ class _Preferencias extends ConsumerWidget {
                       DropdownMenuItem(value: n, child: Text('$n')),
                   ],
                   onChanged: (n) {
-                    if (n != null) _guardar(ref, p.copiarCon(topeNoCriticas: n));
+                    if (n != null) {
+                      _guardar(ref, p.copiarCon(topeNoCriticas: n));
+                    }
                   },
                 ),
               ),
@@ -234,20 +241,22 @@ class _Preferencias extends ConsumerWidget {
             title: const Text('Tipos de aviso'),
             children: [
               for (final tipo in tiposSilenciables)
-                SwitchListTile(
-                  key: ValueKey('avisos-tipo-${tipo.key}'),
-                  title: Text(tipo.value),
-                  subtitle: Text(textoSeveridadAviso(severidadDe(tipo.key))),
-                  value: !p.tiposSilenciados.contains(tipo.key),
-                  onChanged: (activo) => _guardar(
-                    ref,
-                    p.copiarCon(
-                      tiposSilenciados: activo
-                          ? ({...p.tiposSilenciados}..remove(tipo.key))
-                          : {...p.tiposSilenciados, tipo.key},
+                // Sin el módulo de Papá y Cuidados no se ofrecen sus tipos.
+                if (contexto.papaConectado || !avisosDePapa.contains(tipo.key))
+                  SwitchListTile(
+                    key: ValueKey('avisos-tipo-${tipo.key}'),
+                    title: Text(tipo.value),
+                    subtitle: Text(textoSeveridadAviso(severidadDe(tipo.key))),
+                    value: !p.tiposSilenciados.contains(tipo.key),
+                    onChanged: (activo) => _guardar(
+                      ref,
+                      p.copiarCon(
+                        tiposSilenciados: activo
+                            ? ({...p.tiposSilenciados}..remove(tipo.key))
+                            : {...p.tiposSilenciados, tipo.key},
+                      ),
                     ),
                   ),
-                ),
             ],
           ),
         ),

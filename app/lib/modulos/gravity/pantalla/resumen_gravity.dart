@@ -26,6 +26,7 @@ import '../../../app/sesion_efectiva.dart';
 import '../../../diseno/componentes/nucleo_gravity.dart';
 import '../../../diseno/componentes/semaforo.dart';
 import '../../../nucleo/contratos/roles.dart';
+import '../../../nucleo/papa/modo_papa.dart';
 import '../../../nucleo/permisos/permisos.dart';
 import '../../../nucleo/sesion/proveedores_sesion.dart';
 
@@ -251,12 +252,24 @@ class ResumenGravity {
   /// - Cuidados, si el rol lee Cuidados; para Casa, solo los recordatorios
   ///   genéricos; con consentimiento pendiente (D2), nada.
   /// - Agenda, hábitos, lo que sigue y avisos, según el módulo de cada uno.
-  ResumenGravity paraRol(Rol? rol, {bool conConsentimientoCuidados = false}) {
-    VistaResumen vista(Modulo modulo) => vistaResumen(
-      rol,
-      modulo,
-      conConsentimiento: modulo == Modulo.cuidados && conConsentimientoCuidados,
-    );
+  ///
+  /// Con el módulo de Papá y Cuidados desconectado ([papaConectado] `false`,
+  /// `nucleo/papa/modo_papa.dart`), nada de Cuidados: ni su tarjeta, ni su
+  /// agenda, ni sus avisos, ni el «siguiente» (el resumen no menciona a Papá).
+  ResumenGravity paraRol(
+    Rol? rol, {
+    bool conConsentimientoCuidados = false,
+    bool papaConectado = true,
+  }) {
+    VistaResumen vista(Modulo modulo) =>
+        !papaConectado && modulo == Modulo.cuidados
+        ? VistaResumen.nada
+        : vistaResumen(
+            rol,
+            modulo,
+            conConsentimiento:
+                modulo == Modulo.cuidados && conConsentimientoCuidados,
+          );
     bool completo(Modulo modulo) => vista(modulo) == VistaResumen.completa;
     final siguiente = this.siguiente;
     return ResumenGravity(
@@ -365,21 +378,31 @@ final datosResumenGravityProvider = Provider<ResumenGravity>(
 final resumenGravityProvider = Provider<ResumenGravity>(
   (ref) => ref
       .watch(datosResumenGravityProvider)
-      .paraRol(ref.watch(rolEfectivoProvider)),
+      .paraRol(
+        ref.watch(rolEfectivoProvider),
+        papaConectado: ref.watch(modoPapaConectadoProvider),
+      ),
 );
 
 /// Módulos de la barra de módulos para [rol]: los navegables (espejo de la
 /// matriz de permisos) más Ajustes si el rol puede abrirlo. Sin rol, ninguno.
-List<Modulo> modulosDeLaBarra(Rol? rol) => rol == null
+///
+/// Con el módulo de Papá y Cuidados desconectado ([papaConectado] `false`) no
+/// va Cuidados.
+List<Modulo> modulosDeLaBarra(Rol? rol, {bool papaConectado = true}) =>
+    rol == null
     ? const []
     : [
-        ...modulosNavegables(rol),
+        ...modulosNavegables(rol, papaConectado: papaConectado),
         if (puedeAbrir(rol, Modulo.ajustes)) Modulo.ajustes,
       ];
 
 /// Módulos de la barra de módulos de la laptop, según el rol efectivo.
 final modulosBarraProvider = Provider<List<Modulo>>(
-  (ref) => modulosDeLaBarra(ref.watch(rolEfectivoProvider)),
+  (ref) => modulosDeLaBarra(
+    ref.watch(rolEfectivoProvider),
+    papaConectado: ref.watch(modoPapaConectadoProvider),
+  ),
 );
 
 /// Estado que muestra el núcleo. El asistente lo reemplaza cuando haya voz.

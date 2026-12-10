@@ -9,12 +9,15 @@ import 'package:go_router/go_router.dart';
 import '../../nucleo/contratos/dispositivo.dart';
 import '../../nucleo/contratos/roles.dart';
 import '../../nucleo/contratos/rutas.dart';
+import '../../nucleo/papa/modo_papa.dart';
 import '../../nucleo/permisos/permisos.dart';
 import '../../nucleo/sesion/proveedores_sesion.dart';
 import '../../nucleo/tablet/controlador_tablet.dart';
 import '../dispositivo.dart';
 import '../navegacion.dart';
 import '../sesion_efectiva.dart';
+import 'acceso_instrucciones_cuidados.dart';
+import 'acceso_vista_papa.dart';
 import 'marco_pantalla.dart';
 
 class PantallaMas extends ConsumerWidget {
@@ -24,12 +27,14 @@ class PantallaMas extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final rol = ref.watch(rolEfectivoProvider);
     if (rol == null) return const SizedBox.shrink();
-    final esTablet = ref.watch(tipoDispositivoProvider) == TipoDispositivo.tablet;
+    final papa = ref.watch(modoPapaConectadoProvider);
+    final esTablet =
+        ref.watch(tipoDispositivoProvider) == TipoDispositivo.tablet;
     return MarcoPantalla(
       titulo: 'Más',
       cuerpo: ListView(
         children: [
-          for (final modulo in modulosEnMas(rol))
+          for (final modulo in modulosEnMas(rol, papaConectado: papa))
             ListTile(
               leading: Icon(iconoDeModulo(modulo)),
               title: Text(nombreModulo(modulo)),
@@ -37,6 +42,8 @@ class PantallaMas extends ConsumerWidget {
               minTileHeight: 56,
               onTap: () => context.go(rutaDeModulo(modulo)),
             ),
+          if (rol == Rol.familiar) const AccesoPedirVistaPapa(),
+          const AccesosInstruccionesCuidados(),
           if (puedeAbrir(rol, Modulo.ajustes)) ...[
             const Divider(),
             ListTile(
@@ -52,8 +59,9 @@ class PantallaMas extends ConsumerWidget {
               leading: const Icon(Icons.home_outlined),
               title: const Text('Volver al modo Casa'),
               minTileHeight: 56,
-              onTap: () =>
-                  ref.read(controladorTabletProvider.notifier).volverAModoCasa(),
+              onTap: () => ref
+                  .read(controladorTabletProvider.notifier)
+                  .volverAModoCasa(),
             )
           else if (!esTablet)
             ListTile(

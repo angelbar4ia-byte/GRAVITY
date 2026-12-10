@@ -9,7 +9,8 @@
 /// `(semana_id, origen, origen_id)`…) y quedar en "requiere atención".
 library;
 
-import 'package:finanzas_dominio/finanzas_dominio.dart' show normalizarNombre;
+import 'package:finanzas_dominio/finanzas_dominio.dart'
+    show DestinoLinea, LineaDispersion, normalizarNombre;
 import 'package:uuid/uuid.dart';
 
 /// Espacio de nombres de los ids estables de Finanzas.
@@ -21,6 +22,10 @@ String idEstable(String clave) =>
 
 /// Claves de los ids estables. Cada una nombra lo que identifica.
 abstract final class ClavesId {
+  /// El movimiento de Finanzas que nace de confirmar un gasto de cuidado
+  /// (`cui_gastos.id`): confirmar dos veces o desde dos equipos da el mismo id.
+  static String gastoCuidado(String gastoId) => 'gasto-cuidado:$gastoId';
+
   /// La anulación de un movimiento: hay a lo más una (índice único en
   /// `anula_a`), así que "Deshacer" o "Anular" repetidos dan el mismo id.
   static String anulacion(String movimientoId) => 'anulacion:$movimientoId';
@@ -40,7 +45,8 @@ abstract final class ClavesId {
       'cuenta:$libroId:$tipo:${normalizarNombre(nombre)}';
 
   /// La semana activada de un libro (único `(libro_id, semana_inicio)`).
-  static String semana(String libroId, String lunes) => 'semana:$libroId:$lunes';
+  static String semana(String libroId, String lunes) =>
+      'semana:$libroId:$lunes';
 
   /// El cierre de una semana en su versión (único `(semana_id, version)`).
   static String cierre(String semanaId, int version) =>
@@ -72,6 +78,11 @@ abstract final class ClavesId {
   static String ficha(String libroId, String hoja, String idFicha) =>
       'ficha:$libroId:$hoja:${idFicha.trim().toLowerCase()}';
 
+  /// El contraasiento con que se da de baja una compra a meses (MSI). Una baja
+  /// por MSI: repetir la llamada (doble clic, reintento sin señal) manda el
+  /// mismo id y el servidor responde «ya estaba» en lugar de duplicar.
+  static String msiBaja(String msiId) => 'msi-baja:$msiId';
+
   /// El movimiento de una aportación de ahorro (reintentar no duplica).
   static String aportacion(String bolsaId, String semanaId) =>
       'aportacion:$bolsaId:$semanaId';
@@ -80,6 +91,47 @@ abstract final class ClavesId {
   /// `(semana_id, bolsa_id)`).
   static String aportacionFila(String bolsaId, String semanaId) =>
       'aportacion-fila:$bolsaId:$semanaId';
+
+  /// Un registro del estado de cuenta que **rectifica** el límite disponible
+  /// (spec de conciliación, 3.2): el corte, el registro que rectifica y el valor
+  /// nuevo. Repetir el clic desde el mismo vigente da el mismo id (no hace nada);
+  /// otro valor es otra corrección; volver a un valor anterior pasa por otro
+  /// registro vigente y por eso tiene otro id.
+  static String estadoCuentaRectificado(
+    String deudaId,
+    String fechaCorte,
+    String rectificaA,
+    int limiteDisponible,
+  ) =>
+      'estado-cuenta:$deudaId:$fechaCorte:rectifica:$rectificaA:lde:$limiteDisponible';
+
+  /// Un vínculo del libro con un corte (solo agregar): el movimiento, el corte,
+  /// el resultado, cómo se llegó a él y el vínculo vigente que sustituye. El
+  /// mismo cambio da el mismo id (reenviar o reimportar no duplica, caso 21 de la
+  /// spec); un cambio de opinión posterior parte de otro vínculo y da otro id.
+  static String vinculoEstadoCuenta(
+    String deudaId,
+    String fechaCorte,
+    String movimientoId,
+    String resultado,
+    String como,
+    String? previoId,
+  ) =>
+      'vinculo-ec:$deudaId:$fechaCorte:$movimientoId:$resultado:$como:'
+      '${previoId ?? 'inicio'}';
+
+  /// El resumen sin cifras de una conciliación de un corte: la conciliación
+  /// vigente que sustituye, de dónde vino y qué contó.
+  static String corteConciliado(
+    String deudaId,
+    String fechaCorte,
+    String via,
+    int comparables,
+    int lineasSinCapturar,
+    String? previoId,
+  ) =>
+      'corte-conciliado:$deudaId:$fechaCorte:$via:$comparables:'
+      '$lineasSinCapturar:${previoId ?? 'inicio'}';
 
   /// Un día inhábil del hogar (único `(hogar_id, fecha)`).
   static String diaInhabil(String hogarId, String fecha) =>
@@ -97,4 +149,39 @@ abstract final class ClavesId {
   /// `(libro_id, persona_id)`).
   static String miembro(String libroId, String personaId, String papel) =>
       'miembro:$libroId:$personaId:$papel';
+
+  /// Un reparto de ingreso: el movimiento y el número de intento (un reparto
+  /// deshecho se anula y el siguiente tiene otro número).
+  static String dispersion(String movimientoId, int intento) =>
+      'dispersion:$movimientoId:$intento';
+
+  /// El movimiento que crea un renglón del reparto (abono extra por deuda o
+  /// ahorro): repetir Aceptar no duplica.
+  static String dispersionMovimiento(String dispersionId, String destino) =>
+      'dispersion-mov:$dispersionId:$destino';
+
+  /// El reparto nuevo de un cambio (P5): el ingreso, la versión que sustituye
+  /// y una firma de lo que la persona edita. Reintentar **el mismo cambio**
+  /// (por ejemplo, tras perder la señal) da el mismo id y el servidor no lo
+  /// repite; **otro** cambio del mismo reparto (otro dispositivo, otros montos)
+  /// da otro id y choca con el control de versión en vez de pisarlo.
+  static String cambioDispersion(
+    String movimientoId,
+    int versionNueva,
+    String personaId,
+    String firma,
+  ) => 'dispersion-cambio:$movimientoId:$versionNueva:$personaId:$firma';
+
+  /// Los asientos de corregir el tipo de un ingreso (anulación, ingreso nuevo
+  /// y el grupo que los une): repetir la corrección no duplica.
+  static String correccionIngreso(String movimientoId, String parte) =>
+      'correccion-ingreso:$movimientoId:$parte';
 }
+
+/// Con qué clave se arma el id del movimiento que crea un renglón del reparto
+/// (`ClavesId.dispersionMovimiento`): el ahorro es uno por reparto y el abono
+/// extra uno por deuda. El servicio y el repositorio de Supabase usan la misma,
+/// así el id que viaja a `fin_confirmar_dispersion` es el que el servicio
+/// validó.
+String claveDeLineaDispersion(LineaDispersion l) =>
+    l.destino == DestinoLinea.ahorro ? 'ahorro' : 'extra:${l.referenciaId}';

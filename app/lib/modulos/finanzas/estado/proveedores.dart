@@ -9,26 +9,29 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_riverpod/misc.dart' show ProviderException;
 
 import '../../../app/sesion_efectiva.dart';
-import '../../../diseno/proveedores.dart' show horaActualProvider, relojProvider;
+import '../../../diseno/proveedores.dart'
+    show horaActualProvider, relojProvider;
 import '../../../nucleo/cola/proveedores_cola.dart';
 import '../../../nucleo/contratos/roles.dart';
+import '../../../nucleo/papa/modo_papa.dart';
 import '../../../nucleo/permisos/permisos.dart' as permisos;
 import '../../../nucleo/seguridad/proveedores_seguridad.dart';
 import '../../../nucleo/sesion/proveedores_sesion.dart';
 import '../../../nucleo/sesion/servicio_sesion_supabase.dart';
+import '../casos_uso/emisor_avisos.dart';
 import '../casos_uso/servicio_finanzas.dart';
 import '../datos/demostracion.dart';
+import '../datos/fuente_cambios_finanzas.dart';
 import '../datos/fuente_tablas.dart';
 import '../datos/permisos_libro.dart';
 import '../datos/repositorio.dart';
 import '../datos/repositorio_memoria.dart';
 import '../datos/repositorio_supabase.dart';
+import 'sincronia_finanzas.dart';
 
 /// Hoy (fecha local), según el reloj de la app. Cambia solo al cambiar el día.
 final hoyFinanzasProvider = Provider<Fecha>(
-  (ref) => ref.watch(
-    horaActualProvider.select((t) => Fecha.deDateTime(t)),
-  ),
+  (ref) => ref.watch(horaActualProvider.select((t) => Fecha.deDateTime(t))),
 );
 
 /// Repositorio de la persona que usa la app ahora (en la tablet, la que
@@ -121,13 +124,40 @@ class CargaFinanzasNotifier extends AsyncNotifier<CargaFinanzas> {
     final repo = ref.watch(repositorioFinanzasProvider);
     final suscripcion = repo.cambios.listen((c) => state = AsyncData(c));
     ref.onDispose(suscripcion.cancel);
-    return repo.cargar();
+    // La carga inicial cuenta como refresco: al abrir el módulo no se vuelve a
+    // pedir en los siguientes 10 s (F8-6.6).
+    _marcarRefresco();
+    final carga = await repo.cargar();
+    _marcarRefresco();
+    return carga;
+  }
+
+  void _marcarRefresco() {
+    try {
+      ref.read(sincroniaFinanzasProvider).marcarRefresco();
+    } on ProviderException {
+      // Sin sesión configurada (una prueba que monta solo la carga): no hay
+      // sincronía que avisar.
+    }
   }
 
   /// Vuelve a pedir todo al servidor (Reintentar, deslizar para actualizar).
   Future<void> recargar() async {
     final repo = ref.read(repositorioFinanzasProvider);
     state = await AsyncValue.guard(repo.cargar);
+  }
+
+  /// Vuelve a pedir todo **sin ruido** (F8-6.6: avisos de otro dispositivo,
+  /// entrar, volver, reconectar): si falla, se queda con lo último que se
+  /// cargó, sin pantalla de error ni «Cargando…». Lo pendiente de la cola sin
+  /// conexión sigue a la vista porque el repositorio lo mezcla al cargar.
+  Future<void> recargarEnSegundoPlano() async {
+    final repo = ref.read(repositorioFinanzasProvider);
+    try {
+      state = AsyncData(await repo.cargar());
+    } catch (_) {
+      // Sin señal o con el servidor caído: lo que ya se ve no se toca.
+    }
   }
 
   /// Igual que [recargar], pero devuelve lo cargado o lanza el error (para
@@ -139,6 +169,60 @@ class CargaFinanzasNotifier extends AsyncNotifier<CargaFinanzas> {
     return cargado;
   }
 }
+
+/// De dónde llegan los avisos de «el libro X cambió» (Realtime). `null` sin
+/// servidor (demostración, pruebas): solo quedan entrar, volver y manual.
+final fuenteCambiosFinanzasProvider = Provider<FuenteCambiosFinanzas?>((ref) {
+  final servicio = ref.watch(servicioSesionProvider);
+  if (servicio is ServicioSesionSupabase) {
+    return FuenteCambiosFinanzasSupabase(() => servicio.clienteActivo);
+  }
+  return null;
+});
+
+/// Quien vive junto a Finanzas y debe ponerse al día cuando ella lo hace (la
+/// recarga por Realtime, entrar, volver, «Actualizar») se registra aquí con su
+/// función de recarga y se da de baja al desecharse. Las fugas silenciosas y la
+/// calidad de las deudas lo usan (Fase 8, bloque 6). La lista es mutable a
+/// propósito: es un registro, no un estado.
+final recargasAuxiliaresFinanzasProvider =
+    Provider<List<Future<void> Function()>>((ref) => []);
+
+/// Cuándo se vuelve a pedir lo de Finanzas sin que la persona lo pida
+/// ([ServicioSincroniaFinanzas]). Uno por persona; vive lo que viva la app y
+/// solo escucha mientras haya una pantalla de Finanzas abierta.
+final sincroniaFinanzasProvider = Provider<ServicioSincroniaFinanzas>((ref) {
+  ref.watch(sesionEfectivaProvider.select((s) => s?.persona.id));
+  final servicio = ServicioSincroniaFinanzas(
+    fuente: ref.watch(fuenteCambiosFinanzasProvider),
+    recargar: () async {
+      await ref.read(cargaFinanzasProvider.notifier).recargarEnSegundoPlano();
+      // Lo que vive junto a Finanzas (las fugas) se pone al día con ella.
+      for (final extra in [...ref.read(recargasAuxiliaresFinanzasProvider)]) {
+        try {
+          await extra();
+        } catch (_) {
+          // Sin señal se queda con lo último que se cargó.
+        }
+      }
+    },
+  );
+  ref.onDispose(servicio.liberar);
+  return servicio;
+});
+
+/// Libros por los que se escucha: **solo los de la persona** (es titular,
+/// miembro o albacea vigente). La cuenta maestra, el lector de un compartido
+/// público y la vista temporal de Papá (D24) no se suscriben: el servidor no
+/// se lo permite y se ponen al día al entrar o al volver.
+final librosParaSincroniaProvider = Provider<Set<String>>((ref) {
+  final c = ref.watch(contextoFinanzasProvider).value;
+  if (c == null) return const {};
+  return {
+    for (final l in c.libros)
+      if (l.papelDe(c.personaId, c.hoy) != null) l.id,
+  };
+});
 
 /// Libro que eligió la persona en el selector (nulo = el primero: su libro
 /// personal). Se olvida al cambiar de persona.
@@ -215,13 +299,17 @@ class ContextoFinanzas {
   /// **Solo lectura total** (respuestas del dueño del 23/oct/2026): la cuenta
   /// maestra que no es la dueña no registra ni administra nada, tampoco lo
   /// suyo; no tiene (+) ni órdenes que abran una hoja de registro.
-  bool get soloLecturaTotal => permisos.esSoloLectura(rol, esMaestra: esMaestra);
+  bool get soloLecturaTotal =>
+      permisos.esSoloLectura(rol, esMaestra: esMaestra);
 
   /// `true` si el libro activo es de la persona: es su titular, miembro o
   /// albacea vigente (no lo lee como cuenta maestra ni como lector de uno
   /// público).
   bool get esLibroPropio =>
-      libro != null && permiso.leer && !permiso.comoMaestra && !permiso.comoLector;
+      libro != null &&
+      permiso.leer &&
+      !permiso.comoMaestra &&
+      !permiso.comoLector;
 
   /// El libro activo está archivado: solo lectura para todos.
   bool get libroArchivado => libro?.archivado ?? false;
@@ -281,7 +369,9 @@ class ContextoFinanzas {
   bool administraMiembrosDe(Libro l) {
     if (l.tipo != TipoLibro.compartido || soloLecturaTotal) return false;
     if (l.esAdministrador(personaId)) return true;
-    return rol == Rol.dueno && l.papelDe(personaId, hoy) != null && !l.archivado;
+    return rol == Rol.dueno &&
+        l.papelDe(personaId, hoy) != null &&
+        !l.archivado;
   }
 
   /// `true` si la persona puede salirse de [l].
@@ -330,6 +420,11 @@ class ContextoFinanzas {
     );
   }
 
+  /// [papaConectado] es el interruptor «Módulo de Papá y Cuidados»
+  /// (`nucleo/papa/modo_papa.dart`). Desconectado, el libro de Papá (el
+  /// representado, con sus albaceas y cuentas) no se muestra: no está en
+  /// [libros] ni en `datos.libros`. Los datos siguen en el servidor y el dinero
+  /// de la persona no cambia. Sin el parámetro vale lo de siempre.
   static ContextoFinanzas armar({
     required CargaFinanzas carga,
     required String personaId,
@@ -337,7 +432,9 @@ class ContextoFinanzas {
     required Fecha hoy,
     required bool esMaestra,
     String? elegido,
+    bool papaConectado = true,
   }) {
+    if (!papaConectado) carga = _sinLibrosDePapa(carga);
     final visibles = librosVisibles(
       carga.datos.libros,
       personaId,
@@ -373,6 +470,24 @@ class ContextoFinanzas {
   }
 }
 
+/// Los mismos datos sin el libro de Papá (el representado). Lo demás no se
+/// toca; el servidor tampoco.
+DatosFinanzas datosSinLibroDePapa(DatosFinanzas datos) {
+  if (!datos.libros.any((l) => l.tipo == TipoLibro.representado)) return datos;
+  return datos.copiar(
+    libros: [
+      for (final l in datos.libros)
+        if (l.tipo != TipoLibro.representado) l,
+    ],
+  );
+}
+
+/// La misma carga sin el libro de Papá (el representado).
+CargaFinanzas _sinLibrosDePapa(CargaFinanzas carga) =>
+    carga.datos.libros.any((l) => l.tipo == TipoLibro.representado)
+    ? carga.copiar(datos: datosSinLibroDePapa(carga.datos))
+    : carga;
+
 /// `true` si la persona es la cuenta maestra (por la sesión o por el
 /// servidor).
 final esMaestraFinanzasProvider = Provider<bool>(
@@ -390,6 +505,7 @@ final contextoFinanzasProvider = Provider<AsyncValue<ContextoFinanzas>>((ref) {
     final hoy = ref.watch(hoyFinanzasProvider);
     final elegido = ref.watch(libroElegidoProvider);
     final maestra = ref.watch(esMaestraFinanzasProvider);
+    final papa = ref.watch(modoPapaConectadoProvider);
     if (sesion == null) {
       return AsyncError(
         const ErrorFinanzas('Nadie ha entrado.'),
@@ -404,6 +520,7 @@ final contextoFinanzasProvider = Provider<AsyncValue<ContextoFinanzas>>((ref) {
         hoy: hoy,
         esMaestra: maestra,
         elegido: elegido,
+        papaConectado: papa,
       ),
     );
   } on ProviderException catch (_, pila) {
@@ -416,13 +533,23 @@ final contextoFinanzasProvider = Provider<AsyncValue<ContextoFinanzas>>((ref) {
   }
 });
 
+/// Emite los avisos que solo la app sabe calcular (`fin_emitir_aviso`, Fase 4).
+/// Guarda lo ya emitido en la sesión; se reinicia al cambiar de persona.
+final emisorAvisosFinanzasProvider = Provider<EmisorAvisosFinanzas>((ref) {
+  ref.watch(sesionEfectivaProvider.select((s) => s?.persona.id));
+  return EmisorAvisosFinanzas(reloj: ref.read(relojProvider).ahora);
+});
+
 /// Casos de uso con la persona y el reloj de ahora.
-final servicioFinanzasProvider = Provider<ServicioFinanzas>((ref) {
+final Provider<ServicioFinanzas>
+servicioFinanzasProvider = Provider<ServicioFinanzas>((ref) {
   final sesion = ref.watch(sesionEfectivaProvider);
   final reloj = ref.watch(relojProvider);
   final maestra = ref.watch(esMaestraFinanzasProvider);
   final rol = sesion?.rol;
-  return ServicioFinanzas(
+  final emisor = ref.watch(emisorAvisosFinanzasProvider);
+  late final ServicioFinanzas servicio;
+  servicio = ServicioFinanzas(
     repositorio: ref.watch(repositorioFinanzasProvider),
     personaId: sesion?.persona.id ?? '',
     hogarId: sesion?.hogarId ?? '',
@@ -430,7 +557,11 @@ final servicioFinanzasProvider = Provider<ServicioFinanzas>((ref) {
     soloLectura: rol != null && permisos.esSoloLectura(rol, esMaestra: maestra),
     esDueno: rol == Rol.dueno,
     reloj: reloj.ahora,
+    // Tras guardar algo que cambia la semana: emitir (sin esperar) los avisos
+    // de flujo negativo y abono bajo el mínimo.
+    alCambiarLibro: (libroId) => unawaited(emisor.emitir(servicio, libroId)),
   );
+  return servicio;
 });
 
 /// Cuánto vale una consulta registrada de la cuenta maestra: el servidor deja
@@ -481,9 +612,8 @@ final consultaMaestraProvider = FutureProvider.autoDispose.family<bool, String>(
 );
 
 /// Libros a los que ya se les revisó el cierre automático en esta sesión.
-final cierresRevisadosProvider = NotifierProvider<CierresRevisados, Set<String>>(
-  CierresRevisados.new,
-);
+final cierresRevisadosProvider =
+    NotifierProvider<CierresRevisados, Set<String>>(CierresRevisados.new);
 
 class CierresRevisados extends Notifier<Set<String>> {
   @override
@@ -497,11 +627,16 @@ class CierresRevisados extends Notifier<Set<String>> {
   void revisar(String libroId) {
     if (state.contains(libroId)) return;
     state = {...state, libroId};
+    final servicio = ref.read(servicioFinanzasProvider);
     unawaited(
-      ref
-          .read(servicioFinanzasProvider)
+      servicio
           .cerrarSemanasVencidas(libroId)
-          .catchError((_) => 0),
+          .catchError((_) => 0)
+          .then(
+            (_) => ref
+                .read(emisorAvisosFinanzasProvider)
+                .emitir(servicio, libroId),
+          ),
     );
   }
 }

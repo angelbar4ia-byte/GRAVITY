@@ -15,7 +15,8 @@ import 'package:finanzas_dominio/finanzas_dominio.dart'
         TipoLibro,
         VisibilidadLibro,
         puntosBaseEnCien;
-import 'package:finanzas_dominio/finanzas_dominio.dart' as dom
+import 'package:finanzas_dominio/finanzas_dominio.dart'
+    as dom
     show Semaforo, TipoLibro, VisibilidadLibro;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -24,14 +25,27 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../diseno/diseno.dart';
 import '../datos/repositorio.dart';
 import '../estado/proveedores.dart';
+import '../estado/proveedores_fugas.dart' show avisosFugasRevisadosProvider;
+import 'registro/aviso_limite_tarjeta.dart' show avisarLimiteExcedido;
+import 'sincronia_finanzas.dart';
 
 // ------------------------------------------------------------------ fechas
 
 DateTime aDateTime(Fecha f) => DateTime(f.anio, f.mes, f.dia);
 
 const _meses = [
-  'ene', 'feb', 'mar', 'abr', 'may', 'jun',
-  'jul', 'ago', 'sep', 'oct', 'nov', 'dic',
+  'ene',
+  'feb',
+  'mar',
+  'abr',
+  'may',
+  'jun',
+  'jul',
+  'ago',
+  'sep',
+  'oct',
+  'nov',
+  'dic',
 ];
 
 /// `mar 20 oct`
@@ -88,7 +102,13 @@ String nombreFrecuencia(Frecuencia f) => switch (f) {
 };
 
 const _diasSemana = [
-  'lunes', 'martes', 'miércoles', 'jueves', 'viernes', 'sábado', 'domingo',
+  'lunes',
+  'martes',
+  'miércoles',
+  'jueves',
+  'viernes',
+  'sábado',
+  'domingo',
 ];
 
 String _dia(int d) => d == 0 ? 'último' : '$d';
@@ -103,9 +123,10 @@ String descripcionCalendario(CalendarioConfig c, {bool salida = false}) {
       'Cada 14 días desde el ${c.fechaAncla == null ? '?' : textoDiaMes(c.fechaAncla!)}',
     FormaPago.quincenal =>
       'Quincenal (${(c.diasMes.isEmpty ? const [15, 0] : c.diasMes).map(_dia).join(' y ')})',
-    FormaPago.mensual => c.diasMes.length > 1
-        ? 'Días ${c.diasMes.map(_dia).join(' y ')} de cada mes'
-        : 'Mensual (día ${c.diasMes.isEmpty ? '?' : _dia(c.diasMes.first)})',
+    FormaPago.mensual =>
+      c.diasMes.length > 1
+          ? 'Días ${c.diasMes.map(_dia).join(' y ')} de cada mes'
+          : 'Mensual (día ${c.diasMes.isEmpty ? '?' : _dia(c.diasMes.first)})',
     FormaPago.cadaMeses =>
       'Cada ${c.intervaloMeses ?? '?'} meses desde el '
           '${c.fechaAncla == null ? '?' : '${textoDiaMes(c.fechaAncla!)} ${c.fechaAncla!.anio}'}',
@@ -113,7 +134,8 @@ String descripcionCalendario(CalendarioConfig c, {bool salida = false}) {
   final regla = switch (c.reglaPara(
     salida ? CalendarioConfig.reglaDeSalida : CalendarioConfig.reglaDeIngreso,
   )) {
-    ReglaDiaInhabil.siguienteDiaHabil => 'si es inhábil, el siguiente día hábil',
+    ReglaDiaInhabil.siguienteDiaHabil =>
+      'si es inhábil, el siguiente día hábil',
     ReglaDiaInhabil.diaHabilAnterior => 'si es inhábil, el día hábil anterior',
     ReglaDiaInhabil.sinCambio => 'en su fecha',
   };
@@ -299,7 +321,12 @@ class Monto extends ConsumerWidget {
 /// una ventana angosta un `Row` rígido se desbordaba: M7 de la revisión de la
 /// Fase 1).
 class DatoConMonto extends StatelessWidget {
-  const DatoConMonto(this.etiqueta, this.centavos, {super.key, this.signo = false});
+  const DatoConMonto(
+    this.etiqueta,
+    this.centavos, {
+    super.key,
+    this.signo = false,
+  });
 
   final String etiqueta;
   final int centavos;
@@ -308,7 +335,10 @@ class DatoConMonto extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Wrap(
     crossAxisAlignment: WrapCrossAlignment.center,
-    children: [Text('$etiqueta: '), Monto(centavos, signo: signo)],
+    children: [
+      Text('$etiqueta: '),
+      Monto(centavos, signo: signo),
+    ],
   );
 }
 
@@ -331,7 +361,9 @@ class BotonMontos extends ConsumerWidget {
           : ocultos
           ? () => ref.read(revelarMontosProvider)(context)
           : () => ref.read(montosVisiblesProvider.notifier).alternar(),
-      icon: Icon(ocultos ? Icons.visibility_outlined : Icons.visibility_off_outlined),
+      icon: Icon(
+        ocultos ? Icons.visibility_outlined : Icons.visibility_off_outlined,
+      ),
     );
   }
 }
@@ -355,6 +387,16 @@ class ConDatosFinanzas extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final asincrono = ref.watch(contextoFinanzasProvider);
+    // El anfitrión mantiene Finanzas al día entre dispositivos mientras haya una
+    // pantalla del módulo abierta (F8-6.6).
+    return AnfitrionSincroniaFinanzas(child: _estados(context, ref, asincrono));
+  }
+
+  Widget _estados(
+    BuildContext context,
+    WidgetRef ref,
+    AsyncValue<ContextoFinanzas> asincrono,
+  ) {
     return asincrono.when(
       // Una recarga (renovar la consulta, escribir) no tapa la pantalla.
       skipLoadingOnReload: true,
@@ -378,6 +420,16 @@ class ConDatosFinanzas extends ConsumerWidget {
           WidgetsBinding.instance.addPostFrameCallback((_) {
             if (context.mounted) {
               ref.read(cierresRevisadosProvider.notifier).revisar(libro.id);
+            }
+          });
+        }
+        // Fugas y deuda buena o mala (Fase 8, bloque 6): los avisos se emiten
+        // al abrir el libro, solo si la persona lo lleva (sin cifras, D20).
+        if (c.puedeEscribir &&
+            !ref.read(avisosFugasRevisadosProvider).contains(libro.id)) {
+          WidgetsBinding.instance.addPostFrameCallback((_) {
+            if (context.mounted) {
+              ref.read(avisosFugasRevisadosProvider.notifier).revisar(libro.id);
             }
           });
         }
@@ -440,7 +492,8 @@ class _ConConsultaMaestra extends ConsumerWidget {
     return consulta.when(
       // La renovación (cada 25 min) no tapa la pantalla con "Cargando".
       skipLoadingOnReload: true,
-      data: (_) => listaYVacia ? _CargandoConsulta(contexto: c) : builder(context, c),
+      data: (_) =>
+          listaYVacia ? _CargandoConsulta(contexto: c) : builder(context, c),
       loading: () => _CargandoConsulta(contexto: c),
       error: (e, _) => Column(
         children: [
@@ -457,7 +510,8 @@ class _ConConsultaMaestra extends ConsumerWidget {
                   'La cuenta maestra abre un libro ajeno solo si la consulta '
                   'queda registrada en la bitácora. $e',
               textoAccion: 'Reintentar',
-              alAccionar: () => ref.invalidate(consultaMaestraProvider(libroId)),
+              alAccionar: () =>
+                  ref.invalidate(consultaMaestraProvider(libroId)),
             ),
           ),
         ],
@@ -587,7 +641,8 @@ class _Error extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final sinConexion = error is ErrorFinanzas && (error as ErrorFinanzas).sinConexion;
+    final sinConexion =
+        error is ErrorFinanzas && (error as ErrorFinanzas).sinConexion;
     return EstadoVacio(
       key: ValueKey(sinConexion ? 'finanzas-sin-conexion' : 'finanzas-error'),
       icono: sinConexion ? Icons.cloud_off_outlined : Icons.error_outline,
@@ -605,7 +660,11 @@ class _Error extends ConsumerWidget {
 
 /// Selector del libro activo ("Mi libro", compartidos, el de papá).
 class SelectorLibroFinanzas extends ConsumerWidget {
-  const SelectorLibroFinanzas({super.key, required this.contexto, this.comoMenu});
+  const SelectorLibroFinanzas({
+    super.key,
+    required this.contexto,
+    this.comoMenu,
+  });
 
   final ContextoFinanzas contexto;
   final bool? comoMenu;
@@ -627,7 +686,8 @@ class SelectorLibroFinanzas extends ConsumerWidget {
                 opcionDe(l, contexto.permisoEn(l), contexto.personaId),
             ],
             libroActualId: contexto.libroId,
-            alCambiar: (id) => ref.read(libroElegidoProvider.notifier).elegir(id),
+            alCambiar: (id) =>
+                ref.read(libroElegidoProvider.notifier).elegir(id),
             comoMenu: comoMenu,
           );
     if (!conPortada) return selector;
@@ -647,24 +707,32 @@ class SelectorLibroFinanzas extends ConsumerWidget {
 }
 
 /// Marca del libro activo ("Solo lectura", "En nombre de…").
-Widget marcaDe(ContextoFinanzas c) => MarcaLibro(
-  libro: opcionDe(c.libro!, c.permiso, c.personaId),
-);
+Widget marcaDe(ContextoFinanzas c) =>
+    MarcaLibro(libro: opcionDe(c.libro!, c.permiso, c.personaId));
 
 // ----------------------------------------------------------------- diálogos
 
 void avisar(BuildContext context, String mensaje) =>
-    ScaffoldMessenger.maybeOf(context)?.showSnackBar(
-      SnackBar(content: Text(mensaje)),
-    );
+    ScaffoldMessenger.maybeOf(context)
+        ?.showSnackBar(SnackBar(content: Text(mensaje)));
 
-void avisarError(BuildContext context, Object error) => avisar(
-  context,
-  error is ErrorFinanzas ? error.mensaje : 'No se pudo: $error',
-);
+void avisarError(BuildContext context, Object error) {
+  // Una compra que supera lo disponible de la tarjeta ofrece "Registrar pago".
+  if (error is ErrorLimiteTarjeta) {
+    avisarLimiteExcedido(context, error);
+    return;
+  }
+  avisar(
+    context,
+    error is ErrorFinanzas ? error.mensaje : 'No se pudo: $error',
+  );
+}
 
 /// Ejecuta [accion] y avisa del error (sin lanzar).
-Future<bool> intentar(BuildContext context, Future<void> Function() accion) async {
+Future<bool> intentar(
+  BuildContext context,
+  Future<void> Function() accion,
+) async {
   try {
     await accion();
     return true;
@@ -673,6 +741,14 @@ Future<bool> intentar(BuildContext context, Future<void> Function() accion) asyn
     return false;
   }
 }
+
+/// Error de un motivo que se está escribiendo: `null` si está vacío (aún no
+/// escribe) o si es válido (`motivoValido`: 3 caracteres visibles, al menos 2
+/// letras o números y no todos iguales).
+String? errorDeMotivo(String? texto) =>
+    (texto ?? '').trim().isEmpty || motivoValido(texto)
+    ? null
+    : mensajeMotivoCorto;
 
 /// Pide un texto (motivo, nombre). Devuelve `null` si se cancela.
 Future<String?> pedirTexto(
@@ -684,6 +760,7 @@ Future<String?> pedirTexto(
   String inicial = '',
   bool obligatorio = true,
   int minimoVisibles = 0,
+  bool esMotivo = false,
 }) => showDialog<String>(
   context: context,
   builder: (_) => _DialogoTexto(
@@ -694,6 +771,7 @@ Future<String?> pedirTexto(
     inicial: inicial,
     obligatorio: obligatorio,
     minimoVisibles: minimoVisibles,
+    esMotivo: esMotivo,
   ),
 );
 
@@ -706,6 +784,7 @@ class _DialogoTexto extends StatefulWidget {
     required this.inicial,
     required this.obligatorio,
     required this.minimoVisibles,
+    required this.esMotivo,
   });
 
   final String titulo;
@@ -718,6 +797,10 @@ class _DialogoTexto extends StatefulWidget {
   /// Caracteres visibles que debe tener lo escrito (0: basta con no estar en
   /// blanco). Los motivos piden 3 (`motivoValido`).
   final int minimoVisibles;
+
+  /// Es un motivo: vale `motivoValido` (3 caracteres visibles, al menos 2
+  /// letras o dígitos y no todos iguales; Fase 4).
+  final bool esMotivo;
 
   @override
   State<_DialogoTexto> createState() => _DialogoTextoState();
@@ -733,6 +816,7 @@ class _DialogoTextoState extends State<_DialogoTexto> {
   }
 
   bool get _valido {
+    if (widget.esMotivo) return motivoValido(_control.text);
     if (!widget.obligatorio) return true;
     final minimo = widget.minimoVisibles > 0 ? widget.minimoVisibles : 1;
     return caracteresVisibles(_control.text) >= minimo;
@@ -750,6 +834,14 @@ class _DialogoTextoState extends State<_DialogoTexto> {
         labelText: widget.etiqueta,
         helperText: widget.ayuda,
         helperMaxLines: 3,
+        // El error sale en cuanto hay algo escrito que no alcanza.
+        errorText:
+            widget.esMotivo &&
+                _control.text.trim().isNotEmpty &&
+                !motivoValido(_control.text)
+            ? mensajeMotivoCorto
+            : null,
+        errorMaxLines: 3,
       ),
       onChanged: (_) => setState(() {}),
       onSubmitted: (_) {
@@ -762,7 +854,9 @@ class _DialogoTextoState extends State<_DialogoTexto> {
         child: const Text('Cancelar'),
       ),
       FilledButton(
-        onPressed: _valido ? () => Navigator.pop(context, _control.text.trim()) : null,
+        onPressed: _valido
+            ? () => Navigator.pop(context, _control.text.trim())
+            : null,
         child: Text(widget.textoAccion),
       ),
     ],
@@ -872,16 +966,19 @@ class CampoMonto extends StatelessWidget {
     required this.etiqueta,
     this.obligatorio = true,
     this.ayuda,
+    this.alCambiar,
   });
 
   final TextEditingController controlador;
   final String etiqueta;
   final bool obligatorio;
   final String? ayuda;
+  final ValueChanged<String>? alCambiar;
 
   @override
   Widget build(BuildContext context) => TextFormField(
     controller: controlador,
+    onChanged: alCambiar,
     keyboardType: const TextInputType.numberWithOptions(decimal: true),
     inputFormatters: [FilteringTextInputFormatter.allow(RegExp(r'[\d.,$ ]'))],
     decoration: InputDecoration(
@@ -890,7 +987,9 @@ class CampoMonto extends StatelessWidget {
       helperText: ayuda,
     ),
     validator: (v) {
-      if ((v ?? '').trim().isEmpty) return obligatorio ? 'Escribe el monto' : null;
+      if ((v ?? '').trim().isEmpty) {
+        return obligatorio ? 'Escribe el monto' : null;
+      }
       return centavosDeTexto(v!) == null ? 'Monto no válido' : null;
     },
   );
@@ -912,8 +1011,9 @@ class CampoPorcentaje extends StatelessWidget {
     return c;
   }
 
-  static String texto(int puntosBase) =>
-      puntosBase % 100 == 0 ? '${puntosBase ~/ 100}' : textoDeCentavos(puntosBase);
+  static String texto(int puntosBase) => puntosBase % 100 == 0
+      ? '${puntosBase ~/ 100}'
+      : textoDeCentavos(puntosBase);
 
   @override
   Widget build(BuildContext context) => TextFormField(

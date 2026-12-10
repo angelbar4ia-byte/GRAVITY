@@ -23,6 +23,8 @@ import '../../casos_uso/servicio_finanzas.dart';
 import '../../casos_uso/sugerencias.dart';
 import '../../estado/proveedores.dart';
 import '../comunes.dart';
+import '../fugas/campos_comercio.dart';
+import 'aviso_limite_tarjeta.dart';
 import 'marco_hoja.dart';
 import 'nueva_cuenta_en_hoja.dart';
 
@@ -79,14 +81,18 @@ class _HojaRegistrarGastoState extends ConsumerState<HojaRegistrarGasto> {
   String? _cuentaId;
   Fecha? _fecha;
   bool _conNota = false;
+  bool _conComercio = false;
+  bool _cargoAutomatico = false;
   bool _creandoCuenta = false;
   final _nota = TextEditingController();
+  final _comercio = TextEditingController();
   final _motivo = TextEditingController();
   bool _guardando = false;
 
   @override
   void dispose() {
     _nota.dispose();
+    _comercio.dispose();
     _motivo.dispose();
     super.dispose();
   }
@@ -104,6 +110,8 @@ class _HojaRegistrarGastoState extends ConsumerState<HojaRegistrarGasto> {
         fecha: _fecha,
         nota: _conNota ? _nota.text : null,
         motivo: libro.tipo == dom.TipoLibro.representado ? _motivo.text : null,
+        comercio: _conComercio ? _comercio.text : null,
+        cobroAutomatico: _conComercio && _cargoAutomatico,
       );
       if (mounted) avisarGuardado(context, r, servicio);
       if (navegador.canPop()) navegador.pop();
@@ -146,7 +154,9 @@ class _HojaRegistrarGastoState extends ConsumerState<HojaRegistrarGasto> {
     if (libros.isEmpty) {
       return const MarcoHojaRegistro(
         titulo: 'Gasto',
-        cuerpo: Text('Solo lectura: no tienes un libro donde registrar gastos.'),
+        cuerpo: Text(
+          'Solo lectura: no tienes un libro donde registrar gastos.',
+        ),
       );
     }
     final libro = libros.firstWhere(
@@ -165,7 +175,8 @@ class _HojaRegistrarGastoState extends ConsumerState<HojaRegistrarGasto> {
       _categoriaId = sugerencias.ultimaCategoriaId;
     }
     _cuentaId ??= sugerencias.ultimaCuentaId;
-    if (_cuentaId != null && !sugerencias.cuentas.any((x) => x.id == _cuentaId)) {
+    if (_cuentaId != null &&
+        !sugerencias.cuentas.any((x) => x.id == _cuentaId)) {
       _cuentaId = sugerencias.ultimaCuentaId;
     }
     final representado = libro.tipo == dom.TipoLibro.representado;
@@ -175,9 +186,22 @@ class _HojaRegistrarGastoState extends ConsumerState<HojaRegistrarGasto> {
           !sugerencias.categorias.any((x) => x.id == _categoriaId))
         ?c.datos.arbol.porId(_categoriaId),
     ];
+    // Tarjeta al límite (fase 8): la compra que supera lo disponible no se
+    // registra; el aviso sale mientras se teclea y Guardar queda apagado.
+    final exceso = _cuentaId == null || _monto <= 0
+        ? null
+        : excesoDeGasto(
+            c.datos,
+            cuentaId: _cuentaId!,
+            lineas: [(monto: _monto, categoriaId: _categoriaId)],
+          );
+    final sinLimite = _cuentaId == null
+        ? false
+        : (disponibleDeTarjeta(c.datos, _cuentaId!)?.sinLimite ?? false);
     final puedeGuardar =
         _monto > 0 &&
         _cuentaId != null &&
+        exceso == null &&
         !_guardando &&
         (!representado || motivoValido(_motivo.text));
     final v = ValoresDiseno.de(context);
@@ -320,12 +344,27 @@ class _HojaRegistrarGastoState extends ConsumerState<HojaRegistrarGasto> {
                 if (c.permisoEn(libro).administrar)
                   ActionChip(
                     key: const ValueKey('gasto-cuenta-nueva'),
-                    avatar: const Icon(Icons.add, size: 18),
-                    label: const Text('Cuenta nueva'),
+                    // Al final de la lista (Fase 4, E6/P13): corto y de 48 dp.
+                    tooltip: 'Agregar una cuenta a este libro',
+                    materialTapTargetSize: MaterialTapTargetSize.padded,
+                    label: const Text('+ Cuenta'),
                     onPressed: () => setState(() => _creandoCuenta = true),
                   ),
               ],
             ),
+          if (exceso != null) ...[
+            const SizedBox(height: 8),
+            AvisoLimiteTarjeta(exceso: exceso),
+          ] else if (sinLimite) ...[
+            const SizedBox(height: 4),
+            Text(
+              'Esta tarjeta no tiene límite definido: no se puede revisar lo '
+              'disponible. El límite se pone en la ficha de la tarjeta, en '
+              'Deudas (en la laptop).',
+              key: const ValueKey('gasto-tarjeta-sin-limite'),
+              style: Theme.of(context).textTheme.bodySmall,
+            ),
+          ],
           const SizedBox(height: 8),
           Wrap(
             spacing: 8,
@@ -345,8 +384,22 @@ class _HojaRegistrarGastoState extends ConsumerState<HojaRegistrarGasto> {
                 selected: _conNota,
                 onSelected: (s) => setState(() => _conNota = s),
               ),
+              // Fugas silenciosas: opcional, sin pasos obligatorios.
+              FilterChip(
+                key: const ValueKey('gasto-con-comercio'),
+                label: const Text('Comercio'),
+                selected: _conComercio,
+                onSelected: (s) => setState(() => _conComercio = s),
+              ),
             ],
           ),
+          if (_conComercio) ...[
+            CampoComercio(controlador: _comercio),
+            CasillaCargoAutomatico(
+              valor: _cargoAutomatico,
+              alCambiar: (v) => setState(() => _cargoAutomatico = v),
+            ),
+          ],
           if (_conNota)
             TextField(
               key: const ValueKey('gasto-nota'),
@@ -362,8 +415,11 @@ class _HojaRegistrarGastoState extends ConsumerState<HojaRegistrarGasto> {
               onChanged: (_) => setState(() {}),
               decoration: InputDecoration(
                 labelText: 'Motivo (obligatorio)',
-                helperText: '$ayudaDelMotivo Se registra en nombre de ${libro.nombre}.',
+                helperText:
+                    '$ayudaDelMotivo Se registra en nombre de ${libro.nombre}.',
                 helperMaxLines: 3,
+                errorText: errorDeMotivo(_motivo.text),
+                errorMaxLines: 3,
               ),
             ),
         ],

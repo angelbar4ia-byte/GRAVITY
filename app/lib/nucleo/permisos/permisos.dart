@@ -191,10 +191,12 @@ const Map<Modulo, Map<Rol, Permiso>> matrizPermisos = {
   Modulo.alimentacion: {
     Rol.dueno: Permiso(Alcance.total, 'Total'),
     Rol.coadministrador: Permiso(Alcance.total, 'Total'),
+    // D23 (ajuste 6/nov): el familiar edita el menú de Papá, no el de la
+    // pareja. La cuidadora solo lee las comidas de Papá. Casa no ve nada.
     Rol.familiar: Permiso(
       Alcance.restringido,
-      'Leer su parte',
-      acciones: _leer,
+      'Leer y editar el menú de papá',
+      acciones: _leerYEscribir,
     ),
     Rol.cuidador: Permiso(
       Alcance.restringido,
@@ -202,11 +204,7 @@ const Map<Modulo, Map<Rol, Permiso>> matrizPermisos = {
       acciones: _leer,
       accesoDirecto: false,
     ),
-    Rol.casa: Permiso(
-      Alcance.restringido,
-      'Leer el menú y la lista',
-      acciones: _leer,
-    ),
+    Rol.casa: Permiso.ninguno(),
   },
   Modulo.casa: {
     Rol.dueno: Permiso(Alcance.total, 'Total'),
@@ -370,10 +368,25 @@ const List<Modulo> modulosDeTrabajo = [
   Modulo.casa,
 ];
 
+/// `true` si [modulo] no se muestra a [rol] con el módulo de Papá y Cuidados
+/// desconectado (`nucleo/papa/modo_papa.dart`): Cuidados para todos y
+/// Alimentación para el familiar, que solo la usa para el menú de Papá (D23).
+/// La matriz de permisos no cambia (sigue espejando al servidor): solo lo que
+/// se muestra.
+bool moduloOcultoSinPapa(Rol rol, Modulo modulo) =>
+    modulo == Modulo.cuidados ||
+    (modulo == Modulo.alimentacion && rol == Rol.familiar);
+
 /// Módulos de trabajo que [rol] ve en su navegación.
-List<Modulo> modulosNavegables(Rol rol) => [
+///
+/// Con el módulo de Papá y Cuidados desconectado ([papaConectado] `false`, ver
+/// `nucleo/papa/modo_papa.dart`), Cuidados no aparece. La matriz de permisos no
+/// cambia: solo lo que se muestra. Sin el parámetro vale lo de siempre.
+List<Modulo> modulosNavegables(Rol rol, {bool papaConectado = true}) => [
   for (final modulo in modulosDeTrabajo)
-    if (puedeAbrir(rol, modulo)) modulo,
+    if (puedeAbrir(rol, modulo) &&
+        (papaConectado || !moduloOcultoSinPapa(rol, modulo)))
+      modulo,
 ];
 
 /// Ajustes › Desarrollador (D16): solo el Dueño y solo en la laptop.

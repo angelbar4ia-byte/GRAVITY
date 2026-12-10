@@ -14,6 +14,19 @@
 ///   [cerrarSemana]) con el grupo de deudas prioritarias.
 /// - Libros personales, compartidos y representado (D19) con su permiso
 ///   ([permisoEnLibro]) y su vista ([vistaDelLibro]).
+/// - Dispersión de ingresos con confirmación ([proponerDispersion],
+///   [ingresosDelLibro], [corregirTipoDeIngreso]; Fase 8, F8-6.4).
+/// - Fugas silenciosas ([analizarFugas]) y deuda buena o mala
+///   ([evaluarDeuda]) con todos sus umbrales en [ParametrosFugas] (Fase 8,
+///   bloque 6; solo reglas locales, D3).
+/// - Tarjeta al límite ([excesoDeCompras]): una compra con tarjeta que
+///   exceda lo disponible no se registra; y totales de deudas por persona y
+///   libro ([totalesDeDeudas]) sobre los libros que la persona puede leer.
+/// - Conciliar el libro con el estado de cuenta (Fase 8): límite disponible
+///   rectificable ([rectificarLimiteDisponible]), movimientos pendientes de
+///   aparecer y emparejamiento ([emparejarEstadoDeCuenta],
+///   [situacionesDeLaTarjeta], [avisosDeConciliacion]); sin IA ni voz con
+///   cifras (D3, D6).
 /// - Configuración por libro ([Ingreso], [Compromiso], [Sobre], [Deuda]),
 ///   categorías e importador de la plantilla ([planearImportacionCategorias])
 ///   y seguimiento de la semana ([vistaSemana]).
@@ -22,21 +35,38 @@ library;
 export 'src/ahorro.dart';
 export 'src/ahorro_datos.dart';
 export 'src/alertas.dart';
+export 'src/avisos_app.dart';
 export 'src/calendario.dart';
 export 'src/categorias.dart';
+export 'src/cierre_ahorro.dart';
+export 'src/conciliacion_datos.dart';
+export 'src/conciliacion_estado.dart';
 export 'src/configuracion.dart';
 export 'src/datos_finanzas.dart';
+export 'src/deuda_calidad.dart';
 export 'src/deudas_detalle.dart';
+export 'src/dispersion.dart';
 export 'src/dinero.dart';
+export 'src/emparejar_estado_cuenta.dart';
+export 'src/estrategias_deuda.dart';
 export 'src/fecha.dart';
 export 'src/flujo.dart';
 export 'src/frecuencia.dart';
+export 'src/fugas.dart';
 export 'src/indicadores.dart';
 export 'src/libro.dart';
 export 'src/libros.dart';
+export 'src/limite_disponible_estado.dart';
+export 'src/limite_tarjeta.dart';
 export 'src/motivo.dart';
+export 'src/parametros_fugas.dart';
 export 'src/plan_guardado.dart';
 export 'src/presupuesto.dart';
 export 'src/proyeccion_deuda.dart';
+export 'src/reportes.dart';
+export 'src/resumen_cuidado.dart';
 export 'src/semana.dart';
 export 'src/seguimiento.dart';
+export 'src/tarjetas.dart';
+export 'src/totales_deuda.dart';
+export 'src/totales_por_tipo.dart';

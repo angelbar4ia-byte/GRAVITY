@@ -32,6 +32,10 @@ __pycache__/
 supabase/.branches/
 supabase/.temp/
 
-# Claude Code: solo se versionan los agentes del proyecto
+# Claude Code: solo se versionan los agentes y las habilidades del proyecto
 .claude/*
 !.claude/agents/
+!.claude/skills/
+
+# Estados de cuenta y otros PDF con datos reales: nunca al repositorio (D3, D35).
+*.pdf

@@ -14,6 +14,8 @@ library;
 
 import 'package:characters/characters.dart';
 import 'package:flutter/foundation.dart';
+import 'package:habitos_dominio/habitos_dominio.dart'
+    show TextoAvisoBici, TextoAvisoGimnasio;
 
 import 'aviso.dart';
 import 'catalogo_avisos.dart';
@@ -29,6 +31,18 @@ abstract final class TipoRecordatorioHabito {
   static const revision = 'hab_revision';
   static const cierreDia = 'hab_cierre_dia';
 
+  /// «Termina tu descanso» (Mi gimnasio, PG-18): lo programa el temporizador de
+  /// descanso de la sesión en curso, no la lista de los próximos 7 días.
+  static const descanso = 'hab_descanso';
+
+  /// «Prepara tu bici para mañana» (Bicicleta, spec 4.12): el viernes en la
+  /// noche. Título genérico, sin datos.
+  static const biciPrepara = 'hab_bici_prepara';
+
+  /// «Hora de tu salida en bici» (Bicicleta, spec 4.12): el aviso de salida del
+  /// sábado (45 min antes por omisión). Título genérico, sin datos.
+  static const biciSalida = 'hab_bici_salida';
+
   static const todos = {
     bloque,
     lectura,
@@ -37,6 +51,9 @@ abstract final class TipoRecordatorioHabito {
     revisionPre,
     revision,
     cierreDia,
+    descanso,
+    biciPrepara,
+    biciSalida,
   };
 }
 
@@ -49,6 +66,12 @@ const Map<String, String> titulosDeHabitos = {
   TipoRecordatorioHabito.revisionPre: 'Tu revisión semanal empieza pronto',
   TipoRecordatorioHabito.revision: 'Es hora de tu revisión semanal',
   TipoRecordatorioHabito.cierreDia: 'Es hora de cerrar tu día',
+  // Del catálogo del dominio (sin nombres de ejercicios ni cargas, sin dígitos).
+  TipoRecordatorioHabito.descanso: TextoAvisoGimnasio.descanso,
+  // Del catálogo del dominio de la bicicleta (≤ 40 caracteres, sin dígitos,
+  // sin lugares ni rutas ni nombres).
+  TipoRecordatorioHabito.biciPrepara: TextoAvisoBici.prepara,
+  TipoRecordatorioHabito.biciSalida: TextoAvisoBici.salida,
 };
 
 /// Un recordatorio que Hábitos pide programar (desde su copia local).
@@ -154,7 +177,13 @@ CanalAviso canalDeRecordatorio(RecordatorioHabito r) {
 
 /// Botones: lo sensible solo ofrece *Posponer 10 min* (regla 113).
 List<AccionDeNotificacion> accionesDeRecordatorio(RecordatorioHabito r) =>
-    r.sensible || r.tipo == TipoRecordatorioHabito.reservado
+    // Los avisos de la bicicleta solo se posponen: marcar la salida o la
+    // preparación desde la pantalla bloqueada no tiene qué escribir (la
+    // persona la registra parada, 4.5).
+    r.sensible ||
+        r.tipo == TipoRecordatorioHabito.reservado ||
+        r.tipo == TipoRecordatorioHabito.biciPrepara ||
+        r.tipo == TipoRecordatorioHabito.biciSalida
     ? const [AccionDeNotificacion.posponer10]
     : const [
         AccionDeNotificacion.hecho,
@@ -180,6 +209,9 @@ List<RecordatorioHabito> recordatoriosAProgramar({
     TipoRecordatorioHabito.reservado,
     TipoRecordatorioHabito.revision,
     TipoRecordatorioHabito.cierreDia,
+    // En el modo foco el aviso de la salida sigue disponible (4.10): la
+    // bicicleta no sugiere aumentos, pero no se la quita a quien quiere salir.
+    TipoRecordatorioHabito.biciSalida,
   };
   return [
     for (final r in candidatos)

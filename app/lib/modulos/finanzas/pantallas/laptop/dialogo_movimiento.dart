@@ -15,18 +15,22 @@ import '../../casos_uso/servicio_finanzas.dart';
 import '../../casos_uso/sugerencias.dart';
 import '../../estado/proveedores.dart';
 import '../comunes.dart';
+import '../fugas/campos_comercio.dart';
+import '../registro/aviso_limite_tarjeta.dart';
 import '../registro/hoja_gasto.dart';
 
-Future<void> mostrarDialogoMovimiento(BuildContext context, ContextoFinanzas c) =>
-    showDialog<void>(
-      context: context,
-      builder: (_) => Dialog(
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 640, maxHeight: 760),
-          child: DialogoMovimiento(contexto: c),
-        ),
-      ),
-    );
+Future<void> mostrarDialogoMovimiento(
+  BuildContext context,
+  ContextoFinanzas c,
+) => showDialog<void>(
+  context: context,
+  builder: (_) => Dialog(
+    child: ConstrainedBox(
+      constraints: const BoxConstraints(maxWidth: 640, maxHeight: 760),
+      child: DialogoMovimiento(contexto: c),
+    ),
+  ),
+);
 
 class _Linea {
   String? categoriaId;
@@ -51,6 +55,8 @@ class _DialogoMovimientoState extends ConsumerState<DialogoMovimiento> {
   final _lineas = [_Linea()];
   final _monto = TextEditingController();
   final _nota = TextEditingController();
+  final _comercio = TextEditingController();
+  bool _cargoAutomatico = false;
   final _motivo = TextEditingController();
   late Fecha _fecha = widget.contexto.hoy;
   bool _guardando = false;
@@ -65,6 +71,7 @@ class _DialogoMovimientoState extends ConsumerState<DialogoMovimiento> {
     }
     _monto.dispose();
     _nota.dispose();
+    _comercio.dispose();
     _motivo.dispose();
     super.dispose();
   }
@@ -79,7 +86,8 @@ class _DialogoMovimientoState extends ConsumerState<DialogoMovimiento> {
     for (final l in c.libros)
       if (c.permisoEn(l).escribir)
         for (final x in d.cuentasDe(l.id))
-          if (x.estado == EstadoCuenta.activa && x.clase == ClaseCuenta.activo) x,
+          if (x.estado == EstadoCuenta.activa && x.clase == ClaseCuenta.activo)
+            x,
   ];
 
   List<Categoria> get _categorias => [
@@ -124,7 +132,10 @@ class _DialogoMovimientoState extends ConsumerState<DialogoMovimiento> {
     decoration: const InputDecoration(labelText: 'Categoría'),
     items: [
       if (conPorClasificar)
-        const DropdownMenuItem<String?>(value: null, child: Text('Por clasificar')),
+        const DropdownMenuItem<String?>(
+          value: null,
+          child: Text('Por clasificar'),
+        ),
       for (final x in _categorias)
         DropdownMenuItem<String?>(value: x.id, child: Text(d.arbol.ruta(x.id))),
     ],
@@ -154,6 +165,8 @@ class _DialogoMovimientoState extends ConsumerState<DialogoMovimiento> {
             fecha: _fecha,
             nota: _nota.text,
             motivo: motivo,
+            comercio: _comercio.text,
+            cobroAutomatico: _cargoAutomatico,
           );
         case TipoMovimiento.reembolso:
         case TipoMovimiento.reclasificacion:
@@ -196,6 +209,46 @@ class _DialogoMovimientoState extends ConsumerState<DialogoMovimiento> {
     }
   }
 
+  /// Tarjeta al límite (fase 8): el aviso sale mientras se teclea; el gasto
+  /// que supera lo disponible no se guarda.
+  ExcesoDeLimite? get _exceso {
+    if (_tipo != TipoMovimiento.gasto || _origen == null) return null;
+    return excesoDeGasto(
+      d,
+      cuentaId: _origen!,
+      lineas: [
+        for (final l in _lineas)
+          (
+            monto: centavosDeTexto(l.monto.text) ?? 0,
+            categoriaId: l.categoriaId,
+          ),
+      ],
+    );
+  }
+
+  Widget? _avisoDeLimite() {
+    final e = _exceso;
+    if (e != null) {
+      return Padding(
+        padding: const EdgeInsets.symmetric(vertical: 8),
+        child: AvisoLimiteTarjeta(exceso: e),
+      );
+    }
+    final sin = _origen == null
+        ? false
+        : (disponibleDeTarjeta(d, _origen!)?.sinLimite ?? false);
+    if (!sin) return null;
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 4),
+      child: Text(
+        'Esta tarjeta no tiene límite definido: no se puede revisar lo '
+        'disponible. Puedes ponerlo en su ficha, en Deudas.',
+        key: const ValueKey('movimiento-tarjeta-sin-limite'),
+        style: Theme.of(context).textTheme.bodySmall,
+      ),
+    );
+  }
+
   List<Widget> _campos() {
     final pagar = cuentasParaPagar(d, c.libroId);
     final recibir = cuentasParaRecibir(d, c.libroId);
@@ -227,6 +280,7 @@ class _DialogoMovimientoState extends ConsumerState<DialogoMovimiento> {
                     key: ValueKey('movimiento-linea-$i-monto'),
                     controlador: _lineas[i].monto,
                     etiqueta: 'Monto',
+                    alCambiar: (_) => setState(() {}),
                   ),
                 ),
                 if (_lineas.length > 1)
@@ -237,6 +291,7 @@ class _DialogoMovimientoState extends ConsumerState<DialogoMovimiento> {
                   ),
               ],
             ),
+          ?_avisoDeLimite(),
           Align(
             alignment: AlignmentDirectional.centerStart,
             child: TextButton.icon(
@@ -255,15 +310,28 @@ class _DialogoMovimientoState extends ConsumerState<DialogoMovimiento> {
             _origen,
             (v) => setState(() => _origen = v),
           ),
-          _desplegableCuenta('Entró a', recibir, _destino, (v) => setState(() => _destino = v)),
+          _desplegableCuenta(
+            'Entró a',
+            recibir,
+            _destino,
+            (v) => setState(() => _destino = v),
+          ),
           CampoMonto(controlador: _monto, etiqueta: 'Monto'),
         ];
       case TipoMovimiento.transferencia:
         return [
-          _desplegableCuenta('Sale de', recibir, _origen, (v) => setState(() => _origen = v)),
+          _desplegableCuenta(
+            'Sale de',
+            recibir,
+            _origen,
+            (v) => setState(() => _origen = v),
+          ),
           _desplegableCuenta(
             'Entra a (puede ser otro libro: aportación)',
-            [for (final x in _activosEscribibles()) if (x.id != _origen) x],
+            [
+              for (final x in _activosEscribibles())
+                if (x.id != _origen) x,
+            ],
             _destino,
             (v) => setState(() => _destino = v),
           ),
@@ -271,7 +339,12 @@ class _DialogoMovimientoState extends ConsumerState<DialogoMovimiento> {
         ];
       case TipoMovimiento.pagoDeuda:
         return [
-          _desplegableCuenta('Sale de', recibir, _origen, (v) => setState(() => _origen = v)),
+          _desplegableCuenta(
+            'Sale de',
+            recibir,
+            _origen,
+            (v) => setState(() => _origen = v),
+          ),
           _desplegableCuenta(
             'Deuda (tarjeta o préstamo)',
             _cuentasLibro((x) => x.clase == ClaseCuenta.pasivo),
@@ -293,7 +366,10 @@ class _DialogoMovimientoState extends ConsumerState<DialogoMovimiento> {
           ),
           _desplegableCuenta(
             'Regresó a',
-            [...recibir, ..._cuentasLibro((x) => x.clase == ClaseCuenta.pasivo)],
+            [
+              ...recibir,
+              ..._cuentasLibro((x) => x.clase == ClaseCuenta.pasivo),
+            ],
             _destino,
             (v) => setState(() => _destino = v),
           ),
@@ -344,15 +420,26 @@ class _DialogoMovimientoState extends ConsumerState<DialogoMovimiento> {
           padding: const EdgeInsets.all(24),
           shrinkWrap: true,
           children: [
-            Text('Registrar movimiento', style: Theme.of(context).textTheme.titleLarge),
-            Text('Libro: ${opcionDe(c.libro!, c.permiso, c.personaId).etiqueta}'),
+            Text(
+              'Registrar movimiento',
+              style: Theme.of(context).textTheme.titleLarge,
+            ),
+            Text(
+              'Libro: ${opcionDe(c.libro!, c.permiso, c.personaId).etiqueta}',
+            ),
             const SizedBox(height: 12),
             SegmentedButton<TipoMovimiento>(
               key: const ValueKey('movimiento-tipo'),
               showSelectedIcon: false,
               segments: const [
-                ButtonSegment(value: TipoMovimiento.gasto, label: Text('Gasto')),
-                ButtonSegment(value: TipoMovimiento.ingreso, label: Text('Ingreso')),
+                ButtonSegment(
+                  value: TipoMovimiento.gasto,
+                  label: Text('Gasto'),
+                ),
+                ButtonSegment(
+                  value: TipoMovimiento.ingreso,
+                  label: Text('Ingreso'),
+                ),
                 ButtonSegment(
                   value: TipoMovimiento.transferencia,
                   label: Text('Transferencia'),
@@ -361,7 +448,10 @@ class _DialogoMovimientoState extends ConsumerState<DialogoMovimiento> {
                   value: TipoMovimiento.pagoDeuda,
                   label: Text('Pago de deuda'),
                 ),
-                ButtonSegment(value: TipoMovimiento.reembolso, label: Text('Reembolso')),
+                ButtonSegment(
+                  value: TipoMovimiento.reembolso,
+                  label: Text('Reembolso'),
+                ),
                 ButtonSegment(
                   value: TipoMovimiento.reclasificacion,
                   label: Text('Clasificar'),
@@ -394,6 +484,18 @@ class _DialogoMovimientoState extends ConsumerState<DialogoMovimiento> {
               maxLength: 200,
               decoration: const InputDecoration(labelText: 'Nota (opcional)'),
             ),
+            // Fugas silenciosas: solo en un gasto; ambos son opcionales.
+            if (_tipo == TipoMovimiento.gasto) ...[
+              CampoComercio(
+                controlador: _comercio,
+                llave: const ValueKey('movimiento-comercio'),
+              ),
+              CasillaCargoAutomatico(
+                llave: const ValueKey('movimiento-cargo-automatico'),
+                valor: _cargoAutomatico,
+                alCambiar: (v) => setState(() => _cargoAutomatico = v),
+              ),
+            ],
             if (representado)
               TextFormField(
                 key: const ValueKey('movimiento-motivo'),
@@ -419,7 +521,7 @@ class _DialogoMovimientoState extends ConsumerState<DialogoMovimiento> {
                 ),
                 FilledButton(
                   key: const ValueKey('movimiento-guardar'),
-                  onPressed: _guardando ? null : _guardar,
+                  onPressed: _guardando || _exceso != null ? null : _guardar,
                   child: const Text('Guardar'),
                 ),
               ],

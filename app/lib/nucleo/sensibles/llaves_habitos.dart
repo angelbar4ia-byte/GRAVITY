@@ -27,14 +27,59 @@ import '../seguridad/cifrado.dart';
 import 'cripto.dart';
 import 'palabras_es.dart';
 
-/// Los dos tipos sensibles (`hab_modos.tipo`).
+/// Los tipos sensibles. Los dos primeros pueden pasar a la nube cifrada
+/// (`hab_modos.tipo`); [saludLocal] y [ubicacionLocal] **nunca**: son los tipos
+/// **solo locales** (marca [soloLocal]).
+///
+/// Los tipos locales son **datos de esta lista**, no un desarrollo por tipo
+/// (PB-03 de la bicicleta, spec `fase-8-habitos-bicicleta.md` 7.1): sin modo,
+/// sin fila en `hab_modos`, sin botón de nube, sin subida diferida, sin cola;
+/// siempre cifrados con la llave local de la persona. El servidor tampoco los
+/// admite (`hab_sobres.tipo` y `hab_modos.tipo` solo tienen los dos primeros,
+/// `supabase/tests/124` y `131`), así que un error de la app que intentara
+/// subirlos sería rechazado. Aun así, la app no lo intenta: ver [admiteNube].
 enum TipoSensible {
   habitosSensibles('habitos_sensibles'),
-  diarioOracion('diario_oracion');
+  diarioOracion('diario_oracion'),
 
-  const TipoSensible(this.valor);
+  /// Tercer tipo (Fase 8, «Mi gimnasio», PG-03; extiende D21): las molestias
+  /// físicas. **Solo en el equipo donde se escribieron**: siempre
+  /// `solo_telefono` y cifrado con la llave local.
+  saludLocal('salud_local', soloLocal: true),
+
+  /// Cuarto tipo (Fase 8, «Bicicleta», decisión D-B; extiende D21): las
+  /// **rutas guardadas, los enlaces de ruta, el contacto de emergencia** y, en
+  /// la V2, los trazos. **Solo en el equipo donde se escribieron** (teléfono y
+  /// tablet personal; nunca la laptop ni la tablet pública), cifrado con la
+  /// llave local, excluido de la subida diferida, de la nube y de cualquier
+  /// envío, y fuera del respaldo automático de Android. Solo viaja en el
+  /// respaldo local cifrado con la frase de 12 palabras.
+  ubicacionLocal('ubicacion_local', soloLocal: true);
+
+  const TipoSensible(this.valor, {this.soloLocal = false});
 
   final String valor;
+
+  /// `true` si nada de este tipo sale del equipo ([saludLocal] y
+  /// [ubicacionLocal]).
+  final bool soloLocal;
+
+  /// `false` en los tipos [soloLocal]: nada de este tipo sale del equipo.
+  bool get admiteNube => !soloLocal;
+
+  /// Los tipos que pueden estar en la nube cifrada (los que el servidor
+  /// conoce). **Todo lo que decide modos, subida o nube recorre esta lista**,
+  /// nunca `values`.
+  static List<TipoSensible> get enNube => [
+    for (final t in values)
+      if (t.admiteNube) t,
+  ];
+
+  /// Los tipos que **solo** viven en el equipo.
+  static List<TipoSensible> get soloEnEquipo => [
+    for (final t in values)
+      if (t.soloLocal) t,
+  ];
 }
 
 /// Dónde vive un tipo.
@@ -60,7 +105,9 @@ abstract final class FraseDeRecuperacion {
 
   /// La frase de [entropia] (16 bytes). Pública para los vectores de prueba.
   static List<String> desdeEntropia(List<int> entropia) {
-    if (entropia.length != 16) throw ArgumentError('La entropía es de 16 bytes.');
+    if (entropia.length != 16) {
+      throw ArgumentError('La entropía es de 16 bytes.');
+    }
     final bits = StringBuffer();
     for (final b in entropia) {
       bits.write(b.toRadixString(2).padLeft(8, '0'));
@@ -126,7 +173,8 @@ abstract final class FraseDeRecuperacion {
     }
     final cadena = bits.toString();
     final entropia = [
-      for (var i = 0; i < 16; i++) int.parse(cadena.substring(i * 8, i * 8 + 8), radix: 2),
+      for (var i = 0; i < 16; i++)
+        int.parse(cadena.substring(i * 8, i * 8 + 8), radix: 2),
     ];
     final esperado = sha256
         .convert(entropia)
@@ -157,7 +205,8 @@ abstract final class FraseDeRecuperacion {
   ) {
     if (respuestas.length != posiciones.length) return false;
     for (var i = 0; i < posiciones.length; i++) {
-      if (claveDePalabra(respuestas[i].trim()) != claveDePalabra(frase[posiciones[i]])) {
+      if (claveDePalabra(respuestas[i].trim()) !=
+          claveDePalabra(frase[posiciones[i]])) {
         return false;
       }
     }
@@ -222,7 +271,8 @@ class LlaveEnvuelta {
     }
   }
 
-  static List<int> _aad(int version) => utf8.encode('gravity-hab-llave-v1|$version');
+  static List<int> _aad(int version) =>
+      utf8.encode('gravity-hab-llave-v1|$version');
 
   static List<int> bytesDeFrase(List<String> frase) =>
       utf8.encode(frase.map(FraseDeRecuperacion.canonica).join(' '));
@@ -264,8 +314,16 @@ class LlaveEnvuelta {
       return null;
     }
     try {
-      final llave = await pbkdf2EnAislado(bytesDeFrase(frase), desdeBase64Url(sal), vueltas);
-      final maestra = SobreAes.descifrar(llave, llaveEnvuelta, datosAsociados: _aad(version));
+      final llave = await pbkdf2EnAislado(
+        bytesDeFrase(frase),
+        desdeBase64Url(sal),
+        vueltas,
+      );
+      final maestra = SobreAes.descifrar(
+        llave,
+        llaveEnvuelta,
+        datosAsociados: _aad(version),
+      );
       llave.fillRange(0, llave.length, 0);
       return maestra;
     } catch (_) {
@@ -331,7 +389,7 @@ class LlavesHabitos {
       return bytes;
     }
     if (pin == null) throw const LlaveBloqueada();
-    final abierto = CifradoPin.descifrar(pin, texto);
+    final abierto = await CifradoPin.descifrarAsync(pin, texto);
     if (abierto == null) throw const LlaveBloqueada();
     abierto.$1.olvidar();
     final bytes = desdeBase64Url(abierto.$2);
@@ -339,11 +397,19 @@ class LlavesHabitos {
     return bytes;
   }
 
-  Future<void> _guardar(String persona, String clave, Uint8List bytes, String? pin) async {
+  Future<void> _guardar(
+    String persona,
+    String clave,
+    Uint8List bytes,
+    String? pin,
+  ) async {
     if (protegidaConPin) {
       if (pin == null) throw const LlaveBloqueada();
-      final llave = LlavePin.derivar(pin);
-      await _almacen.escribir(clave, CifradoPin.cifrar(llave, aBase64Url(bytes)));
+      final llave = await LlavePin.derivarAsync(pin);
+      await _almacen.escribir(
+        clave,
+        CifradoPin.cifrar(llave, aBase64Url(bytes)),
+      );
       llave.olvidar();
     } else {
       await _almacen.escribir(clave, aBase64Url(bytes));
@@ -410,7 +476,10 @@ class LlavesHabitos {
     ModoSensible modo, {
     String? pin,
   }) async {
-    final base = modo == ModoSensible.soloTelefono
+    // Lo que no admite nube se cifra siempre con la llave local, sea cual sea
+    // el modo que se pida (PG-03).
+    final modoEfectivo = tipo.admiteNube ? modo : ModoSensible.soloTelefono;
+    final base = modoEfectivo == ModoSensible.soloTelefono
         ? await llaveLocal(persona, pin: pin)
         : await llaveMaestra(persona, pin: pin);
     return base == null
@@ -432,9 +501,19 @@ class LlavesHabitos {
 
   /// Id opaco de un sobre: primeros 16 bytes de `HMAC-SHA256(llave_de_ids,
   /// tipo ‖ clave_doc)` como uuid. El servidor no puede ligarlo a una fecha.
-  static String idOpaco(List<int> llaveDeIds, TipoSensible tipo, String claveDoc) {
-    final mac = Hmac(sha256, llaveDeIds).convert(utf8.encode('${tipo.valor}$claveDoc')).bytes;
-    final h = mac.take(16).map((b) => b.toRadixString(16).padLeft(2, '0')).join();
+  static String idOpaco(
+    List<int> llaveDeIds,
+    TipoSensible tipo,
+    String claveDoc,
+  ) {
+    final mac = Hmac(
+      sha256,
+      llaveDeIds,
+    ).convert(utf8.encode('${tipo.valor}$claveDoc')).bytes;
+    final h = mac
+        .take(16)
+        .map((b) => b.toRadixString(16).padLeft(2, '0'))
+        .join();
     return '${h.substring(0, 8)}-${h.substring(8, 12)}-${h.substring(12, 16)}-'
         '${h.substring(16, 20)}-${h.substring(20)}';
   }

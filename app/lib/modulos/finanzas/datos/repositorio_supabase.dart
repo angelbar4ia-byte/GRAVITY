@@ -19,9 +19,12 @@ import 'package:uuid/uuid.dart';
 
 import '../../../nucleo/base_local/base_local.dart';
 import '../../../nucleo/cola/cola_sin_conexion.dart';
+import '../../../nucleo/cola/contrato_servidor.dart'
+    show claveFilasAntes, claveFilasDespues;
 import '../../../nucleo/contratos/roles.dart' show Modulo;
 import '../../../nucleo/seguridad/limpieza_local.dart' show claveCopiaLocal;
 import '../../../nucleo/seguridad/almacen_seguro.dart';
+import 'baja_msi.dart';
 import 'filas.dart';
 import 'filas_fase2.dart';
 import 'fuente_tablas.dart';
@@ -34,16 +37,30 @@ abstract final class TiposCola {
   static const movimiento = 'finanzas.movimiento';
   static const conciliacion = 'finanzas.conciliacion';
   static const importacion = 'finanzas.importacion';
+
+  /// Una compra a meses (MSI) completa: la ficha con su cuenta pasivo, su
+  /// deuda y la apertura de su cuenta en **un solo registro** (ver
+  /// [claveFilasAntes] en `contrato_servidor.dart`). Sube después de las
+  /// cuentas y las deudas (nivel 4) y antes del libro de movimientos.
+  static const msi = 'finanzas.msi';
+
+  /// Un vínculo de la conciliación con el estado de cuenta **de una compra a
+  /// meses** (lleva `msi_id`). Sube después de la ficha del MSI (nivel 6) y,
+  /// si la ficha queda en «Por revisar», se descarta con ella (spec 13.5).
+  static const vinculoMsi = 'finanzas.vinculo_estado_cuenta';
 }
 
 /// Tabla de Supabase de cada tipo de registro de la cola sin conexión. La
 /// cola sube con `INSERT … ON CONFLICT (id) DO NOTHING` y la sesión de quien
-/// registró. Solo van por la cola los libros **solo agregar**: movimientos,
-/// conciliaciones e importaciones.
+/// registró. Van por la cola los libros **solo agregar** (movimientos,
+/// conciliaciones e importaciones) y la compra a meses (MSI) con sus
+/// dependencias y su vínculo con el estado de cuenta (D36).
 const Map<String, String> tablasDeLaColaFinanzas = {
   TiposCola.movimiento: TablasFinanzas.movimientos,
   TiposCola.conciliacion: TablasFinanzas.conciliaciones,
   TiposCola.importacion: TablasFinanzas.importaciones,
+  TiposCola.msi: TablasFinanzas.msi,
+  TiposCola.vinculoMsi: TablasFinanzas.vinculosEstadoCuenta,
 };
 
 /// Copia mínima para trabajar sin señal (cifrada en el dispositivo).
@@ -105,6 +122,65 @@ class CopiaLocalFinanzas {
     } catch (_) {
       // Sin copia no se pierde nada: solo no se podrá abrir sin señal.
     }
+  }
+}
+
+/// Lo que hay en la cola de este equipo sin subir.
+class _EnCola {
+  const _EnCola(
+    this.movimientos,
+    this.conciliaciones,
+    this.msi,
+    this.vinculos,
+  );
+
+  final List<Movimiento> movimientos;
+  final List<ConciliacionGuardada> conciliaciones;
+  final List<PaqueteMsiEnCola> msi;
+  final List<VinculoEstadoCuenta> vinculos;
+}
+
+/// Una compra a meses que espera en la cola: su cuenta pasivo, su deuda, la
+/// ficha y la apertura de su cuenta (todo en un solo registro).
+class PaqueteMsiEnCola {
+  const PaqueteMsiEnCola({
+    required this.cuenta,
+    required this.deuda,
+    required this.msi,
+    this.apertura,
+  });
+
+  final Cuenta cuenta;
+  final Deuda deuda;
+  final Msi msi;
+  final Movimiento? apertura;
+
+  /// Lee la carga de un registro `finanzas.msi` (la ficha con sus filas de
+  /// «antes» y «después»). `null` si no trae su cuenta y su deuda.
+  static PaqueteMsiEnCola? deCarga(Map<String, dynamic> carga) {
+    Map<String, dynamic>? fila(String clave, String tabla) {
+      for (final p in (carga[clave] as List<Object?>? ?? const [])) {
+        if (p is Map && p['tabla'] == tabla && p['fila'] is Map) {
+          return (p['fila']! as Map).cast<String, dynamic>();
+        }
+      }
+      return null;
+    }
+
+    final cuenta = fila(claveFilasAntes, TablasFinanzas.cuentas);
+    final deuda = fila(claveFilasAntes, TablasFinanzas.deudas);
+    if (cuenta == null || deuda == null) return null;
+    final apertura = fila(claveFilasDespues, TablasFinanzas.movimientos);
+    return PaqueteMsiEnCola(
+      cuenta: cuentaDeFila(cuenta),
+      deuda: deudaDeFila(deuda),
+      msi: msiDeFila({
+        for (final e in carga.entries)
+          if (e.key != claveFilasAntes && e.key != claveFilasDespues)
+            e.key: e.value,
+      }),
+      apertura: apertura == null ? null : movimientoDeFila(apertura),
+    );
   }
 }
 
@@ -179,6 +255,21 @@ class RepositorioFinanzasSupabase implements RepositorioFinanzas {
     TablasFinanzas.retirosAhorro,
   ];
 
+  /// Tablas que la carga lee sin fallar si el servidor aún no las tiene.
+  static const _tablasOpcionales = [
+    TablasFinanzas.vinculosEstadoCuenta,
+    TablasFinanzas.cortesConciliados,
+  ];
+
+  Future<List<Map<String, dynamic>>> _leerOpcional(String tabla) async {
+    try {
+      return await fuente.leer(tabla);
+    } on ErrorFinanzas catch (e) {
+      if (e.sinConexion) rethrow;
+      return const [];
+    }
+  }
+
   static List<Map<String, dynamic>> _de(
     Map<String, List<Map<String, dynamic>>> f,
     String tabla,
@@ -189,6 +280,8 @@ class RepositorioFinanzasSupabase implements RepositorioFinanzas {
     Map<String, List<Map<String, dynamic>>> f, {
     List<Movimiento> movimientosEnCola = const [],
     List<ConciliacionGuardada> conciliacionesEnCola = const [],
+    List<PaqueteMsiEnCola> msiEnCola = const [],
+    List<VinculoEstadoCuenta> vinculosEnCola = const [],
   }) {
     final miembros = _de(f, TablasFinanzas.miembros);
     final vigencias = _de(f, TablasFinanzas.vigencias);
@@ -205,6 +298,20 @@ class RepositorioFinanzasSupabase implements RepositorioFinanzas {
         conciliacionDeFila(c),
     ];
     final idsConc = {for (final c in conciliaciones) c.id};
+    final cuentas = [
+      for (final c in _de(f, TablasFinanzas.cuentas)) cuentaDeFila(c),
+    ];
+    final deudas = [
+      for (final d in _de(f, TablasFinanzas.deudas)) deudaDeFila(d),
+    ];
+    final msi = [for (final m in _de(f, TablasFinanzas.msi)) msiDeFila(m)];
+    final vinculosDelServidor = [
+      for (final v in _de(f, TablasFinanzas.vinculosEstadoCuenta))
+        vinculoEstadoCuentaDeFila(v),
+    ];
+    final idsCuentas = {for (final c in cuentas) c.id};
+    final idsDeudas = {for (final d in deudas) d.id};
+    final idsMsi = {for (final m in msi) m.id};
     return DatosFinanzas(
       libros: [
         for (final l in _de(f, TablasFinanzas.libros)) libroDeFila(l, miembros),
@@ -213,7 +320,9 @@ class RepositorioFinanzasSupabase implements RepositorioFinanzas {
         for (final p in _de(f, TablasFinanzas.parametros)) parametrosDeFila(p),
       ],
       cuentas: [
-        for (final c in _de(f, TablasFinanzas.cuentas)) cuentaDeFila(c),
+        ...cuentas,
+        for (final p in msiEnCola)
+          if (!idsCuentas.contains(p.cuenta.id)) p.cuenta,
       ],
       categorias: [
         for (final c in _de(f, TablasFinanzas.categorias)) categoriaDeFila(c),
@@ -226,8 +335,16 @@ class RepositorioFinanzasSupabase implements RepositorioFinanzas {
         for (final c in _de(f, TablasFinanzas.compromisos)) compromisoDeFila(c),
       ],
       sobres: [for (final s in _de(f, TablasFinanzas.sobres)) sobreDeFila(s)],
-      deudas: [for (final d in _de(f, TablasFinanzas.deudas)) deudaDeFila(d)],
-      msi: [for (final m in _de(f, TablasFinanzas.msi)) msiDeFila(m)],
+      deudas: [
+        ...deudas,
+        for (final p in msiEnCola)
+          if (!idsDeudas.contains(p.deuda.id)) p.deuda,
+      ],
+      msi: [
+        ...msi,
+        for (final p in msiEnCola)
+          if (!idsMsi.contains(p.msi.id)) p.msi,
+      ],
       estadosDeCuenta: [
         for (final e in _de(f, TablasFinanzas.estadosCuenta))
           estadoDeCuentaDeFila(e),
@@ -241,6 +358,15 @@ class RepositorioFinanzasSupabase implements RepositorioFinanzas {
       ],
       retiros: [
         for (final r in _de(f, TablasFinanzas.retirosAhorro)) retiroDeFila(r),
+      ],
+      vinculosEstadoCuenta: [
+        ...vinculosDelServidor,
+        for (final v in vinculosEnCola)
+          if (!vinculosDelServidor.any((x) => x.id == v.id)) v,
+      ],
+      cortesConciliados: [
+        for (final c in _de(f, TablasFinanzas.cortesConciliados))
+          corteConciliadoDeFila(c),
       ],
       diasInhabiles: [
         for (final d in _de(f, TablasFinanzas.diasInhabiles))
@@ -274,25 +400,70 @@ class RepositorioFinanzasSupabase implements RepositorioFinanzas {
     );
   }
 
-  /// Lo que está en la cola de este dispositivo y aún no sube.
-  Future<(List<Movimiento>, List<ConciliacionGuardada>)> _enCola() async {
+  /// Lo que está en la cola de este dispositivo y aún no sube. Una compra a
+  /// meses (MSI) en la cola trae su cuenta pasivo, su deuda y la apertura de su
+  /// cuenta: la apertura entra con los movimientos en cola. Los vínculos de un
+  /// MSI cuya ficha quedó en «Por revisar» o descartada se descartan con ella
+  /// (spec 13.5): no suben nunca.
+  Future<_EnCola> _enCola() async {
     final movimientos = <Movimiento>[];
     final conciliaciones = <ConciliacionGuardada>[];
-    for (final r in await cola.registros()) {
-      if (r.estado != EstadoPendiente.pendiente) continue;
+    final paquetes = <PaqueteMsiEnCola>[];
+    final vinculos = <VinculoEstadoCuenta>[];
+    final registros = await cola.registros();
+    final msiSinFuturo = {
+      for (final r in registros)
+        if (r.tipo == TiposCola.msi &&
+            (r.estado == EstadoPendiente.rechazado ||
+                r.estado == EstadoPendiente.descartado))
+          r.id,
+    };
+    final vinculosHuerfanos = <String>[];
+    for (final r in registros) {
+      final vigente =
+          r.estado == EstadoPendiente.pendiente ||
+          (r.estado == EstadoPendiente.rechazado && r.tipo == TiposCola.vinculoMsi);
+      if (!vigente) continue;
       try {
         final carga = (jsonDecode(r.carga) as Map).cast<String, dynamic>();
         if (carga['hogar_id'] != hogarId) continue;
+        if (r.tipo == TiposCola.vinculoMsi) {
+          if (msiSinFuturo.contains('${carga['msi_id']}')) {
+            vinculosHuerfanos.add(r.id);
+          } else if (r.estado == EstadoPendiente.pendiente) {
+            vinculos.add(
+              vinculoEstadoCuentaDeFila({
+                ...carga,
+                'id': r.id,
+                'registrado_por': personaId,
+              }),
+            );
+          }
+          continue;
+        }
+        if (r.estado != EstadoPendiente.pendiente) continue;
         if (r.tipo == TiposCola.movimiento) {
           movimientos.add(movimientoDeFila({...carga, 'id': r.id}));
         } else if (r.tipo == TiposCola.conciliacion) {
           conciliaciones.add(conciliacionDeFila({...carga, 'id': r.id}));
+        } else if (r.tipo == TiposCola.msi) {
+          final paquete = PaqueteMsiEnCola.deCarga({...carga, 'id': r.id});
+          if (paquete == null) continue;
+          paquetes.add(paquete);
+          if (paquete.apertura != null) movimientos.add(paquete.apertura!);
         }
       } catch (_) {
         // Un registro que no se entiende no detiene la carga.
       }
     }
-    return (movimientos, conciliaciones);
+    if (vinculosHuerfanos.isNotEmpty) {
+      try {
+        await cola.descartarPorDependencia(vinculosHuerfanos);
+      } catch (_) {
+        // Se vuelve a intentar en la siguiente carga.
+      }
+    }
+    return _EnCola(movimientos, conciliaciones, paquetes, vinculos);
   }
 
   /// Nombre de la cuenta maestra del hogar, si existe (`cuenta_maestra`, D19:
@@ -380,8 +551,15 @@ class RepositorioFinanzasSupabase implements RepositorioFinanzas {
   }
 
   @override
-  Future<CargaFinanzas> cargar() async {
-    final (enColaMov, enColaConc) = await _enCola();
+  Future<CargaFinanzas> cargar() => _cargar(persistir: true);
+
+  @override
+  Future<CargaFinanzas> cargarSinPersistir() => _cargar(persistir: false);
+
+  Future<CargaFinanzas> _cargar({required bool persistir}) async {
+    final enCola = await _enCola();
+    final enColaMov = enCola.movimientos;
+    final enColaConc = enCola.conciliaciones;
     try {
       final filas = <String, List<Map<String, dynamic>>>{};
       final lecturas = await Future.wait([
@@ -389,6 +567,12 @@ class RepositorioFinanzasSupabase implements RepositorioFinanzas {
       ]);
       for (var i = 0; i < _tablasDeLectura.length; i++) {
         filas[_tablasDeLectura[i]] = lecturas[i];
+      }
+      // Las tablas de la conciliación con el estado de cuenta (migración
+      // 20261161): mientras el servidor no la tenga aplicada, la carga no se
+      // detiene.
+      for (final t in _tablasOpcionales) {
+        filas[t] = await _leerOpcional(t);
       }
       final personas = await fuente.leer(
         'personas',
@@ -405,6 +589,8 @@ class RepositorioFinanzasSupabase implements RepositorioFinanzas {
         filas,
         movimientosEnCola: enColaMov,
         conciliacionesEnCola: enColaConc,
+        msiEnCola: enCola.msi,
+        vinculosEnCola: enCola.vinculos,
       );
       final adultos = await _adultos();
       final carga = CargaFinanzas(
@@ -428,6 +614,7 @@ class RepositorioFinanzasSupabase implements RepositorioFinanzas {
         },
         movimientosEnCola: {for (final m in enColaMov) m.id},
       );
+      if (!persistir) return carga;
       _publicar(carga);
       unawaited(
         copia?.guardar({
@@ -444,7 +631,7 @@ class RepositorioFinanzasSupabase implements RepositorioFinanzas {
       );
       return carga;
     } on ErrorFinanzas catch (e) {
-      if (!e.sinConexion) rethrow;
+      if (!e.sinConexion || !persistir) rethrow;
       final ultima = _actual;
       if (ultima != null) {
         final carga = ultima.copiar(desdeCopia: true);
@@ -465,6 +652,8 @@ class RepositorioFinanzasSupabase implements RepositorioFinanzas {
           filas,
           movimientosEnCola: enColaMov,
           conciliacionesEnCola: enColaConc,
+          msiEnCola: enCola.msi,
+        vinculosEnCola: enCola.vinculos,
         ),
         esMaestra: guardada['es_maestra'] == true,
         cuentaMaestra: guardada['cuenta_maestra'] as String?,
@@ -475,7 +664,8 @@ class RepositorioFinanzasSupabase implements RepositorioFinanzas {
         personas: (guardada['personas'] as Map? ?? const {})
             .cast<String, String>(),
         permisosServidor: {
-          for (final e in (guardada['permisos_servidor'] as Map? ?? const {}).entries)
+          for (final e
+              in (guardada['permisos_servidor'] as Map? ?? const {}).entries)
             '${e.key}': PermisoServidor.deJson(e.value as Map),
         },
         desdeCopia: true,
@@ -523,6 +713,9 @@ class RepositorioFinanzasSupabase implements RepositorioFinanzas {
       }
       nuevos.add(m);
     }
+    // Tarjeta al límite: con lo local (la cola incluida), antes de encolar
+    // nada. Una compra bloqueada no entra a la cola.
+    exigirLimiteDeTarjeta(carga.datos, nuevos);
     for (final m in nuevos) {
       await cola.encolar(
         tipo: TiposCola.movimiento,
@@ -604,7 +797,11 @@ class RepositorioFinanzasSupabase implements RepositorioFinanzas {
     _publicar(carga.copiar(datos: cambio(carga.datos)));
   }
 
-  static List<T> _reemplazar<T>(List<T> lista, T nuevo, bool Function(T) mismo) {
+  static List<T> _reemplazar<T>(
+    List<T> lista,
+    T nuevo,
+    bool Function(T) mismo,
+  ) {
     final i = lista.indexWhere(mismo);
     if (i < 0) return [...lista, nuevo];
     return [...lista]..[i] = nuevo;
@@ -721,14 +918,134 @@ class RepositorioFinanzasSupabase implements RepositorioFinanzas {
       filaSobre(sobre, hogarId: hogarId),
     ]);
     _local(
-      (d) => d.copiar(sobres: _reemplazar(d.sobres, sobre, (s) => s.id == sobre.id)),
+      (d) => d.copiar(
+        sobres: _reemplazar(d.sobres, sobre, (s) => s.id == sobre.id),
+      ),
     );
   }
 
   @override
-  Future<void> guardarMsi(Msi msi) async {
-    await fuente.guardar(TablasFinanzas.msi, [filaMsi(msi, hogarId: hogarId)]);
-    _local((d) => d.copiar(msi: _reemplazar(d.msi, msi, (x) => x.id == msi.id)));
+  Future<ResultadoEscritura> crearMsiCompleto({
+    required Cuenta cuentaPasivo,
+    required Deuda deuda,
+    required Msi msi,
+    Movimiento? apertura,
+  }) async {
+    final carga = _carga;
+    // Con lo local, antes de encolar nada: la cuenta nueva y su apertura deben
+    // caber en las reglas del libro.
+    var datos = carga.datos.copiar(
+      cuentas: _reemplazar(
+        carga.datos.cuentas,
+        cuentaPasivo,
+        (c) => c.id == cuentaPasivo.id,
+      ),
+      deudas: _reemplazar(carga.datos.deudas, deuda, (x) => x.id == deuda.id),
+      msi: _reemplazar(carga.datos.msi, msi, (x) => x.id == msi.id),
+    );
+    if (apertura != null) {
+      try {
+        datos.nuevoLibroHogar().agregar(apertura);
+      } on ErrorLibro catch (e) {
+        throw ErrorFinanzas(e.mensaje);
+      }
+      datos = datos.copiar(movimientos: [...datos.movimientos, apertura]);
+    }
+    final Map<String, Object?> fila;
+    try {
+      fila = {
+        ...filaMsi(msi, hogarId: hogarId),
+        claveFilasAntes: [
+          {
+            'tabla': TablasFinanzas.cuentas,
+            'fila': filaCuenta(cuentaPasivo, hogarId: hogarId),
+          },
+          {
+            'tabla': TablasFinanzas.deudas,
+            'fila': filaDeuda(deuda, hogarId: hogarId),
+          },
+        ],
+        if (apertura != null)
+          claveFilasDespues: [
+            {
+              'tabla': TablasFinanzas.movimientos,
+              'fila': filaMovimiento(apertura, hogarId: hogarId),
+            },
+          ],
+      };
+    } on ArgumentError catch (e) {
+      throw ErrorFinanzas('${e.message}');
+    }
+    await cola.encolar(
+      tipo: TiposCola.msi,
+      carga: fila,
+      id: msi.id,
+      personaId: personaId,
+    );
+    _publicar(
+      carga.copiar(
+        datos: datos,
+        movimientosEnCola: {
+          ...carga.movimientosEnCola,
+          if (apertura != null) apertura.id,
+        },
+      ),
+    );
+    final siguen = await _subir({msi.id});
+    final registro = (await cola.registros())
+        .where((r) => r.id == msi.id)
+        .firstOrNull;
+    if (registro?.estado == EstadoPendiente.rechazado) {
+      // El servidor no la acepta (p. ej. sin permiso): no se deja a la vista
+      // como si estuviera guardada. Queda en «Por revisar», y en el servidor no
+      // queda nada (cuenta, deuda, ficha y apertura se crean en una sola
+      // transacción: `fin_msi_crear`).
+      _publicar(_carga.copiar(datos: carga.datos));
+      throw const ErrorFinanzas(
+        'No se pudo guardar la compra a meses. Revísala en «Por revisar».',
+      );
+    }
+    final ahora = _carga;
+    _publicar(
+      ahora.copiar(
+        movimientosEnCola: {
+          for (final id in ahora.movimientosEnCola)
+            if (id != apertura?.id || siguen.contains(msi.id)) id,
+        },
+      ),
+    );
+    return siguen.isEmpty
+        ? ResultadoEscritura.guardado
+        : ResultadoEscritura.enCola;
+  }
+
+  @override
+  Future<bool> darDeBajaMsi({
+    required String msiId,
+    required String motivo,
+    required String anulacionId,
+  }) async {
+    final Object? respuesta;
+    try {
+      respuesta = await fuente.rpc(TablasFinanzas.msiDarDeBaja, {
+        'p_msi_id': msiId,
+        'p_motivo': motivo,
+        'p_anulacion_id': anulacionId,
+      });
+    } on ErrorFinanzas catch (e) {
+      // Sin señal se avisa tal cual; lo demás se traduce (sin códigos).
+      if (e.sinConexion) rethrow;
+      throw ErrorFinanzas(
+        mensajeDeBajaDeMsi(e.codigoServidor, e.mensajeServidor),
+      );
+    }
+    // El servidor cambió el MSI, su deuda y el libro: se vuelve a cargar.
+    try {
+      await cargar();
+    } catch (_) {
+      // La baja ya está hecha; la siguiente carga la trae.
+    }
+    return respuesta is Map && respuesta['ya_estaba'] == true;
   }
 
   @override
@@ -744,12 +1061,78 @@ class RepositorioFinanzasSupabase implements RepositorioFinanzas {
   }
 
   @override
+  Future<void> agregarVinculosEstadoCuenta(
+    List<VinculoEstadoCuenta> vinculos,
+  ) async {
+    if (vinculos.isEmpty) return;
+    final List<Map<String, Object?>> filas;
+    try {
+      filas = [
+        for (final v in vinculos) filaVinculoEstadoCuenta(v, hogarId: hogarId),
+      ];
+    } on ArgumentError catch (e) {
+      throw ErrorFinanzas('${e.message}');
+    }
+    // Los vínculos de un movimiento van directo (como siempre). Los de una
+    // compra a meses (`msi_id`) van por la cola: la ficha del MSI puede estar
+    // aún en la cola y el vínculo sube **después** de ella (23503: se reintenta
+    // hasta que suba; si la ficha queda en «Por revisar», se descarta con ella).
+    final directos = [
+      for (var i = 0; i < vinculos.length; i++)
+        if (!vinculos[i].esDeMsi) filas[i],
+    ];
+    if (directos.isNotEmpty) {
+      await fuente.guardar(
+        TablasFinanzas.vinculosEstadoCuenta,
+        directos,
+        ignorarDuplicados: true,
+      );
+    }
+    final porCola = [
+      for (var i = 0; i < vinculos.length; i++)
+        if (vinculos[i].esDeMsi) (vinculos[i], filas[i]),
+    ];
+    for (final (v, fila) in porCola) {
+      await cola.encolar(
+        tipo: TiposCola.vinculoMsi,
+        carga: fila,
+        id: v.id,
+        personaId: personaId,
+      );
+    }
+    _local(
+      (d) => d.copiar(
+        vinculosEstadoCuenta: [
+          ...d.vinculosEstadoCuenta,
+          for (final v in vinculos)
+            if (!d.vinculosEstadoCuenta.any((x) => x.id == v.id)) v,
+        ],
+      ),
+    );
+    if (porCola.isNotEmpty) await _subir({for (final (v, _) in porCola) v.id});
+  }
+
+  @override
+  Future<void> agregarCorteConciliado(CorteConciliado corte) async {
+    await fuente.guardar(TablasFinanzas.cortesConciliados, [
+      filaCorteConciliado(corte, hogarId: hogarId),
+    ], ignorarDuplicados: true);
+    _local(
+      (d) => d.cortesConciliados.any((x) => x.id == corte.id)
+          ? d
+          : d.copiar(cortesConciliados: [...d.cortesConciliados, corte]),
+    );
+  }
+
+  @override
   Future<void> guardarBolsa(BolsaAhorro bolsa) async {
     await fuente.guardar(TablasFinanzas.bolsasAhorro, [
       filaBolsa(bolsa, hogarId: hogarId),
     ]);
     _local(
-      (d) => d.copiar(bolsas: _reemplazar(d.bolsas, bolsa, (x) => x.id == bolsa.id)),
+      (d) => d.copiar(
+        bolsas: _reemplazar(d.bolsas, bolsa, (x) => x.id == bolsa.id),
+      ),
     );
   }
 
@@ -787,7 +1170,9 @@ class RepositorioFinanzasSupabase implements RepositorioFinanzas {
       filaDeuda(deuda, hogarId: hogarId),
     ]);
     _local(
-      (d) => d.copiar(deudas: _reemplazar(d.deudas, deuda, (x) => x.id == deuda.id)),
+      (d) => d.copiar(
+        deudas: _reemplazar(d.deudas, deuda, (x) => x.id == deuda.id),
+      ),
     );
   }
 
@@ -798,7 +1183,9 @@ class RepositorioFinanzasSupabase implements RepositorioFinanzas {
       // de la fecha, así precargar dos veces no choca.
       for (final d in dias)
         d.id == null
-            ? d.copiar(id: idEstable(ClavesId.diaInhabil(hogarId, fechaIso(d.fecha))))
+            ? d.copiar(
+                id: idEstable(ClavesId.diaInhabil(hogarId, fechaIso(d.fecha))),
+              )
             : d,
     ];
     await fuente.guardar(TablasFinanzas.diasInhabiles, [
@@ -889,7 +1276,8 @@ class RepositorioFinanzasSupabase implements RepositorioFinanzas {
     // Quien ya estuvo y se salió vuelve con una fila nueva (el único vigente es
     // `(libro, persona)`); la primera vez, un id estable para que reintentar no
     // duplique.
-    final yaEstuvo = libro?.miembros.any((m) => m.personaId == personaId) ?? false;
+    final yaEstuvo =
+        libro?.miembros.any((m) => m.personaId == personaId) ?? false;
     final id = yaEstuvo
         ? const Uuid().v4()
         : idEstable(ClavesId.miembro(libroId, personaId, 'miembro'));
@@ -1116,6 +1504,24 @@ class RepositorioFinanzasSupabase implements RepositorioFinanzas {
       'p_libro_id': libroId,
     });
     return registrada == true;
+  }
+
+  @override
+  Future<int> emitirAviso({
+    required String libroId,
+    required String tipo,
+    required String? objetoTipo,
+    required String? objetoId,
+    required String clave,
+  }) async {
+    final r = await fuente.rpc(TablasFinanzas.emitirAviso, {
+      'p_libro_id': libroId,
+      'p_tipo': tipo,
+      'p_objeto_tipo': objetoTipo,
+      'p_objeto_id': objetoId,
+      'p_clave': clave,
+    });
+    return r is int ? r : int.tryParse('$r') ?? 0;
   }
 
   Future<void> cerrar() => _cambios.close();

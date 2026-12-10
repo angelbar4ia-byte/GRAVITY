@@ -1,18 +1,24 @@
 /// Ajustes › Apariencia (DISENO_UX_UI, sección 13 y flujo F9): estilo,
-/// claro/oscuro con horario editable y personalidad por módulo, con vista
-/// previa en vivo. Todo cambia al instante, sin reiniciar.
+/// claro/oscuro con horario editable y, aparte, el estilo por módulo
+/// ([PantallaEstiloPorModulo]), con vista previa del estilo de día y de noche.
+/// Todo cambia al instante, sin reiniciar.
 library;
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../../nucleo/contratos/roles.dart';
+import '../almacen_apariencia.dart';
+import '../componentes/cuadricula_bento.dart';
 import '../componentes/etiqueta_panel.dart';
+import '../esmerilado.dart';
+import '../componentes/indicador_conexion.dart';
 import '../componentes/monto_ocultable.dart';
 import '../componentes/semaforo.dart';
 import '../componentes/tarjeta_modulo.dart';
 import '../modo_claro_oscuro.dart';
-import '../personalidad_modulo.dart';
+import '../solar.dart';
+import '../tema.dart';
+import 'pantalla_estilo_por_modulo.dart';
 import '../proveedores.dart';
 import '../valores_diseno.dart';
 
@@ -20,19 +26,11 @@ class SeccionApariencia extends ConsumerWidget {
   const SeccionApariencia({super.key});
 
   static const _modos = {
-    ModoClaroOscuro.automaticoPorHora: 'Automático por hora',
+    ModoClaroOscuro.automaticoSolar: 'Amanecer y atardecer',
+    ModoClaroOscuro.automaticoPorHora: 'Horario fijo',
     ModoClaroOscuro.sistema: 'Del sistema',
     ModoClaroOscuro.claro: 'Siempre claro',
     ModoClaroOscuro.oscuro: 'Siempre oscuro',
-  };
-
-  static const _modulos = {
-    Modulo.finanzas: 'Finanzas',
-    Modulo.habitos: 'Hábitos',
-    Modulo.cuidados: 'Cuidados',
-    Modulo.alimentacion: 'Alimentación',
-    Modulo.casa: 'Casa',
-    Modulo.ajustes: 'Ajustes',
   };
 
   @override
@@ -42,12 +40,21 @@ class SeccionApariencia extends ConsumerWidget {
     final estilos = ref.watch(estilosDisponiblesProvider);
     final estilo = ref.watch(estiloProvider);
     final preferencia = ref.watch(preferenciaClaroOscuroProvider);
-    final opciones = ref.watch(opcionesPersonalidadProvider);
+    final esHogar = ref.watch(claveAparienciaProvider) == claveHogar;
     final titulo = SizedBox(height: e * 3);
+    final altoContraste = ref.watch(altoContrasteProvider);
+    final ahora = ref.watch(horaActualProvider);
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
+        Text(
+          'Tu apariencia se guarda solo para ti; la tablet de la casa tiene '
+          'la suya.',
+          key: const ValueKey('apariencia-por-persona'),
+          style: v.lectura(tamano: 13, color: v.textoTenue),
+        ),
+        titulo,
         const EtiquetaPanel('Estilo'),
         SizedBox(height: e),
         Wrap(
@@ -71,6 +78,33 @@ class SeccionApariencia extends ConsumerWidget {
             style: v.lectura(tamano: 14, color: v.textoTenue),
           ),
         ],
+        // Si el vidrio se apagó solo por rendimiento, se dice y se puede probar
+        // de nuevo (D27).
+        ListenableBuilder(
+          listenable: GestorEsmerilado.instancia,
+          builder: (context, _) => GestorEsmerilado.instancia.apagadoAutomatico
+              ? Padding(
+                  padding: EdgeInsets.only(top: e * 1.5),
+                  child: Wrap(
+                    crossAxisAlignment: WrapCrossAlignment.center,
+                    spacing: e,
+                    runSpacing: e,
+                    children: [
+                      Text(
+                        'El esmerilado se apagó porque la app iba lenta.',
+                        key: const ValueKey('esmerilado-apagado'),
+                        style: v.lectura(tamano: 13, color: v.textoTenue),
+                      ),
+                      OutlinedButton(
+                        key: const ValueKey('esmerilado-reactivar'),
+                        onPressed: GestorEsmerilado.instancia.reactivar,
+                        child: const Text('Volver a probar'),
+                      ),
+                    ],
+                  ),
+                )
+              : const SizedBox.shrink(),
+        ),
         titulo,
         const EtiquetaPanel('Claro / oscuro'),
         SizedBox(height: e),
@@ -89,6 +123,33 @@ class SeccionApariencia extends ConsumerWidget {
               ),
           ],
         ),
+        if (preferencia.modo == ModoClaroOscuro.automaticoSolar) ...[
+          SizedBox(height: e * 1.5),
+          Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Text('Lugar', style: v.lectura()),
+              DropdownButton<LugarSolar>(
+                key: const ValueKey('lugar-solar'),
+                value: preferencia.lugar,
+                isExpanded: true,
+                underline: const SizedBox(),
+                onChanged: (lugar) {
+                  if (lugar == null) return;
+                  ref
+                      .read(preferenciaClaroOscuroProvider.notifier)
+                      .cambiarLugar(lugar);
+                },
+                items: [
+                  for (final lugar in lugaresSolares)
+                    DropdownMenuItem(value: lugar, child: Text(lugar.nombre)),
+                ],
+              ),
+            ],
+          ),
+          SizedBox(height: e),
+          _TextoSol(sol: solDelDia(ahora, preferencia.lugar)),
+        ],
         if (preferencia.modo == ModoClaroOscuro.automaticoPorHora) ...[
           SizedBox(height: e * 1.5),
           Wrap(
@@ -116,19 +177,61 @@ class SeccionApariencia extends ConsumerWidget {
           ),
         ],
         titulo,
-        const EtiquetaPanel('Personalidad por módulo'),
-        SizedBox(height: e),
-        for (final MapEntry(key: modulo, value: nombre) in _modulos.entries)
-          _FilaPersonalidad(
-            modulo: modulo,
-            nombre: nombre,
-            opcion: opciones[modulo] ?? OpcionPersonalidad.automatica,
+        SwitchListTile(
+          key: const ValueKey('alto-contraste'),
+          contentPadding: EdgeInsets.zero,
+          title: Text('Alto contraste', style: v.lectura()),
+          subtitle: Text(
+            'Texto y estados a 7:1 en cualquier estilo, sin adornos.',
+            style: v.lectura(tamano: 13, color: v.textoTenue),
           ),
+          value: altoContraste,
+          onChanged: (activo) =>
+              ref.read(altoContrasteProvider.notifier).fijar(activo),
+        ),
         titulo,
-        const EtiquetaPanel('Vista previa'),
+        // La tablet pública de la casa tiene su propio estilo: no muestra el
+        // estilo por módulo.
+        if (!esHogar) ...[
+          const EtiquetaPanel('Estilo por módulo'),
+          SizedBox(height: e),
+          ListTile(
+            key: const ValueKey('abrir-estilo-por-modulo'),
+            contentPadding: EdgeInsets.zero,
+            title: Text(
+              'Personalidad y estilo de cada módulo',
+              style: v.lectura(),
+            ),
+            subtitle: Text(
+              'Automática, igual al estilo o otro estilo solo para un módulo.',
+              style: v.lectura(tamano: 13, color: v.textoTenue),
+            ),
+            trailing: Icon(Icons.chevron_right, color: v.textoTenue),
+            onTap: () => PantallaEstiloPorModulo.abrir(context),
+          ),
+        ],
+        titulo,
+        const EtiquetaPanel('Vista previa · día y noche'),
         SizedBox(height: e),
-        const _VistaPrevia(),
+        const _VistaPreviaDiaNoche(),
       ],
+    );
+  }
+}
+
+/// "Amanecer 06:32 · Atardecer 18:10", con texto además del color.
+class _TextoSol extends StatelessWidget {
+  const _TextoSol({required this.sol});
+
+  final SolDelDia sol;
+
+  @override
+  Widget build(BuildContext context) {
+    final v = ValoresDiseno.de(context);
+    return Text(
+      'Hoy: amanecer ${sol.textoAmanecer} · atardecer ${sol.textoAtardecer}',
+      key: const ValueKey('texto-sol'),
+      style: v.lectura(tamano: 13, color: v.textoTenue),
     );
   }
 }
@@ -161,74 +264,13 @@ class _BotonHora extends StatelessWidget {
   }
 }
 
-class _FilaPersonalidad extends ConsumerWidget {
-  const _FilaPersonalidad({
-    required this.modulo,
-    required this.nombre,
-    required this.opcion,
-  });
-
-  final Modulo modulo;
-  final String nombre;
-  final OpcionPersonalidad opcion;
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final v = ValoresDiseno.de(context);
-    final automatica = PersonalidadModulo.automatica(modulo);
-    return Padding(
-      padding: EdgeInsets.symmetric(vertical: v.espacio * 0.5),
-      child: Row(
-        children: [
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(nombre, style: v.lectura(color: v.textoFuerte)),
-                Text(
-                  automatica.tieneExcepciones
-                      ? '${automatica.nombre} · siempre en alto contraste'
-                      : automatica.nombre,
-                  style: v.lectura(tamano: 13, color: v.textoTenue),
-                ),
-              ],
-            ),
-          ),
-          DropdownButton<OpcionPersonalidad>(
-            key: ValueKey('personalidad-${modulo.name}'),
-            value: opcion,
-            underline: const SizedBox(),
-            onChanged: (nueva) {
-              if (nueva == null) return;
-              ref
-                  .read(opcionesPersonalidadProvider.notifier)
-                  .fijar(modulo, nueva);
-            },
-            items: const [
-              DropdownMenuItem(
-                value: OpcionPersonalidad.automatica,
-                child: Text('Automática'),
-              ),
-              DropdownMenuItem(
-                value: OpcionPersonalidad.igualAlEstilo,
-                child: Text('Igual al estilo'),
-              ),
-            ],
-          ),
-        ],
-      ),
-    );
-  }
-}
-
 class _VistaPrevia extends StatelessWidget {
   const _VistaPrevia();
 
   @override
   Widget build(BuildContext context) {
     final v = ValoresDiseno.de(context);
-    return TarjetaModulo(
-      key: const ValueKey('vista-previa'),
+    final finanzas = TarjetaModulo(
       titulo: 'Finanzas · semana',
       accion: const Semaforo(estado: EstadoSemaforo.verde),
       child: Row(
@@ -248,6 +290,124 @@ class _VistaPrevia extends StatelessWidget {
           ),
         ],
       ),
+    );
+    // Con un estilo de cuadrícula, la vista previa muestra tres teselas.
+    if (!v.cuadricula) return finanzas;
+    return CuadriculaBento(
+      teselas: [
+        TeselaBento(columnas: 4, child: finanzas),
+        TeselaBento(
+          child: TarjetaModulo(
+            titulo: 'Hábitos',
+            child: Text('3 de 5 hoy', style: v.lectura(tamano: 16)),
+          ),
+        ),
+        TeselaBento(
+          child: TarjetaModulo(
+            titulo: 'Conexión',
+            child: const IndicadorConexion(estado: EstadoConexion.enLinea),
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+/// El estilo elegido, de día y de noche, uno junto al otro (o uno debajo del
+/// otro en pantallas angostas), sea cual sea la hora o el modo actual. Cada
+/// mitad lleva el tema completo de esa versión (con el alto contraste global si
+/// está activo) y nunca esmerila: es una muestra, no gasta batería.
+class _VistaPreviaDiaNoche extends ConsumerWidget {
+  const _VistaPreviaDiaNoche();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final v = ValoresDiseno.de(context);
+    final estilo = ref.watch(estiloProvider);
+    final densidad = ref.watch(densidadBaseProvider);
+    final alto = ref.watch(altoContrasteProvider);
+
+    Widget mitad(Brightness brillo, String etiqueta, Key clave) {
+      final tema = temaPara(
+        estilo: estilo,
+        brillo: brillo,
+        densidadBase: densidad,
+        altoContrasteGlobal: alto,
+        esmerilar: false,
+      );
+      return Column(
+        key: clave,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Text(etiqueta, style: v.lectura(tamano: 13, color: v.textoTenue)),
+          SizedBox(height: v.espacio),
+          Theme(
+            data: tema,
+            child: const _MarcoVistaPrevia(child: _VistaPrevia()),
+          ),
+        ],
+      );
+    }
+
+    final dia = mitad(
+      Brightness.light,
+      'Día',
+      const ValueKey('vista-previa-dia'),
+    );
+    final noche = mitad(
+      Brightness.dark,
+      'Noche',
+      const ValueKey('vista-previa-noche'),
+    );
+    return LayoutBuilder(
+      builder: (context, c) {
+        if (c.maxWidth >= 640) {
+          return Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Expanded(child: dia),
+              SizedBox(width: v.espacio * 2),
+              Expanded(child: noche),
+            ],
+          );
+        }
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            dia,
+            SizedBox(height: v.espacio * 2),
+            noche,
+          ],
+        );
+      },
+    );
+  }
+}
+
+/// El fondo de una versión del estilo (liso o degradado) con su borde.
+class _MarcoVistaPrevia extends StatelessWidget {
+  const _MarcoVistaPrevia({required this.child});
+
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    final v = ValoresDiseno.de(context);
+    final fin = v.fondoFin;
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        color: fin == null ? v.fondo : null,
+        gradient: fin == null
+            ? null
+            : LinearGradient(
+                begin: Alignment.topLeft,
+                end: Alignment.bottomRight,
+                colors: [v.fondo, fin],
+              ),
+        borderRadius: BorderRadius.circular(v.radioMediano),
+        border: Border.all(color: v.borde, width: v.grosorBorde),
+      ),
+      child: Padding(padding: EdgeInsets.all(v.espacio * 1.5), child: child),
     );
   }
 }

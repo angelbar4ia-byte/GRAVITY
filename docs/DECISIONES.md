@@ -31,6 +31,8 @@ Cuando las decisiones confirmadas cambian el contrato, se reescribe `CONTRATO_CO
 | D21 | Datos sensibles de Hábitos: llaves, frase de recuperación y modos | Confirmada (1/nov/2026; tablet personal como el teléfono) |
 | D20 | Infraestructura de avisos genérica (FCM discreto, bandeja, preferencias) | Confirmada (31/oct/2026) |
 | D19 | Finanzas por persona, cuentas compartidas, albaceas y cuenta maestra | Confirmada (21/oct; ampliada 23/oct; detalles propuestos) |
+| D29 | Inglés: escalera, hora diaria, audio, ubicación, criterio de aprobar, aprobación por muestras, orden, ramas y corrección con IA | Confirmada (15 y 16/nov/2026); el borrado de dos ramas quedó sin ejecutar; **el curso no arranca hasta que la fase 6 esté integrada** |
+| D30 | Finanzas: fugas silenciosas (hormiga, fantasma, vampiro, zombi) y deuda buena o mala | Parcial (18/nov/2026): confirmados comercio, revisión de uso, crédito automotriz, tarjeta con intereses y solo avisar; el resto, propuesta |
 
 ---
 
@@ -131,10 +133,14 @@ Cuando las decisiones confirmadas cambian el contrato, se reescribe `CONTRATO_CO
 - **Cada quien ve lo suyo** (21/oct/2026): el historial de GRAVITY y las finanzas personales son de cada persona, también para el dueño. Solo la **cuenta maestra** (D19) ve todo.
 - **Cuidadora y GRAVITY** (21/oct/2026): GRAVITY le recuerda sus actividades y le hace solicitudes; ella las **confirma** (hecho, no se pudo, con nota). También usa los **dispositivos de la casa** (Fase 6). No conversa libremente con GRAVITY ni ve nada de la familia.
 
-**Pendiente.**
-- Si la hermana ve el **resumen mensual del costo del cuidado** (p. ej. si comparten gastos).
-- Quién representa a papá para los consentimientos.
-- Si papá vive en la casa de las bocinas (afecta qué recordatorios se dicen en voz alta y en qué bocina).
+**Respondido por el dueño (7/nov/2026)** — detalles en `docs/specs/fase-5-cuidados.md`.
+- **Hermana:** ve el **registro mensual del costo del cuidado** y los **gastos de la casa**, excepto los que corresponden a la pareja y al dueño. El **albacea** autoriza los datos que ella ve.
+- **Consentimientos:** Papá, la pareja y el dueño. El albacea firma también por Papá.
+- **Papá y las bocinas:** Papá vive en la casa de las bocinas; los recordatorios en voz alta son genéricos (D6).
+- **Dueño:** cubre los domingos todo el día y la tarde de sábados y lunes. **Pareja:** ve turnos y resumen de Papá sin bitácora clínica hasta su consentimiento.
+- **Voz de la hermana:** sin PIN; si la voz no da seguridad, la app pide de nuevo su identidad.
+
+**Confirmado (7/nov/2026).** La voz **no** identifica de forma segura: la frase activa el modo y la app pide de nuevo la identidad (regla de arriba).
 
 ---
 
@@ -473,4 +479,205 @@ Desarrolla D13 con la especificación de la Fase 3 (`docs/specs/fase-3-habitos.m
 - **Privacidad:** Hábitos es personal; la cuenta maestra no lo ve; las tablas `hab_*` no escriben en la bitácora y el prefijo `habitos.*` queda reservado al servidor y oculto al dueño y a la maestra. Recordatorios locales discretos, sin acciones que escriban desde la pantalla bloqueada.
 
 **Respuestas del dueño a la Fase 3 (1/nov/2026):** datos sensibles **solo en el teléfono por ahora**; **frase de 12 palabras** aprobada; la **fecha de inicio** de los planes de cigarrillo y azúcar la fija **cada miembro** cuando quiera; el arquitecto y el agente de hábitos **proponen** el SOS y los versículos de ánimo (el dueño los revisa); la **copia diaria de la laptop incluye las tablas en claro** de toda la familia, con aviso a la pareja; los **datos de una persona dada de baja se conservan sin acceso y se borran a los 90 días**.
+
+---
+
+## D22. Apariencia, PIN y alimentación urgente — confirmada (6/nov/2026)
+
+Respuestas del dueño a la especificación de la Fase 4 (`docs/specs/fase-4-pulido.md`, sección 14):
+- **Estilos:** por ahora Swagger y Glass; los demás después. Cada uno se aprueba al terminarlo. El estilo es por persona y la tablet de la casa tiene el suyo. Se edita en Configuración.
+- **Claro y oscuro:** cambian solos según el amanecer y el atardecer.
+- **Capturas en Windows:** bloqueadas por omisión, editable en Configuración.
+- **PIN:** 600 000 vueltas de cifrado, y desbloqueo por huella con los controles del teléfono.
+- **Alimentación:** entra en esta fase en versión mínima (menú de la semana y lista de compras).
+
+## D23. Alimentación: dos menús por hogar y perfil clínico de Papá — confirmada (6/nov/2026)
+
+- Dos menús por hogar: **menú de Papá** (perfil: adulto de 80 años con Alzheimer, alta en proteínas y aminoácidos, textura blanda) y **menú de la pareja y del dueño**.
+- Cuatro tiempos de comida, como en el Excel. Suplementos en ambos menús.
+- Ven el menú de Papá: dueño, pareja, cuidadora y familiar (familiar en solo lectura). Ven el menú de la pareja y del dueño: solo ellos.
+- Marcan "comprado": el dueño y la pareja.
+- El perfil de Papá es dato clínico (D3): no sale a la IA ni a las bocinas.
+- **Ajuste (6/nov/2026):** el familiar también **edita** el menú de Papá (no el de la pareja y del dueño). La cuidadora lo ve en solo lectura.
+
+## D24. Vista temporal de Finanzas de Papá para el familiar — confirmada (6/nov/2026)
+
+- El familiar **no** ve Finanzas de Papá de forma permanente. Puede **pedir** la vista; el dueño **autoriza por 30 minutos** o rechaza.
+- Durante la vista: **sin captura de pantalla, sin copiar, sin seleccionar y sin exportar**.
+- Cada solicitud y autorización va a la bitácora sin montos ni cuentas. El aviso al dueño usa el catálogo discreto (D20).
+- Excepción a D5 solo para esta vista temporal. Detalle en `docs/specs/fase-4-vista-temporal.md`.
+
+## D25. Finanzas: decisiones de la Fase 4 — confirmada (6/nov/2026)
+
+- **Hoy sin datos:** "Sin datos todavía" cuando el presupuesto no tiene plan ni movimientos.
+- **Extras:** se aparta el **20 %** por omisión (editable).
+- **Sobres por bolsa:** se prioriza **arrastrando** las bolsas de ahorro para darles prioridad, y el sobrante va a la primera bolsa de la lista.
+- **Recordatorios "días antes":** **más de uno** por vencimiento (se mantienen los días configurados en Ajustes › Notificaciones).
+- **Sin señal:** el aviso no se reenvía solo; pasa al siguiente cálculo (abrir el libro, guardar o Reintentar). Confirmado.
+
+## D26. Estilo Bento en lugar de Swagger — confirmada (6/nov/2026)
+
+- El dueño no aprobó el estilo **Swagger**. Se retira de las opciones de la app; el código se conserva sin usarse hasta que se decida.
+- El nuevo estilo es **Bento**: tarjetas en cuadrícula, esquinas redondeadas, fondo suave, un color de acento y letras limpias. Se propone así; el dueño lo aprueba al verlo, como cualquier estilo.
+- Glass sigue pendiente de construir hasta que Bento se apruebe.
+
+## D27. Eliminar Swagger, seguir con Glass, Bento en pausa — confirmada (7/nov/2026)
+
+- El estilo **Swagger** se **elimina** del proyecto (código, pruebas y fuentes que solo él usaba).
+- Se construye ahora el estilo **Glass** (día y noche), con la misma regla de contraste y letra grande.
+- El estilo **Bento** queda **en pausa**: no aparece en las opciones de la app hasta que el dueño decida retomarlo. Su código se conserva.
+- **Glass aprobado por el dueño (7/nov/2026).** Plataforma aplica el fondo degradado a toda la app.
+
+
+## D28. Alimentación: despensas por persona, menú del día para Casa, plan familiar y votación — confirmada (7/nov/2026)
+
+Cambia lo que ve Casa en D23. Se implementa en la fase donde se construya Alimentación completa (ver Estado de implementación).
+
+- **Qué ve cada cuenta:**
+  - **Casa:** solo el **menú de Papá** (del día) y el **plan familiar** (de la pareja y la familia).
+  - **Cuidador:** solo el **menú de Papá**.
+  - **Familiar:** su parte del plan familiar y la despensa de Papá (para armar el menú de una visita).
+- **Inventario por persona:** cada persona tiene su inventario de ingredientes. El inventario de **Papá** se separa del de la **pareja** y del de **tu cuenta**. Se actualiza al registrar compras.
+- **Compartir sobrantes:** la pareja y el dueño comparten lo que **sobra** de su inventario planeado por semana. No comparten lo que ya tienen planeado.
+- **Plan familiar como cuentas:** el plan para familia, pareja y Papá funciona como cuentas (cada plan con su inventario y sus compras).
+- **Menú familiar por votación:** una persona propone un menú. Otra da su propuesta. Ambas se envían a votación. El menú ganador evalúa los ingredientes faltantes.
+- **Ingredientes faltantes:** quien propone puede pedir la compra de uno o varios ingredientes faltantes. La compra sale del presupuesto del plan, y para Papá, del albacea (D19).
+- **Visitas:** el familiar elige ingredientes de la despensa de Papá y puede traer los que falten.
+- **Calendario:** la familia se reúne los martes, pero puede juntarse otro día, por lo general los fines de semana.
+- **Suplementos de Papá:** visibles para **todos** los que ven el menú de Papá, igual que los medicamentos en Cuidados. Cada toma se **confirma** (dado o no dado) de forma discreta, para que quien lo dio lo marque de verdad. Si nadie confirma la toma, se **solicita el recurso** (reposición del suplemento). **Casa solo ve las tomas; no las confirma.**
+
+### Estado de implementación
+- La matriz actual (migración 20261109 y espejo de la app) aún **no** refleja D28: Casa tiene sin acceso a Alimentación y el familiar edita el menú de Papá.
+- Pendiente: menú familiar y votación, inventario por persona, compras con albacea y permisos de Casa y cuidador.
+- **Confirmado (7/nov/2026): se construye en la Fase 7 (Alimentación).**
+
+---
+
+## D29. Inglés: escalera, hora diaria, audio, ubicación, criterio de aprobar, aprobación por muestras, orden, ramas y corrección con IA — confirmada (15 y 16/nov/2026)
+
+Fuente: `docs/specs/fase-8-ingles-plan.md` (plan de ejecución, sección 4) y la revisión `docs/revisiones/fase-8-ingles.md`. Afecta al bloque 5 de la Fase 8 (Hábitos, inglés). **Sustituye** el calendario de 28 semanas de `docs/contenido/ingles/niveles-y-avance.md`; lo demás de ese documento sigue vigente.
+
+**Confirmadas por el dueño:**
+- **Escalera de 13 escalones (D-ING-1, 16/nov/2026).** Cada escalón dura 8 semanas y 40 horas (una hora diaria de lunes a viernes). A1 tiene 2 escalones, A2 tiene 3, B1 tiene 4 y B2 tiene 4. La etiqueta del marco europeo se gana al pasar la puerta de la etapa, una prueba con formato de examen oficial (A2 Key, B1 Preliminary, B2 First), a las 200, 360 y 520 horas acumuladas, que coinciden con las horas guiadas que estima Cambridge (180 a 200, 350 a 400 y 500 a 600). Se mantiene la regla de subir solo si se cumple todo, con **dos oportunidades** por puerta: si no se aprueba ninguna, se baja un escalón. Los exámenes oficiales no piden horas; las horas marcan el ritmo y quien demuestre el nivel antes (90 % en cada habilidad) avanza. Investigación en el anexo E del plan.
+- **La hora diaria se llena con práctica (D-ING-2, 15/nov/2026).** Se mantienen los 60 minutos de lunes a viernes y los bloques aprobados (principal de 35 minutos y traslado de 25), y cada bloque trae un mínimo de contenido que una herramienta comprueba. Mientras la app no tenga audio, solo cuenta el bloque principal (35 minutos) y el requisito del 90 % se calcula sobre eso.
+- **Audio (D-ING-3, 16/nov/2026).** Las tres vías: voz del dispositivo, modelo de voz descargable y audio pregrabado, detrás de una misma interfaz, y el dueño elige de oído en una prueba en su teléfono. Además se empieza el **motor de voz de GRAVITY**, un solo componente de voz para el curso, el asistente y, si D6 se confirma, las bocinas. Lo que se pueda verificar solo con red (tamaño y licencia de cada voz) queda como pendiente de la especificación.
+- **El dueño aprueba plantillas y muestras (D-ING-4, 15/nov/2026).** Aprueba las plantillas y una muestra (por ejemplo, la primera semana completa). El resto pasa por un validador, la resolución a ciegas por otro agente y un muestreo de calidad. Puede vetar cualquier pieza cuando quiera.
+- **Ubicación única de 12 preguntas por nivel (D-ING-5, 16/nov/2026).** Se aplica una sola vez, dentro de la app: 6 de gramática y vocabulario, 3 de lectura y 3 de escucha con audio por nivel. Se alcanza un nivel con 10 de 12 y todos los anteriores. Los errores se corrigen con evidencia: hacia arriba, una puerta anticipada en la semana 2 de un escalón (90 % en cada habilidad, sin gastar oportunidades); hacia abajo, dos mini pruebas seguidas por debajo de 50 % bajan un escalón sin penalización.
+- **Aprobar escritura y habla (D-ING-6, 16/nov/2026).** Promedio ponderado de 80 % de la rúbrica y el criterio «gramática del tema» en 3 o más de 4. Las pruebas objetivas llevan 10 preguntas o más por habilidad.
+
+- **Orden de producción (D-ING-7, 16/nov/2026).** El curso arranca por **A2.1** y la ubicación; luego A2.2, A2.3 y B1.1 a B1.4; luego A1 y B2. Tras la ubicación real, sube al frente el escalón donde caiga cada persona. Exámenes: A2 Key, B1 Preliminary, TOEIC, B2 First, TOEFL (este orden de exámenes lo ajustó el arquitecto para que coincida con empezar en A2.1; el dueño no lo eligió).
+- **Corrección con IA y arranque del curso (D-ING-9 y D-ING-10, 16/nov/2026).** La escritura y el habla de las puertas las corrige una **IA, opcional por función**, y **el curso no empieza hasta que la fase 6 del plan de inglés (pareja y corrección con IA) esté completamente integrada**. No hay etiqueta provisional, porque nadie empieza antes. Se mantienen D3 (nada de dinero ni datos clínicos a la IA en la nube), D21 (Hábitos es personal) y que la clave del proveedor nunca va dentro de la app. Depende de pendientes del dueño que ya figuran en el roadmap: la clave de Gemini, el despliegue de la función del asistente y el proyecto de Google Cloud.
+- **Sin IA activa (D-ING-11, 16/nov/2026).** Si la persona no activa la corrección con IA, la escritura y el habla de la puerta van a la revisión de la pareja y a la IA, o esperan a que la IA se active; lectura y escucha, que corrige el programa, siguen. No se califica a sí misma.
+- **Asistencia, sin conexión, dictado, pruebas por unidad (D-ING-12 a 14, 16/nov/2026).** Solo se pueden faltar 10 minutos por día y 3 días completos; pasado eso no se completa el curso y se repite (leído como: el escalón). Estudiar sin conexión debe funcionar completo. El dictado funciona en modo local. Texto, transcripción y voz se quedan en el dispositivo. El examen del viernes es de repaso y el escalón lleva pruebas por unidad que cuentan para subir.
+- **IA para texto y conversación (D-ING-15, 16/nov/2026).** El texto escrito lo corrige una IA en la nube, sin tiempo real, con permiso en cada envío y el filtro de D3. El habla es una conversación con la IA para corregir y ayudar a hablar con claridad; se empieza por texto (el teléfono transcribe, solo el texto va a la IA y ella responde en voz alta) y el envío de audio se decide después. Prioridad: eficiente y barato. Esto matiza D-ING-13: texto y transcripción pueden salir con permiso; la grabación de voz se queda en el dispositivo.
+- **Confirmación de lecturas (D-ING-16, 17/nov/2026).** Repetir el curso es repetir el escalón. Un día con más de 10 minutos faltantes cuenta como día faltado entero. Los 3 días faltados valen por escalón y reemplazan a los 3 días de gracia por trimestre. Cada escalón lleva 4 pruebas por unidad (propuesta completa de `fase-8-habitos-ampliaciones.md` 0.6, P5-31), no la reducida.
+- **Ramas (D-ING-8, 16/nov/2026).** Se aprueba borrar `claude/integracion-ingles-main` (GRAVITY) y `claude/ubicacion-ingles` (Hábitos). **Sin ejecutar:** el servidor rechazó el borrado desde la sesión (403); lo termina el dueño desde GitHub. Llevar el trabajo a `main` por pull request se hace solo cuando el dueño lo pida.
+
+**Qué cambia:** se puede redactar contenido de curso con la matriz de 13 escalones (paquete P1.3). La herramienta de validación (`herramientas/ingles`) ya existe. El motor de voz tiene paquete propio (P3.0).
+
+---
+
+## D30. Finanzas: fugas silenciosas y deuda buena o mala — parcial (18/nov/2026)
+
+Fuente: `docs/specs/fase-8-fugas-y-deudas.md` (v0.2) y `docs/revisiones/finanzas-fugas-y-deudas.md`. Bloque 6 de la Fase 8 (a confirmar su lugar en el roadmap).
+
+**Confirmadas por el dueño (18/nov/2026):**
+- **Comercio y cargo automático.** Se agrega el campo opcional «Comercio» y la casilla «es un cargo automático» al registrar un gasto, sin pasar de 10 segundos (pregunta 1 de la sección 12).
+- **Revisión de uso.** Revisión mensual de hasta 7 preguntas «¿Lo usaste?»; dos «No lo usé» seguidas bastan para marcar un cobro como zombi (pregunta 2).
+- **Crédito automotriz** = herramienta de trabajo (propósito `genera_ingreso`). **Tarjeta con intereses** = deuda mala (pregunta 3; lectura mía de «Es herramienta de trabajo, sí es deuda mala», por confirmar).
+- **Deuda mala: solo avisa y sugiere.** No bloquea un MSI nuevo (pregunta 4).
+- **Definiciones.** El dueño aportó las de BBVA y Condusef (hormiga, vampiro, fantasma, zombi) con su solución principal. Una diferencia con la propuesta del agente: el **vampiro** incluye costos fijos del hogar que se inflan (fugas de agua o gas, aparatos que consumen luz de más) además de los intereses por pagar solo el mínimo. La especificación 0.2 lo incorpora. Fuente no verificada por mí: es el resumen que el dueño pegó.
+
+**Siguen como propuesta (sin confirmar):** reglas locales sin IA, una fuga principal por cobro con la prioridad fantasma, zombi, vampiro, hormiga, y todos los umbrales marcados **[Propuesta]**. Pregunta 5 (esperar la conciliación en PDF o empezar con lo capturado): sin respuesta clara; se asume empezar con lo capturado.
+
+**Actualización (20/nov/2026).** El dueño confirmó H-04: una hormiga mide su hábito con todas las compras chicas pero su total y su conteo mostrados excluyen el gasto que ya sostiene otra fuga (un gasto, una sola fuga). Con la construcción del bloque 6 (ver `docs/ROADMAP.md`, 11.4) las reglas locales sin IA quedan implementadas; los umbrales siguen marcados **[Propuesta]** y son editables por libro. Pregunta 5 (conciliación en PDF): se empezó con lo capturado.
+
+---
+
+## D31. Mi gimnasio, bicicleta, música y modo pareja de la bici — confirmada (23/nov a 8/dic/2026)
+
+Fuentes: `docs/specs/fase-8-habitos-gimnasio.md`, `fase-8-habitos-bicicleta.md`, `fase-8-musica.md` y las revisiones `docs/revisiones/fase-8-gimnasio.md` y `fase-8-bicicleta.md`.
+
+**Confirmadas por el dueño:**
+- **Gimnasio propio sin IA** (reglas y contenido fijo, inventario con Marcy, banco, caminadora y bandas), semana por omisión reordenada (A lunes, C martes, B miércoles, bici el sábado, R1 el viernes), molestias **solo en el dispositivo** (tercer tipo local `salud_local`, extiende D21), pantalla encendida por canal nativo (también en tablets Android), «Hecho» sin series no cuenta para el objetivo, el foco no sube al servidor (se sube `carga`), la tablet pública no ve el historial.
+- **Bicicleta V1 sin paquetes ni permisos de ubicación** (decisión D-B: rutas, enlaces de ruta, contacto de emergencia y domicilio solo en el dispositivo, cuarto tipo local `ubicacion_local`), meta mensual en lugar de racha, el gimnasio y la bici no cuentan para la racha global, «Borrar bicicleta» borra también el objetivo, los registros y los bloques de la agenda de la bici (la música no se toca). **Mapa, GPS, Spotify, Bluetooth y Health Connect con ruta: no aprobados** (V2).
+- **Llaves primarias por persona** `(persona_id, id)` en las tablas de Hábitos con ids calculables (migraciones `20261154` y `20261155`); la app sube con `on_conflict=persona_id,id`.
+- **Música:** módulo propio dentro de Hábitos (no de primer nivel), listas solo de servicios de música permitidos (27 anfitriones exactos, servidor y app, migración `20261156`), sin historial de escucha, cuenta ni token; una lista puede servir a varias actividades «como una playlist de Spotify»; recibir un enlace compartido desde la app de música queda para más adelante.
+- **Excepción a la regla 109 de la Fase 3 y a D21 (8/dic/2026): modo pareja o equipo de la bici.** Si el dueño sale con su pareja, la **salida planeada (día, hora y duración prevista)** se comparte con **consentimiento de las dos personas, revocable**; si sale solo, se queda para él. **Nunca** ruta, ubicación, distancia, bicicleta ni contacto. Revocar cierra el vínculo para las dos y borra lo compartido de ambas. «Borrar bicicleta» borra lo compartido pero no el consentimiento (solo «Borrar todo»). La baja de una persona o un cambio de rol suspenden el vínculo (el rol de cuidador ya no se usa). Servidor: migración `20261157`.
+- **Papá/Cuidados (7/dic/2026):** todo lo de Papá queda pendiente y fuera del trabajo actual; no se borra nada.
+
+**Siguen sin aprobar:** paquetes de V2 de la bici (GPS, mapa, Spotify, Bluetooth, Health Connect con ruta), foco de audio y controles de música, y la lista de música de la casa. La revisión del contenido de ejercicio, seguridad y mantenimiento por profesionales sigue pendiente (`docs/revisiones/contenido-para-profesionales.md`).
+
+---
+
+## D32. Papá y Cuidados desconectados de la app — confirmada (9/dic/2026)
+
+El papá del dueño falleció (7/dic/2026). El dueño decidió **dejar todo lo de Papá pendiente y fuera del trabajo** (7/dic) y **desconectarlo de la app** (9/dic). **No se borra nada:** código, tablas, migraciones, permisos del servidor, pruebas y especificaciones se conservan.
+
+**Cómo:** un interruptor **local por equipo**, «Módulo de Papá y Cuidados» (Ajustes, solo lo ve el dueño), **desconectado por omisión** (`app/lib/nucleo/papa/modo_papa.dart`). Apagado: Cuidados sin entrada ni rutas (la cuenta cuidadora ve «Esta cuenta no está activa por ahora»); Alimentación sin menú, compras, perfil clínico ni solicitudes de Papá (el menú por omisión pasa al del dueño y la pareja; el familiar pierde Alimentación mientras tanto); Finanzas sin el libro de Papá, sus cuentas, albaceas ni la fila «Papá» de la aportación a la casa; sin recordatorios ni push de Cuidados ni de Papá; GRAVITY no reconoce herramientas ni órdenes de Cuidados; la tablet de la casa sin «Algo de Cuidados» ni PIN de la cuidadora. Los datos quedan en el servidor y reactivar el interruptor los devuelve.
+
+**Pendiente menor:** «Personalidad por módulo» y «Personas y roles» siguen nombrando Cuidados; el control de la laptop conserva «cuidados» en su lista cerrada; la documentación generada de la API sigue describiendo las funciones de Papá; el interruptor no está sincronizado por el servidor (reactivar en el teléfono de la cuidadora exige hacerlo desde un equipo con el dueño). Especificaciones relacionadas en pausa: `docs/specs/fase-8-cuidados-ejercicio-en-cama.md`.
+
+---
+
+## D33. Bento retomado y «Elegir otro estilo» por módulo — confirmada (9/dic/2026)
+
+- **Bento vuelve a ofrecerse** (revierte la pausa de D27): aparece en Ajustes › Apariencia junto a Futurista y Glass, con vista previa de día y de noche. Cumple la misma regla de contraste y letra grande; no esmerila en ningún equipo.
+- **Elegir otro estilo por módulo:** cada módulo y submódulo tiene tres opciones: Automática, Igual al estilo global y Elegir otro estilo (se guarda por persona, sin datos sensibles). El estilo elegido no lleva el acento de la personalidad, y se conservan las excepciones por función (la bici y el entrenamiento, alto contraste; Cuidados, claro y sin decoración, mientras esté conectado). Si un estilo no llega al contraste en un módulo, ese módulo cae a alto contraste. La tablet de la casa no ve esta pantalla.
+- **«El sport» queda por definir:** el dueño pidió «el sport» sin más detalle. La especificación `docs/specs/fase-8-estilo-sport.md` propone tres formas y recomienda la A (estilo `sport` con las fuentes que ya hay); trae 9 preguntas para el dueño. **No se construye hasta que las responda.** El estilo Swagger sigue eliminado (D27).
+- **Sin aprobar:** una fuente condensada nueva (Barlow Condensed, licencia sin verificar).
+- **No verificado:** nada se probó en el Galaxy A52, la tablet ni la laptop.
+
+---
+
+## D34. Estilo Sport (opción A) construido y aprobado (9/dic/2026)
+
+- **Decidido por el dueño:** estilo `sport` con las fuentes que ya están (Chakra Petch e Inter), sin fuentes ni paquetes nuevos; nombre «Sport» (no «Swagger», que sigue eliminado, D27); sin etiquetas sticker, sin esmerilado ni sombras pesadas; las pestañas de módulos de la laptop suben de 40 a 48 dp.
+- **Construido:** `app/lib/diseno/estilos/sport.dart`, ofrecido en Ajustes › Apariencia y en «Elegir otro estilo» por módulo. Pasa las pruebas de contraste con todas las personalidades; la bici, el entrenamiento y Cuidados conservan alto contraste.
+- **Desviaciones respecto a lo pedido (por decidir):** de día el neón no se dibuja como relleno (el acento de día es el verde oscuro `#356000`; hacerlo exigiría un valor nuevo del tema); el borde de día es gris medio de 2 dp, no negro; los tamaños de las cifras los fijan las pantallas.
+- **Aprobado por el dueño (9/dic/2026) viendo las capturas (puerta de la Fase 4), SIN los otros dos cambios:** el neón de día no se dibuja como relleno (el acento de día sigue siendo el verde oscuro) y los tamaños de las cifras no cambian. Con esto los estilos quedan cerrados: Futurista, Glass, Bento y Sport, con elección por módulo.
+- **Pendiente:** prueba en aparato. Nada se probó en el Galaxy A52, la tablet ni la laptop.
+
+---
+
+## D35. Tarjeta al límite, totales de deuda, presupuesto simple de alimentación y estados de cuenta — confirmada (10/dic/2026)
+
+- **Tarjeta al límite:** una compra con tarjeta que excede lo disponible (límite menos saldo, contando las compras a MSI que ocupan límite) **se bloquea sin excepciones**; un abono sube lo disponible y entonces sí se puede comprar. El límite solo se edita en la ficha de la tarjeta. Sin límite definido no se bloquea. No se bloquean los cargos del banco, la apertura, las anulaciones ni lo importado de un estado de cuenta.
+- **Deudas:** arriba, el total general y cuánto debe cada persona (tú, tu pareja y los libros compartidos); cada deuda muestra su total de deuda, de quién es y a quién se le debe. Respeta los permisos por libro (D19) y la desconexión de Papá (D32).
+- **Alimentación sin receta:** presupuesto simple con un **monto semanal del hogar** y una **lista de compras con precios** que resta de ese monto. Cada persona con acceso a Alimentación puede agregar un producto, pero es gasto del hogar. Los precios los escribe el usuario; la lista con precios nunca va a la IA en la nube ni a las bocinas (D3, D6). Especificación en `docs/specs/fase-8-alimentacion-presupuesto-simple.md`.
+- **Estados de cuenta (excepción del dueño a D3, solo para esta conversación):** el dueño decidió compartir sus estados de cuenta reales «tal cual» con Claude para mejorar la lectura automática del importador. **La app no cambia:** el dinero sigue sin enviarse a la IA en la nube. Claude no escribe esos datos en el repositorio, en documentos, en pruebas ni en mensajes de commit; las pruebas usan datos inventados con la misma forma. El dueño puede revocar la excepción cuando quiera.
+- **Pendiente:** hacer cumplir el bloqueo también en el servidor sin romper la cola sin conexión (propuesta del agente de Finanzas, decisión del dueño); registrar el gasto de la lista de compras en Finanzas (propuesta, decisión del dueño).
+
+---
+
+## D36. Límite de tarjeta en el servidor, conciliación con el estado de cuenta, lector de PDF y presupuesto de Alimentación (10/dic/2026)
+
+Decididas por el dueño al cerrar la tarjeta al límite (D35) y la lectura de estados de cuenta.
+
+- **Límite de tarjeta (P-L5, P-L6):** la regla se hace cumplir también en el servidor (disparador `BEFORE INSERT`), no solo en la app. Una compra encolada cuyo abono subió después se reintenta como falta de dependencia y, tras los intentos máximos, pasa a «Por revisar». El límite se edita solo en la laptop (D4).
+- **D19 sin cambios (P-T1):** el total de deudas de la pareja no se ve si su libro es personal.
+- **Límite disponible del estado de cuenta (P-L7), decisión ampliada del dueño:** **ambas vías.** Se puede (a) rectificar a mano y (b) rellenarlo cuando el lector de PDF lo extraiga. Además:
+  - se puede **agregar un movimiento que todavía no aparece en el estado de cuenta actual**;
+  - la app **alerta si algún movimiento registrado quedó fuera del estado de cuenta** (conciliación libro contra estado de cuenta).
+  - Esto es una función nueva de Finanzas: se especifica antes de construirla.
+- **Lector de PDF (P1 a P4, P5):** se prueba primero `pdfrx_engine` y, si falla, `syncfusion_flutter_pdf` como plan B; Modo de desarrollador de Windows en la laptop; se acepta el tamaño extra en el APK si es pequeño. La casilla de «registrar intereses, comisiones e IVA como gasto financiero» va **sin marcar**; si el PDF no cuadra o no se reconoce, la captura manual sale **en blanco**. P6 a P11 siguen con la recomendación con la que se escribió la especificación, pendientes de confirmar.
+- **Alimentación, presupuesto simple (preguntas 1 y 2 y 3):** al cerrar la compra se **ofrece** un solo movimiento de Alimentación en el libro compartido de la casa, con confirmación. La lista resta **todo lo anotado** del monto semanal y muestra aparte lo ya gastado. Lo no comprado se conserva y pasa a la semana de hoy. Preguntas 4 a 9 siguen con la propuesta de la especificación, pendientes de confirmar.
+- **Conciliación con el estado de cuenta (10/dic/2026, P-C1 a P-C3):** una compra ya hecha que el banco autorizó pero que la regla de límite bloquea **no tiene excepción** (se registra un abono primero). Las tolerancias del emparejamiento quedan como propuso la especificación: gracia de 3 días antes del corte, ±3 días en compras y ±5 en pagos, 45 días de espera máxima y 20 % para «posible con diferencia». Las alertas llegan **al teléfono para ambos casos** (movimiento registrado que quedó fuera del estado y línea cobrada por el banco que no se capturó), siempre con frase fija sin cifras, comercios ni nombre de tarjeta. P-C4 a P-C10 siguen con la recomendación de la especificación, pendientes de confirmar.
+
+### D36 (continuación, 10/dic/2026): respuestas del dueño a las preguntas faltantes
+
+- **Conciliación (P-C4 a P-C8):**
+  - El aviso de «movimiento fuera del estado» llega a **todos los que escriben en el libro** (no solo a quien lo registró; esto cambia la recomendación de la especificación).
+  - Se acepta el tope de «no parece confiable» (6 o más comparables y más de la mitad fuera: no se avisa).
+  - La conciliación a mano sin PDF es «todos sin revisar» con «Todo lo demás sí sale», y se permite rectificar un límite disponible que no cuadra con una confirmación explícita.
+  - P-C7, P-C9 y P-C10 siguen con la recomendación escrita, pendientes de confirmar.
+- **Cola sin conexión:** una compra rechazada por el límite (`FN001`) pasa a «Por revisar» a las **24 horas** (límite propio para este caso).
+- **Servidor del límite:** se endurece `via='importacion'` con un vínculo real entre movimiento e importación, y se permite que el lector de PDF marque sus estados con otra vía, **en la misma tanda que el lector de PDF** (migración).
+- **Alimentación, presupuesto simple (preguntas 4 a 9):** el familiar ve solo el indicador «Cabe / Ya casi / Se pasó» y los precios de los renglones; la cuenta maestra lee en solo lectura. La tablet de la casa no agrega productos en esta tanda y el umbral de «Ya casi» es 10 % editable. **La lista del menú por ingrediente también resta del monto semanal** cuando exista menú (cambia la propuesta de la especificación; hay que evitar contar doble).
+- **Lector de PDF (P6 a P11):** **se aprueba el OCR local de Windows** para PDFs escaneados (cambia la recomendación, que era captura manual). Se aprueban las columnas nuevas informativas con cada corte (pago mínimo con mensualidades, IVA y límite de crédito) y la terminación de la tarjeta en su ficha. El orden de los otros bancos lo define el dueño después.
+- **Conciliación, cierre (10/dic/2026):** los títulos del push son discretos («Revisa tu tarjeta», «Revisa los cobros de tu tarjeta») y la frase fija completa se ve al abrir el aviso en Finanzas. **Las compras a meses (MSI) entran ya en la función de conciliación** (cambia P-C10, que las dejaba fuera). La creación de un MSI nuevo contra una tarjeta **también se revisa en el servidor** (migración; cambia la recomendación de dejarlo para después). P-C7 (motivo al rectificar en el libro de Papá) y P-C9 (ningún mensaje por voz) siguen como recomendó la especificación.
+- **Servidor de la conciliación (10/dic/2026):** se conserva la **nota corta** de los vínculos (1 a 120 caracteres, solo con «revisado» o «error mío», fuera de la bitácora y de los avisos) y la columna **`plantilla`** del estado de cuenta. **El servidor no genera avisos del libro de Papá mientras Papá esté desconectado** (cambia lo que dejó el agente: hay que dar al servidor una bandera de desconexión, migración pendiente). Los tres puntos de MSI de la especificación (P-C11 un corte más de espera para un MSI nuevo, P-C12 «Dar de baja el MSI» con contraasiento y motivo, P-C13 un MSI con otro saldo restante solo en «Revisar» sin aviso al teléfono) se aprueban.
+- **Cierre del servidor de la conciliación (10/dic/2026):** crear un MSI contra una tarjeta sube por la cola con reintento de 24 h (opción A), sin dejar cuenta ni deuda huérfanas. La bandera de Papá del servidor cubre todos los avisos del libro de Papá, no solo la conciliación. Los vínculos de MSI guardan `msi_id` (llave real) en lugar de `objeto_tipo`/`objeto_id`. Pendiente de aclarar con el dueño: qué hacer con la baja de un MSI que ya tiene pagos vivos (ver abajo la diferencia entre «dar de baja» y «liquidar antes de tiempo»).
+- **MSI y lector de PDF (10/dic/2026):** «Dar de baja un MSI» es para errores de captura y se rechaza mientras tenga pagos vivos: primero se anulan los pagos con su contraasiento. Pagar un MSI antes de tiempo es otra operación (liquidación anticipada: un pago por el saldo restante, el MSI queda saldado) y se construye como función aparte después del lector de PDF. El lector de PDF se construye con PDFs inventados que reproducen las frases fijas del banco; el dueño lo prueba en su laptop con su estado real y reporta qué no reconoce, sin pasar cifras. Alimentación empieza por las tablas del servidor.
+- **Presupuesto de comida simple, servidor (10/dic/2026):** en el monto del hogar restan los menús por ingrediente de la casa, del dueño y de la pareja (el de Papá nunca); en el monto de una persona solo resta lo suyo. El monto semanal se puede reemplazar y también quitar. No hay poda de lo comprado por ahora. Si en Finanzas se anula un movimiento que ligaba productos comprados, esos productos se desligan y vuelven a ofrecerse para cerrar la compra con otro movimiento.
 

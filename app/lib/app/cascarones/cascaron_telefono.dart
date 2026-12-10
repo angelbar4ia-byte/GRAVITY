@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../nucleo/papa/modo_papa.dart';
 import '../navegacion.dart';
 import '../pantallas/hoja_registrar.dart';
 import '../pantallas/registros_atencion.dart';
@@ -26,7 +27,11 @@ class CascaronTelefono extends ConsumerWidget {
     final rol = ref.watch(rolEfectivoProvider);
     if (rol == null) return child;
     final esMaestra = ref.watch(esCuentaMaestraProvider);
-    final destinos = destinosDe(rol, esMaestra: esMaestra);
+    final destinos = destinosDe(
+      rol,
+      esMaestra: esMaestra,
+      papaConectado: ref.watch(modoPapaConectadoProvider),
+    );
     final cuerpo = ConAvisoAtencion(child: child);
     if (destinos.length < 2) return Scaffold(body: cuerpo);
     return Scaffold(

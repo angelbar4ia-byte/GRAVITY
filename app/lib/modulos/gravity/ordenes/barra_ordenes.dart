@@ -32,6 +32,8 @@ import '../../../nucleo/contratos/dispositivo.dart';
 import '../../../nucleo/contratos/roles.dart';
 import '../../../nucleo/contratos/rutas.dart';
 import '../../../nucleo/herramientas/herramientas.dart';
+import '../../../nucleo/papa/modo_papa.dart';
+import 'catalogo_ordenes.dart';
 import 'interprete_ordenes.dart';
 
 /// Barra de órdenes de navegación. Va dentro de un `ProviderScope`.
@@ -102,9 +104,9 @@ IconData iconoDestino(HerramientaNavegacion destino) {
 typedef _Fila = ({HerramientaNavegacion destino, String? palabra});
 
 class _BarraOrdenesState extends ConsumerState<BarraOrdenes> {
-  static final RegistroHerramientas _registro = RegistroHerramientas(
-    herramientasNavegacion,
-  );
+  // Con «abre el entrenamiento» y «abre la bici» (catalogo_ordenes.dart): solo
+  // navegan.
+  static final RegistroHerramientas _registro = registroDeOrdenes();
 
   final TextEditingController _control = TextEditingController();
   final OverlayPortalController _panel = OverlayPortalController(
@@ -121,6 +123,9 @@ class _BarraOrdenesState extends ConsumerState<BarraOrdenes> {
   /// Si la sesión es la cuenta maestra (D19), como se armó [_interprete].
   late bool _esMaestra;
 
+  /// Interruptor «Módulo de Papá y Cuidados», como se armó [_interprete].
+  late bool _papaConectado;
+
   /// "¿Quisiste decir…?" o "No entendí": se muestra en lugar de sugerencias.
   ResultadoOrden? _aviso;
   int _resaltada = -1;
@@ -129,6 +134,7 @@ class _BarraOrdenesState extends ConsumerState<BarraOrdenes> {
   void initState() {
     super.initState();
     _esMaestra = widget.esMaestra ?? ref.read(esCuentaMaestraProvider);
+    _papaConectado = ref.read(modoPapaConectadoProvider);
     _interprete = _nuevoInterprete();
     _foco.addListener(_alCambiarFoco);
     HardwareKeyboard.instance.addHandler(_atajoGlobal);
@@ -138,6 +144,8 @@ class _BarraOrdenesState extends ConsumerState<BarraOrdenes> {
     rol: widget.rol,
     dispositivo: widget.dispositivo,
     esMaestra: _esMaestra,
+    papaConectado: _papaConectado,
+    catalogo: catalogoDeOrdenes(),
   );
 
   /// Vuelve a armar los destinos (cambió el rol, el dispositivo o la marca
@@ -312,6 +320,7 @@ class _BarraOrdenesState extends ConsumerState<BarraOrdenes> {
         ContextoHerramienta(
           rol: widget.rol,
           esMaestra: _esMaestra,
+          papaConectado: _papaConectado,
           navegar: widget.onNavegar,
           abrirHoja: _abrirHoja,
           // Cada módulo entrega el contenido de sus consultas, en local.
@@ -340,6 +349,13 @@ class _BarraOrdenesState extends ConsumerState<BarraOrdenes> {
 
   @override
   Widget build(BuildContext context) {
+    // Cambia el interruptor de Papá y Cuidados: las órdenes de Cuidados se
+    // reconocen o dejan de reconocerse.
+    final papa = ref.watch(modoPapaConectadoProvider);
+    if (papa != _papaConectado) {
+      _papaConectado = papa;
+      _rearmar();
+    }
     if (widget.esMaestra == null) {
       final esMaestra = ref.watch(esCuentaMaestraProvider);
       if (esMaestra != _esMaestra) {
@@ -350,6 +366,7 @@ class _BarraOrdenesState extends ConsumerState<BarraOrdenes> {
     final tema = Theme.of(context);
     final ejemplo = _interprete.ejemplo;
     final campo = TextField(
+      key: const ValueKey('campo-orden'),
       controller: _control,
       focusNode: _foco,
       onChanged: _alEscribir,

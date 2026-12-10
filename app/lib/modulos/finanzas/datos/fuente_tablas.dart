@@ -9,7 +9,10 @@ import 'repositorio.dart';
 
 abstract interface class FuenteTablas {
   /// Todas las filas visibles de [tabla] (la RLS filtra).
-  Future<List<Map<String, dynamic>>> leer(String tabla, {String columnas = '*'});
+  Future<List<Map<String, dynamic>>> leer(
+    String tabla, {
+    String columnas = '*',
+  });
 
   /// Inserta o actualiza [filas] (upsert por [conflicto]). Con
   /// [ignorarDuplicados], lo que ya existe no se toca (solo agregar).
@@ -49,7 +52,17 @@ class FuenteTablasSupabase implements FuenteTablas {
     try {
       return await accion();
     } on PostgrestException catch (e) {
-      throw ErrorFinanzas(_mensaje(e));
+      // `fin_cambiar_dispersion` / `fin_deshacer_dispersion`: 40001 «El
+      // reparto cambió, vuelve a cargar.» (control de versión).
+      final cambio = e.code == '40001' && e.message.contains('reparto cambió');
+      throw ErrorFinanzas(
+        cambio ? ErrorFinanzas.mensajeRepartoCambio : _mensaje(e),
+        // `fin_emitir_aviso`: 22023 "se llegó al tope de 60 avisos al día".
+        topeAlcanzado: e.code == '22023' && e.message.contains('tope'),
+        repartoCambio: cambio,
+        codigoServidor: e.code,
+        mensajeServidor: e.message,
+      );
     } catch (e) {
       if (esErrorDeRed(e)) throw ErrorFinanzas.conexion;
       rethrow;
@@ -58,9 +71,13 @@ class FuenteTablasSupabase implements FuenteTablas {
 
   static String _mensaje(PostgrestException e) => switch (e.code) {
     '42501' => 'No tienes permiso para hacer eso en este libro.',
-    '23503' => 'Falta un dato del que depende (quizá aún no sube): '
-        '${e.message}',
+    '23503' =>
+      'Falta un dato del que depende (quizá aún no sube): '
+          '${e.message}',
     '23505' => 'Ya existe: ${e.message}',
+    // D36: el servidor rechaza una compra o un MSI nuevo que no cabe en el
+    // límite de la tarjeta (sin cifras; el texto del servidor no se enseña).
+    'FN001' => ErrorFinanzas.limiteTarjetaServidor,
     '55000' => e.message,
     _ => e.message,
   };
@@ -196,11 +213,14 @@ class FuenteTablasEnMemoria implements FuenteTablas {
   }
 
   @override
-  Future<void> borrar(String tabla, {required Map<String, Object?> donde}) async {
+  Future<void> borrar(
+    String tabla, {
+    required Map<String, Object?> donde,
+  }) async {
     _senal();
-    this.tabla(tabla).removeWhere(
-      (f) => donde.entries.every((e) => f[e.key] == e.value),
-    );
+    this
+        .tabla(tabla)
+        .removeWhere((f) => donde.entries.every((e) => f[e.key] == e.value));
   }
 
   @override
