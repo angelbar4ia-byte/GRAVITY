@@ -1211,6 +1211,8 @@ void main() {
             await tester.pumpAndSettle();
             expect(find.byKey(const ValueKey('error-hoja')), findsOneWidget);
             await _cerrarHoja(tester);
+            // ignore: avoid_print
+            print('DEPURA scrollables=${find.byType(Scrollable).evaluate().length} cargando=${find.byType(EstadoCargando).evaluate().length} error=${find.byType(EstadoError).evaluate().length} navs=${find.byType(Navigator).evaluate().length}');
             await _ver(tester, 'ambito-hogar');
             await tester.tap(find.byKey(const ValueKey('ambito-hogar')));
             await tester.pumpAndSettle();
