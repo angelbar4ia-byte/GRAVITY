@@ -272,7 +272,8 @@ abstract interface class RepositorioFinanzas {
   /// registro** (`finanzas.msi`): sin señal queda en el teléfono; si el servidor
   /// la rechaza por el límite de la tarjeta (`FN001`) se reintenta hasta ~24 h
   /// y después pasa a «Por revisar», **sin dejar cuenta pasivo, deuda ni
-  /// apertura** en el servidor (el enviador prueba la ficha antes de crear nada).
+  /// apertura** en el servidor (la cola las crea con una sola llamada,
+  /// `fin_msi_crear`, que lo hace todo o nada y es idempotente por id).
   /// No hay camino directo: así no quedan restos si el servidor rechaza.
   Future<ResultadoEscritura> crearMsiCompleto({
     required Cuenta cuentaPasivo,

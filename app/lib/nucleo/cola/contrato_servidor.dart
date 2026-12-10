@@ -149,16 +149,30 @@ const Map<String, int> nivelesDeSubidaFinanzas = {
 // Alta con dependencias en un solo registro de la cola (compra a meses, MSI)
 // ---------------------------------------------------------------------------
 
+/// Función del servidor que crea una compra a meses (MSI) **en una sola
+/// transacción** (migración 20261171): `fin_msi_crear(p_cuenta, p_deuda, p_msi,
+/// p_apertura default null)`. Recibe las filas con las mismas claves de columna
+/// que se mandarían a la tabla, con los ids que pone el cliente, y devuelve
+/// `{ya_estaba, msi_id, cuenta_id, deuda_id, apertura_id}`. Es idempotente por
+/// id (`ya_estaba = true` es un éxito) y, si el servidor rechaza la compra (p. ej.
+/// `FN001`, la tarjeta ya no tiene lugar, D36), **deshace todo**: no quedan una
+/// cuenta pasivo ni una deuda huérfanas.
+const String funcionCrearMsi = 'fin_msi_crear';
+
+/// Nombres de los parámetros de [funcionCrearMsi].
+const String parametroMsiCuenta = 'p_cuenta';
+const String parametroMsiDeuda = 'p_deuda';
+const String parametroMsiFicha = 'p_msi';
+const String parametroMsiApertura = 'p_apertura';
+
 /// Clave reservada de la carga de un alta: filas que deben existir **antes** que
 /// la fila principal (para un MSI, su cuenta pasivo y su deuda). Es una lista de
 /// `{'tabla': …, 'fila': {…}}` en el orden en que se crean.
 ///
-/// El enviador **primero intenta la fila principal sola**: si el servidor la
-/// rechaza por una regla propia (p. ej. `FN001`, la tarjeta ya no tiene lugar
-/// para el MSI, D36), **no se creó nada**. Solo si responde `23503` (falta algo
-/// de lo que depende) crea estas filas y repite la principal. Así un MSI que no
-/// pasa no deja una cuenta pasivo ni una deuda huérfanas. Todo es idempotente
-/// (`INSERT … ON CONFLICT (id) DO NOTHING`), así que un reintento no duplica.
+/// Un registro con esta clave (o con [claveFilasDespues]) sube **de una sola
+/// vez** por [funcionCrearMsi]: cuenta, deuda, ficha y apertura en una
+/// transacción del servidor. Un rechazo propio del servidor (`FN001`) deshace
+/// todo, y el reintento es idempotente por id, así que no hay nada que limpiar.
 const String claveFilasAntes = '_antes';
 
 /// Clave reservada: filas que se crean **después** de la principal (para un MSI,

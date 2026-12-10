@@ -997,8 +997,9 @@ class RepositorioFinanzasSupabase implements RepositorioFinanzas {
         .firstOrNull;
     if (registro?.estado == EstadoPendiente.rechazado) {
       // El servidor no la acepta (p. ej. sin permiso): no se deja a la vista
-      // como si estuviera guardada. Queda en «Por revisar» (sin cuenta ni deuda
-      // creadas en el servidor: el enviador prueba la ficha antes).
+      // como si estuviera guardada. Queda en «Por revisar», y en el servidor no
+      // queda nada (cuenta, deuda, ficha y apertura se crean en una sola
+      // transacción: `fin_msi_crear`).
       _publicar(_carga.copiar(datos: carga.datos));
       throw const ErrorFinanzas(
         'No se pudo guardar la compra a meses. Revísala en «Por revisar».',

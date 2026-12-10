@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: GRAVITY · APIs del sistema
-  version: 0.12.0
+  version: 0.13.0
   summary: Herramientas de GRAVITY, base de datos, funciones del servidor y puente de casa (D16).
   description: |
     Especificación de las APIs de GRAVITY (decisión D16). Se consulta en la laptop, en
@@ -84,6 +84,19 @@ info:
     `cerca` o `pasado`. Cuidadora y Casa no ven nada. Errores: `42501` (403), `22023` (400), `23505` (409),
     `P0002` y `54000` (500). Todo es solo local (D3, D6).
 
+    Fase 8 (Alimentación y Finanzas; versión 0.13.0): las migraciones `20261170` y `20261171` agregan dos RPC
+    concedidas solo a `authenticated`. `ali_quitar_monto_semanal` quita el monto semanal de comida fijado en una
+    semana de hoy o futura (dueño y pareja; el monto propio, solo esa persona): esa semana vuelve a heredar el último
+    monto anterior de su ámbito o a «sin monto»; es idempotente (`quitado: false` si no había monto) y da `42501` y
+    `22023`. `fin_msi_crear` crea en **una sola transacción** la cuenta pasivo, la deuda de clase `msi`, la ficha de
+    `fin_msi` y, si se manda, el movimiento de apertura de una compra a meses; es `SECURITY INVOKER` (valen los mismos
+    permisos, RLS y disparadores que crear cada pieza por separado), idempotente por id (`ya_estaba: true`) y, si algo
+    falla (`42501`, `22023`, `23505`, `23514` o `FN001`, el límite de la tarjeta), deshace todo: no quedan cuenta ni deuda
+    huérfanas. Además, cuando en Finanzas se anula un movimiento al que estaban ligados productos de
+    `ali_lista_simple`, un disparador (`ali8s_z_desligar`, sin operación) los deja **sin movimiento**
+    (`movimiento_id` nulo) en la misma transacción: siguen comprados y pueden ligarse a otro movimiento
+    (`ali_vincular_lote_simple`) o, un dueño o una pareja, regresarse a pendiente. Todo es solo local (D3, D6).
+
     Las llaves (Supabase, Home Assistant) entran por `--dart-define` o archivos ignorados
     por git; nunca se escriben aquí.
   license:
@@ -131,9 +144,12 @@ tags:
       **Alimentación · presupuesto de comida simple (Fase 8, `20261168` y `20261169`):** las tablas
       `ali_presupuesto_semanal` (monto semanal del hogar o de una persona) y `ali_lista_simple` (lista de
       compras con precios) solo se leen; toda escritura es por las RPC `ali_fijar_monto_semanal`,
-      `ali_agregar_item_simple`, `ali_editar_item_simple`, `ali_borrar_item_simple`, `ali_marcar_item_simple`,
-      `ali_regresar_item_simple` y `ali_vincular_lote_simple`, y se lee con cifras con
-      `ali_resumen_presupuesto_simple`. El familiar (solo con Papá conectado, D32) lee la lista con precios pero
+      `ali_quitar_monto_semanal` (`20261170`), `ali_agregar_item_simple`, `ali_editar_item_simple`,
+      `ali_borrar_item_simple`, `ali_marcar_item_simple`, `ali_regresar_item_simple` y
+      `ali_vincular_lote_simple`, y se lee con cifras con `ali_resumen_presupuesto_simple`. Si en Finanzas se
+      **anula** el movimiento al que estaban ligados productos de `ali_lista_simple`, el servidor los deja
+      **desligados** (`movimiento_id` nulo) en la misma transacción de la anulación, con el producto aún comprado
+      (precio, `comprado_en` y `comprado_por` no cambian): no es una operación de la API, es un disparador. El familiar (solo con Papá conectado, D32) lee la lista con precios pero
       **no** el monto ni las cifras: solo el indicador `sin_monto`, `dentro`, `cerca` o `pasado` de
       `ali_estado_presupuesto_simple`. Errores: `42501` (403), `22023` (400), `23505` (409), `P0002` y `54000` (500).
   - name: Base de datos · Finanzas
@@ -279,6 +295,15 @@ tags:
         `p_anulacion_id`. El disparador `fin_msi_baja_proteger` (interno, sin operación) rechaza
         con 23514 desactivar un MSI con la apertura viva y reactivar uno dado de baja. Nada de
         esto va a la IA, a los avisos ni a las bocinas (D3, D6, D20).
+      - **Fase 8, crear una compra a meses en una sola transacción (`20261171`, versión 0.13.0):** la
+        RPC `fin_msi_crear(p_cuenta, p_deuda, p_msi, p_apertura)` solo la ejecuta `authenticated` y es
+        `SECURITY INVOKER`: inserta la cuenta pasivo, la deuda de clase `msi`, la ficha de `fin_msi` y la
+        apertura opcional (en ese orden) con los permisos de quien llama, así que valen los mismos permisos,
+        políticas RLS, privilegios por columna y disparadores que crear cada pieza por separado. Si algo
+        falla, incluido el límite de la tarjeta (`FN001`, que corre al insertar la ficha), se deshace todo:
+        no quedan cuenta ni deuda huérfanas. Los ids los pone el dispositivo y es idempotente por id
+        (`ya_estaba: true`; con otro contenido, 23505). Errores: 42501, 22023, 23505, 23514 y `FN001`.
+        No deja entrada de bitácora propia y nada de esto va a la IA, a los avisos ni a las bocinas (D3, D6, D20).
       - **Funciones internas:** `fin_vigencia_consulta_maestra`, `fin_adulto_con_finanzas` y
         las de los triggers (`fin_libro_miembros_proteger`, `fin_libros_proteger`,
         `fin_libro_miembros_sin_maestra`, `fin_categorias_archivar_cuenta`,

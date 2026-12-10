@@ -16,6 +16,10 @@
 ///   57 intentos con la espera por omisión; no usa el de las demás
 ///   dependencias) pasa a "Por revisar" con [motivoLimiteTarjetaExcedido].
 /// - **23514, 22023, 55000 y 42501** son permanentes: requieren atención.
+/// - **Compra a meses (MSI)**: sube con UNA sola llamada a `fin_msi_crear`
+///   ([funcionCrearMsi]), que crea cuenta, deuda, ficha y apertura en una
+///   transacción: `FN001` deshace todo (no quedan restos) y un reenvío es
+///   idempotente por id (`ya_estaba` es un éxito).
 /// - **Columnas que pone el servidor** (`recibido_en`, `libro_origen_id`,
 ///   `libro_destino_id`, las generadas…): nunca se mandan
 ///   ([columnasQuePoneElServidor]).
@@ -42,6 +46,24 @@ import 'contrato_servidor.dart';
 /// Código (SQLSTATE) con que el servidor rechaza una compra con tarjeta que
 /// excede lo disponible (`limite_tarjeta_excedido`, D36).
 const codigoLimiteTarjetaExcedido = 'FN001';
+
+/// Motivos (en español, sin códigos ni el texto del servidor) con que una compra
+/// a meses rechazada por [funcionCrearMsi] queda en «Por revisar».
+const motivoMsiSinPermiso =
+    'No tienes permiso para guardar esta compra a meses. Pídele a quien '
+    'administra el libro que la registre o que te dé acceso.';
+const motivoMsiNoAceptada =
+    'El servidor no aceptó los datos de esta compra a meses. Descártala y '
+    'vuelve a registrarla; si se repite, avisa a soporte.';
+const motivoMsiOtroContenido =
+    'Ya hay una compra a meses con ese identificador y otro contenido. No se '
+    'edita: descarta este registro, o dala de baja y vuelve a registrarla.';
+const motivoMsiReglaDeLaTabla =
+    'Los datos de la compra a meses no cumplen una regla del libro (montos, '
+    'meses o fechas). Revísalos y vuelve a registrarla.';
+const motivoMsiEstado =
+    'El libro no admite esta compra a meses por ahora (por ejemplo, está '
+    'archivado). Revísalo y vuelve a registrarla.';
 
 class EnviadorSupabase implements EnviadorOrdenado {
   /// Envía siempre con [cliente].
@@ -263,11 +285,9 @@ class EnviadorSupabase implements EnviadorOrdenado {
   ///
   /// Si la carga trae [claveFilasAntes] o [claveFilasDespues] (un MSI con su
   /// cuenta pasivo, su deuda y la apertura de su cuenta), es un **alta con
-  /// dependencias**: primero se intenta la fila principal sola, y solo si el
-  /// servidor dice que falta algo de lo que depende (`23503`) se crean las filas
-  /// de "antes" y se repite. Un rechazo propio del servidor (`FN001`) llega
-  /// antes que cualquier otra cosa y **no deja nada creado**. Las filas de
-  /// "después" se crean al final, todas idempotentes.
+  /// dependencias** y sube entera con una sola llamada a [funcionCrearMsi]
+  /// ([_crearMsi]): el servidor la crea en una transacción y, si la rechaza
+  /// (`FN001`), no deja nada.
   Future<void> _insertar(
     SupabaseClient cliente,
     String tabla,
@@ -284,21 +304,86 @@ class EnviadorSupabase implements EnviadorOrdenado {
       'id': peticion.id,
     };
     _conValoresPorOmision(tabla, fila, peticion);
-    if (antes.isEmpty) {
+    if (antes.isEmpty && despues.isEmpty) {
       await _insertarFila(cliente, tabla, fila);
-    } else {
-      try {
-        await _insertarFila(cliente, tabla, fila);
-      } on PostgrestException catch (error) {
-        if (error.code != '23503') rethrow;
-        for (final paso in antes) {
-          await _insertarPaso(cliente, paso, peticion);
-        }
-        await _insertarFila(cliente, tabla, fila);
-      }
+      return;
     }
-    for (final paso in despues) {
-      await _insertarPaso(cliente, paso, peticion);
+    if (tabla != 'fin_msi') {
+      throw RechazoEnvio('La tabla $tabla no admite filas de dependencia.');
+    }
+    await _crearMsi(cliente, fila, antes, despues, peticion);
+  }
+
+  /// Crea una compra a meses con UNA llamada a [funcionCrearMsi]: la cuenta
+  /// pasivo y la deuda (de [antes]), la ficha ([ficha]) y, si hay, la apertura
+  /// (de [despues]), con las mismas columnas que se mandarían a cada tabla. El
+  /// servidor lo hace todo o nada. `ya_estaba = true` (un reenvío tras una
+  /// respuesta perdida) es un éxito. `FN001` y `23503` salen tal cual para que
+  /// [enviar] los reintente como dependencia; `42501`, `22023`, `23505`,
+  /// `23514` y `55000` se rechazan con un motivo en español, sin códigos.
+  Future<void> _crearMsi(
+    SupabaseClient cliente,
+    Map<String, Object?> ficha,
+    List<({String tabla, Map<String, Object?> fila})> antes,
+    List<({String tabla, Map<String, Object?> fila})> despues,
+    PeticionEnvio peticion,
+  ) async {
+    Map<String, Object?>? unica(
+      List<({String tabla, Map<String, Object?> fila})> pasos,
+      String tabla,
+    ) {
+      final de = [
+        for (final p in pasos)
+          if (p.tabla == tabla) p.fila,
+      ];
+      return de.length == 1 ? de.single : null;
+    }
+
+    final cuenta = unica(antes, 'fin_cuentas');
+    final deuda = unica(antes, 'fin_deudas');
+    final apertura = unica(despues, 'fin_movimientos');
+    final sobra = antes.length != 2 ||
+        despues.length > 1 ||
+        despues.any((p) => p.tabla != 'fin_movimientos') ||
+        (despues.isNotEmpty && apertura == null);
+    if (cuenta == null || deuda == null || sobra) {
+      throw const RechazoEnvio(
+        'La compra a meses no trae su cuenta y su deuda (o trae piezas de '
+        'más).',
+      );
+    }
+    Map<String, Object?> lista(String tabla, Map<String, Object?> fila) {
+      final limpia = sinColumnasDelServidor(
+        tabla,
+        fila,
+        columnas: columnasDelServidor,
+      );
+      _conValoresPorOmision(tabla, limpia, peticion);
+      return limpia;
+    }
+
+    try {
+      await cliente.rpc(
+        funcionCrearMsi,
+        params: {
+          parametroMsiCuenta: lista('fin_cuentas', cuenta),
+          parametroMsiDeuda: lista('fin_deudas', deuda),
+          parametroMsiFicha: ficha,
+          if (apertura != null)
+            parametroMsiApertura: lista('fin_movimientos', apertura),
+        },
+      );
+    } on PostgrestException catch (error) {
+      final motivo = switch (error.code) {
+        '42501' => motivoMsiSinPermiso,
+        '22023' => motivoMsiNoAceptada,
+        '23505' => motivoMsiOtroContenido,
+        '23514' => motivoMsiReglaDeLaTabla,
+        '55000' => motivoMsiEstado,
+        _ => null,
+      };
+      if (motivo != null) throw RechazoEnvio(motivo);
+      rethrow;
     }
   }
 
@@ -327,22 +412,6 @@ class EnviadorSupabase implements EnviadorOrdenado {
         onConflict: onConflictDeInsercion(tabla),
         ignoreDuplicates: true,
       );
-
-  /// Una fila de [claveFilasAntes] o [claveFilasDespues]: solo de las tablas
-  /// permitidas y siempre con `id`.
-  Future<void> _insertarPaso(
-    SupabaseClient cliente,
-    ({String tabla, Map<String, Object?> fila}) paso,
-    PeticionEnvio peticion,
-  ) async {
-    final fila = sinColumnasDelServidor(
-      paso.tabla,
-      paso.fila,
-      columnas: columnasDelServidor,
-    );
-    _conValoresPorOmision(paso.tabla, fila, peticion);
-    await _insertarFila(cliente, paso.tabla, fila);
-  }
 
   /// Lee [claveFilasAntes] / [claveFilasDespues]. Una forma o una tabla que no
   /// se espera no se manda: [RechazoEnvio].
