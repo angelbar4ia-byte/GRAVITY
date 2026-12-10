@@ -1,6 +1,8 @@
 // Ajustes de Finanzas: elegir el libro de la casa para las compras de comida
 // (decisión del dueño del 11/dic/2026), con el servicio que deja Alimentación.
 // Datos de ejemplo inventados.
+import 'package:alimentacion_dominio/alimentacion_dominio.dart'
+    show ErrorPresupuestoSimple;
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_riverpod/misc.dart' show Override;
@@ -45,13 +47,16 @@ Future<RepositorioLibroCasaEnMemoria> _montar(
   LibroCasaAlimentacion? elegido,
   List<LibroCasaAlimentacion> compartidos = const [_casa, _otro],
   bool puedeElegir = true,
+  RepositorioLibroCasaEnMemoria? repo,
 }) async {
   final repo = repositorioDe(sesion);
   addTearDown(repo.cerrar);
-  final libro = RepositorioLibroCasaEnMemoria(
-    libroElegido: elegido,
-    compartidosDelHogar: compartidos,
-  );
+  final libro =
+      repo ??
+      RepositorioLibroCasaEnMemoria(
+        libroElegido: elegido,
+        compartidosDelHogar: compartidos,
+      );
   await montarApp(
     tester,
     dispositivo: TipoDispositivo.laptop,
@@ -69,6 +74,15 @@ Future<RepositorioLibroCasaEnMemoria> _montar(
   _contenedor(tester).read(routerProvider).go(SeccionFinanzas.ajustes.ruta);
   await tester.pumpAndSettle();
   return libro;
+}
+
+/// Un servidor que rechaza el cambio, con su motivo en español.
+class _Rechaza extends RepositorioLibroCasaEnMemoria {
+  _Rechaza({super.libroElegido, super.compartidosDelHogar});
+
+  @override
+  Future<void> elegir(String libroId) =>
+      throw const ErrorPresupuestoSimple('Rechazado de ejemplo.');
 }
 
 void main() {
@@ -98,11 +112,13 @@ void main() {
     expect(find.textContaining('«Viajes»'), findsWidgets);
   });
 
-  testWidgets('sin libro elegido y con varios, dice que se pregunta al cerrar',
-      (tester) async {
-    await _montar(tester, dueno);
-    expect(find.textContaining('te preguntará'), findsOneWidget);
-  });
+  testWidgets(
+    'sin libro elegido y con varios, dice que se pregunta al cerrar',
+    (tester) async {
+      await _montar(tester, dueno);
+      expect(find.textContaining('te preguntará'), findsOneWidget);
+    },
+  );
 
   testWidgets('con un solo libro compartido dice que se usará ese', (
     tester,
@@ -116,7 +132,28 @@ void main() {
     expect(find.textContaining('No hay un libro compartido'), findsOneWidget);
   });
 
-  testWidgets('si el servicio rechaza, lo dice y queda lo anterior', (
+  testWidgets('si el servidor rechaza, lo dice y queda lo anterior', (
+    tester,
+  ) async {
+    final libro = await _montar(
+      tester,
+      dueno,
+      elegido: _casa,
+      repo: _Rechaza(
+        libroElegido: _casa,
+        compartidosDelHogar: const [_casa, _otro],
+      ),
+    );
+    await tester.ensureVisible(_clave('libro-casa-${_otro.id}'));
+    await tester.tap(_clave('libro-casa-${_otro.id}'));
+    await tester.pumpAndSettle();
+    expect(libro.libroElegido?.id, _casa.id);
+    expect(find.text('Rechazado de ejemplo.'), findsOneWidget);
+    expect(find.textContaining('Listo.'), findsNothing);
+    expect(find.text('Libro elegido: Gastos de la casa.'), findsOneWidget);
+  });
+
+  testWidgets('si el servicio no deja elegir, las opciones no se tocan', (
     tester,
   ) async {
     final libro = await _montar(
@@ -130,9 +167,6 @@ void main() {
     await tester.pumpAndSettle();
     expect(libro.libroElegido?.id, _casa.id);
     expect(libro.guardados, 0);
-    // Se avisa con el motivo del servicio (sin «Listo.»).
-    expect(find.byType(SnackBar), findsOneWidget);
-    expect(find.textContaining('Listo.'), findsNothing);
   });
 
   testWidgets('la pareja lo ve pero no lo cambia', (tester) async {

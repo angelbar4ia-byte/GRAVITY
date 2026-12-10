@@ -125,10 +125,7 @@ void main() {
         isTrue,
       );
       // Un nombre larguísimo con la marca al inicio no es la marca.
-      expect(
-        traeElementosActivos(_b('%PDF-1.4 /JS${'x' * 500}')),
-        isFalse,
-      );
+      expect(traeElementosActivos(_b('%PDF-1.4 /JS${'x' * 500}')), isFalse);
     });
 
     test('bytes aleatorios de un flujo comprimido casi nunca se rechazan', () {
@@ -197,14 +194,14 @@ void main() {
         expect(e.mensaje, isNotEmpty);
         expect(e.mensaje, isNot(contains(RegExp(r'\d{3}'))), reason: c);
         expect(e.toString(), 'ErrorLecturaPdf($c)');
-        expect(e.mensaje, isNot(contains('No pude leer este archivo')),
-            reason: 'falta el mensaje de $c');
+        expect(
+          e.mensaje,
+          isNot(contains('No pude leer este archivo')),
+          reason: 'falta el mensaje de $c',
+        );
       }
       expect(const ErrorLecturaPdf(CodigosPdf.cancelado).fueCancelado, isTrue);
-      expect(
-        const ErrorLecturaPdf(CodigosPdf.danado).fueCancelado,
-        isFalse,
-      );
+      expect(const ErrorLecturaPdf(CodigosPdf.danado).fueCancelado, isFalse);
     });
 
     test('contraseña y cifrado se explican en español', () {

@@ -11,6 +11,7 @@ import 'package:finanzas_dominio/finanzas_dominio.dart'
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_riverpod/misc.dart' show Override;
+
 import 'dart:typed_data' show Uint8List;
 
 import 'package:flutter_test/flutter_test.dart';
@@ -42,17 +43,14 @@ import 'package:gravity/nucleo/sesion/sesion.dart';
 
 import '../../../app/ayuda_plataforma.dart';
 import '../../../diseno/bici/ayuda_bici.dart' show todosLosEstilos;
-import '../../../revision_calidad/ayuda_calidad.dart'
-    show recolectar;
+import '../../../revision_calidad/ayuda_calidad.dart' show recolectar;
 import '../ayuda_finanzas.dart';
 // ignore: avoid_relative_lib_imports
 import '../../../../../paquetes/finanzas_dominio/test/ayuda_estado_cuenta.dart'
     as dominio;
 
 /// Bytes que pasan la revisión del archivo (el extractor es falso).
-final Uint8List _bytes = Uint8List.fromList(
-  latin1.encode('%PDF-1.4\n%%EOF\n'),
-);
+final Uint8List _bytes = Uint8List.fromList(latin1.encode('%PDF-1.4\n%%EOF\n'));
 
 /// Un extractor falso: entrega [documento], lanza [error] o espera [espera].
 class _Extractor implements ExtractorDeTextoPdf {
@@ -75,9 +73,8 @@ class _Extractor implements ExtractorDeTextoPdf {
   }
 }
 
-DocumentoDeTexto _ficticio({
-  Map<String, int> importes = const {},
-}) => dominio.armarEstadoFicticio(importes: importes);
+DocumentoDeTexto _ficticio({Map<String, int> importes = const {}}) =>
+    dominio.armarEstadoFicticio(importes: importes);
 
 final _sobregiro = {'rest': 2107000, 'util': 3005000, 'disp': -5000};
 
@@ -105,9 +102,7 @@ Future<RepositorioFinanzasEnMemoria> _montar(
     extras: <Override>[
       repositorioFinanzasProvider.overrideWithValue(repo),
       if (extractor != null) extractorPdfProvider.overrideWithValue(extractor),
-      selectorDePdfProvider.overrideWithValue(
-        selector ?? () async => _bytes,
-      ),
+      selectorDePdfProvider.overrideWithValue(selector ?? () async => _bytes),
     ],
   );
   // Una ventana alta: las listas perezosas arman todo y todo se alcanza.
@@ -127,12 +122,13 @@ Future<void> _ir(WidgetTester tester, String ruta) async {
   await tester.pumpAndSettle();
 }
 
-String _ubicacion(WidgetTester tester) => _contenedor(tester)
-    .read(routerProvider)
-    .routeInformationProvider
-    .value
-    .uri
-    .path;
+String _ubicacion(WidgetTester tester) =>
+    _contenedor(tester)
+        .read(routerProvider)
+        .routeInformationProvider
+        .value
+        .uri
+        .path;
 
 /// Abre la pantalla y elige el PDF.
 Future<void> _abrirYElegir(WidgetTester tester) async {
@@ -151,20 +147,23 @@ bool _habilitado(WidgetTester tester, String clave) =>
 
 void main() {
   group('entrada y ruta: solo laptop (EC1)', () {
-    testWidgets('en la laptop, Importar ofrece el botón y lleva a la pantalla',
-        (tester) async {
-      await _montar(tester, extractor: _Extractor(documento: _ficticio()));
-      await _ir(tester, SeccionFinanzas.importar.ruta);
-      expect(_clave('importar-estado-cuenta-pdf'), findsOneWidget);
-      await tester.tap(_clave('importar-estado-cuenta-pdf'));
-      await tester.pumpAndSettle();
-      expect(_ubicacion(tester), rutaImportarEstadoCuentaPdf);
-      expect(_clave('pdf-elegir'), findsOneWidget);
-    });
+    testWidgets(
+      'en la laptop, Importar ofrece el botón y lleva a la pantalla',
+      (tester) async {
+        await _montar(tester, extractor: _Extractor(documento: _ficticio()));
+        await _ir(tester, SeccionFinanzas.importar.ruta);
+        expect(_clave('importar-estado-cuenta-pdf'), findsOneWidget);
+        await tester.tap(_clave('importar-estado-cuenta-pdf'));
+        await tester.pumpAndSettle();
+        expect(_ubicacion(tester), rutaImportarEstadoCuentaPdf);
+        expect(_clave('pdf-elegir'), findsOneWidget);
+      },
+    );
 
     for (final d in [TipoDispositivo.telefono, TipoDispositivo.tablet]) {
-      testWidgets('en ${d.name} la ruta regresa al inicio de Finanzas',
-          (tester) async {
+      testWidgets('en ${d.name} la ruta regresa al inicio de Finanzas', (
+        tester,
+      ) async {
         await _montar(tester, dispositivo: d);
         await _ir(tester, rutaImportarEstadoCuentaPdf);
         // La ruta no existe fuera de la laptop: nunca se queda en ella (la
@@ -195,8 +194,9 @@ void main() {
       }
     });
 
-    testWidgets('la cuenta maestra solo consulta: no guarda estados',
-        (tester) async {
+    testWidgets('la cuenta maestra solo consulta: no guarda estados', (
+      tester,
+    ) async {
       await _montar(
         tester,
         sesion: sesionDe(Rol.coadministrador, maestra: true),
@@ -265,8 +265,9 @@ void main() {
       );
     });
 
-    testWidgets('reimportar el mismo PDF dice que ya estaba y no duplica',
-        (tester) async {
+    testWidgets('reimportar el mismo PDF dice que ya estaba y no duplica', (
+      tester,
+    ) async {
       final repo = await _montar(
         tester,
         extractor: _Extractor(documento: _ficticio()),
@@ -286,8 +287,9 @@ void main() {
       );
     });
 
-    testWidgets('los cargos del banco piden la casilla y una confirmación',
-        (tester) async {
+    testWidgets('los cargos del banco piden la casilla y una confirmación', (
+      tester,
+    ) async {
       final repo = await _montar(
         tester,
         extractor: _Extractor(documento: _ficticio()),
@@ -323,8 +325,7 @@ void main() {
       expect(repo.datos.movimientos.length, antes + 3);
     });
 
-    testWidgets('Descartar no guarda nada y regresa al inicio',
-        (tester) async {
+    testWidgets('Descartar no guarda nada y regresa al inicio', (tester) async {
       final repo = await _montar(
         tester,
         extractor: _Extractor(documento: _ficticio()),
@@ -337,8 +338,9 @@ void main() {
       expect(repo.datos.estadosDeCuenta.length, antes);
     });
 
-    testWidgets('los montos abren ocultos: sin cifras hasta que se piden',
-        (tester) async {
+    testWidgets('los montos abren ocultos: sin cifras hasta que se piden', (
+      tester,
+    ) async {
       await _montar(
         tester,
         extractor: _Extractor(documento: _ficticio()),
@@ -349,17 +351,19 @@ void main() {
       expect(find.text('••••'), findsWidgets);
     });
 
-    testWidgets('el límite disponible negativo se ve con su signo (sobregiro)',
-        (tester) async {
-      await _montar(
-        tester,
-        extractor: _Extractor(documento: _ficticio(importes: _sobregiro)),
-      );
-      await _abrirYElegir(tester);
-      expect(find.text(r'-$50.00'), findsWidgets);
-      expect(find.textContaining('Sobregiro'), findsWidgets);
-      expect(_clave('pdf-aviso-sobregiro'), findsOneWidget);
-    });
+    testWidgets(
+      'el límite disponible negativo se ve con su signo (sobregiro)',
+      (tester) async {
+        await _montar(
+          tester,
+          extractor: _Extractor(documento: _ficticio(importes: _sobregiro)),
+        );
+        await _abrirYElegir(tester);
+        expect(find.text(r'-$50.00'), findsWidgets);
+        expect(find.textContaining('Sobregiro'), findsWidgets);
+        expect(_clave('pdf-aviso-sobregiro'), findsOneWidget);
+      },
+    );
   });
 
   group('cuando no se puede leer o no cuadra', () {
@@ -370,10 +374,7 @@ void main() {
       expect(find.textContaining('Estado de cuenta · '), findsOneWidget);
       for (final k in ['ec-saldo', 'ec-minimo', 'ec-sin-intereses']) {
         final texto = tester.widget<EditableText>(
-          find.descendant(
-            of: _clave(k),
-            matching: find.byType(EditableText),
-          ),
+          find.descendant(of: _clave(k), matching: find.byType(EditableText)),
         );
         expect(texto.controller.text, isEmpty, reason: 'debe salir en blanco');
       }
@@ -457,8 +458,9 @@ void main() {
       await capturaEnBlanco(tester);
     });
 
-    testWidgets('un PDF con contraseña se rechaza con mensaje en español',
-        (tester) async {
+    testWidgets('un PDF con contraseña se rechaza con mensaje en español', (
+      tester,
+    ) async {
       await _montar(
         tester,
         extractor: _Extractor(
@@ -471,8 +473,9 @@ void main() {
       expect(_clave('pdf-guardar'), findsNothing);
     });
 
-    testWidgets('un archivo demasiado grande se explica al elegirlo',
-        (tester) async {
+    testWidgets('un archivo demasiado grande se explica al elegirlo', (
+      tester,
+    ) async {
       await _montar(
         tester,
         selector: () async =>
@@ -493,10 +496,14 @@ void main() {
   });
 
   group('cargando y cancelar (EC18)', () {
-    testWidgets('mientras lee muestra «Leyendo» y Cancelar vuelve al inicio',
-        (tester) async {
+    testWidgets('mientras lee muestra «Leyendo» y Cancelar vuelve al inicio', (
+      tester,
+    ) async {
       final espera = Completer<void>();
-      final extractor = _Extractor(documento: _ficticio(), espera: espera.future);
+      final extractor = _Extractor(
+        documento: _ficticio(),
+        espera: espera.future,
+      );
       await _montar(tester, extractor: extractor);
       await _ir(tester, rutaImportarEstadoCuentaPdf);
       await tester.tap(_clave('pdf-elegir'));
@@ -516,8 +523,9 @@ void main() {
   });
 
   group('letra grande (EC23)', () {
-    testWidgets('a 200 % en 900 dp no se desborda y Guardar sigue a la vista',
-        (tester) async {
+    testWidgets('a 200 % en 900 dp no se desborda y Guardar sigue a la vista', (
+      tester,
+    ) async {
       await _montar(
         tester,
         extractor: _Extractor(documento: _ficticio(importes: _sobregiro)),
@@ -610,9 +618,8 @@ void main() {
         botones: const ['pdf-capturar-a-mano', 'pdf-otro'],
       ),
       'error con contraseña': _EstadoDePantalla(
-        extractor: () => _Extractor(
-          error: const ErrorLecturaPdf(CodigosPdf.conContrasena),
-        ),
+        extractor: () =>
+            _Extractor(error: const ErrorLecturaPdf(CodigosPdf.conContrasena)),
         botones: const ['pdf-otro'],
       ),
       'con archivo adjunto': _EstadoDePantalla(
@@ -636,22 +643,25 @@ void main() {
         for (final e in estados.entries) {
           testWidgets('${estilo.id} ${brillo.name} · ${e.key}', (tester) async {
             final handle = tester.ensureSemantics();
+            // Se monta ancho (la pantalla de inicio de la app no es de este
+            // lector) y se reduce a 360 dp ya en la pantalla del PDF.
+            await _montar(tester, extractor: e.value.extractor(), escala: 2.0);
+            await estilizar(tester, estilo, brillo);
+            await _ir(tester, rutaImportarEstadoCuentaPdf);
+            tester.view.physicalSize = const Size(360, 800);
+            await tester.pump();
             final recolector = await recolectar(() async {
-              await _montar(
-                tester,
-                extractor: e.value.extractor(),
-                escala: 2.0,
-                tamano: const Size(360, 800),
-              );
-              await estilizar(tester, estilo, brillo);
-              await _ir(tester, rutaImportarEstadoCuentaPdf);
-              if (e.value.leyendo) {
-                await tester.tap(_clave('pdf-elegir'));
+              await tester.pump(const Duration(milliseconds: 400));
+              if (e.value.leyendo || e.value.elegir) {
+                await tester.ensureVisible(_clave('pdf-elegir'));
                 await tester.pump();
-                await tester.pump();
-              } else if (e.value.elegir) {
                 await tester.tap(_clave('pdf-elegir'));
-                await tester.pumpAndSettle();
+                if (e.value.leyendo) {
+                  await tester.pump();
+                  await tester.pump();
+                } else {
+                  await tester.pumpAndSettle();
+                }
               }
             });
             expect(
@@ -673,8 +683,14 @@ void main() {
               expect(r.right, lessThanOrEqualTo(360), reason: '$k a 360 dp');
             }
             await expectLater(tester, meetsGuideline(textContrastGuideline));
-            await expectLater(tester, meetsGuideline(androidTapTargetGuideline));
-            await expectLater(tester, meetsGuideline(labeledTapTargetGuideline));
+            await expectLater(
+              tester,
+              meetsGuideline(androidTapTargetGuideline),
+            );
+            await expectLater(
+              tester,
+              meetsGuideline(labeledTapTargetGuideline),
+            );
             handle.dispose();
           });
         }
