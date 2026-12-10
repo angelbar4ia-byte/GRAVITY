@@ -17,6 +17,7 @@ library;
 import 'package:alimentacion_dominio/alimentacion_dominio.dart' as dom;
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 
 import '../../../app/pantallas/marco_pantalla.dart';
 import '../../../diseno/diseno.dart';
@@ -32,14 +33,28 @@ class PantallaPresupuesto extends ConsumerWidget {
   const PantallaPresupuesto({super.key});
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) => TemaModulo(
-    modulo: Modulo.alimentacion,
-    child: MarcoPantalla(
-      titulo: 'Presupuesto de comida',
-      rutaAnterior: Rutas.alimentacion,
-      cuerpo: const _Cuerpo(),
-    ),
-  );
+  Widget build(BuildContext context, WidgetRef ref) {
+    final servicio = ref.watch(servicioPresupuestoSimpleProvider);
+    return TemaModulo(
+      modulo: Modulo.alimentacion,
+      child: MarcoPantalla(
+        titulo: 'Presupuesto de comida',
+        rutaAnterior: Rutas.alimentacion,
+        acciones: [
+          // Precios de lo ya comprado, por producto (sección 18).
+          if (servicio.puedeVer && servicio.disponible)
+            IconButton(
+              key: const ValueKey('abrir-precios'),
+              icon: const Icon(Icons.price_change_outlined),
+              tooltip: 'Precios de lo que compras',
+              onPressed: () =>
+                  context.go('${Rutas.alimentacion}/presupuesto/precios'),
+            ),
+        ],
+        cuerpo: const _Cuerpo(),
+      ),
+    );
+  }
 }
 
 class _Cuerpo extends ConsumerWidget {

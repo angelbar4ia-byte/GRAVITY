@@ -20,6 +20,7 @@ Si no hay receta, se puede llevar un **presupuesto de alimentación simple**:
 **No entra (queda como está):**
 - La **lista por ingrediente** que sale del menú (`ali_compras`, por cuenta y pasillo) sigue su camino. Esta lista es **otra**: sin catálogo de ingredientes, sin menú, sin receta, sin despensa.
 - Los **precios base supuestos** y el **historial de precios** del catálogo (Fase 7) no se tocan; la lista simple no los usa ni los alimenta.
+  > **REEMPLAZADO por orden del dueño (11/dic/2026), sección 18:** los **precios base supuestos** y el historial por **ingrediente** del catálogo (Fase 7) siguen sin tocarse, pero lo que se compra en la lista simple **sí** deja su precio en un historial comparable **por producto**. Esa historia vive aparte (se calcula de la propia lista) y no se mezcla con el de Fase 7.
 - Nada de Papá: la lista es **del hogar**. Las compras de Papá siguen su flujo con el albacea (D19, D28) y quedan ocultas mientras el interruptor esté apagado.
 - Sin IA, sin bocinas con dinero, sin red para consultar precios, sin lector de código en esta tanda.
 
@@ -404,3 +405,42 @@ Nada corrió contra un Supabase real (solo el servidor HTTP simulado, con las re
 ### 17.7 Pregunta pendiente para el dueño (de backend)
 
 ¿La pareja puede **cambiar** un libro que ya eligió el dueño, o solo elegirlo cuando está vacío? Hoy puede cambiarlo (la app lo permite porque el servidor lo permite); si debe ser solo-si-está-vacío es un cambio de una línea en `ali_fijar_libro_casa` y la app tendría que mostrar el libro como solo lectura para la pareja cuando ya hay uno guardado.
+
+## 18. El presupuesto siempre a la vista y el precio de lo comprado queda para comparar (agente alimentacion, 11/dic/2026)
+
+> Queja del dueño (11/dic/2026), con la app nueva y las migraciones aplicadas hasta la `20261173`/`74`: (1) no veía el presupuesto de comida ni cómo crear la lista de compras; (2) quiere que el precio de lo que compra en la lista simple **quede para comparar después**. **Sin migración, sin paquetes y sin permisos nuevos.** Reemplaza lo que decían la sección 1 («no alimenta el historial») y la sección 2 («si no hay menú, la tarjeta y la lista son la pantalla») donde el código no lo cumplía.
+
+### 18.1 Por qué no se veía (causa)
+
+`PantallaMenuSemana` solo pintaba `TarjetaPresupuestoComida` como encabezado del cuerpo del menú. Si la cuenta no tenía ningún menú, se mostraba solo «No tienes menús para ver»; y con sesión real, si los platillos o el menú **cargaban** o **fallaban**, el estado de carga o de error ocupaba toda la pantalla. En esos tres casos el presupuesto desaparecía, contra la decisión de que sirva **sin recetas ni menús**. Las pruebas montaban la tarjeta sola, por eso no lo detectaron.
+
+### 18.2 Cómo se llega ahora (teléfono, tablet y laptop; mismo código)
+
+- **Raíz de Alimentación (`/alimentacion`):** la tarjeta «Presupuesto de comida» sale **siempre** arriba para quien puede verla, también con el menú cargando, con error de menú o platillos, o sin ningún menú (el vacío del menú pasa a renglón secundario: «Sin menú todavía. El presupuesto de comida funciona sin menú ni recetas.»).
+- **Tarjeta:** «Abrir la lista» (a `/alimentacion/presupuesto`), **«Agregar a la lista»** (abre la hoja de nombre, cantidad y precio opcional, sin pasar por la lista; solo para quien puede agregar) y «Fijar monto» (si no hay monto y se puede fijar).
+- **Barra de la raíz:** icono «Presupuesto de comida» (canasta) a un toque, junto a los de menú; no sale a quien no ve el presupuesto.
+- **Pantalla del presupuesto:** «Agregar a la lista» sigue abajo; tocar un renglón pendiente abre «Marcar comprado» con el **precio y la cantidad reales del ticket**; «Deshacer» a la vista. Nueva acción en la barra: **«Precios de lo que compras»**.
+- **Quién lo ve (sin cambios, sección 5):** dueño y pareja con cifras y agregan; cuenta maestra con cifras y solo lectura (sin «Agregar a la lista»); familiar solo con Papá conectado (D32), solo el indicador «Cabe / Ya casi / Se pasó» y puede agregar; cuidadora, tablet de la casa y familiar con Papá desconectado: ni tarjeta, ni icono, ni ruta (la pantalla dice «Esta lista no está disponible para tu cuenta»).
+
+### 18.3 Historial de precios por producto (decisión)
+
+- **Forma elegida (la más simple y segura):** **no se guarda una segunda copia.** El historial se **calcula** de los renglones **comprados con precio** de `ali_lista_simple`, que ya existen en el servidor con su RLS de la sección 5. Quien ve la lista ve el historial; nadie ve más de lo que ya veía; ningún precio sale de la app ni llega a la voz o a la IA (D3, D6). Regresar una compra a pendiente o corregir su precio **corrige el historial solo** (no hay copia que se desfase). Corresponde a «solo-agregar» en espíritu: nada se reescribe, solo se lee.
+- **Por qué no usar `ali_precios_historial` (Fase 7):** esa tabla exige un `ingrediente_id` del catálogo (llave foránea) y una compra del menú; la lista simple no tiene catálogo. Forzarlo obligaría a inventar ingredientes o a una migración con riesgo de mezclar dos listas y de contar doble. **Queda sin tocar.**
+- **Agrupar:** por **nombre normalizado** (`claveDeNombre`: sin mayúsculas, acentos ni espacios de sobra). «Leche», «leche » y «LÉCHE» son el mismo producto. No se agrupan sinónimos («jitomate» y «tomate rojo») ni se adivina la unidad.
+- **Qué se guarda por compra:** fecha (`comprado_en`), precio **unitario** tal como se escribió, cantidad y quién compró. **Tienda/comercio: no existe** en la lista simple, por lo que no se muestra ni se inventa (pregunta 18-A).
+- **Dominio:** `historialPorProducto(items)` → `HistorialProducto` (`ultimoCentavos`, `anterior`, `cambioCentavos`, `minimoCentavos`, `maximoCentavos`, `promedioCentavos` con R1, compras de la más reciente a la más antigua). Ignora pendientes y renglones sin precio.
+- **App:** `ServicioPresupuestoSimple.historialDeProductos()` (exige `puedeVerLista`); `historialProductosProvider`; pantalla `PantallaPreciosProductos` en `/alimentacion/presupuesto/precios` («Precios de lo que compras»): por producto, «Última: $X · Subió/Bajó $Y» y, al abrirlo, más barato, promedio, más caro y cada compra con fecha. Con los montos ocultos no sale una cifra. La pantalla avisa que el precio es por unidad escrita y que la lista no guarda unidad ni tienda.
+- **Límites que se dicen:** compara el precio unitario capturado; si el mismo nombre se compró «por kilo» y «por pieza», la comparación es del usuario. No hay alerta de alza ni gráfica en esta tanda.
+
+### 18.4 Pruebas
+
+`paquetes/alimentacion_dominio/test/historial_producto_test.dart` (agrupa por nombre normalizado; ignora pendientes y sin precio; último, cambio, mínimo, máximo y promedio R1; orden; regresar a pendiente lo saca). `app/test/modulos/alimentacion/presupuesto_entrada_test.dart`: sin menú (dueño, pareja, maestra, familiar con Papá; cuidadora, Casa y familiar sin Papá no ven nada), menú que falla o que carga, agregar desde la tarjeta, comprar con precio real y verlo en «Precios», comparación, montos ocultos, acceso por rol a los precios y 360 dp con letra 2.0 en los cuatro estilos, de día y de noche.
+
+### 18.5 Qué no se verificó
+
+Nada se probó en aparato (teléfono, tablet o laptop) ni contra un Supabase real. El enrutado (`context.go` a `presupuesto` y `presupuesto/precios`) no tiene prueba con `GoRouter` real; sí la tienen las pantallas y la visibilidad por rol. La causa en el teléfono del dueño se **dedujo del código**; si ve algo distinto (por ejemplo, una versión instalada anterior a esta tanda), hay que confirmar con la app nueva.
+
+### 18.6 Preguntas para el dueño
+
+- **18-A. Tienda o comercio:** ¿quieres guardar **dónde** compraste cada producto? Hoy la lista no lo guarda. Hacerlo es una migración pequeña (columna opcional `comercio` de hasta 60 caracteres en `ali_lista_simple`, con la misma RLS, y un campo opcional en «Marcar comprado»); la propongo para la siguiente tanda **solo si la pides**, porque el precio por comercio es lo que más sirve para comparar.
+- **18-B. Unidad:** ¿agregamos una unidad opcional (kg, pieza, litro) para comparar «por kilo»? Mismo costo que 18-A.

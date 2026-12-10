@@ -271,6 +271,16 @@ class ServicioPresupuestoSimple {
     return lunes.isBefore(semanaDeHoy) ? semanaDeHoy : lunes;
   }
 
+  /// Historial de precios **por producto** de la lista simple (orden del dueño,
+  /// 11/dic/2026; especificación, sección 18): cada producto comprado con
+  /// precio, agrupado por nombre normalizado, con fecha y precio unitario. Se
+  /// calcula de los renglones que esta cuenta ya puede leer; no se guarda aparte
+  /// ni sale de la app. Lo ve quien ve la lista (con o sin cifras de monto).
+  Future<List<dom.HistorialProducto>> historialDeProductos() async {
+    _exigir(permisos.puedeVerLista);
+    return dom.historialPorProducto(await _repo.items());
+  }
+
   /// Los montos que esta cuenta puede ver: el del hogar y, según la cuenta, el
   /// propio (dueño y pareja) o los de las personas que tienen uno (cuenta
   /// maestra, solo lectura). El familiar solo ve el indicador del hogar.

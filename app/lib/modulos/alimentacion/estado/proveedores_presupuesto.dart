@@ -103,6 +103,13 @@ final vistaPresupuestoProvider = FutureProvider.autoDispose
       return ref.watch(servicioPresupuestoSimpleProvider).vista(semana);
     });
 
+/// Historial de precios por producto de la lista simple (sección 18).
+final historialProductosProvider =
+    FutureProvider.autoDispose<List<dom.HistorialProducto>>((ref) {
+      ref.watch(versionPresupuestoProvider);
+      return ref.watch(servicioPresupuestoSimpleProvider).historialDeProductos();
+    });
+
 /// La vista de una semana del monto de **una persona** (solo lo que ella agregó
 /// y su propio monto). Misma vida que [vistaPresupuestoProvider].
 final vistaPresupuestoDePersonaProvider = FutureProvider.autoDispose

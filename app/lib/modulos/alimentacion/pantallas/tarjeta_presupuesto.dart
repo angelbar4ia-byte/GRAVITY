@@ -150,6 +150,17 @@ class _Contenido extends ConsumerWidget {
             onPressed: alAbrir,
             child: const Text('Abrir la lista'),
           ),
+          // Agregar un producto (nombre, cantidad, precio opcional) sin pasar
+          // por la lista: quien puede agregar lo hace desde la raíz.
+          if (servicio.puedeAgregar) ...[
+            SizedBox(height: e),
+            OutlinedButton.icon(
+              key: const ValueKey('tarjeta-agregar'),
+              onPressed: () => mostrarHojaProducto(context, vista),
+              icon: const Icon(Icons.add),
+              label: const Text('Agregar a la lista'),
+            ),
+          ],
           if (sinMonto && servicio.puedeFijarMonto) ...[
             SizedBox(height: e),
             OutlinedButton(
