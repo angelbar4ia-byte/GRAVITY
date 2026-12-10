@@ -10,6 +10,7 @@ import 'package:gravity/app/sesion_efectiva.dart';
 import 'package:gravity/diseno/diseno.dart';
 import 'package:gravity/modulos/alimentacion/estado/proveedores.dart'
     show alimentacionSinServidorProvider;
+import 'package:gravity/modulos/alimentacion/datos/libro_casa.dart';
 import 'package:gravity/modulos/alimentacion/datos/presupuesto_simple.dart';
 import 'package:gravity/modulos/alimentacion/estado/proveedores_presupuesto.dart';
 import 'package:gravity/modulos/alimentacion/pantallas/menu.dart';
@@ -866,6 +867,362 @@ void main() {
       await tester.tap(find.byKey(const ValueKey('fijar-monto')));
       await tester.pumpAndSettle();
       revisar('hoja del monto');
+    });
+  });
+
+  group('monto por persona y umbral «Ya casi» en la pantalla', () {
+    /// Hogar $1,500.00 y monto propio de Ana de $500.00; Ana agregó leche
+    /// (\$57.00) y Luis jitomate (\$24.00).
+    Future<EntornoPresupuesto> conMontos() async {
+      final e = EntornoPresupuesto();
+      final ana = e.servicio();
+      await ana.fijarMonto(lunes7, 150000);
+      await ana.fijarMonto(lunes7, 50000, personaId: personaAna);
+      await ana.agregar(
+        nombre: 'Leche',
+        cantidadMilesimas: 2000,
+        precioUnitarioCentavos: 2850,
+      );
+      final luis = e.servicio(rol: Rol.coadministrador, persona: personaLuis);
+      await luis.agregar(
+        nombre: 'Jitomate',
+        cantidadMilesimas: 1000,
+        precioUnitarioCentavos: 2400,
+      );
+      return e;
+    }
+
+    testWidgets('el dueño elige entre «Del hogar» y «Mío»: el monto propio '
+        'solo resta lo que agregó él', (tester) async {
+      final e = await conMontos();
+      await _montar(tester, const PantallaPresupuesto(), e);
+      expect(find.byKey(const ValueKey('ambito-hogar')), findsOneWidget);
+      expect(find.byKey(const ValueKey('ambito-$personaAna')), findsOneWidget);
+      expect(
+        find.text('Quedan \$1,419.00 de \$1,500.00 esta semana'),
+        findsOneWidget,
+      );
+      await tester.tap(find.byKey(const ValueKey('ambito-$personaAna')));
+      await tester.pumpAndSettle();
+      expect(find.text('Mi monto'), findsOneWidget);
+      expect(find.byKey(const ValueKey('nota-monto-persona')), findsOneWidget);
+      expect(
+        find.text('Quedan \$443.00 de \$500.00 esta semana'),
+        findsOneWidget,
+      );
+      // Lo de Luis no aparece en la vista propia, ni el cierre del hogar.
+      expect(find.text('Leche'), findsWidgets);
+      expect(find.text('Jitomate'), findsNothing);
+      expect(find.byKey(const ValueKey('cierre-compra')), findsNothing);
+      // Y se vuelve al hogar.
+      await tester.tap(find.byKey(const ValueKey('ambito-hogar')));
+      await tester.pumpAndSettle();
+      expect(find.text('Jitomate'), findsWidgets);
+    });
+
+    testWidgets('fijar el monto propio con su umbral: queda aparte del del '
+        'hogar', (tester) async {
+      final e = EntornoPresupuesto();
+      await e.servicio().fijarMonto(lunes7, 150000);
+      await _montar(tester, const PantallaPresupuesto(), e);
+      await tester.tap(find.byKey(const ValueKey('ambito-$personaAna')));
+      await tester.pumpAndSettle();
+      expect(find.text('Sin monto todavía'), findsOneWidget);
+      await tester.tap(find.byKey(const ValueKey('fijar-monto')));
+      await tester.pumpAndSettle();
+      expect(find.text('Mi monto semanal de comida'), findsOneWidget);
+      await _escribir(tester, 'campo-monto', '500');
+      await _escribir(tester, 'campo-umbral', '20');
+      await tester.tap(find.byKey(const ValueKey('guardar-monto')));
+      await tester.pumpAndSettle();
+      final propios = await e.repo.montos(personaId: personaAna);
+      expect(propios.single.centavos, 50000);
+      expect(propios.single.umbralCercaPuntosBase, 2000);
+      final hogar = await e.repo.montos();
+      expect(hogar.single.centavos, 150000);
+      expect(hogar.single.umbralCercaPuntosBase, 1000);
+      expect(find.textContaining('queda el 20 %'), findsOneWidget);
+      // Quitarlo no toca el del hogar.
+      await tester.tap(find.byKey(const ValueKey('fijar-monto')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('quitar-monto')));
+      await tester.pumpAndSettle();
+      expect(await e.repo.montos(personaId: personaAna), isEmpty);
+      expect((await e.repo.montos()).single.centavos, 150000);
+    });
+
+    testWidgets('el umbral del hogar se edita (10 % por omisión) y vale en el '
+        'indicador', (tester) async {
+      final e = EntornoPresupuesto();
+      final s = e.servicio();
+      await s.fijarMonto(lunes7, 10000);
+      await s.agregar(
+        nombre: 'Despensa',
+        cantidadMilesimas: 1000,
+        precioUnitarioCentavos: 8500,
+      );
+      await _montar(tester, const PantallaPresupuesto(), e);
+      expect(find.text('Cabe'), findsOneWidget);
+      expect(find.textContaining('queda el 10 %'), findsOneWidget);
+      await tester.tap(find.byKey(const ValueKey('fijar-monto')));
+      await tester.pumpAndSettle();
+      final campo = tester.widget<TextField>(
+        find.byKey(const ValueKey('campo-umbral')),
+      );
+      expect(campo.controller!.text, '10');
+      // Un valor fuera de 0 a 50 % se explica y no guarda nada.
+      await _escribir(tester, 'campo-umbral', '80');
+      await tester.tap(find.byKey(const ValueKey('guardar-monto')));
+      await tester.pumpAndSettle();
+      expect(find.textContaining('0 % a 50 %'), findsOneWidget);
+      expect((await e.repo.montos()).single.umbralCercaPuntosBase, 1000);
+      await _escribir(tester, 'campo-umbral', '20');
+      await tester.tap(find.byKey(const ValueKey('guardar-monto')));
+      await tester.pumpAndSettle();
+      expect(find.text('Ya casi'), findsOneWidget);
+      expect(find.text('Cabe'), findsNothing);
+      expect(find.textContaining('queda el 20 %'), findsOneWidget);
+    });
+
+    testWidgets('la cuenta maestra lee el monto de cada persona, sin poder '
+        'fijarlo', (tester) async {
+      final e = await conMontos();
+      await _montar(
+        tester,
+        const PantallaPresupuesto(),
+        e,
+        rol: Rol.coadministrador,
+        maestra: true,
+        persona: 'persona-mae',
+      );
+      expect(find.byKey(const ValueKey('ambito-hogar')), findsOneWidget);
+      expect(find.text('Ana'), findsOneWidget);
+      expect(find.byKey(const ValueKey('fijar-monto')), findsNothing);
+      await tester.tap(find.byKey(const ValueKey('ambito-$personaAna')));
+      await tester.pumpAndSettle();
+      expect(find.text('Monto de Ana'), findsOneWidget);
+      expect(
+        find.text('Quedan \$443.00 de \$500.00 esta semana'),
+        findsOneWidget,
+      );
+      expect(find.byKey(const ValueKey('fijar-monto')), findsNothing);
+      expect(find.byKey(const ValueKey('agregar-producto')), findsNothing);
+    });
+
+    testWidgets('el familiar con Papá conectado solo ve el indicador: sin '
+        'selector, sin cifras, sin monto de personas', (tester) async {
+      final e = await conMontos();
+      await _montar(
+        tester,
+        const PantallaPresupuesto(),
+        e,
+        rol: Rol.familiar,
+        papa: true,
+        persona: personaLuis,
+      );
+      expect(find.text('Cabe'), findsOneWidget);
+      expect(find.textContaining('Quedan'), findsNothing);
+      expect(find.byKey(const ValueKey('ambito-hogar')), findsNothing);
+      expect(find.byKey(const ValueKey('ambito-$personaAna')), findsNothing);
+      expect(find.byKey(const ValueKey('fijar-monto')), findsNothing);
+      expect(find.textContaining('queda el'), findsNothing);
+      expect(find.byKey(const ValueKey('campo-umbral')), findsNothing);
+    });
+
+    testWidgets('Casa/tablet y cuidadora no tienen la pantalla', (tester) async {
+      final e = await conMontos();
+      for (final rol in [Rol.casa, Rol.cuidador]) {
+        await _montar(
+          tester,
+          const PantallaPresupuesto(),
+          e,
+          rol: rol,
+          persona: personaLuis,
+        );
+        expect(find.byKey(const ValueKey('ambito-hogar')), findsNothing);
+        expect(find.byKey(const ValueKey('fijar-monto')), findsNothing);
+        expect(find.textContaining('Quedan'), findsNothing);
+      }
+    });
+
+    testWidgets('objetivos de 48 dp o más en el selector de monto',
+        (tester) async {
+      final e = await conMontos();
+      await _montar(tester, const PantallaPresupuesto(), e);
+      for (final chip in find.byType(ChoiceChip).evaluate()) {
+        final r = tester.getSize(find.byElementPredicate((x) => x == chip));
+        expect(r.height, greaterThanOrEqualTo(47.9));
+      }
+      expect(find.byType(ChoiceChip), findsNWidgets(2));
+    });
+  });
+
+  group('libro de la casa en el cierre de la compra', () {
+    Future<EntornoPresupuesto> conCompra({
+      LibroCasaAlimentacion? libro,
+      List<LibroCasaAlimentacion>? compartidos,
+    }) async {
+      final e = EntornoPresupuesto(libro: libro, compartidos: compartidos);
+      final ids = await e.sembrar(e.servicio());
+      await e.servicio().marcarComprado(ids['Leche']!);
+      return e;
+    }
+
+    Future<void> abrirCierre(WidgetTester tester) async {
+      await _ver(tester, 'registrar-en-finanzas');
+      await tester.tap(find.byKey(const ValueKey('registrar-en-finanzas')));
+      await tester.pumpAndSettle();
+    }
+
+    testWidgets('con un único libro compartido se usa solo y queda guardado',
+        (tester) async {
+      final e = await conCompra(compartidos: const [libroGastosCasa]);
+      await _montar(tester, const PantallaPresupuesto(), e);
+      await abrirCierre(tester);
+      expect(find.byKey(const ValueKey('libro-de-la-casa')), findsNothing);
+      expect(find.byKey(const ValueKey('nota-libro-unico')), findsOneWidget);
+      expect(find.textContaining('«Gastos de la casa»'), findsWidgets);
+      await tester.tap(find.byKey(const ValueKey('confirmar-registro')));
+      await tester.pumpAndSettle();
+      expect(e.repo.movimientos, hasLength(1));
+      expect(e.repo.libros.libroElegido!.id, 'libro-casa');
+      expect(find.text('Compra registrada en Finanzas.'), findsOneWidget);
+    });
+
+    testWidgets('con varios libros se pregunta, se registra en el elegido y '
+        'queda guardado', (tester) async {
+      final e = await conCompra(
+        compartidos: const [libroGastosCasa, libroViaje],
+      );
+      await _montar(tester, const PantallaPresupuesto(), e);
+      await abrirCierre(tester);
+      expect(find.byKey(const ValueKey('libro-de-la-casa')), findsOneWidget);
+      // Hasta elegir el libro no se pide la cuenta ni se puede registrar.
+      expect(find.byKey(const ValueKey('cuenta-de-pago')), findsNothing);
+      expect(find.byKey(const ValueKey('confirmar-registro')), findsNothing);
+      await tester.tap(find.byKey(const ValueKey('libro-de-la-casa')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Viaje').last);
+      await tester.pumpAndSettle();
+      expect(find.byKey(const ValueKey('cuenta-de-pago')), findsOneWidget);
+      await tester.tap(find.byKey(const ValueKey('confirmar-registro')));
+      await tester.pumpAndSettle();
+      expect(e.repo.movimientos, hasLength(1));
+      expect(e.repo.libros.libroElegido!.id, 'libro-viaje');
+      expect(e.repo.libros.guardados, 1);
+    });
+
+    testWidgets('con el libro ya guardado no pregunta nada', (tester) async {
+      final e = await conCompra();
+      await _montar(tester, const PantallaPresupuesto(), e);
+      await abrirCierre(tester);
+      expect(find.byKey(const ValueKey('libro-de-la-casa')), findsNothing);
+      expect(find.byKey(const ValueKey('nota-libro-unico')), findsNothing);
+      expect(find.byKey(const ValueKey('confirmar-registro')), findsOneWidget);
+    });
+
+    testWidgets('la pareja, sin libro guardado, ve por qué no puede y no se '
+        'registra nada', (tester) async {
+      final e = await conCompra(compartidos: const [libroGastosCasa]);
+      await _montar(
+        tester,
+        const PantallaPresupuesto(),
+        e,
+        rol: Rol.coadministrador,
+        persona: personaLuis,
+      );
+      await abrirCierre(tester);
+      expect(find.textContaining('Solo el dueño deja guardado'), findsOneWidget);
+      expect(find.byKey(const ValueKey('confirmar-registro')), findsNothing);
+      await tester.tap(find.byKey(const ValueKey('entendido')));
+      await tester.pumpAndSettle();
+      expect(e.repo.movimientos, isEmpty);
+      expect(e.repo.libros.guardados, 0);
+    });
+
+    testWidgets('letra 2.0 a 360 dp en los cuatro estilos, de día y de noche: '
+        'persona, umbral y cierre con varios libros sin desbordes',
+        (tester) async {
+      final estilos = {
+        'Futurista': estiloFuturista,
+        'Glass': estiloGlass,
+        'Bento': estiloBento,
+        'Sport': estiloSport,
+      };
+      for (final entrada in estilos.entries) {
+        for (final brillo in Brightness.values) {
+          final e = EntornoPresupuesto(
+            hoy: momentoNoche,
+            libro: null,
+            compartidos: const [
+              LibroCasaAlimentacion(
+                id: 'libro-casa',
+                nombre: 'Gastos de la casa del barrio con un nombre muy largo',
+              ),
+              libroViaje,
+            ],
+          );
+          final s = e.servicio();
+          final lunes = dom.lunesDe(momentoNoche);
+          await s.fijarMonto(lunes, 150000);
+          await s.fijarMonto(
+            lunes,
+            50000,
+            personaId: personaAna,
+            umbralCercaPuntosBase: 2500,
+          );
+          final id = (await s.agregar(
+            nombre: 'Pechuga de pollo deshuesada y sin piel, de la carnicería',
+            cantidadMilesimas: 1250,
+            precioUnitarioCentavos: 8990,
+          )).id;
+          await s.marcarComprado(id);
+          fijarVentana(tester, const Size(360, 800));
+          fijarEscalaDeLetra(tester, 2.0);
+          final desbordes = await recolectarDesbordes(() async {
+            await montarConEstilo(
+              tester,
+              const PantallaPresupuesto(),
+              estilo: entrada.value,
+              brillo: brillo,
+              overrides: [
+                ..._base(e, Rol.dueno),
+                montosVisiblesProvider.overrideWith(_Visibles.new),
+              ],
+            );
+            await tester.pumpAndSettle();
+            // El selector de monto y la vista propia.
+            await _ver(tester, 'ambito-$personaAna');
+            await tester.tap(find.byKey(const ValueKey('ambito-$personaAna')));
+            await tester.pumpAndSettle();
+            // La hoja del monto con el umbral.
+            await _ver(tester, 'fijar-monto');
+            await tester.tap(find.byKey(const ValueKey('fijar-monto')));
+            await tester.pumpAndSettle();
+            await _escribir(tester, 'campo-umbral', '80');
+            await tester.tap(find.byKey(const ValueKey('guardar-monto')));
+            await tester.pumpAndSettle();
+            await _cerrarHoja(tester);
+            await _ver(tester, 'ambito-hogar');
+            await tester.tap(find.byKey(const ValueKey('ambito-hogar')));
+            await tester.pumpAndSettle();
+            // El cierre con varios libros: elegir y ver la cuenta de pago.
+            await _ver(tester, 'registrar-en-finanzas');
+            await tester.tap(find.byKey(const ValueKey('registrar-en-finanzas')));
+            await tester.pumpAndSettle();
+            await tester.tap(find.byKey(const ValueKey('libro-de-la-casa')));
+            await tester.pumpAndSettle();
+            await tester.tap(find.text('Viaje').last);
+            await tester.pumpAndSettle();
+            await _cerrarHoja(tester);
+          });
+          expect(
+            desbordes,
+            isEmpty,
+            reason: '${entrada.key} $brillo: ${desbordes.join('\n')}',
+          );
+        }
+      }
     });
   });
 }
