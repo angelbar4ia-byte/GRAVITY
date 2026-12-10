@@ -27,7 +27,7 @@ const Map<String, String> licenciasFuentes = {
 /// - `pdfium-binaries`: MIT; quien compila y publica los binarios de PDFium
 ///   que el paquete descarga al compilar la app.
 ///
-/// Falta (ver `docs/specs/fase-8-finanzas-importar-estado-cuenta.md`, 16.9):
+/// Falta (ver `docs/specs/fase-8-finanzas-importar-estado-cuenta.md`, 16.10):
 /// los avisos de las bibliotecas de terceros que van dentro de ese binario
 /// exacto (`chromium/8125`), que solo vienen en el archivo que se descarga al
 /// compilar y no en ningún paquete del repositorio.

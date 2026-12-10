@@ -583,7 +583,7 @@ La revisión de calidad (`docs/revisiones/fase-8-finanzas-alimentacion-pdf.md`, 
 **Qué no se verificó:** ningún PDF real de un banco (ni se compartió ninguno con el repositorio); ni la tasa real de falsos rechazos (solo la estimada por la probabilidad de los bytes aleatorios y por una prueba con bytes pseudoaleatorios de generador fijo); ni la memoria ni el tiempo de PDFium con un PDF muy denso o hostil; ni Windows (la etiqueta `pdfium` solo corrió en Linux x64).
 
 
-### 16.9 Avisos de licencia de PDFium y de pdfrx (hallazgo M-3, 11/dic/2026)
+### 16.10 Avisos de licencia de PDFium y de pdfrx (hallazgo M-3, 11/dic/2026)
 
 Hecho (agente diseno): la pantalla de licencias de la app (`LicensePage`, alimentada por `LicenseRegistry`) ahora muestra, además de las cinco fuentes (SIL OFL 1.1), estos avisos con **texto real, sin modificar**, guardados en `app/assets/licencias/` y declarados en `app/pubspec.yaml`; el registro está en `app/lib/diseno/licencias.dart` (`licenciasNativas`):
 
