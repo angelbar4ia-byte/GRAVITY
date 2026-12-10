@@ -79,9 +79,11 @@ final semanaPresupuestoProvider = StateProvider<DateTime>(
 final versionPresupuestoProvider = StateProvider<int>((_) => 0);
 
 /// La vista de una semana (lunes). La tarjeta pide la de hoy; la pantalla, la
-/// que se está mirando.
-final vistaPresupuestoProvider =
-    FutureProvider.family<VistaPresupuesto, DateTime>((ref, semana) {
+/// que se está mirando. Se suelta al salir de la pantalla: así una semana que
+/// se vuelve a mirar se calcula con la fecha de ese momento (el arrastre de lo
+/// no comprado depende de «hoy»).
+final vistaPresupuestoProvider = FutureProvider.autoDispose
+    .family<VistaPresupuesto, DateTime>((ref, semana) {
       ref.watch(versionPresupuestoProvider);
       return ref.watch(servicioPresupuestoSimpleProvider).vista(semana);
     });

@@ -109,8 +109,9 @@ class _Contenido extends ConsumerWidget {
       ];
     } else {
       // Solo el indicador: ninguna cifra (el familiar).
-      principal = etiquetaEstado(vista.estado);
-      notas = [frasePorEstado(vista.estado)];
+      // La palabra ya está en el indicador; aquí va la frase amable.
+      principal = frasePorEstado(vista.estado);
+      notas = const [];
     }
 
     return TarjetaModulo(

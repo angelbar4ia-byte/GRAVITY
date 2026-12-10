@@ -201,3 +201,32 @@ Datos de ejemplo inventados. Semana del 7 al 13 de diciembre de 2026 (lunes 2026
 - **plataforma:** tipo de cola sin conexión para agregar y marcar; ruta `presupuesto`.
 - **finanzas:** solo si el dueño elige la opción B: la función del servidor que registra el lote en el libro de la casa.
 - **calidad:** revisión al cierre (D3, D6, D28, D32; ningún precio en voz ni en IA).
+
+## 13. Lo que se construyó en la app y lo que queda por decidir (agente alimentacion)
+
+Esta sección anota dónde la construcción se apartó de la especificación o la completó con una suposición. Nada de esto está decidido: cada punto lleva una recomendación para el dueño.
+
+### 13.1 Lo construido (app, sin servidor real)
+
+- `app/lib/modulos/alimentacion/datos/presupuesto_simple.dart`: interfaz `RepositorioPresupuestoSimple` (una función por cada RPC de la sección 8), versión en memoria y versión «sin servidor» honesta (dice que todavía no está activo; nunca inventa datos ni pierde lo escrito).
+- `casos_uso/`: `ServicioPresupuestoSimple` (reglas de la sección 3 y los permisos del dominio), captura en pesos sin `double`, y el menú por ingrediente que resta del monto (solo la lista de la casa, tú y tu pareja; el menú de Papá nunca se consulta).
+- `estado/proveedores_presupuesto.dart`: proveedores Riverpod. `repositorioPresupuestoServidorProvider` queda en `null` a propósito: ahí conecta plataforma el repositorio de Supabase y la cola sin conexión.
+- `pantallas/`: tarjeta en la raíz de Alimentación, pantalla `/alimentacion/presupuesto`, hojas de producto, de «marcar comprado», del monto y del cierre de la compra.
+- La app ahora depende del paquete `alimentacion_dominio` por ruta (`pubspec.yaml`); no se agregó ningún paquete de terceros ni permiso.
+
+### 13.2 Puntos donde la especificación y las decisiones no coinciden del todo
+
+1. **Menú por ingrediente (sección 11, pregunta 7).** La especificación recomendaba no restarlo; D36 y la tarea del arquitecto dicen que sí resta. Se implementó que **sí resta** y se nota en la tarjeta («Del menú de la semana»). Las fórmulas de la sección 3 no lo incluyen: conviene añadir una línea que diga que el menú suma a «ya gastado» y a «por comprar» antes de comparar con el monto. Recomendación: dejarlo así.
+2. **Monto por persona.** El servidor lo admite; la app solo fija el monto **del hogar** (sección 11, pregunta 8). Recomendación: mantenerlo así hasta que se pida.
+3. **Umbral «ya casi».** Está fijo en 10 % del monto. El servidor lo guarda con el monto, pero la app todavía no ofrece cambiarlo (sección 11, pregunta 6). Recomendación: esperar a que alguien lo pida.
+4. **Quitar el monto.** El servidor rechaza quitar el de una semana pasada. En la app solo se ofrece «Quitar monto» cuando esa semana (de hoy o futura) tiene un monto propio; un monto heredado se reemplaza, no se quita. Recomendación: dejarlo.
+5. **Cierre de la compra.** Se ofrece en la pantalla, nunca solo, y se limita a la semana que se está mirando. La app genera el identificador del movimiento en el teléfono, escribe un solo gasto de Alimentación en el libro de la casa y luego lo vincula; si el vínculo falla, se reintenta el vínculo y **nunca** se registra otro gasto. Falta que alguien defina quién fija el libro de la casa (`libro_casa_id`): hoy la app, si no lo hay, dice que lo elija el dueño en Finanzas. Recomendación: que Finanzas lo ofrezca en sus ajustes.
+6. **Montos ocultos por omisión.** La app entera empieza con los montos ocultos (mecanismo global de privacidad). Aquí aplica igual: sin tocar «mostrar montos» se ve el indicador, no las cifras, y el lector de pantalla dice «monto oculto». Recomendación: mantenerlo.
+7. **Familiar.** Ve el indicador y los renglones con su precio (sección 5), no el monto, el restante, quién agregó ni el cierre; tampoco ve el aviso «pasa del monto» en cifras. Edita y quita solo lo que él agregó. Mientras Papá/Cuidados esté desconectado, la tarjeta y la pantalla no existen para el familiar.
+8. **Tablet pública y cuenta Casa.** Ni tarjeta ni pantalla ni botón de agregar, tampoco cuando alguien entra a la tablet solo para una acción. Coincide con la sección 11, pregunta 5.
+9. **Semana pasada.** No se agrega a una semana que ya pasó (el botón de agregar se oculta); la lista de una semana pasada solo muestra lo que se compró en ella. La lista de la semana de hoy muestra, marcado «De la semana pasada», lo no comprado que se arrastró.
+10. **Aproximación del menú en memoria.** En la versión en memoria, el menú comprado cuenta con el precio vigente por la cantidad planeada, no con el monto real que guarda el servidor, y no arrastra pendientes del menú entre semanas. El servidor manda; al conectar el repositorio real esta diferencia desaparece.
+
+### 13.3 Un defecto encontrado y corregido durante las pruebas
+
+La vista de una semana se guardaba mientras la app seguía abierta; al cambiar de semana con el reloj adelantado, la semana anterior mostraba todavía lo no comprado como «por comprar». Ahora la vista se descarta al salir de la pantalla y se recalcula con la fecha del momento. Queda sin cubrir el caso de dejar la pantalla abierta durante el cambio de lunes: se recalcula al salir y volver, o al cambiar algo.

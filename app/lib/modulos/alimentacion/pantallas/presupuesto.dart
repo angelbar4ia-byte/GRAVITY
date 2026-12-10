@@ -480,7 +480,8 @@ class _TarjetaCierre extends ConsumerWidget {
           LineaConMontos(
             '${lote.productos} '
             '${lote.productos == 1 ? 'producto comprado' : 'productos comprados'} '
-            'por ${pesosTexto(ocultos, lote.totalCentavos)} todavía no están '
+            'por ${pesosTexto(ocultos, lote.totalCentavos)} '
+            '${lote.productos == 1 ? 'todavía no está' : 'todavía no están'} '
             'en Finanzas.',
             estilo: v.lectura(tamano: 15, color: v.textoFuerte),
           ),

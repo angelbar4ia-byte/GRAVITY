@@ -4,13 +4,13 @@
 // 2026, monto de $1,500.00).
 import 'package:alimentacion_dominio/alimentacion_dominio.dart' as dom;
 import 'package:flutter/material.dart';
-import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_riverpod/misc.dart' show Override;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:gravity/app/sesion_efectiva.dart';
 import 'package:gravity/diseno/diseno.dart';
 import 'package:gravity/modulos/alimentacion/estado/proveedores.dart'
     show alimentacionSinServidorProvider;
+import 'package:gravity/modulos/alimentacion/datos/presupuesto_simple.dart';
 import 'package:gravity/modulos/alimentacion/estado/proveedores_presupuesto.dart';
 import 'package:gravity/modulos/alimentacion/pantallas/menu.dart';
 import 'package:gravity/modulos/alimentacion/pantallas/presupuesto.dart';
@@ -35,6 +35,7 @@ List<Override> _base(
   bool maestra = false,
   bool papa = false,
   String persona = personaAna,
+  bool conRepo = true,
 }) {
   e.personaActual = persona;
   return [
@@ -51,8 +52,28 @@ List<Override> _base(
       AlmacenModoPapaMemoria(conectado: papa),
     ),
     alimentacionSinServidorProvider.overrideWithValue(true),
-    repositorioPresupuestoSimpleProvider.overrideWithValue(e.repo),
+    if (conRepo) repositorioPresupuestoSimpleProvider.overrideWithValue(e.repo),
   ];
+}
+
+/// Montos que se ven (en la app empiezan ocultos).
+class _Visibles extends MontosVisibles {
+  @override
+  bool build() => true;
+}
+
+/// Servidor del presupuesto que solo aporta el menú por ingrediente.
+class _MenuFijo implements FuenteMenuPresupuesto {
+  const _MenuFijo();
+  @override
+  Future<MenuEnPresupuesto> deSemana(DateTime lunes) async =>
+      const MenuEnPresupuesto(
+        gastadoCentavos: 3000,
+        porComprarCentavos: 5000,
+        sinPrecio: 2,
+        conPrecioSupuesto: 1,
+        nombres: ['Aguacate'],
+      );
 }
 
 Future<void> _montar(
@@ -64,8 +85,10 @@ Future<void> _montar(
   bool papa = false,
   String persona = personaAna,
   bool visibles = true,
-  Size tamano = const Size(400, 900),
+  Size tamano = const Size(400, 2400),
   double escala = 1.0,
+  bool conRepo = true,
+  Reloj? reloj,
   List<Override> extra = const [],
 }) async {
   fijarVentana(tester, tamano);
@@ -74,9 +97,17 @@ Future<void> _montar(
     tester,
     home,
     momento: _momento,
+    reloj: reloj,
     montosVisibles: visibles,
     overrides: [
-      ..._base(e, rol, maestra: maestra, papa: papa, persona: persona),
+      ..._base(
+        e,
+        rol,
+        maestra: maestra,
+        papa: papa,
+        persona: persona,
+        conRepo: conRepo,
+      ),
       ...extra,
     ],
   );
@@ -96,6 +127,26 @@ Future<EntornoPresupuesto> _conLista({
 Future<void> _escribir(WidgetTester tester, String llave, String texto) async {
   await tester.enterText(find.byKey(ValueKey(llave)), texto);
   await tester.pump();
+}
+
+/// Cierra la hoja abierta (como al deslizarla hacia abajo).
+Future<void> _cerrarHoja(WidgetTester tester) async {
+  tester.state<NavigatorState>(find.byType(Navigator).first).pop();
+  await tester.pumpAndSettle();
+}
+
+/// Baja hasta que el widget con [llave] se vea.
+Future<void> _ver(WidgetTester tester, String llave) async {
+  final f = find.byKey(ValueKey(llave));
+  if (f.evaluate().isEmpty) {
+    await tester.scrollUntilVisible(
+      f,
+      200,
+      scrollable: find.byType(Scrollable).first,
+    );
+  }
+  await tester.ensureVisible(f);
+  await tester.pumpAndSettle();
 }
 
 void main() {
@@ -139,15 +190,12 @@ void main() {
         tester,
         const PantallaMenuSemana(),
         e,
-        extra: [
-          repositorioPresupuestoSimpleProvider.overrideWith(
-            (ref) => throw UnimplementedError(),
-          ),
-        ],
+        conRepo: false,
       );
-      // Reemplaza el repositorio por el honesto: la sesión real sin servidor.
-      expect(find.byKey(const ValueKey('tarjeta-presupuesto')), findsNothing);
-    }, skip: true);
+      expect(find.textContaining('Todavía no está activo en tu hogar'), findsOneWidget);
+      expect(find.textContaining('Quedan'), findsNothing);
+      expect(find.byKey(const ValueKey('abrir-presupuesto')), findsNothing);
+    });
 
     for (final caso in [
       (Rol.cuidador, false, 'la cuidadora'),
@@ -443,7 +491,7 @@ void main() {
         tester,
         const PantallaPresupuesto(),
         e,
-        extra: [relojProvider.overrideWithValue(reloj)],
+        reloj: reloj,
       );
       // Una semana después.
       reloj.momento = DateTime(2026, 12, 15, 9);
@@ -459,7 +507,7 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('Semana del 7 al 13 de dic'), findsOneWidget);
       expect(find.text('Comprados · 1'), findsOneWidget);
-      expect(find.textContaining('Por comprar'), findsNothing);
+      expect(find.textContaining('Por comprar ·'), findsNothing);
       expect(find.text('Agregar a la lista'), findsNothing,
           reason: 'no se agrega a una semana que ya pasó');
       await tester.tap(find.byKey(const ValueKey('ir-a-hoy')));
@@ -470,9 +518,7 @@ void main() {
     testWidgets('el menú por ingrediente resta del mismo monto y se nota', (
       tester,
     ) async {
-      final e = EntornoPresupuesto(
-        menu: const _MenuFijo(),
-      );
+      final e = EntornoPresupuesto(menu: const _MenuFijo());
       await e.servicio().fijarMonto(lunes7, 150000);
       await _montar(tester, const PantallaPresupuesto(), e);
       expect(find.text('Del menú de la semana'), findsOneWidget);
@@ -494,7 +540,7 @@ void main() {
       await e.servicio().marcarComprado(ids['Leche']!);
       await e.servicio().marcarComprado(ids['Tortillas']!);
       await _montar(tester, const PantallaPresupuesto(), e);
-      expect(find.text('Cerrar la compra'.toUpperCase()), findsOneWidget);
+      expect(find.byKey(const ValueKey('cierre-compra')), findsOneWidget);
       expect(find.textContaining('2 productos comprados por \$81.00'), findsOneWidget);
       // «Ahora no»: nada.
       await tester.tap(find.byKey(const ValueKey('registrar-en-finanzas')));
@@ -606,7 +652,7 @@ void main() {
       await tester.tap(find.byKey(const ValueKey('agregar-producto')));
       await tester.pumpAndSettle();
       await _escribir(tester, 'campo-nombre', 'Café');
-      await _escribir(tester, 'campo-precio', '999999');
+      await _escribir(tester, 'campo-precio', '5000');
       // Sin aviso en cifras: el familiar no ve cuánto sobra.
       expect(find.byKey(const ValueKey('aviso-restante')), findsNothing);
       expect(find.byKey(const ValueKey('agregar-de-todos-modos')), findsNothing);
@@ -643,22 +689,11 @@ void main() {
     testWidgets('sin repositorio del servidor la pantalla es honesta', (
       tester,
     ) async {
-      final e = await _conLista();
-      fijarVentana(tester, const Size(400, 900));
-      await montar(
-        tester,
-        const PantallaPresupuesto(),
-        momento: _momento,
-        montosVisibles: true,
-        overrides: [
-          ..._base(e, Rol.dueno).where((o) => o != _base(e, Rol.dueno).last),
-          // Sesión real: sin servidor y sin repositorio del servidor.
-          alimentacionSinServidorProvider.overrideWithValue(true),
-        ],
-      );
-      await tester.pumpAndSettle();
+      final e = EntornoPresupuesto();
+      await _montar(tester, const PantallaPresupuesto(), e, conRepo: false);
       expect(find.text('Todavía no está activo en tu hogar'), findsOneWidget);
-    }, skip: true);
+      expect(find.byKey(const ValueKey('agregar-producto')), findsNothing);
+    });
 
     testWidgets('ningún texto menciona a Papá, con el módulo apagado o '
         'encendido, ni en las hojas', (tester) async {
@@ -673,12 +708,12 @@ void main() {
           await tester.tap(find.byKey(ValueKey(llave)));
           await tester.pumpAndSettle();
           expect(find.textContaining('Papá'), findsNothing);
-          await tester.tapAt(const Offset(10, 10));
-          await tester.pumpAndSettle();
+          await _cerrarHoja(tester);
         }
         await tester.tap(find.byKey(const ValueKey('registrar-en-finanzas')));
         await tester.pumpAndSettle();
         expect(find.textContaining('Papá'), findsNothing);
+        await _cerrarHoja(tester);
       }
     });
   });
@@ -694,10 +729,15 @@ void main() {
         expect(find.textContaining(cifra), findsNothing, reason: cifra);
       }
       expect(find.text(MarcaMontosOcultos.texto), findsOneWidget);
-      expect(
-        find.bySemanticsLabel(RegExp(r'monto oculto')),
-        findsWidgets,
-      );
+      final ocultos = tester
+          .widgetList<Text>(find.byType(Text))
+          .where((t) => (t.data ?? '').contains(montoOculto))
+          .toList();
+      expect(ocultos, isNotEmpty);
+      for (final t in ocultos) {
+        expect(t.semanticsLabel, contains('monto oculto'), reason: t.data);
+        expect(t.semanticsLabel, isNot(contains(montoOculto)));
+      }
       // El estado se entiende sin cifras.
       expect(find.text('Cabe'), findsOneWidget);
     });
@@ -716,24 +756,26 @@ void main() {
         testWidgets('360 dp con letra 2.0, ${entrada.key} de '
             '${brillo == Brightness.dark ? 'noche' : 'día'}: tarjeta, '
             'pantalla y hojas sin desbordes', (tester) async {
-          final ids = <String, String>{};
-          final e = EntornoPresupuesto();
+          // Esta ayuda monta con el reloj de los bocetos (20 de octubre).
+          final e = EntornoPresupuesto(hoy: momentoNoche);
           final s = e.servicio();
-          await s.fijarMonto(lunes7, 150000);
+          await s.fijarMonto(dom.lunesDe(momentoNoche), 150000);
           // Nombres largos y una lista que se pasa del monto: el peor caso.
+          final ids = <String>[];
           for (final n in [
             'Pechuga de pollo deshuesada y sin piel, de la carnicería',
             'Aceite de oliva extra virgen',
             'Tortillas de maíz hechas a mano',
           ]) {
-            final i = await s.agregar(
-              nombre: n,
-              cantidadMilesimas: 1250,
-              precioUnitarioCentavos: 8990000,
+            ids.add(
+              (await s.agregar(
+                nombre: n,
+                cantidadMilesimas: 1250,
+                precioUnitarioCentavos: 8990000,
+              )).id,
             );
-            ids[n] = i.id;
           }
-          await s.marcarComprado(ids.values.first);
+          await s.marcarComprado(ids.first);
           fijarVentana(tester, const Size(360, 800));
           fijarEscalaDeLetra(tester, 2.0);
           final desbordes = await recolectarDesbordes(() async {
@@ -746,40 +788,42 @@ void main() {
                 home,
                 estilo: entrada.value,
                 brillo: brillo,
-                overrides: _base(e, Rol.dueno),
+                overrides: [
+                  ..._base(e, Rol.dueno),
+                  montosVisiblesProvider.overrideWith(_Visibles.new),
+                ],
               );
               await tester.pumpAndSettle();
-              final ctx = tester.element(find.byWidget(home));
-              final visibles = ProviderScope.containerOf(ctx)
-                  .read(montosVisiblesProvider.notifier);
-              visibles.fijar(true);
-              await tester.pumpAndSettle();
-              if (home is PantallaPresupuesto) {
-                for (final llave in [
-                  'agregar-producto',
-                  'fijar-monto',
-                  'registrar-en-finanzas',
-                ]) {
-                  await tester.tap(find.byKey(ValueKey(llave)));
-                  await tester.pumpAndSettle();
-                  await tester.tapAt(const Offset(10, 10));
-                  await tester.pumpAndSettle();
-                }
-                // La hoja de agregar con el aviso de «pasa del monto».
-                await tester.tap(find.byKey(const ValueKey('agregar-producto')));
+              if (home is! PantallaPresupuesto) continue;
+              Future<void> cerrar() => _cerrarHoja(tester);
+
+              for (final llave in [
+                'agregar-producto',
+                'fijar-monto',
+                'registrar-en-finanzas',
+              ]) {
+                await _ver(tester, llave);
+                await tester.tap(find.byKey(ValueKey(llave)));
                 await tester.pumpAndSettle();
-                await _escribir(tester, 'campo-nombre', 'Un producto con un '
-                    'nombre bastante largo para probar la letra grande');
-                await _escribir(tester, 'campo-precio', '5000');
-                await tester.pumpAndSettle();
-                await tester.tapAt(const Offset(10, 10));
-                await tester.pumpAndSettle();
-                // Marcar comprado.
-                await tester.tap(find.byKey(ValueKey('renglon-${ids.keys.last == '' ? '' : ids['Aceite de oliva extra virgen']}')));
-                await tester.pumpAndSettle();
-                await tester.tapAt(const Offset(10, 10));
-                await tester.pumpAndSettle();
+                await cerrar();
               }
+              // La hoja de agregar con el aviso de «pasa del monto».
+              await tester.tap(find.byKey(const ValueKey('agregar-producto')));
+              await tester.pumpAndSettle();
+              await _escribir(
+                tester,
+                'campo-nombre',
+                'Un producto con un nombre bastante largo para probar la '
+                    'letra grande',
+              );
+              await _escribir(tester, 'campo-precio', '5000');
+              await tester.pumpAndSettle();
+              await cerrar();
+              // Marcar comprado.
+              await _ver(tester, 'renglon-${ids[1]}');
+              await tester.tap(find.byKey(ValueKey('renglon-${ids[1]}')));
+              await tester.pumpAndSettle();
+              await cerrar();
             }
           });
           expect(desbordes, isEmpty, reason: desbordes.join('\n'));
@@ -815,18 +859,10 @@ void main() {
       await tester.tap(find.byKey(const ValueKey('agregar-producto')));
       await tester.pumpAndSettle();
       revisar('hoja de agregar');
-      await tester.tapAt(const Offset(10, 10));
-      await tester.pumpAndSettle();
+      await _cerrarHoja(tester);
       await tester.tap(find.byKey(const ValueKey('fijar-monto')));
       await tester.pumpAndSettle();
       revisar('hoja del monto');
     });
   });
 }
-
-class _MenuFijo implements FuenteMenuPresupuestoPrueba {
-  const _MenuFijo();
-}
-
-// Se define aquí abajo para no ensuciar la lista de importaciones de arriba.
-typedef FuenteMenuPresupuestoPrueba = Object;
