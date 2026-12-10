@@ -273,7 +273,11 @@ class _HojaProductoState extends ConsumerState<HojaProducto> {
         ],
         if (sim != null) ...[
           const SizedBox(height: 8),
-          _AvisoRestante(simulacion: sim, ocultos: ocultos),
+          _AvisoRestante(
+            simulacion: sim,
+            ocultos: ocultos,
+            propio: widget.vista.esDePersona,
+          ),
         ],
         if (aviso != null && aviso.yaEnLista) ...[
           const SizedBox(height: 8),
@@ -319,29 +323,40 @@ class _HojaProductoState extends ConsumerState<HojaProducto> {
 
 /// Cómo quedaría la semana con el producto, en frases sin culpa.
 class _AvisoRestante extends StatelessWidget {
-  const _AvisoRestante({required this.simulacion, required this.ocultos});
+  const _AvisoRestante({
+    required this.simulacion,
+    required this.ocultos,
+    this.propio = false,
+  });
 
   final dom.SimulacionAgregado simulacion;
   final bool ocultos;
+
+  /// Se mira el monto propio de la persona (solo cuenta lo que ella agrega).
+  final bool propio;
 
   @override
   Widget build(BuildContext context) {
     final s = simulacion;
     final String texto;
+    final delMonto = propio ? 'de tu monto' : 'del monto de la semana';
     if (s.sinPrecio) {
-      texto = 'Sin precio no suma al monto de la semana.';
+      texto = propio
+          ? 'Sin precio no suma a tu monto.'
+          : 'Sin precio no suma al monto de la semana.';
     } else if (s.pasaDelMonto) {
       final cuanto = pesosTexto(ocultos, s.sobregiroDespuesCentavos);
       texto = s.yaEstabaPasado
-          ? 'La lista ya pasaba del monto. Con esto pasa $cuanto. Puedes '
-                'quitar algo, subir el monto o dejarlo así.'
-          : 'Con esto la lista pasa $cuanto del monto de la semana. Puedes '
-                'quitar algo, subir el monto o dejarlo así.';
+          ? '${propio ? 'Lo que agregas ya pasaba de tu monto' : 'La lista ya pasaba del monto'}. '
+                'Con esto pasa $cuanto. Puedes quitar algo, subir el monto o '
+                'dejarlo así.'
+          : 'Con esto ${propio ? 'lo que agregas' : 'la lista'} pasa '
+                '$cuanto $delMonto. Puedes quitar algo, subir el monto o '
+                'dejarlo así.';
     } else if (s.restanteDespuesCentavos != null) {
       texto =
           'Con esto quedarían '
-          '${pesosTexto(ocultos, s.restanteDespuesCentavos!)} del monto de '
-          'la semana.';
+          '${pesosTexto(ocultos, s.restanteDespuesCentavos!)} $delMonto.';
     } else {
       return const SizedBox.shrink();
     }

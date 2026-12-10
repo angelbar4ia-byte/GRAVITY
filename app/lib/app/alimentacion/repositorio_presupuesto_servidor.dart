@@ -9,10 +9,12 @@
 ///
 /// - **Leer** (necesita señal; sin ella, la última copia):
 ///   `ali_lista_simple` y `ali_presupuesto_semanal` (la RLS filtra: el familiar
-///   no lee montos), `ali_resumen_presupuesto_simple(p_hogar_id, p_semana)` con
-///   cifras y `ali_estado_presupuesto_simple(p_hogar_id, p_semana)` solo con el
-///   indicador. Encima se pone lo que **aún no sube** de la cola de esta
-///   persona, así lo agregado sin señal se ve y cuenta enseguida.
+///   no lee montos; dueño y pareja leen el del hogar y el propio; la maestra, los
+///   de todas las personas), `ali_resumen_presupuesto_simple(p_hogar_id,
+///   p_semana, p_persona_id)` con cifras y `ali_estado_presupuesto_simple(...)`
+///   solo con el indicador. `p_persona_id` solo se manda al mirar el monto de una
+///   persona. Encima se pone lo que **aún no sube** de la cola de esta persona,
+///   así lo agregado sin señal se ve y cuenta enseguida.
 /// - **Escribir:** todo por la **cola sin conexión** ([TipoColaPresupuesto]),
 ///   con ids generados en el teléfono: agregar, editar, borrar, marcar,
 ///   regresar, fijar y quitar el monto y ligar el lote. Ninguna tabla se escribe
@@ -37,6 +39,7 @@ import 'dart:convert';
 import 'package:alimentacion_dominio/alimentacion_dominio.dart' as dom;
 import 'package:uuid/uuid.dart';
 
+import '../../modulos/alimentacion/datos/libro_casa.dart';
 import '../../modulos/alimentacion/datos/modelos.dart' show CuentaPago;
 import '../../modulos/alimentacion/datos/presupuesto_simple.dart';
 import '../../modulos/finanzas/datos/fuente_tablas.dart';
@@ -47,6 +50,7 @@ import '../../nucleo/cola/cola_sin_conexion.dart';
 import '../../nucleo/cola/contrato_alimentacion.dart';
 import '../../nucleo/cola/enviador_supabase.dart' show clasificarErrorPostgrest;
 import 'copia_presupuesto.dart';
+import 'repositorio_libro_casa_servidor.dart';
 
 const _mensajeSinConexion =
     'Sin conexión: esto necesita señal. Inténtalo de nuevo cuando vuelva.';
@@ -98,8 +102,21 @@ class RepositorioPresupuestoSimpleServidor
   final DateTime Function() _ahora;
   final String Function() _nuevoId;
 
+  /// El libro de la casa (`ali_ajustes` + `fin_libros`): el mismo servicio lo
+  /// usa Ajustes de Finanzas para cambiarlo.
+  @override
+  late final RepositorioLibroCasa libros = RepositorioLibroCasaServidor(
+    fuente: fuente,
+    hogarId: hogarId,
+  );
+
   @override
   bool get disponible => true;
+
+  /// Clave de la copia: `aaaa-mm-dd` del hogar, `aaaa-mm-dd@<persona>` de una
+  /// persona.
+  static String _claveCopia(String fecha, String? persona) =>
+      persona == null ? fecha : '$fecha@$persona';
 
   // ---------------------------------------------------------------- Lecturas
 
@@ -133,9 +150,9 @@ class RepositorioPresupuestoSimpleServidor
           Map<String, Object?>.of(f),
       ];
       final montos = [
+        // Del hogar y, según la cuenta, de personas (la RLS decide cuáles).
         for (final f in await fuente.leer(TablasPresupuesto.montos))
-          // El monto de una persona no se usa: aquí solo el del hogar.
-          if (f['persona_id'] == null) Map<String, Object?>.of(f),
+          Map<String, Object?>.of(f),
       ];
       final datos = await copia.leer();
       datos
@@ -186,6 +203,9 @@ class RepositorioPresupuestoSimpleServidor
       return dom.MontoSemanal(
         semana: _soloFecha(f['semana']),
         centavos: _entero(f['monto_centavos']) ?? 0,
+        personaId: f['persona_id'] == null ? null : '${f['persona_id']}',
+        umbralCercaPuntosBase:
+            _entero(f['umbral_cerca_pb']) ?? dom.umbralCercaPorOmision,
       );
     } catch (_) {
       return null;
@@ -285,24 +305,40 @@ class RepositorioPresupuestoSimpleServidor
     List<dom.MontoSemanal> base,
     List<RegistroPendiente> pendientes,
   ) {
-    final porSemana = {for (final m in base) m.semana: m};
+    // Un monto es de un ámbito (el hogar o una persona) y de una semana.
+    String clave(DateTime semana, String? persona) =>
+        '${persona ?? ''}@${_fechaSql(semana)}';
+    final porClave = {for (final m in base) clave(m.semana, m.personaId): m};
     for (final r in pendientes) {
       final c = _carga(r);
       try {
+        final persona = c['p_persona_id'] == null
+            ? null
+            : '${c['p_persona_id']}';
         if (r.tipo == TipoColaPresupuesto.fijarMonto) {
-          final m = dom.MontoSemanal(
-            semana: _soloFecha(c['p_semana']),
-            centavos: _entero(c['p_monto_centavos']) ?? 0,
+          final semana = _soloFecha(c['p_semana']);
+          // Sin umbral en la carga, el servidor hereda el del ámbito: igual aquí.
+          final heredado = dom.umbralVigente(
+            porClave.values.toList(),
+            semana,
+            personaId: persona,
           );
-          porSemana[m.semana] = m;
+          final m = dom.MontoSemanal(
+            semana: semana,
+            centavos: _entero(c['p_monto_centavos']) ?? 0,
+            personaId: persona,
+            umbralCercaPuntosBase:
+                _entero(c['p_umbral_cerca_pb']) ?? heredado,
+          );
+          porClave[clave(m.semana, persona)] = m;
         } else if (r.tipo == TipoColaPresupuesto.quitarMonto) {
-          porSemana.remove(_soloFecha(c['p_semana']));
+          porClave.remove(clave(_soloFecha(c['p_semana']), persona));
         }
       } on dom.ErrorPresupuestoSimple {
         // Un monto que no vale no se pone encima.
       }
     }
-    return porSemana.values.toList();
+    return porClave.values.toList();
   }
 
   List<dom.MontoSemanal> _montosDe(
@@ -318,8 +354,16 @@ class RepositorioPresupuestoSimpleServidor
   ) => _conPendientes([for (final f in t.items) ?_itemDeFila(f)], pendientes);
 
   @override
-  Future<List<dom.MontoSemanal>> montos() async =>
-      _montosDe(await _tablas(), await _pendientes());
+  Future<List<dom.MontoSemanal>> montos({String? personaId}) async => [
+    for (final m in _montosDe(await _tablas(), await _pendientes()))
+      if (m.personaId == personaId) m,
+  ];
+
+  @override
+  Future<Set<String>> personasConMonto() async => {
+    for (final m in _montosDe(await _tablas(), await _pendientes()))
+      if (m.personaId != null) m.personaId!,
+  };
 
   @override
   Future<List<dom.ItemLista>> items() async =>
@@ -340,14 +384,18 @@ class RepositorioPresupuestoSimpleServidor
   /// hay algo sin subir (el servidor aún no lo cuenta); el menú por ingrediente
   /// y el umbral son siempre los del servidor.
   @override
-  Future<ResumenPresupuesto> resumen(DateTime semana) async {
+  Future<ResumenPresupuesto> resumen(
+    DateTime semana, {
+    String? personaId,
+  }) async {
     final lunes = dom.lunesDe(semana);
-    final clave = _fechaSql(lunes);
+    final clave = _claveCopia(_fechaSql(lunes), personaId);
     Map<String, Object?>? json;
     try {
       final r = await fuente.rpc(funcionResumenPresupuesto, {
         'p_hogar_id': hogarId,
-        'p_semana': clave,
+        'p_semana': _fechaSql(lunes),
+        'p_persona_id': ?personaId,
       });
       if (r is Map) {
         json = r.cast<String, Object?>();
@@ -359,7 +407,7 @@ class RepositorioPresupuestoSimpleServidor
       if (!_sinConexion(e)) throw _errorDeLectura(e);
       json = (await copia.leer()).resumenes[clave];
     }
-    final umbral = _entero(json?['umbral_cerca_pb']) ?? dom.umbralCercaPorOmision;
+    final umbral = _entero(json?['umbral_cerca_pb']);
     final menu = MenuEnPresupuesto(
       gastadoCentavos: _entero(json?['menu_gastado_centavos']) ?? 0,
       porComprarCentavos: _entero(json?['menu_por_comprar_centavos']) ?? 0,
@@ -371,6 +419,7 @@ class RepositorioPresupuestoSimpleServidor
     if (json != null && pendientes.isEmpty) {
       lista = dom.ResumenSemana(
         semana: lunes,
+        umbralCercaPuntosBase: umbral ?? dom.umbralCercaPorOmision,
         montoCentavos: _entero(json['monto_centavos']),
         gastadoCentavos: _entero(json['gastado_centavos']) ?? 0,
         porComprarCentavos: _entero(json['por_comprar_centavos']) ?? 0,
@@ -387,13 +436,16 @@ class RepositorioPresupuestoSimpleServidor
         montos: _montosDe(t, pendientes),
         semana: lunes,
         hoy: _ahora(),
+        personaId: personaId,
+        // Sin un número del servidor, el del monto vigente de ese ámbito.
         umbralCercaPuntosBase: umbral,
       );
     }
     return ResumenPresupuesto(
       lista: lista,
       menu: menu,
-      umbralCercaPuntosBase: umbral,
+      umbralCercaPuntosBase: lista.umbralCercaPuntosBase,
+      personaId: personaId,
     );
   }
 
@@ -414,13 +466,17 @@ class RepositorioPresupuestoSimpleServidor
 
   /// `ali_estado_presupuesto_simple(p_hogar_id, p_semana)`: solo el indicador.
   @override
-  Future<dom.EstadoPresupuesto> estado(DateTime semana) async {
+  Future<dom.EstadoPresupuesto> estado(
+    DateTime semana, {
+    String? personaId,
+  }) async {
     final lunes = dom.lunesDe(semana);
-    final clave = _fechaSql(lunes);
+    final clave = _claveCopia(_fechaSql(lunes), personaId);
     try {
       final r = await fuente.rpc(funcionEstadoPresupuesto, {
         'p_hogar_id': hogarId,
-        'p_semana': clave,
+        'p_semana': _fechaSql(lunes),
+        'p_persona_id': ?personaId,
       });
       final e = r is String ? _estadoDeTexto(r) : null;
       if (e == null) {
@@ -528,17 +584,45 @@ class RepositorioPresupuestoSimpleServidor
   }
 
   @override
-  Future<void> fijarMonto(DateTime semana, int centavos) async {
-    final m = dom.MontoSemanal(semana: semana, centavos: centavos);
+  Future<void> fijarMonto(
+    DateTime semana,
+    int centavos, {
+    String? personaId,
+    int? umbralCercaPuntosBase,
+  }) async {
+    _soloPropio(personaId);
+    // Valida con las reglas del dominio antes de guardar nada.
+    final m = dom.MontoSemanal(
+      semana: semana,
+      centavos: centavos,
+      personaId: personaId,
+      umbralCercaPuntosBase:
+          umbralCercaPuntosBase ?? dom.umbralCercaPorOmision,
+    );
     await _encolar(TipoColaPresupuesto.fijarMonto, {
       'p_hogar_id': hogarId,
       'p_semana': _fechaSql(m.semana),
       'p_monto_centavos': m.centavos,
+      'p_persona_id': ?personaId,
+      // Sin umbral, el servidor hereda el del monto anterior de ese ámbito.
+      if (umbralCercaPuntosBase != null)
+        'p_umbral_cerca_pb': umbralCercaPuntosBase,
     });
   }
 
+  /// El monto de una persona solo lo fija y lo quita ella (el servidor también
+  /// lo rechaza con `42501`).
+  void _soloPropio(String? persona) {
+    if (persona != null && persona != personaId) {
+      throw const dom.ErrorPresupuestoSimple(
+        'El monto de una persona solo lo cambia ella.',
+      );
+    }
+  }
+
   @override
-  Future<bool> quitarMonto(DateTime semana) async {
+  Future<bool> quitarMonto(DateTime semana, {String? personaId}) async {
+    _soloPropio(personaId);
     if (!dom.esLunes(semana)) {
       throw const dom.ErrorPresupuestoSimple('La semana empieza en lunes.');
     }
@@ -548,10 +632,13 @@ class RepositorioPresupuestoSimpleServidor
         'Una semana pasada no se quita: para corregirla, fija otro monto.',
       );
     }
-    final habia = (await montos()).any((m) => m.semana == lunes);
+    final habia = (await montos(
+      personaId: personaId,
+    )).any((m) => m.semana == lunes);
     await _encolar(TipoColaPresupuesto.quitarMonto, {
       'p_hogar_id': hogarId,
       'p_semana': _fechaSql(lunes),
+      'p_persona_id': ?personaId,
     });
     return habia;
   }
@@ -657,43 +744,15 @@ class RepositorioPresupuestoSimpleServidor
 
   // ------------------------------------------------- Cierre de la compra (B)
 
-  /// Id del libro compartido de la casa (`ali_ajustes.libro_casa_id`), o `null`
-  /// si el dueño todavía no lo elige.
-  Future<String?> _libroCasaId() async {
-    try {
-      String? libro;
-      for (final a in await fuente.leer('ali_ajustes')) {
-        if (a['libro_casa_id'] != null) libro = '${a['libro_casa_id']}';
-      }
-      return libro;
-    } on ErrorFinanzas catch (e) {
-      throw _errorDeLectura(e);
-    }
-  }
-
+  /// El libro guardado (`ali_ajustes.libro_casa_id`), o `null` si todavía no se
+  /// elige (ver [libros]).
   @override
-  Future<LibroCasaAlimentacion?> libroDeLaCasa() async {
-    final id = await _libroCasaId();
-    if (id == null) return null;
-    String? nombreLibro;
-    try {
-      for (final l in await fuente.leer('fin_libros')) {
-        if ('${l['id']}' == id) nombreLibro = '${l['nombre']}';
-      }
-    } on ErrorFinanzas {
-      // Solo el nombre: sin él se dice «Libro de la casa».
-    }
-    return LibroCasaAlimentacion(
-      id: id,
-      nombre: (nombreLibro == null || nombreLibro.isEmpty || nombreLibro == 'null')
-          ? 'Libro de la casa'
-          : nombreLibro,
-    );
-  }
+  Future<LibroCasaAlimentacion?> libroDeLaCasa() => libros.elegido();
 
+  /// Cuentas de pago del libro [libroId] o, sin él, del libro guardado.
   @override
-  Future<List<CuentaPago>> cuentasDePagoCasa() async {
-    final libro = await _libroCasaId();
+  Future<List<CuentaPago>> cuentasDePagoCasa({String? libroId}) async {
+    final libro = libroId ?? (await libros.elegido())?.id;
     if (libro == null) return const [];
     try {
       final filas = [
@@ -762,7 +821,7 @@ class RepositorioPresupuestoSimpleServidor
     required String nota,
     required DateTime fecha,
   }) async {
-    if (await _libroCasaId() == null) {
+    if (await libros.elegido() == null) {
       throw const dom.ErrorPresupuestoSimple(
         'Todavía no hay un libro de la casa elegido.',
       );
