@@ -161,14 +161,14 @@ select pruebas.como('carla@ejemplo.test');
 select pruebas.ok(public.ali_proponer_menu('b0000000-0000-4000-8000-000000000001', 'Cena Zeta', array['a1000000-0000-4000-8000-000000000001']::uuid[]) is not null,
   '4c: (control) Carla propone un menú del plan familiar');
 select pruebas.como_postgres();
-select pruebas.igual(pg_temp.n_tipo('votacion_abierta'), 2, '4c: (control) la votación del plan familiar sí avisa (a la dueña y a la pareja): no es de Papá');
+select pruebas.igual((select count(*)::int from public.avisos a where a.tipo = 'votacion_abierta' and a.clave not like 'p158:%'), 2, '4c: (control) la votación del plan familiar sí avisa (a la dueña y a la pareja): no es de Papá');
 -- 4d. fin_emitir_aviso (la app pide un aviso crítico de deuda en el libro de Papá).
 select pruebas.como('ana@ejemplo.test');
 select pruebas.igual(public.fin_emitir_aviso('f1000000-0000-4000-8000-000000000002', 'deuda_se_volvio_mala', 'deuda',
-  'e8600000-0000-4000-8000-000000000003', 'deuda:e8600000-0000-4000-8000-000000000003:rojo'), 0,
+  'f6b00000-0000-4000-8000-000000000001', 'deuda:f6b00000-0000-4000-8000-000000000001:rojo'), 0,
   '4d: pedir el aviso de deuda mala del libro de Papá no avisa a nadie (antes: la albacea)');
 select pruebas.igual(public.fin_emitir_aviso(pruebas.libro_personal('ana@ejemplo.test'), 'deuda_se_volvio_mala', 'deuda',
-  'e8600000-0000-4000-8000-000000000004', 'deuda:e8600000-0000-4000-8000-000000000004:rojo'), 1, '4d: (control) el de su libro personal sí');
+  'e5000000-0000-4000-8000-000000000001', 'deuda:e5000000-0000-4000-8000-000000000001:rojo'), 1, '4d: (control) el de su libro personal sí');
 select pruebas.como_postgres();
 
 -- ================================================================= 5. Reconectar: lo que ocurre después vuelve
@@ -207,7 +207,7 @@ select pruebas.igual(pg_temp.n_libro('f1000000-0000-4000-8000-000000000002'), 7,
 select pruebas.igual((select count(*)::int from public.avisos a where a.libro_id = 'f1000000-0000-4000-8000-000000000002' and a.estado = 'enviada'), 1, '6: el ya enviado se conserva');
 select pruebas.igual((select count(*)::int from public.avisos a where a.tipo = 'recordatorio_toma' and a.estado = 'cancelada'), 1, '6: el recordatorio de toma (Cuidados) también se canceló');
 select pruebas.igual((select count(*)::int from public.avisos a where a.tipo = 'cambio_urgente_cuidados' and a.estado in ('pendiente', 'agrupada', 'pospuesta')), 0, '6: y no queda ningún cambio urgente por salir');
-select pruebas.igual((select count(*)::int from public.avisos a where a.tipo = 'votacion_abierta' and a.estado = 'pendiente'), 2,
+select pruebas.igual((select count(*)::int from public.avisos a where a.tipo = 'votacion_abierta' and a.estado = 'pendiente' and a.clave not like 'p158:%'), 2,
   '6: (control) los avisos que no son de Papá (votación del plan familiar) no se tocan');
 select pruebas.igual((select count(*)::int from public.avisos a where a.objeto_id = 'f6c00000-0000-4000-8000-000000000005' and a.estado in ('pendiente', 'agrupada')), 2,
   '6: (control) ni los del pago de Ana');
