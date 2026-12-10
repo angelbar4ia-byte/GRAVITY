@@ -73,6 +73,9 @@ const List<String> prefijosDeTiposPersonales = [
   'finanzas.',
   'habitos.',
   'cuidados.',
+  // Presupuesto de comida simple: dinero del hogar. La cuenta Casa no ve nada
+  // de él (D28) y nunca se registra con solo el nombre en la tablet (D14).
+  'alimentacion.presupuesto.',
 ];
 
 /// `true` si [tipo] es un registro personal (ver [prefijosDeTiposPersonales]).

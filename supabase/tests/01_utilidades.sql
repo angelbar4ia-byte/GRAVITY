@@ -209,4 +209,18 @@ begin
 end
 $$;
 
+-- Papá conectado o desconectado en el servidor (hogar_conexion_papa, 20261164). Sin fila = desconectado, y desde la 20261173 el servidor
+-- no genera ningún aviso de Papá (libro representado, Cuidados, compra de Papá, reposición de suplemento). Las pruebas que ejercen esos
+-- avisos lo conectan al empezar: pruebas.conectar_papa(). Se puede llamar como cualquier rol (corre con los privilegios del dueño).
+create function pruebas.conectar_papa(p_conectado boolean default true,
+                                      p_hogar uuid default 'b0000000-0000-4000-8000-000000000001')
+returns void
+language plpgsql security definer set search_path = ''
+as $$
+begin
+  insert into public.hogar_conexion_papa (hogar_id, conectado) values (p_hogar, p_conectado)
+  on conflict (hogar_id) do update set conectado = excluded.conectado;
+end
+$$;
+
 grant execute on all functions in schema pruebas to anon, authenticated, service_role;

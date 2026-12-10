@@ -2209,16 +2209,16 @@ void main() {
       );
     });
 
-    test('la versión de la especificación es la 0.13.0 y lo dice', () {
+    test('la versión de la especificación es la 0.15.0 y lo dice', () {
       expect(
         yaml,
         startsWith(
-          'openapi: 3.1.0\ninfo:\n  title: GRAVITY · APIs del sistema\n  version: 0.13.0\n',
+          'openapi: 3.1.0\ninfo:\n  title: GRAVITY · APIs del sistema\n  version: 0.15.0\n',
         ),
       );
-      expect(versionEspecificacion, '0.13.0');
+      expect(versionEspecificacion, '0.15.0');
       final texto = _plano(yaml);
-      // La historia de la 0.12.0 se conserva y la 0.13.0 la sigue.
+      // La historia de la 0.12.0, la 0.13.0 y la 0.14.0 se conserva y la 0.15.0 la sigue.
       expect(
         texto,
         contains(
@@ -2231,6 +2231,23 @@ void main() {
         contains('Fase 8 (Alimentación y Finanzas; versión 0.13.0)'),
       );
       expect(texto, contains('`20261170` y `20261171`'));
+      expect(
+        texto,
+        contains(
+          'Fase 8 (Alimentación, cerrar la compra en una transacción; versión 0.14.0)',
+        ),
+      );
+      expect(texto, contains('la migración `20261172`'));
+      expect(
+        texto,
+        contains(
+          'Fase 8 (correcciones de la revisión de calidad; versión 0.15.0)',
+        ),
+      );
+      expect(
+        texto,
+        contains('la migración `20261173` no cambia ninguna firma'),
+      );
     });
   });
 
@@ -2296,14 +2313,15 @@ void main() {
             .map((x) => x.id),
         contains('aliQuitarMontoSemanal'),
       );
-      // Con esta son diez las RPC de monto y lista simple.
+      // Con esta eran diez las RPC de monto y lista simple; con
+      // ali_registrar_lote_simple (20261172) son once.
       expect(
         operaciones.where(
           (x) =>
               x.ruta.startsWith('/rest/v1/rpc/ali_') &&
               (x.ruta.endsWith('_simple') || x.ruta.endsWith('_monto_semanal')),
         ),
-        hasLength(10),
+        hasLength(11),
       );
       // Los internos (guardia, función del disparador) no tienen operación.
       for (final f in ['ali8s_desligar_anulado', 'ali8s_lista_guardia']) {
@@ -2469,6 +2487,239 @@ void main() {
       );
       expect(tag, contains('`ali_quitar_monto_semanal` (`20261170`)'));
       expect(tag, contains('no es una operación de la API, es un disparador'));
+    });
+  });
+  group('Fase 8: Alimentación · cerrar la compra en una transacción '
+      '(ali_registrar_lote_simple, 20261172)', () {
+    String leer(String n) =>
+        File('${raiz.path}/supabase/migrations/$n').readAsStringSync();
+    final registrar = leer(
+      '20261172000000_alimentacion_registrar_lote_simple.sql',
+    );
+    final limite = leer('20261163000000_finanzas_msi_limite_tarjeta.sql');
+    final base = leer('20261021000000_finanzas_mvp1.sql');
+    const ruta = '/rest/v1/rpc/ali_registrar_lote_simple';
+    final cuerpo = registrar.substring(
+      registrar.indexOf('create function public.ali_registrar_lote_simple('),
+      registrar.indexOf(
+        'comment on function public.ali_registrar_lote_simple(',
+      ),
+    );
+
+    test('es la undécima RPC de la lista simple: POST que escribe, solo '
+        'local, de dueño y pareja, SECURITY INVOKER y concedida solo a '
+        'authenticated', () {
+      expect(cuerpo.toLowerCase(), isNot(contains('security definer')));
+      // SECURITY INVOKER es el valor por omisión: no se declara como definer
+      // y la función no cambia de dueño ni de privilegios.
+      expect(
+        registrar,
+        contains(
+          'revoke all on function public.ali_registrar_lote_simple(uuid, uuid, uuid, uuid[], text, date, bigint) from public, anon, authenticated, service_role;',
+        ),
+      );
+      expect(
+        registrar,
+        contains(
+          'grant execute on function public.ali_registrar_lote_simple(uuid, uuid, uuid, uuid[], text, date, bigint) to authenticated;',
+        ),
+      );
+      expect(RegExp('grant execute').allMatches(registrar), hasLength(1));
+      expect(registrar, isNot(contains('insert into public.bitacora')));
+      final ops = operaciones.where((o) => o.ruta == ruta).toList();
+      expect(ops, hasLength(1));
+      final o = ops.single;
+      expect(o.id, 'aliRegistrarLoteSimple');
+      expect(o.metodo, MetodoHttp.post);
+      expect(o.roles, {Rol.dueno, Rol.coadministrador});
+      expect(o.escribe, isTrue);
+      expect(_rpcDeLectura, isNot(contains(o.id)));
+      expect(o.soloLocal, isTrue);
+      expect(o.fase, 8);
+      expect(o.resumen, isNotEmpty);
+      expect(
+        gruposOperaciones
+            .singleWhere((g) => g.nombre == 'Base de datos')
+            .operaciones
+            .map((x) => x.id),
+        contains('aliRegistrarLoteSimple'),
+      );
+      // No es una herramienta del asistente: ni en el catálogo de la IA.
+      final bloque = _plano(_bloque(yaml, ruta));
+      expect(bloque, contains('**Solo local / sin IA:**'));
+      expect(
+        bloque,
+        contains('**no** se agrega al catálogo del asistente en la nube'),
+      );
+      expect(bloque, contains('`SECURITY INVOKER`'));
+      expect(bloque, contains('**undécima** función'));
+      expect(bloque, contains('solo a `authenticated`'));
+    });
+
+    test('los siete parámetros documentados son los de la firma y el '
+        'resultado es el de la función', () {
+      final params = RegExp(r'\((.*?)\)\s*returns', dotAll: true)
+          .firstMatch(cuerpo.substring(cuerpo.indexOf('(')))!
+          .group(1)!
+          .split(',')
+          .map((p) => p.trim().split(RegExp(r'\s+')).first)
+          .toList();
+      expect(params, [
+        'p_hogar_id',
+        'p_movimiento_id',
+        'p_cuenta_origen_id',
+        'p_ids',
+        'p_nota',
+        'p_fecha',
+        'p_monto_esperado',
+      ]);
+      final bloque = _plano(_bloque(yaml, ruta));
+      for (final p in params) {
+        expect(bloque, contains('$p:'), reason: p);
+      }
+      // Las tres últimas tienen valor por omisión; las cuatro primeras no.
+      expect(
+        bloque,
+        contains(
+          'required: [p_hogar_id, p_movimiento_id, p_cuenta_origen_id, p_ids]',
+        ),
+      );
+      expect(bloque, contains('maxItems: 200'));
+      expect(bloque, contains('uniqueItems: true'));
+      expect(bloque, contains('maxLength: 200'));
+      expect(bloque, contains('format: date'));
+      expect(bloque, contains('b0000000-0000-4000-8000-000000000001'));
+      expect(
+        _plano(cuerpo),
+        contains(
+          "jsonb_build_object('movimiento_id', p_movimiento_id, 'productos', v_n, 'monto_centavos', v_total, 'ya_estaba', false)",
+        ),
+      );
+      expect(
+        _plano(yaml),
+        contains(
+          'required: [movimiento_id, productos, monto_centavos, ya_estaba]',
+        ),
+      );
+      expect(bloque, contains('AliRegistrarLoteResultado'));
+      expect(
+        bloque,
+        contains(
+          '{"movimiento_id": "a7400000-0000-4000-8000-000000000002", "productos": 1, "monto_centavos": 5800, "ya_estaba": false}',
+        ),
+      );
+      // 2026-11-10 cae dentro de la ventana de ejemplo (fecha del dispositivo).
+      expect(bloque, contains("p_fecha: '2026-11-10'"));
+      expect(bloque, contains('p_monto_esperado: 5800'));
+      // Dinero en centavos, ningún dato real.
+      expect(bloque, contains('en centavos'));
+    });
+
+    test('los errores documentados son los de la migración y los de los '
+        'disparadores del libro, con su código HTTP', () {
+      final levanta = {
+        for (final m in RegExp(r"errcode = '(\w+)'").allMatches(cuerpo))
+          m.group(1)!,
+      };
+      final propios = [
+        for (var i = 1; i <= 10; i++) 'AL${'$i'.padLeft(3, '0')}',
+      ];
+      expect(levanta, {'42501', '22023', ...propios});
+      // Las claves estables del message de cada código propio.
+      const claves = {
+        'AL001': 'lote_monto_cambio',
+        'AL002': 'lote_sin_precio',
+        'AL003': 'lote_no_comprado',
+        'AL004': 'lote_ya_ligado',
+        'AL005': 'lote_renglon_inexistente',
+        'AL006': 'lote_movimiento_otro',
+        'AL007': 'lote_libro_casa_sin_elegir',
+        'AL008': 'lote_cuenta_invalida',
+        'AL009': 'lote_categoria_faltante',
+        'AL010': 'lote_cambio_en_curso',
+      };
+      final bloque = _plano(_bloque(yaml, ruta));
+      for (final e in claves.entries) {
+        expect(
+          registrar,
+          contains("errcode = '${e.key}', message = '${e.value}'"),
+          reason: e.key,
+        );
+        expect(bloque, contains('`${e.key}` | `${e.value}`'), reason: e.key);
+      }
+      // Los de los disparadores y validadores del libro.
+      expect(limite, contains("errcode = 'FN001'"));
+      expect(limite, contains('limite_tarjeta_excedido'));
+      expect(base, contains("errcode = '55000'"));
+      expect(base, contains("errcode = '23503'"));
+      for (final c in ['42501', '22023', 'FN001', '55000', '23503']) {
+        expect(bloque, contains(c), reason: c);
+      }
+      // El código HTTP de los propios no está verificado y se dice.
+      expect(bloque, contains('no verificado contra un Supabase real'));
+      for (final r in ['200', '400', '401', '403', '409', '500']) {
+        expect(bloque, contains("'$r':"), reason: r);
+      }
+      expect(
+        bloque,
+        contains(
+          "'400': \$ref: '#/components/responses/ReglaRegistrarLoteSimple'",
+        ),
+      );
+      for (final c in [
+        'ReglaRegistrarLoteSimple',
+        'ConflictoRegistrarLoteSimple',
+        'EstadoRegistrarLoteSimple',
+      ]) {
+        expect(RegExp('\\n    $c:').allMatches(yaml), hasLength(1), reason: c);
+      }
+      final resp = _plano(
+        yaml.substring(yaml.indexOf('\n    ReglaRegistrarLoteSimple:')),
+      );
+      for (final k in claves.values) {
+        expect(resp, contains(k), reason: k);
+      }
+      expect(resp, contains('code: FN001'));
+      expect(resp, contains('no verificado contra un Supabase real'));
+      // No documenta lo que la función no puede dar.
+      for (final c in ['23505', 'P0002', '54000']) {
+        expect(
+          bloque.contains(RegExp('(?<![0-9A-Za-z])$c(?![0-9A-Za-z])')),
+          isFalse,
+          reason: 'documenta $c y la función no lo levanta',
+        );
+      }
+    });
+
+    test('la atomicidad, la idempotencia, el importe del servidor y los '
+        'permisos están documentados como en la migración', () {
+      final bloque = _plano(_bloque(yaml, ruta));
+      expect(bloque, contains('una sola transacción'));
+      expect(bloque, contains('**no queda nada**'));
+      expect(bloque, contains('**Idempotente por `p_movimiento_id`**'));
+      expect(bloque, contains('`ya_estaba: true`'));
+      expect(bloque, contains('solo se liga'));
+      expect(bloque, contains('El importe lo calcula el servidor'));
+      expect(bloque, contains('`p_monto_esperado`'));
+      expect(bloque, contains('dueño y pareja'));
+      expect(bloque, contains('escriben en el libro de la casa'));
+      expect(bloque, contains('Sin bitácora nueva'));
+      // La migración hace lo que dice.
+      expect(cuerpo, contains("public.ali_puede_simple(p_hogar_id, 'marcar')"));
+      expect(cuerpo, contains("public.fin_puede(v_libro, 'escribir')"));
+      expect(cuerpo, contains('pg_advisory_xact_lock'));
+      expect(cuerpo, contains('public.ali_vincular_lote_simple('));
+      expect(cuerpo, contains("'ya_estaba', true"));
+      expect(cuerpo, contains('cardinality(p_ids) not between 1 and 200'));
+      expect(cuerpo, contains('p_fecha < v_hoy - 90'));
+      expect(cuerpo, contains('char_length(v_nota) > 200'));
+      // La vecina remite a la nueva y las dos siguen documentadas.
+      final vincular = _plano(
+        _bloque(yaml, '/rest/v1/rpc/ali_vincular_lote_simple'),
+      );
+      expect(vincular, contains('`aliRegistrarLoteSimple`'));
+      final tag = _plano(yaml);
+      expect(tag, contains('`ali_registrar_lote_simple` (`20261172`'));
     });
   });
   group('Fase 8: Hábitos · Entrenamiento (hab_ent_*, 20261152)', () {
@@ -3826,6 +4077,300 @@ void main() {
       expect(
         operaciones.map((o) => o.ruta),
         isNot(contains('/rest/v1/rpc/hab_musica_actividades')),
+      );
+    });
+  });
+
+  group('Fase 8: correcciones de la revisión de calidad (20261173): borrar '
+      'datos con alcance nulo, Papá desconectado, vía importacion y MSI', () {
+    final migracion = File(
+      '${raiz.path}/supabase/migrations/'
+      '20261173000000_correcciones_revision_fase8.sql',
+    ).readAsStringSync();
+    final texto = _plano(yaml);
+
+    test('ninguna firma de RPC cambia: la migración no concede nada nuevo a '
+        'la API y todo lo nuevo es interno, sin operación', () {
+      expect(RegExp('grant execute').allMatches(migracion), isEmpty);
+      expect(
+        migracion,
+        contains(
+          'revoke execute on function\n'
+          '  public.fin_gasto_importado_vinculado(uuid, uuid, date),\n'
+          '  public.fin_msi_limite_actualizar(),\n'
+          '  public.avisos_son_de_papa(text, text, uuid)\n'
+          '  from public, anon, authenticated, service_role;',
+        ),
+      );
+      final rutas = operaciones.map((o) => o.ruta).toSet();
+      for (final f in [
+        'fin_gasto_importado_vinculado',
+        'fin_msi_limite_actualizar',
+        'avisos_son_de_papa',
+        'hogar_conexion_papa_cancelar_avisos',
+        'avisos_insertar',
+        'fin_avisos_destinatarios',
+        'ali_destinatarios_albacea',
+      ]) {
+        expect(rutas, isNot(contains('/rest/v1/rpc/$f')), reason: f);
+      }
+      // Se documentan como internas (sin operación) en la lista de la API.
+      final plano = texto;
+      for (final f in [
+        '`fin_msi_limite_actualizar`',
+        '`fin_gasto_importado_vinculado`',
+        '`avisos_son_de_papa`',
+        '`hogar_conexion_papa_cancelar_avisos`',
+      ]) {
+        expect(plano, contains(f), reason: f);
+      }
+      // habBorrarMisDatos conserva su firma: un solo parámetro p_alcance.
+      expect(
+        migracion,
+        contains(
+          'create or replace function public.hab_borrar_mis_datos(p_alcance text)',
+        ),
+      );
+    });
+
+    test('(1) hab_borrar_mis_datos con alcance nulo da 22023 «alcance no '
+        'válido», no borra nada y no deja constancia', () {
+      // La migración hace lo que dice: el rechazo va antes de borrar y de la
+      // constancia, con el mismo código y el mensaje exacto.
+      final cuerpo = migracion.substring(
+        migracion.indexOf(
+          'create or replace function public.hab_borrar_mis_datos(p_alcance text)',
+        ),
+      );
+      final nulo = cuerpo.indexOf('if p_alcance is null then');
+      expect(nulo, isNonNegative);
+      expect(
+        cuerpo,
+        contains(
+          "raise exception using errcode = '22023', message = 'alcance no válido';",
+        ),
+      );
+      expect(nulo, lessThan(cuerpo.indexOf('hab_borrar_datos_de(')));
+      expect(
+        nulo,
+        lessThan(cuerpo.indexOf("hab_nota('habitos.borrar_datos')")),
+      );
+      expect(nulo, greaterThan(cuerpo.indexOf('hab_exigir_activa()')));
+      // El mensaje de un alcance desconocido no cambia.
+      expect(
+        cuerpo,
+        contains(
+          "'El alcance es sensibles, diario, entrenamiento, bicicleta, musica o todo.'",
+        ),
+      );
+      // La API lo dice, con el código, el mensaje y que no deja constancia.
+      final doc = _plano(_bloque(yaml, '/rest/v1/rpc/hab_borrar_mis_datos'));
+      expect(doc, contains('**Alcance nulo**'));
+      expect(
+        doc,
+        contains('400 (22023) con el mensaje estable «alcance no válido»'),
+      );
+      expect(doc, contains('no borra nada y **no deja constancia**'));
+      expect(doc, contains('20261173'));
+      // El mensaje de un alcance desconocido sigue en la especificación.
+      expect(
+        doc,
+        contains(
+          '«El alcance es sensibles, diario, entrenamiento, bicicleta, musica o todo.»',
+        ),
+      );
+      // La firma no cambia: sigue siendo la misma operación y el mismo enum.
+      expect(
+        doc,
+        contains(
+          'p_alcance: {type: string, enum: [sensibles, diario, entrenamiento, bicicleta, musica, todo]',
+        ),
+      );
+      final ops = operaciones.where((o) => o.id == 'habBorrarMisDatos');
+      expect(ops, hasLength(1));
+      expect(ops.single.escribe, isTrue);
+      expect(ops.single.soloLocal, isTrue);
+    });
+
+    test('(2) con Papá desconectado no hay avisos de Cuidados, de '
+        'Alimentación de Papá ni del libro representado; los datos se '
+        'guardan igual', () {
+      // La migración: la puerta única, los destinatarios y la cancelación.
+      expect(
+        migracion,
+        contains(
+          "p_modulo = 'cuidados'\n"
+          "      or p_tipo in ('compra_papa_albacea', 'reposicion_suplemento')",
+        ),
+      );
+      expect(migracion, contains("l.tipo = 'representado'"));
+      expect(
+        migracion,
+        contains(
+          'if public.avisos_son_de_papa(p_modulo, p_tipo, p_libro_id) and not public.ali_papa_conectado(p_hogar_id) then\n'
+          '    return false;',
+        ),
+      );
+      expect(
+        migracion,
+        contains(
+          "v_libro.tipo = 'representado' and not public.ali_papa_conectado(v_libro.hogar_id)",
+        ),
+      );
+      expect(migracion, contains("set estado = 'cancelada'"));
+      expect(
+        migracion,
+        contains("a.estado in ('pendiente', 'agrupada', 'pospuesta')"),
+      );
+      // La API: la lectura de avisos lo explica con los tres grupos de avisos.
+      final avisos = _plano(_bloque(yaml, '/rest/v1/avisos'));
+      expect(
+        avisos,
+        contains('**Papá desconectado (D32, migración `20261173`):**'),
+      );
+      expect(avisos, contains('hogar_conexion_papa.conectado'));
+      expect(avisos, contains('(módulo `cuidados`)'));
+      expect(
+        avisos,
+        contains('`compra_papa_albacea`, `reposicion_suplemento`'),
+      );
+      expect(avisos, contains('libro representado'));
+      expect(avisos, contains('Los **datos se guardan igual**'));
+      expect(avisos, contains("`estado = 'cancelada'`"));
+      expect(avisos, contains('`pendiente`, `agrupada`, `pospuesta`'));
+      expect(avisos, contains('lo cancelado no revive'));
+      expect(avisos, contains('votación del plan familiar no son de Papá'));
+      // Un cambio urgente se guarda aunque no se avise.
+      final urgente = _plano(
+        _bloque(yaml, '/rest/v1/rpc/cui_crear_cambio_urgente'),
+      );
+      expect(
+        urgente,
+        contains('el cambio **se guarda igual** pero no se genera el aviso'),
+      );
+      // La versión y su historia lo dicen.
+      expect(
+        texto,
+        contains(
+          '(`hogar_conexion_papa` apagada; sin fila es desconectado, D32)',
+        ),
+      );
+      expect(texto, contains('al encenderla no revive lo cancelado'));
+    });
+
+    test('(3) via = importacion solo se exime del límite con un estado de '
+        'cuenta via = pdf de esa tarjeta y ese corte; si no, FN001', () {
+      expect(
+        migracion,
+        contains(
+          "where e.hogar_id = p_hogar and e.via = 'pdf' and e.fecha_corte = p_fecha\n"
+          "       and d.clase = 'tarjeta' and d.cuenta_pasivo_id = p_tarjeta)",
+        ),
+      );
+      expect(
+        migracion,
+        contains(
+          "if new.via = 'importacion'\n"
+          '     and public.fin_gasto_importado_vinculado(new.hogar_id, new.cuenta_origen_id, new.fecha) then',
+        ),
+      );
+      final mov = _plano(_bloque(yaml, '/rest/v1/fin_movimientos'));
+      expect(
+        mov,
+        contains(
+          "`via = 'importacion'` solo se exime de revisarse contra lo disponible de la tarjeta",
+        ),
+      );
+      expect(
+        mov,
+        contains("estado de cuenta con `via = 'pdf'` de **esa** tarjeta"),
+      );
+      expect(mov, contains('`fecha_corte` igual a la `fecha` del movimiento'));
+      expect(mov, contains('`FN001` (`limite_tarjeta_excedido`, sin cifras)'));
+      expect(mov, contains('No hay error nuevo'));
+      expect(mov, contains('los movimientos ya guardados no se tocan'));
+      // El esquema del movimiento y el del estado de cuenta lo dicen y la vía
+      // pdf existe en el estado de cuenta (20261160).
+      expect(
+        texto,
+        contains(
+          "`importacion` solo exime a un gasto del límite de su tarjeta si existe un estado de cuenta `via = 'pdf'`",
+        ),
+      );
+      expect(texto, contains('enum: [manual, pdf]'));
+      expect(
+        texto,
+        isNot(contains('`via` solo vale `manual` (no hay estimador)')),
+      );
+      final estado = _plano(_bloque(yaml, '/rest/v1/fin_estados_cuenta'));
+      expect(estado, contains('`via` es `manual` (captura a mano) o `pdf`'));
+      expect(estado, contains('vínculo real'));
+      // Sin vínculo se contesta como cualquier compra que no cabe: FN001 está
+      // en la respuesta común de reglas de Finanzas.
+      expect(
+        texto,
+        contains(
+          'también el marcado `via = \'importacion\'` sin su estado de cuenta `pdf`',
+        ),
+      );
+    });
+
+    test('(4) fin_msi: via, pagadas_al_crear y monto_total_centavos son '
+        'inmutables (42501); ligar a otra tarjeta o reactivar da FN001', () {
+      expect(
+        migracion,
+        contains(
+          'create trigger fin_d_limite_tarjeta_act before update on public.fin_msi',
+        ),
+      );
+      expect(
+        migracion,
+        contains(
+          'if new.via is distinct from old.via\n'
+          '     or new.pagadas_al_crear is distinct from old.pagadas_al_crear\n'
+          '     or new.monto_total_centavos is distinct from old.monto_total_centavos then',
+        ),
+      );
+      expect(migracion, contains("errcode = '42501'"));
+      expect(
+        migracion,
+        contains(
+          'if not (new.tarjeta_deuda_id is distinct from old.tarjeta_deuda_id or (new.activo and not old.activo)) then',
+        ),
+      );
+      expect(migracion, contains("errcode = 'FN001'"));
+      final patch = _plano(_bloque(yaml, '/rest/v1/fin_msi'));
+      expect(
+        patch,
+        contains(
+          '`via`, `pagadas_al_crear` y `monto_total_centavos` son **inmutables**',
+        ),
+      );
+      expect(patch, contains('403 (`42501`'));
+      expect(patch, contains('se da de baja y se registra de nuevo'));
+      expect(
+        patch,
+        contains(
+          '**Ligar** la compra a una tarjeta distinta (`tarjeta_deuda_id`) o **reactivarla**',
+        ),
+      );
+      expect(patch, contains('se revisa como un MSI nuevo'));
+      expect(patch, contains('`FN001` (`limite_tarjeta_excedido`, sin cifras'));
+      expect(
+        patch,
+        contains('sin tarjeta ligada, tarjeta sin límite, MSI inactivo'),
+      );
+      expect(patch, contains('recibe 0 filas'));
+      expect(
+        texto,
+        contains('Inmutable después de crear (42501, migración `20261173`)'),
+      );
+      // La respuesta común de reglas de Finanzas, que usa el PATCH, conoce FN001.
+      expect(
+        texto,
+        contains(
+          'Un gasto con una tarjeta que supera lo disponible responde `FN001`',
+        ),
       );
     });
   });

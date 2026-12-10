@@ -316,10 +316,11 @@ select pruebas.ok(pruebas.n_movs('f8a00000-0000-4000-8000-000000000092') = 1,
 select pruebas.como('ana@ejemplo.test');
 select pruebas.falla($$select pruebas.mov('gasto', 'f8a00000-0000-4000-8000-000000000092', 'c2000000-0000-4000-8000-000000000001', 1)$$,
   '7: … y las compras quedan bloqueadas hasta abonar', 'FN001');
--- Importación de un estado de cuenta (via = importacion): es historia (excepción del dominio).
-select pruebas.ok(pruebas.mov('gasto', 'f8a00000-0000-4000-8000-000000000092', 'c2000000-0000-4000-8000-000000000001', 123456,
-                              p_via => 'importacion') is not null,
-  '7: lo importado de un estado de cuenta pasa (excepción del dominio; ver el riesgo del informe: la marca la manda el cliente)');
+-- Importación de un estado de cuenta (via = importacion): desde la migración 20261173 la vía NO basta por sí sola; exige su estado de
+-- cuenta leído del PDF (vínculo real). El caso con vínculo y todo el endurecimiento están en la prueba 157.
+select pruebas.falla($$select pruebas.mov('gasto', 'f8a00000-0000-4000-8000-000000000092', 'c2000000-0000-4000-8000-000000000001', 123456,
+                              p_via => 'importacion')$$,
+  '7: un gasto marcado «importacion» SIN su estado de cuenta ya no se salta el límite (20261173; el caso con vínculo está en la prueba 157)', 'FN001');
 -- Anular una compra la libera; reembolso y pago nunca se bloquean.
 select pruebas.como_postgres();
 select pruebas.f_tarjeta(93, pruebas.libro_personal('ana@ejemplo.test'), 1000000);

@@ -1,6 +1,9 @@
 -- Avisos (D20): esquema sin dinero ni texto libre, RLS, preferencias, dispositivos y fin_emitir_aviso
 -- (criterios 32 -esquema-, 39, 41, 42 y 47 de docs/specs/fase-2-finanzas.md).
 begin;
+-- Papá conectado en el servidor: estas pruebas ejercen avisos de Papá (libro representado, Cuidados o Alimentación), que desde la
+-- migración 20261173 no se generan con la bandera apagada (sin fila).
+select pruebas.conectar_papa();
 
 select pruebas.nuevo_adulto('teo@ejemplo.test');
 

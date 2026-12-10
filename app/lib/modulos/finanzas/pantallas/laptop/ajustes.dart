@@ -28,6 +28,7 @@ import '../../datos/repositorio.dart';
 import '../../estado/proveedores.dart';
 import '../comunes.dart';
 import 'dialogos_libros.dart';
+import 'libro_casa_alimentacion.dart';
 import '../transferencias/aportacion_casa.dart';
 import 'marco_laptop.dart';
 
@@ -77,6 +78,8 @@ class _AjustesState extends ConsumerState<_Ajustes> {
           _DiasInhabiles(contexto: c),
         if (c.rol == Rol.dueno && !c.permiso.comoMaestra)
           const SelectorPeriodoAportacion(),
+        if (c.rol == Rol.dueno || c.rol == Rol.coadministrador)
+          TarjetaLibroCasaAlimentacion(contexto: c),
         _Libros(contexto: c),
         _Privacidad(contexto: c),
       ],

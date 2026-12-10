@@ -10,6 +10,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../nucleo/base_local/base_local.dart';
+import '../../nucleo/cola/contrato_alimentacion.dart'
+    show descripcionPresupuesto;
 import '../../nucleo/cola/proveedores_cola.dart';
 import '../../nucleo/contratos/dispositivo.dart';
 import '../dispositivo.dart';
@@ -213,6 +215,10 @@ class PantallaRegistrosAtencion extends ConsumerWidget {
 
 /// Texto corto del registro: su tipo y, si la trae, su descripción.
 String descripcionRegistro(RegistroPendiente registro) {
+  // El presupuesto de comida se nombra con palabras: el tipo y el producto,
+  // nunca precios ni montos.
+  final delPresupuesto = descripcionPresupuesto(registro.tipo, registro.carga);
+  if (delPresupuesto != null) return delPresupuesto;
   String? descripcion;
   try {
     final carga = jsonDecode(registro.carga);

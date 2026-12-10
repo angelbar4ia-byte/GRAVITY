@@ -1,3 +1,6 @@
 tags:
   # Pruebas de la revisión de calidad que demuestran un hallazgo (docs/revisiones/).
   hallazgo: {}
+  # Pruebas del adaptador de la librería de PDF (PDFium): necesitan la librería
+  # nativa que baja el gancho de compilación de `pdfium_dart` (Fase 8, F0).
+  pdfium: {}

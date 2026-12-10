@@ -374,7 +374,7 @@ void main() {
       final mb = b.MundoBici(ahora: b.sabado28);
       addTearDown(mb.cerrar);
       await mb.listaParaSalir();
-      await mb.servicio.guardarLista(nombre: 'Para pedalear', enlace: spotify);
+      await mb.sembrarLista(nombre: 'Para pedalear', enlace: spotify);
       final repo = RepositorioMusicaLocal(mb.base, persona: b.persona, cola: mb.cola);
       addTearDown(repo.cerrar);
       await b.montarBici(
@@ -413,7 +413,7 @@ void main() {
       final mb = b.MundoBici(ahora: b.sabado28);
       addTearDown(mb.cerrar);
       await mb.listaParaSalir();
-      await mb.servicio.guardarLista(nombre: 'Para pedalear', enlace: spotify);
+      await mb.sembrarLista(nombre: 'Para pedalear', enlace: spotify);
       final espia = RepositorioEspia(esDisponible: false);
       await b.montarBici(
         t,
@@ -429,11 +429,8 @@ void main() {
   });
 
   group('Bicicleta · Ajustes', () {
-    testWidgets('la tarjeta «Mis listas de música» lleva a Música solo si hay música', (t) async {
-      for (final (acceso, esperado) in [
-        (AccesoMusica.si, true),
-        (AccesoMusica.tabletPublica, false),
-      ]) {
+    testWidgets('sin tarjeta de música, con o sin Música en el equipo (11/dic/2026)', (t) async {
+      for (final acceso in [AccesoMusica.si, AccesoMusica.tabletPublica]) {
         final mb = b.MundoBici(ahora: b.sabado28);
         addTearDown(mb.cerrar);
         await mb.listaParaSalir();
@@ -449,11 +446,10 @@ void main() {
                 : RepositorioEspia(esDisponible: false),
           ),
         );
-        expect(
-          clave('bici-ir-a-musica'),
-          esperado ? findsOneWidget : findsNothing,
-          reason: acceso.motivo,
-        );
+        expect(clave('bici-ir-a-musica'), findsNothing, reason: acceso.motivo);
+        expect(clave('bici-lista-agregar'), findsNothing, reason: acceso.motivo);
+        expect(find.text('Mis listas de música'), findsNothing, reason: acceso.motivo);
+        expect(find.byType(BotonMusica), findsNothing, reason: acceso.motivo);
       }
     });
   });

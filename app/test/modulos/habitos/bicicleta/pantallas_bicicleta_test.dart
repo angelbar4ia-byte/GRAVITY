@@ -266,7 +266,7 @@ void main() {
         '«No se pudo abrir» y no falla (CA-B-14)', (t) async {
       m = MundoBici(ahora: sabado28);
       await m.listaParaSalir();
-      await m.servicio.guardarLista(
+      await m.sembrarLista(
         nombre: 'Para pedalear (ejemplo)',
         enlace: 'https://open.spotify.com/playlist/abc',
       );
@@ -798,36 +798,24 @@ void main() {
       expect(find.text('Salgo con mi pareja'), findsNothing);
     });
 
-    testWidgets('las listas de música solo aceptan enlaces https de servicios de música', (t) async {
+    testWidgets('ya no hay tarjeta «Mis listas de música»: la bici no crea listas '
+        'y las que existían no se tocan (decisión del dueño, 11/dic/2026)', (t) async {
       m = MundoBici(ahora: sabado28);
       await m.listaParaSalir();
+      await m.sembrarLista(
+        nombre: 'Mi lista previa',
+        enlace: 'https://open.spotify.com/playlist/abc',
+      );
       await montar(t, m, DestinoBici.ajustes);
-      await t.enterText(find.byKey(const ValueKey('bici-lista-nombre')), 'Mi lista');
-      await t.enterText(
-        find.byKey(const ValueKey('bici-lista-enlace')),
-        'http://musica.ejemplo.test/x',
-      );
-      await t.tap(find.byKey(const ValueKey('bici-lista-agregar')));
-      await t.pumpAndSettle();
-      expect(find.text(TextosHabitosBici.enlaceInvalido), findsWidgets);
-      expect((await m.servicio.cargar()).listas, isEmpty);
-      // B7-M5: un enlace https de otro sitio (un mapa, una ruta) no es una lista
-      // de música: se dice sin culpa y no se guarda.
-      await t.enterText(
-        find.byKey(const ValueKey('bici-lista-enlace')),
-        'https://www.google.com/maps/place/Parque/@19.4326,-99.1332,17z',
-      );
-      await t.tap(find.byKey(const ValueKey('bici-lista-agregar')));
-      await t.pumpAndSettle();
-      expect(find.text(TextosHabitosBici.listaSoloMusica), findsWidgets);
-      expect((await m.servicio.cargar()).listas, isEmpty);
-      await t.enterText(
-        find.byKey(const ValueKey('bici-lista-enlace')),
-        'https://open.spotify.com/playlist/abc',
-      );
-      await t.tap(find.byKey(const ValueKey('bici-lista-agregar')));
-      await t.pumpAndSettle();
-      expect((await m.servicio.cargar()).listas.single.nombre, 'Mi lista');
+      expect(find.text('Mis listas de música'), findsNothing);
+      expect(find.text('Agregar una lista'), findsNothing);
+      expect(find.byKey(const ValueKey('bici-lista-nombre')), findsNothing);
+      expect(find.byKey(const ValueKey('bici-lista-enlace')), findsNothing);
+      expect(find.byKey(const ValueKey('bici-lista-agregar')), findsNothing);
+      expect(find.byKey(const ValueKey('bici-ir-a-musica')), findsNothing);
+      expect(find.text('Mi lista previa'), findsNothing);
+      // Los datos siguen: se ven en el módulo Música.
+      expect((await m.servicio.cargar()).listas.single.nombre, 'Mi lista previa');
     });
 
     testWidgets('los enlaces de clima y mapa se guardan solo en este equipo y '

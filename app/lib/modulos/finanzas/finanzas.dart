@@ -38,6 +38,8 @@ import 'estado/proveedores_fase2.dart'
     as fase2
     show consultaLocalFinanzasProvider, sobrescriturasAvisosFinanzas;
 import 'pantallas/laptop/ajustes.dart';
+import 'importacion_pdf/ruta_importar_estado_cuenta_pdf.dart'
+    show rutaDeImportarEstadoCuentaPdf;
 import 'pantallas/laptop/arranque.dart';
 import 'pantallas/laptop/categorias.dart';
 import 'pantallas/laptop/compromisos.dart';
@@ -231,6 +233,8 @@ List<RouteBase> rutasFinanzas() => [
   ),
   _soloLaptop(SeccionFinanzas.arranque, (_) => const PantallaArranque()),
   _soloLaptop(SeccionFinanzas.importar, (_) => const PantallaImportar()),
+  // Estados de cuenta en PDF (Fase 8): solo laptop y quien escribe.
+  rutaDeImportarEstadoCuentaPdf(),
   _soloLaptop(SeccionFinanzas.ajustes, (_) => const PantallaAjustesFinanzas()),
 ];
 

@@ -20,7 +20,7 @@ import 'package:uuid/uuid.dart';
 
 import '../../../../nucleo/conectividad/conectividad.dart' show hayRedProvider;
 import '../../casos_uso/servicio_fase2.dart';
-import '../../datos/repositorio.dart' show ErrorFinanzas;
+import '../../datos/repositorio.dart' show ErrorFinanzas, ResultadoEscritura;
 import '../../importacion/lector_ficha.dart';
 import '../../importacion/lector_xlsx.dart' show ErrorArchivo;
 import '../../estado/proveedores.dart';
@@ -29,6 +29,7 @@ import '../comunes.dart';
 import '../conciliacion/campo_importe_con_signo.dart';
 import '../fugas/vista_calidad_deuda.dart' show VistaPreviaMsiNuevo;
 import '../laptop/importar.dart' show ArchivoElegido, selectorArchivoProvider;
+import 'aviso_msi_en_cola.dart' show mostrarAvisoMsiEnCola;
 
 /// Marco de los formularios de la Fase 2. Con [necesitaSenal] (estados de
 /// cuenta, aportaciones y retiros de ahorro: el servidor liga el movimiento al
@@ -539,9 +540,12 @@ class _MsiState extends ConsumerState<DialogoMsi> {
         ),
       ],
       alGuardar: () async {
-        await ref
+        // El navegador de la raíz sigue vivo cuando este formulario se cierra:
+        // desde ahí se muestra «Se guardó en cola» si la compra no llegó aún.
+        final raiz = Navigator.of(context, rootNavigator: true);
+        final r = await ref
             .read(servicioFase2Provider)
-            .crearMsi(
+            .crearMsiConResultado(
               libroId: c.libroId,
               comercio: _comercio.text,
               total: centavosDeTexto(_total.text)!,
@@ -551,6 +555,11 @@ class _MsiState extends ConsumerState<DialogoMsi> {
               tarjetaDeudaId: _tarjeta,
               pagadas: int.tryParse(_pagadas.text) ?? 0,
             );
+        if (r.resultado == ResultadoEscritura.enCola) {
+          Future<void>.microtask(() {
+            if (raiz.mounted) mostrarAvisoMsiEnCola(raiz.context);
+          });
+        }
       },
     );
   }

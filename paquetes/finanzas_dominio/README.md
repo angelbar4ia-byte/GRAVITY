@@ -18,6 +18,7 @@ Base: diseño de FINANZAS v23 (`docs/modulos/finanzas/ESTRUCTURA_APP_PRESUPUESTO
 | `libro.dart` (cuadre) | `Balance` con aportaciones recibidas y entregadas: `patrimonio = inicial + resultado + ajustes + recibidas − entregadas` | D19; reglas 47 y 48 |
 | `configuracion.dart` | Ingresos con vigencias, compromisos, sobres y deudas (grupo prioritario); calendarios con la regla de día inhábil por origen | 5.1; reglas 52 a 54 |
 | `categorias.dart`, `plan_guardado.dart`, `seguimiento.dart`, `datos_finanzas.dart` | Árbol e importador de la hoja Categorías; foto del plan y del cierre (versión = reaperturas + 1); vista de la semana; todo lo visible del hogar | 5.2, 5.6 bis, 5.9 bis |
+| `estado_cuenta_pdf/` | Lector de estados de cuenta en PDF (solo la parte de dominio): texto con posiciones, analizadores estrictos, lista blanca de campos, cuadres C1, C2, C3, C7 y C8, lectores por plantilla y registro con detector por frases ancla. No abre PDFs (eso es del extractor de la app) | `docs/specs/fase-8-finanzas-importar-estado-cuenta.md` |
 
 ## Pruebas
 

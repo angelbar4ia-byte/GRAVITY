@@ -3,9 +3,6 @@
 /// sin diagnóstico, tratamiento ni cifras de líquidos o comida (CA-B-01).
 library;
 
-import 'package:habitos_dominio/habitos_dominio.dart'
-    show mensajeEnlaceDeMusicaNoPermitido;
-
 abstract final class TextosHabitosBici {
   static const sinSesion = 'Nadie ha entrado en este equipo.';
   static const bienvenida =
@@ -133,10 +130,6 @@ abstract final class TextosHabitosBici {
   static const enlaceInvalido = 'El enlace debe empezar por https://.';
   static const rutaInvalida = 'Revisa los datos de la ruta.';
 
-  /// Una lista de música solo acepta servicios de música conocidos (B7-M5): un
-  /// enlace de mapa o de ruta se queda en el equipo, no sube como «lista».
-  static const listaSoloMusica = mensajeEnlaceDeMusicaNoPermitido;
-
   // Mi bici (B7)
   static const anotarLectura = 'Anotar lo que marca mi bici';
   static const lecturaKm = 'Kilómetros que marca';
@@ -180,10 +173,6 @@ abstract final class TextosHabitosBici {
   static const emergencias = 'Número de emergencias';
   static const emergenciasAyuda =
       'El de tu país. Por omisión 911 (confírmalo para tu país).';
-  static const musica = 'Mis listas de música';
-  static const nombreLista = 'Nombre de la lista';
-  static const enlaceLista = 'Enlace https de la lista';
-  static const agregarLista = 'Agregar una lista';
   static const enlacesClima = 'Mi clima y mi mapa';
   static const enlaceClima = 'Enlace a mi app de clima (https)';
   static const enlaceMapa = 'Enlace a mi mapa (https)';
@@ -314,7 +303,6 @@ abstract final class TextosHabitosBici {
     lecturaBloqueada,
     enlaceInvalido,
     rutaInvalida,
-    listaSoloMusica,
     anotarLectura,
     lecturaKm,
     cambiarIntervalos,
@@ -348,10 +336,6 @@ abstract final class TextosHabitosBici {
     cargaPiernas,
     emergencias,
     emergenciasAyuda,
-    musica,
-    nombreLista,
-    enlaceLista,
-    agregarLista,
     enlacesClima,
     enlaceClima,
     enlaceMapa,

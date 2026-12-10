@@ -131,6 +131,42 @@ select pruebas.igual(pruebas.avisos_de(3) + pruebas.avisos_de(4), 0, '2: nada de
 select pruebas.igual((select count(*)::int from public.fin_vinculos_estado_cuenta where libro_id = 'f1000000-0000-4000-8000-000000000002'), 2,
   '2: los vínculos y cortes de Papá se conservan (no se borra nada; solo se deja de avisar)');
 
+-- ================================================================= 2b. (M-5, revisión de la Fase 8) Nadie más que la dueña CREA la bandera
+-- Todavía no hay fila: el INSERT de cualquier otra persona del hogar debe rechazarlo la RLS (42501), con la bandera encendida o apagada.
+-- Si la política de INSERT dejara pasar a cualquier miembro, la pareja o la familiar podrían reconectar a Papá sin la dueña.
+select pruebas.como('alex@ejemplo.test');
+select pruebas.falla($$insert into public.hogar_conexion_papa (hogar_id, conectado) values ('b0000000-0000-4000-8000-000000000001', true)$$,
+  '2b (ataque): el coadministrador (pareja) no crea la bandera encendida en su hogar', '42501');
+select pruebas.falla($$insert into public.hogar_conexion_papa (hogar_id, conectado) values ('b0000000-0000-4000-8000-000000000001', false)$$,
+  '2b (ataque): ni apagada', '42501');
+select pruebas.como('carla@ejemplo.test');
+select pruebas.falla($$insert into public.hogar_conexion_papa (hogar_id, conectado) values ('b0000000-0000-4000-8000-000000000001', true)$$,
+  '2b (ataque): la familiar no la crea', '42501');
+select pruebas.como('diana@ejemplo.test');
+select pruebas.falla($$insert into public.hogar_conexion_papa (hogar_id, conectado) values ('b0000000-0000-4000-8000-000000000001', true)$$,
+  '2b (ataque): la cuidadora no la crea', '42501');
+select pruebas.como('casa@ejemplo.test');
+select pruebas.falla($$insert into public.hogar_conexion_papa (hogar_id, conectado) values ('b0000000-0000-4000-8000-000000000001', true)$$,
+  '2b (ataque): la cuenta de la casa (tablet) no la crea', '42501');
+select pruebas.como('marta@ejemplo.test');
+select pruebas.falla($$insert into public.hogar_conexion_papa (hogar_id, conectado) values ('b0000000-0000-4000-8000-000000000001', true)$$,
+  '2b (ataque): la cuenta maestra tampoco', '42501');
+select pruebas.como('elena@ejemplo.test');
+select pruebas.falla($$insert into public.hogar_conexion_papa (hogar_id, conectado) values ('b0000000-0000-4000-8000-000000000001', true)$$,
+  '2b (ataque): la dueña de OTRO hogar no la crea en este', '42501');
+select pruebas.como('nuevo@ejemplo.test');
+select pruebas.falla($$insert into public.hogar_conexion_papa (hogar_id, conectado) values ('b0000000-0000-4000-8000-000000000001', true)$$,
+  '2b (ataque): quien no es de ningún hogar no la crea', '42501');
+select pruebas.como_anon();
+select pruebas.falla($$insert into public.hogar_conexion_papa (hogar_id, conectado) values ('b0000000-0000-4000-8000-000000000001', true)$$,
+  '2b (ataque): anon no la crea', '42501');
+select pruebas.como_servicio();
+select pruebas.falla($$insert into public.hogar_conexion_papa (hogar_id, conectado) values ('b0000000-0000-4000-8000-000000000001', true)$$,
+  '2b (ataque): service_role no la crea (sin privilegio de INSERT)', '42501');
+select pruebas.como_postgres();
+select pruebas.igual((select count(*)::int from public.hogar_conexion_papa), 0,
+  '2b: tras todos los intentos sigue sin haber fila (Papá desconectado) y el generador no cambió');
+
 -- ================================================================= 3. Permisos de la bandera (RLS)
 -- El dueño la enciende (su hogar), y solo ella.
 select pruebas.como('ana@ejemplo.test');

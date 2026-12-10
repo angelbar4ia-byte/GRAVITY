@@ -234,7 +234,7 @@ void main() {
       addTearDown(m.cerrar);
       await m.listaParaSalir();
       final s = m.servicio;
-      await s.guardarLista(
+      await m.sembrarLista(
         nombre: 'Lista',
         enlace: 'https://open.spotify.com/playlist/abc123',
       );

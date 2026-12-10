@@ -189,9 +189,9 @@ Datos de ejemplo inventados. Semana del 7 al 13 de diciembre de 2026 (lunes 2026
 | 3 | **Semana nueva:** ¿se conserva lo no comprado o se reinicia? | Se **conserva** y pasa a la semana de hoy |
 | 4 | **Familiar** (cuando Papá se reconecte): ¿ve el monto y el restante, o solo «Cabe / Ya casi / Se pasó»? | Solo el indicador; los precios de los renglones sí |
 | 5 | **Tablet de la casa:** ¿puede alguien agregar un producto (sin precio, eligiendo su nombre, D14)? Hoy D28 dice que no | No en esta tanda; se decide aparte |
-| 6 | ¿El **umbral de «ya casi»** es 10 % del monto? | Sí, editable más adelante |
+| 6 | ¿El **umbral de «ya casi»** es 10 % del monto? | **Decidido (11/dic/2026):** 10 % por omisión y **editable** (0 % a 50 %), junto con el monto (sección 16) |
 | 7 | ¿La lista del **menú** (por ingrediente, con precios base) también debe restar del mismo monto cuando exista menú? | No en esta tanda; mostrarla aparte, sin restar, para no contar doble |
-| 8 | ¿Basta con **un monto** para todo el hogar o quieres uno por persona? | Uno solo, del hogar (así lo pediste) |
+| 8 | ¿Basta con **un monto** para todo el hogar o quieres uno por persona? | **Decidido (11/dic/2026):** el del hogar sigue y además cada persona (dueño y pareja) puede tener el suyo (sección 16) |
 | 9 | ¿La **cuenta maestra** ve esta lista? | Sí, solo lectura, como el resto de Alimentación (D19) |
 
 ## 12. Trabajo por agente (siguientes tandas)
@@ -201,3 +201,169 @@ Datos de ejemplo inventados. Semana del 7 al 13 de diciembre de 2026 (lunes 2026
 - **plataforma:** tipo de cola sin conexión para agregar y marcar; ruta `presupuesto`.
 - **finanzas:** solo si el dueño elige la opción B: la función del servidor que registra el lote en el libro de la casa.
 - **calidad:** revisión al cierre (D3, D6, D28, D32; ningún precio en voz ni en IA).
+
+## 13. Lo que se construyó en la app y lo que queda por decidir (agente alimentacion)
+
+Esta sección anota dónde la construcción se apartó de la especificación o la completó con una suposición. Nada de esto está decidido: cada punto lleva una recomendación para el dueño.
+
+### 13.1 Lo construido (app, sin servidor real)
+
+- `app/lib/modulos/alimentacion/datos/presupuesto_simple.dart`: interfaz `RepositorioPresupuestoSimple` (una función por cada RPC de la sección 8), versión en memoria y versión «sin servidor» honesta (dice que todavía no está activo; nunca inventa datos ni pierde lo escrito).
+- `casos_uso/`: `ServicioPresupuestoSimple` (reglas de la sección 3 y los permisos del dominio), captura en pesos sin `double`, y el menú por ingrediente que resta del monto (solo la lista de la casa, tú y tu pareja; el menú de Papá nunca se consulta).
+- `estado/proveedores_presupuesto.dart`: proveedores Riverpod. `repositorioPresupuestoServidorProvider` queda en `null` a propósito: ahí conecta plataforma el repositorio de Supabase y la cola sin conexión.
+- `pantallas/`: tarjeta en la raíz de Alimentación, pantalla `/alimentacion/presupuesto`, hojas de producto, de «marcar comprado», del monto y del cierre de la compra.
+- La app ahora depende del paquete `alimentacion_dominio` por ruta (`pubspec.yaml`); no se agregó ningún paquete de terceros ni permiso.
+
+### 13.2 Puntos donde la especificación y las decisiones no coinciden del todo
+
+1. **Menú por ingrediente (sección 11, pregunta 7).** La especificación recomendaba no restarlo; D36 y la tarea del arquitecto dicen que sí resta. Se implementó que **sí resta** y se nota en la tarjeta («Del menú de la semana»). Las fórmulas de la sección 3 no lo incluyen: conviene añadir una línea que diga que el menú suma a «ya gastado» y a «por comprar» antes de comparar con el monto. Recomendación: dejarlo así.
+2. **Monto por persona.** *Construido el 11/dic/2026 (sección 16).*
+3. **Umbral «ya casi».** *Construido el 11/dic/2026 como campo editable al fijar el monto (sección 16).*
+4. **Quitar el monto.** El servidor rechaza quitar el de una semana pasada. En la app solo se ofrece «Quitar monto» cuando esa semana (de hoy o futura) tiene un monto propio; un monto heredado se reemplaza, no se quita. Recomendación: dejarlo.
+5. **Cierre de la compra.** Se ofrece en la pantalla, nunca solo, y se limita a la semana que se está mirando. La app genera el identificador del movimiento en el teléfono, escribe un solo gasto de Alimentación en el libro de la casa y luego lo vincula; si el vínculo falla, se reintenta el vínculo y **nunca** se registra otro gasto. El libro de la casa (`libro_casa_id`) se resuelve ahora con los tres caminos de la sección 16.
+6. **Montos ocultos por omisión.** La app entera empieza con los montos ocultos (mecanismo global de privacidad). Aquí aplica igual: sin tocar «mostrar montos» se ve el indicador, no las cifras, y el lector de pantalla dice «monto oculto». Recomendación: mantenerlo.
+7. **Familiar.** Ve el indicador y los renglones con su precio (sección 5), no el monto, el restante, quién agregó ni el cierre; tampoco ve el aviso «pasa del monto» en cifras. Edita y quita solo lo que él agregó. Mientras Papá/Cuidados esté desconectado, la tarjeta y la pantalla no existen para el familiar.
+8. **Tablet pública y cuenta Casa.** Ni tarjeta ni pantalla ni botón de agregar, tampoco cuando alguien entra a la tablet solo para una acción. Coincide con la sección 11, pregunta 5.
+9. **Semana pasada.** No se agrega a una semana que ya pasó (el botón de agregar se oculta); la lista de una semana pasada solo muestra lo que se compró en ella. La lista de la semana de hoy muestra, marcado «De la semana pasada», lo no comprado que se arrastró.
+10. **Aproximación del menú en memoria.** En la versión en memoria, el menú comprado cuenta con el precio vigente por la cantidad planeada, no con el monto real que guarda el servidor, y no arrastra pendientes del menú entre semanas. El servidor manda; al conectar el repositorio real esta diferencia desaparece.
+
+### 13.3 Un defecto encontrado y corregido durante las pruebas
+
+La vista de una semana se guardaba mientras la app seguía abierta; al cambiar de semana con el reloj adelantado, la semana anterior mostraba todavía lo no comprado como «por comprar». Ahora la vista se descarta al salir de la pantalla y se recalcula con la fecha del momento. Queda sin cubrir el caso de dejar la pantalla abierta durante el cambio de lunes: se recalcula al salir y volver, o al cambiar algo.
+
+## 14. Conexión al servidor y a la cola sin conexión (agente plataforma)
+
+### 14.1 Lo construido
+
+- **Repositorio real.** `app/lib/app/alimentacion/repositorio_presupuesto_servidor.dart` implementa `RepositorioPresupuestoSimple` con las RPC de las migraciones 20261168 a 20261170. Vive en la capa de la app (no en el módulo) para respetar la guardia D3 de Alimentación. Las lecturas van a las tablas `ali_lista_simple` y `ali_presupuesto_semanal` (solo SELECT por RLS) y a `ali_resumen_presupuesto_simple` y `ali_estado_presupuesto_simple`; todo lo que escribe va por la cola.
+- **Cola.** `app/lib/nucleo/cola/contrato_alimentacion.dart` define nueve tipos `alimentacion.presupuesto.*` (fijar y quitar monto; agregar, editar, borrar, marcar y regresar producto; vincular lote; **registrar lote**, ver 14.4). La carga de cada registro **es** el cuerpo de la llamada a la función, con los nombres exactos de parámetros. Los ids se generan en el teléfono: el id del producto es también el id de su registro, así que guardarlo dos veces o reenviarlo tras una respuesta perdida no duplica (las funciones devuelven `ya_estaba`). Todo va en el nivel 0 (se conserva el orden en que se hizo); solo el vínculo de reparación (`vincular_lote`) va en el nivel 6, después de `fin_movimientos` (nivel 5).
+- **Errores.** El texto del servidor se usa solo para reconocer el caso y nunca se muestra: cada código (`42501`, `22023`, `23505`, `54000`, `PGRST202`) y cada mensaje conocido se traduce a un motivo en español sin cifras. Un rechazo permanente pasa a «Por revisar» con lo escrito intacto (se puede reintentar o descartar). Las fallas pasajeras (sin señal, 5xx, token vencido) se reintentan con la espera creciente de la cola.
+- **Lectura sin señal.** Copia local cifrada en el almacén seguro (`alimentacion.copia.<persona>`, la borra la limpieza de plataforma al salir, en una baja y al quitar a la persona de la tablet). Lo pendiente de la cola se pone encima al leer, así que lo recién agregado se ve y suma al instante. Sin señal y sin copia, la app lo dice; no muestra una lista vacía.
+- **Conexión.** `repositorioPresupuestoServidorProvider` devuelve el repositorio solo con sesión real de Supabase, con hogar y con una cuenta que la matriz de permisos deja ver la lista (dueño, pareja, cuenta maestra; el familiar solo con Papá conectado). Con la cuenta Casa, el cuidador, la demostración o sin hogar queda en `null` y se conserva el comportamiento honesto «sin servidor».
+- **Cerrar la compra.** Esta sección se escribió con el cierre en dos pasos (gasto por la cola de Finanzas y vínculo aparte). **Ya no es así:** desde la migración `20261172` es un solo registro de la cola, ver 14.4.
+- **Pruebas** (todas con servidor HTTP simulado que toma las firmas de las migraciones y responde `PGRST202` si el nombre de una función o de un parámetro no coincide): contrato contra las migraciones, cola, repositorio de punta a punta, proveedor y D3/D6.
+
+### 14.2 Huecos del servidor (sin migraciones; recomendaciones para backend)
+
+1. **(Resuelto con `20261172`; ver 14.2 bis y 14.4.)** ~~No hay una función que registre el gasto y ligue el lote en una sola transacción~~ (como `fin_msi_crear` en MSI). Eran dos pasos: la app escribe el gasto en `fin_movimientos` por la cola de Finanzas y después llama `ali_vincular_lote_simple`. Si otro dispositivo cambia un precio entre los dos pasos, la suma ya no coincide, el vínculo se rechaza y queda un gasto sin ligar (la app avisa, no registra otro gasto y permite reintentar). *Recomendación:* `ali_registrar_lote_simple(p_hogar_id, p_movimiento_id, p_cuenta_origen_id, p_ids, p_nota, p_fecha)` atómica e idempotente por `p_movimiento_id`.
+2. **Orden entre registros del mismo producto.** Tras un fallo de red, el alta espera su reintento y un marcar o editar del mismo producto puede llegar antes y recibir `P0002`. La app lo trata como dependencia y lo reintenta hasta 24 horas (unos 57 intentos) antes de pasarlo a «Por revisar». *Recomendación:* que las funciones de edición toleren un producto ausente de forma idempotente, o una función por lote que reciba el alta y sus cambios.
+3. **«Hoy» del servidor y fechas.** El resumen usa «hoy» de México y la app usa la fecha del dispositivo; cerca de la medianoche del lunes pueden no coincidir. Además `p_agregado_en` y `p_comprado_en` admiten hasta 90 días atrás: un teléfono sin señal más de 90 días pasa esos cambios a «Por revisar». *Recomendación:* aceptar `p_hoy` opcional en el resumen y documentar el tope en la interfaz.
+4. **El resumen no devuelve los nombres del menú ni el umbral por separado.** La app lee `ali_compras` y `ali_ingredientes` directo para el aviso «ya está en el menú» y, sin resumen guardado en la copia, no puede restar el menú. *Recomendación:* añadir `nombres_menu` (solo texto) al resumen.
+5. **Un vínculo cuyo gasto fue rechazado para siempre** sigue reintentando 24 horas, porque «movimiento inexistente» (`P0002`) se trata como dependencia. *Recomendación:* que la app descarte el vínculo cuando el gasto de la cola pasa a «Por revisar». **Ya no ocurre en el flujo normal:** el cierre no crea un gasto aparte; solo la reparación (`vincular_lote`) conserva esa espera.
+6. **Lecturas.** Una vista hace unas siete peticiones (dos tablas, resumen o estado, personas, menú). *Recomendación:* una función de lectura agregada si el tiempo de apertura (Fase 4) lo pide.
+
+### 14.2 bis Hueco 1 resuelto en el servidor (agente backend, migración `20261172`)
+
+El hueco 1 de 14.2 (gasto y vínculo en dos pasos, con un gasto sin ligar si otro equipo cambia un precio en medio) **quedó resuelto en el servidor**; plataforma ya lo usa (14.4).
+
+- **Función:** `ali_registrar_lote_simple(p_hogar_id, p_movimiento_id, p_cuenta_origen_id, p_ids, p_nota default null, p_fecha default null, p_monto_esperado default null) -> {movimiento_id, productos, monto_centavos, ya_estaba}`. Es la firma recomendada, con **un parámetro añadido al final** (`p_monto_esperado`: el total que la persona confirmó en pantalla; si ya no coincide, se rechaza con `AL001`).
+- **Una transacción, `SECURITY INVOKER`** (patrón de `fin_msi_crear`): inserta el gasto de la categoría del sistema «Alimentación» en el libro compartido de la casa, con la RLS y los disparadores de quien llama (incluido el límite de tarjeta `FN001`), y llama a `ali_vincular_lote_simple` (sin cambios) en la misma transacción. O quedan gasto y vínculo, o nada. El importe lo calcula el servidor (suma de los totales del lote); la app ya no genera ni manda el importe como dato de confianza.
+- **Idempotente por `p_movimiento_id`:** repetir devuelve el mismo resultado con `ya_estaba = true`, también si dos llamadas llegan a la vez (candado por id). Un gasto que ya exista con ese id y sea el de esta compra (flujo viejo: gasto hecho, vínculo pendiente) solo se liga, sin duplicarse; uno anulado, de otra cuenta o de otro importe da `AL006`.
+- **Errores de código estable** (clave en `message`, frase sin datos en `hint`; la app los traduce): `AL001` `lote_monto_cambio` (un precio cambió), `AL002` `lote_sin_precio`, `AL003` `lote_no_comprado`, `AL004` `lote_ya_ligado`, `AL005` `lote_renglon_inexistente`, `AL006` `lote_movimiento_otro`, `AL007` `lote_libro_casa_sin_elegir`, `AL008` `lote_cuenta_invalida`, `AL009` `lote_categoria_faltante`, `AL010` `lote_cambio_en_curso`; además `42501`, `22023`, `FN001` y `55000` tal cual.
+- **Si otro equipo cambia un precio en medio:** el vínculo se rechaza, se deshace también el gasto y la app recibe el motivo (`AL001`); reintenta con el total nuevo y **el mismo id de movimiento** (no se «gastó»). Ya no queda un gasto sin ligar. Probado con una sesión que cambia el precio con su transacción abierta mientras llega el cierre (`concurrencia_registrar_lote.sh`, escenario C).
+- **Quién:** dueño y pareja que escriben en el libro de la casa; Casa, cuidadora, familiar, maestra, otro hogar, `anon` y `service_role` no (`42501`).
+- **Lo que cambia para plataforma:** el cierre pasa de dos registros de cola (gasto de Finanzas, nivel 5; vínculo, nivel 6) a **uno solo** de Alimentación con la carga igual a los parámetros de la función. `ali_vincular_lote_simple` se conserva para reparar un gasto ya existente. Para asistente: documentar la operación en `api/openapi.yaml` (API 0.14.0) con los errores `AL001` a `AL010`.
+- **Pruebas:** `supabase/tests/156_alimentacion_registrar_lote_simple.sql` (128 afirmaciones) y `supabase/tests/concurrencia_registrar_lote.sh`. Detalle en `supabase/README.md`.
+- **Lo que no se resolvió:** el hueco 2 (orden entre registros del mismo producto) y los demás de 14.2 siguen como están.
+
+### 14.3 Decisiones para el dueño
+
+- **Rechazo inmediato sin interrumpir.** Agregar, editar, marcar o borrar que el servidor rechaza no lanza error en pantalla: queda en «Por revisar» y el aviso global lo muestra. Solo el cierre de la compra avisa en el momento. Recomendación: dejarlo así.
+- **Cerrar la compra necesita señal** (hay que leer el libro y las cuentas del servidor). Si la señal se pierde justo al enviar, el cierre queda guardado en la cola con su id y sube solo al volver (un gasto, un vínculo, sin duplicar). Recomendación: dejarlo.
+- **Cuánto se reintenta un precio que cambió (`AL001`) o un lote que cambió en medio (`AL010`):** la app lo reintenta con el mismo id **15 minutos aproximadamente** (`plazoLoteCambiado`, propuesta de plataforma) y luego lo pasa a «Por revisar». Con el total ya confirmado no tiene sentido esperar horas. El límite de la tarjeta (`FN001`) conserva las 24 horas de siempre. Si prefieres otro plazo, se cambia en una constante.
+- **Copia local con dinero** en el almacén seguro, por persona. Recomendación: mantenerla (D7) y borrarla con la limpieza (ya lo hace).
+
+### 14.4 El cierre de la compra con `ali_registrar_lote_simple` (agente plataforma)
+
+Lo que cambió en la app (la sección 14.1 describía el cierre en dos pasos; esto la reemplaza en ese punto):
+
+- **Un solo tipo de cola**, `alimentacion.presupuesto.registrar_lote` (nivel 0, personal: nunca con el origen «tablet de la casa»). Su carga **es** el cuerpo de la función: `{p_hogar_id, p_movimiento_id, p_cuenta_origen_id, p_ids, p_nota, p_fecha, p_monto_esperado}`. **Ya no se escribe el gasto por la cola de Finanzas** (`finanzas.movimiento`) en este flujo ni se encola un vínculo aparte. `ali_vincular_lote_simple` (`vincular_lote`, nivel 6) se conserva en el contrato y en el repositorio **solo para reparar un gasto que ya existe**; el servicio ya no lo llama.
+- **Id del movimiento del teléfono.** El servicio genera el UUID y el registro de la cola usa **ese mismo id**: guardarlo dos veces, o reenviarlo tras una respuesta perdida, no duplica (el servidor responde `ya_estaba`). Un nuevo intento después de un rechazo permanente usa un id nuevo; el rechazado queda en «Por revisar» para reintentar o descartar.
+- **`p_monto_esperado` SIEMPRE.** La hoja de confirmación pasa al servicio el lote que mostró (`confirmado`). Si el lote actual ya no tiene los mismos productos y el mismo total, **no se manda nada** y se pide revisar; si coincide, se manda ese total como `p_monto_esperado`. El enviador rechaza (sin llamar al servidor) una carga sin él (`ContratoRpc.exigidosPorLaApp`), aunque el servidor lo deje opcional. `p_fecha` es el día del teléfono; `p_nota`, la nota de siempre.
+- **Antes de encolar,** el repositorio comprueba que el libro de la casa esté elegido, que la cuenta sea de las que ofrece el libro y que **no haya cambios sin subir de esos productos** (alta, edición, marcar): si los hay, intenta subirlos y, si no suben, no cierra. Sin eso el servidor vería el producto sin comprar (`AL003`) o inexistente (`AL005`) por culpa de la propia cola.
+- **Errores** (el texto del servidor nunca se muestra; todos los motivos son en español, sin códigos, cifras ni dinero):
+
+| Código | Qué hace la app |
+|---|---|
+| `AL001` un precio cambió | se reintenta con el mismo id unos 15 min; si persiste, «Por revisar» con motivo legible |
+| `AL010` el lote cambió en medio | igual que `AL001` |
+| `FN001` límite de la tarjeta | política de 24 h ya existente (57 intentos); luego «Por revisar» |
+| `AL002` sin precio, `AL003` ya no comprado, `AL004` ya ligado, `AL005` producto inexistente, `AL006` movimiento con otro contenido, `AL007` libro sin elegir, `AL008` cuenta inválida, `AL009` sin categoría | rechazo permanente: «Por revisar» al primer intento, con lo escrito intacto |
+| `42501` sin permiso (incluye no escribir en el libro de la casa), `22023` datos o fecha, `55000` cuenta no activa, `23503` cuenta que no existe | rechazo permanente |
+
+- **Qué ve la persona.** Un rechazo permanente se avisa **en el momento** en la hoja de cierre, con su motivo, y no deja gasto ni vínculo; la lista sigue ofreciendo el cierre. Si el cierre queda pendiente (sin señal, o `AL001`/`AL010`/`FN001` reintentándose), la pantalla dice que quedó guardado y que, si algo cambió en la lista, aparecerá en «Por revisar». Mientras está pendiente, la lista ya ve los productos como ligados (no se ofrece otro cierre).
+- **Pruebas.** Contrato: nombres, orden, tipos y valores por omisión de `ali_registrar_lote_simple` contra el `.sql`, que `AL001` a `AL010` siguen en la migración cada uno con su clave, y que `FN001`, `55000`, `42501` y `22023` siguen en el servidor. Cola: una sola llamada con los parámetros exactos y sin tocar `fin_movimientos`, nivel 0 tras marcar, idempotencia, respuesta perdida, cada código de la tabla, la carga sin `p_monto_esperado`, tablet de la casa. Servicio y repositorio: total confirmado, lote cambiado, cambios sin subir, rechazo inmediato, señal perdida al enviar. D3/D6: ningún importe llega a voz, IA, `print` ni `debugPrint`, ni al texto de «Por revisar», con el servidor devolviendo cifras en sus mensajes. El servidor simulado (`servidor_presupuesto_simulado.dart`) implementa `ali_registrar_lote_simple` con las mismas reglas y claves que la migración.
+- **Lo que no se verificó:** nada de esto corrió contra un Supabase real (solo el servidor HTTP simulado). El orden de un cierre tras un marcar que está en espera por red lo cubre la comprobación previa del repositorio, no una prueba de dos sesiones.
+
+## 15. Elegir el libro de la casa desde Ajustes de Finanzas (agente finanzas, 11/dic/2026)
+
+> Cierra el pendiente de la sección 13.2, punto 5 («falta que alguien defina quién fija el libro de la casa»), con la decisión del dueño del 11/dic/2026 (`docs/DECISIONES.md`, «Decisiones del dueño tras el PR #5», punto 2): se combinan los tres caminos. **(a)** Con **un único libro compartido** en el hogar, se usa ese. **(b)** Con **varios**, Alimentación **pregunta al cerrar la primera compra** y lo elegido queda guardado. **(c)** Se puede **cambiar después en Ajustes de Finanzas**. La categoría «Alimentación» es una cuenta de tipo `de_gasto` dentro de un libro; lo que se elige es **el libro compartido**.
+
+### 15.1 Lo que se construyó (solo la parte (c), en la carpeta de Finanzas)
+
+- **Pantalla:** Finanzas › Ajustes › tarjeta «Libro de la casa para la comida» (`app/lib/modulos/finanzas/pantallas/laptop/libro_casa_alimentacion.dart`). Muestra el libro elegido (o «Todavía no hay un libro elegido»), la lista de libros compartidos vigentes donde la persona escribe (nombre y quiénes lo llevan; ni saldos ni montos) y, ya elegido, «Sin elegir» (Alimentación vuelve a preguntar al cerrar la compra). **Solo el dueño cambia**; la pareja y la cuenta maestra lo ven con «Solo lectura: lo cambia el dueño». No se dibuja para el familiar, la cuidadora ni Casa. Al abrir Ajustes se vuelve a leer lo del servidor.
+- **Dato:** `app/lib/modulos/finanzas/datos/libro_casa_alimentacion.dart` (interfaz `RepositorioLibroCasaAlimentacion`: `libroElegidoId()` y `elegir(String?)`; versión Supabase y versión en memoria) y `estado/proveedores_libro_casa.dart` (`repositorioLibroCasaAlimentacionProvider` y `libroCasaAlimentacionProvider`, un `AsyncNotifier<String?>` con `fijar(String?)` y `refrescar()`).
+- **Contra el servidor:** **no existe una función del servidor para esto**. La fila es `ali_ajustes (hogar_id, libro_casa_id)`, y el dueño la escribe directo con un `upsert` por `hogar_id` (privilegio por columna ya concedido a `authenticated`; la política de fila exige `ali_puede7(hogar_id, 'ajustes', null, 'escribir')`, que solo cumple el dueño; el disparador `ali_ajustes_validar` rechaza con `22023` un libro que no sea compartido, activo y del mismo hogar). Solo se manda `hogar_id` y `libro_casa_id`; `actualizado_por` y `actualizado_en` los pone el disparador `ali7_propio`. No se escribió ninguna migración.
+- **Pruebas:** `app/test/modulos/finanzas/libro_casa_alimentacion_test.dart` (repositorio contra una fuente simulada: una fila por hogar, no lee otro hogar, sin señal; tarjeta: el dueño elige, quita la elección, rechazo del servidor, pareja y maestra en solo lectura, libro elegido que ya no se ve).
+
+### 15.2 Coordinación con Alimentación (lo que hay que hacer de su lado)
+
+1. **Un solo lugar de lectura.** Alimentación ya lee `ali_ajustes.libro_casa_id` en `RepositorioPresupuestoServidor.libroDeLaCasa()`. Como Finanzas **no importa** archivos de Alimentación (ni al revés), hoy hay **dos lectores de la misma fila**. *Recomendación:* que Alimentación use `libroCasaAlimentacionProvider` / `RepositorioLibroCasaAlimentacion` (de Finanzas, solo ids) para **leer y para escribir** cuando el dueño elige al cerrar la primera compra, de modo que las dos pantallas muestren siempre lo mismo. Si prefiere conservar su propio lector, basta con que, al elegir, **también** llame a `ref.read(libroCasaAlimentacionProvider.notifier).refrescar()`.
+2. **La regla (a) y (b) es de Alimentación.** La app de Finanzas **no** aplica «si hay un único libro compartido se usa ese»: eso lo decide Alimentación al cerrar la compra (si no hay fila, y hay exactamente un libro compartido donde escribe quien cierra, lo usa y **guarda la elección** con `ali_ajustes`; si hay varios, pregunta). La tarjeta de Ajustes solo muestra y cambia lo guardado, y su texto explicativo ya cuenta las tres reglas; si Alimentación todavía no las implementa, hay que quitar esa frase o construirlas.
+3. **Cambiar el libro no mueve gastos ya registrados.** Lo ya ligado queda donde está; el cambio vale para los cierres siguientes. Un cierre **ya encolado** con una cuenta del libro anterior puede salir con `AL008` (la cuenta no es del libro de la casa): se va a «Por revisar» y se reintenta con una cuenta del libro nuevo (comportamiento de la sección 14.4, sin cambios).
+
+### 15.3 Huecos del servidor y recomendación (para backend; **sin migraciones en esta tanda**)
+
+| # | Hueco | Recomendación |
+|---|---|---|
+| 1 | **Escribir la tabla directo no deja bitácora ni valida quién es «el dueño de la casa».** La política usa `ali_puede7(..., 'ajustes', ..., 'escribir')` (cuenta `dueno`); la cuenta maestra con el rol de dueño cae en `maestra`, que no escribe. Está bien, pero es un contrato implícito entre la política y la app. | Una función `ali_fijar_libro_casa(p_hogar_id uuid, p_libro uuid)` `SECURITY INVOKER` que haga el mismo `upsert`, con un error de código estable (`AL011 libro_casa_invalido`, sin cifras) y que devuelva `{libro_casa_id}`. La app cambiaría **una línea** (`fuente.rpc` en lugar de `fuente.guardar`). No es urgente. |
+| 2 | **El servidor no impide cambiar el libro con cierres en vuelo.** Un cierre que otro aparato tiene en cola con cuentas del libro anterior falla con `AL008` y pasa a «Por revisar» (seguro, pero ruidoso). | Dejarlo así: es un cambio raro, de un solo dueño. Si molesta, `ali_registrar_lote_simple` podría aceptar la cuenta de **cualquier** libro compartido donde la persona escriba y registrar el gasto **en el libro de esa cuenta**; **no se recomienda** (rompe «un solo libro de la casa»). |
+| 3 | **Quitar la elección (`libro_casa_id = null`) deja los cierres encolados sin libro.** Dan `AL007` y van a «Por revisar». | Aceptable: «Sin elegir» es una acción deliberada del dueño y la tarjeta lo avisa («Alimentación te preguntará el libro al cerrar la próxima compra»). |
+| 4 | **Un libro compartido privado donde la pareja no es miembro** se puede elegir, y la pareja no podría cerrar compras (`42501`). La tarjeta lista los libros con los miembros para que el dueño lo vea, pero el servidor no lo impide. | Mantenerlo (decisión del dueño sobre libros privados, D19). Si se quiere, que `ali_ajustes_validar` exija que **todos los adultos con Alimentación** escriban en el libro, o que la tarjeta avise «tu pareja no escribe en este libro». |
+
+### 15.4 Qué no se verificó
+
+- Nada corrió contra un Supabase real: el `upsert` por `hogar_id` con privilegios por columna (`insert (hogar_id, libro_casa_id)`, `update (hogar_id, libro_casa_id)`) se leyó en la migración `20261126` y se probó solo contra una fuente simulada. **Falta una prueba SQL** que cubra: el dueño inserta y actualiza la fila; la pareja, el familiar y Casa reciben `42501`; un libro personal o de otro hogar da `22023`.
+- La regla de «un único libro compartido» (15.2, punto 2) no es de esta tanda.
+
+## 16. Monto por persona, umbral «Ya casi» editable y libro de la casa del cierre (agente alimentacion, 11/dic/2026)
+
+> Decisiones del dueño del 11/dic/2026 (`docs/DECISIONES.md`). No se escribieron migraciones ni se agregaron paquetes o permisos.
+
+### 16.1 Monto semanal por persona
+
+- **Modelo (`alimentacion_dominio`):** `MontoSemanal` lleva `personaId` (nulo = hogar) y `umbralCercaPuntosBase`. `montoSemanalVigente`, `montoVigente`, `umbralVigente`, `resumenDeSemana` y `resumenesPorSemana` aceptan `personaId`: con él solo cuentan los renglones que **esa persona agregó** y su propio monto; una persona sin monto propio **no hereda** el del hogar. El monto del hogar sigue existiendo y cuenta toda la lista.
+- **Quién (espejo de `ali_puede_simple` y `ali8s_validar_lectura`):** dueño y pareja fijan, quitan y ven **solo el suyo** («Mío»); la cuenta maestra **lee** el de cada persona que tiene uno (solo lectura); el familiar con Papá conectado solo pregunta el indicador **del hogar** (sin cifras ni selector); Casa/tablet y cuidadora no ven nada. El menú de Papá nunca entra (lo decide el servidor al sumar `ali_compras`).
+- **Pantalla:** si hay más de un monto que ver, un selector («Del hogar», «Mío» o el nombre de la persona) con objetivos de 48 dp. La vista de una persona dice que cuenta solo lo que esa persona agregó y no ofrece el cierre de la compra ni «Quién agregó» (el gasto es del hogar).
+- **Servidor:** `ali_fijar_monto_semanal(..., p_persona_id, p_umbral_cerca_pb)`, `ali_quitar_monto_semanal(..., p_persona_id)` y las dos lecturas con `p_persona_id` (contrato en `contrato_alimentacion.dart`, verificado contra las migraciones). La copia local guarda cada resumen aparte (`aaaa-mm-dd` y `aaaa-mm-dd@persona`); lo pendiente de la cola se pone encima, también por ámbito.
+- **Aproximación:** en la versión en memoria el menú por ingrediente **no** se suma a la vista de una persona (el servidor sí suma su lista de compras del menú).
+
+### 16.2 Umbral «Ya casi» editable
+
+- Campo «Aviso «Ya casi» (% del monto)» en la hoja del monto: de 0 % a 50 %, hasta dos decimales, leído **sin `double`** a puntos base (10 % = 1000). Vacío conserva el anterior (el servidor lo hereda por ámbito; 10 % la primera vez). Viaja junto con el monto. La pantalla dice «Ya casi aparece cuando queda el X % del monto o menos». Fuera de rango se explica en español y no guarda nada.
+- El indicador del familiar sigue siendo solo «Cabe / Ya casi / Se pasó».
+
+### 16.3 Libro de la casa del cierre de compra
+
+La categoría «Alimentación» es una cuenta `de_gasto` dentro de un libro; **se elige el libro** (un libro compartido y activo).
+
+1. **Un único libro compartido:** se usa solo y se **guarda** al confirmar el primer cierre (el servidor exige el libro guardado: `AL007`). La hoja lo dice.
+2. **Varios:** la hoja pregunta con una lista («Libro de la casa»), carga las cuentas de pago de ese libro y, al confirmar, guarda la elección y registra el gasto en él.
+3. **Cambiarlo después:** `ServicioLibroCasa.cambiar(libroId)`, reutilizable por Ajustes de Finanzas.
+4. **Nombres reutilizables** (exportados por `app/lib/modulos/alimentacion/alimentacion.dart`): `servicioLibroCasaProvider` (`ServicioLibroCasa`: `situacion()`, `usarParaLaCompra({libroId})`, `cambiar(libroId)`), `libroCasaProvider` (`SituacionLibroCasa`; tras `cambiar` hacer `ref.invalidate(libroCasaProvider)`), `EstadoLibroCasa`, `LibroCasaAlimentacion`. El repositorio del servidor vive en `app/lib/app/alimentacion/repositorio_libro_casa_servidor.dart`.
+5. **Quién puede guardarlo: solo el dueño** (política de `ali_ajustes`). La pareja y la cuenta maestra ven un aviso («Solo el dueño deja guardado el libro de la casa…») y no se envía nada; si el libro ya está guardado, la pareja cierra normal.
+
+### 16.4 Huecos del servidor (para backend; sin migraciones en esta tanda)
+
+| # | Hueco | Recomendación |
+|---|---|---|
+| 1 | La pareja no puede guardar `libro_casa_id` (la política de escritura de `ali_ajustes` es solo del dueño) y **tampoco hay función** para ello: si el dueño no ha cerrado ninguna compra ni lo ha elegido, la pareja no puede cerrar compras. | Función `ali_fijar_libro_casa(p_hogar_id, p_libro_id)` `SECURITY DEFINER` para dueño y pareja que valide libro compartido y activo del hogar y que quien llama escribe en él. |
+| 2 | Con **un único** libro compartido, el servidor sigue exigiendo el libro guardado antes del cierre. | Que `ali_registrar_lote_simple` use ese único libro cuando `libro_casa_id` es nulo (y lo guarde), así la pareja también cierra la primera compra. |
+| 3 | La escritura de `ali_ajustes` es directa y **no pasa por la cola**: sin señal no se guarda y se avisa. | Aceptable (acción rara). Con la función del punto 1 se podría encolar. |
+| 4 | Fase 7: `ali_marcar_comprada` (compras de la casa) también se beneficia del libro guardado. | Sin cambio. |
+
+**Coordinación con Finanzas (sección 15.2):** hoy hay dos lectores de `ali_ajustes` (el de Finanzas y el de Alimentación); ambos leen y escriben la misma fila. Recomendación: que Ajustes de Finanzas use `servicioLibroCasaProvider`/`libroCasaProvider` o que, tras cambiar, invalide el otro provider; a decidir por el arquitecto.
+
+### 16.5 Qué no se verificó
+
+Nada corrió contra un Supabase real; la escritura directa de `ali_ajustes` y las lecturas por persona se probaron contra el servidor simulado, cuyas reglas se tomaron de las migraciones. No se probaron lector de pantalla ni dispositivos reales.

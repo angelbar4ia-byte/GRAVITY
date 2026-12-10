@@ -118,7 +118,7 @@ Un PDF puede venir de un correo o una descarga, aunque el dueño crea que es de 
 | Contraseña | La persona la escribe en un diálogo, **solo en memoria**, 3 intentos; nunca se guarda, se registra ni se muestra | Un PDF protegido sin contraseña correcta se rechaza |
 | Filas y movimientos | 50 filas de saldo a meses; 2,000 movimientos | F2 y F3 |
 
-**Nada se ejecuta ni se sigue.** Solo se usa la **API de texto** de la librería: no se renderizan páginas (sin mapas de bits), no se abren enlaces, anotaciones, formularios, archivos adjuntos ni acciones; no se ejecuta JavaScript. Como defensa extra, si en los bytes **sin comprimir** aparecen marcas de elementos activos (`/JavaScript`, `/JS`, `/Launch`, `/EmbeddedFile`, `/XFA`, `/RichMedia`), el archivo se rechaza («Este PDF trae elementos activos y no se abre»). Es una red de seguridad limitada: no ve dentro de objetos comprimidos. **Sin red:** el módulo de lectura no importa nada de red (una prueba de arquitectura lo revisa).
+**Nada se ejecuta ni se sigue.** Solo se usa la **API de texto** de la librería: no se renderizan páginas (sin mapas de bits), no se abren enlaces, anotaciones, formularios, archivos adjuntos ni acciones; no se ejecuta JavaScript. Como defensa extra, si en los bytes **sin comprimir** aparecen marcas de elementos activos (`/JavaScript`, `/JS`, `/Launch`, `/EmbeddedFile`, `/XFA`, `/RichMedia`), el archivo se rechaza («Este PDF trae elementos activos y no se abre»). Es una red de seguridad limitada: no ve dentro de objetos comprimidos (desde el 11/dic/2026 sí ve los nombres escritos con `#xx`, ver 16.9). **Sin red:** el módulo de lectura no importa nada de red (una prueba de arquitectura lo revisa).
 
 **Qué pasa si falla.** Cualquier error sale como código corto, sin traza ni ruta; lo leído se descarta; no queda nada guardado (R3).
 
@@ -395,3 +395,209 @@ Las pruebas del dominio van en `paquetes/finanzas_dominio/test/` (`dart test`); 
 | **EC35** | **Generador de PDFs:** el generador de pruebas produce PDFs que el adaptador lee (con y sin compresión) y las variantes de la sección 10; **ningún PDF** queda versionado y ninguna prueba abre `data/personal/` ni un PDF real | adaptador + prueba de repositorio |
 | **EC36** | **Reporte de forma:** el `ReporteDeForma` de un caso fallido lista frases ancla halladas, líneas por bloque y cuadres fallidos y **no contiene** ningún importe ni texto | dominio |
 | **EC37** | **Aprobación y fecha:** ningún paquete de PDF aparece en `pubspec.yaml` hasta que el dueño apruebe uno (versión exacta, ≥ 2 semanas, licencia comprobada); el adaptador es el único archivo que lo importa | revisión + prueba de arquitectura |
+
+## 15. Avance F0/F1: dominio puro (10/dic/2026)
+
+> Lo construido en `paquetes/finanzas_dominio` (Dart puro, sin paquetes nuevos, sin Flutter, sin PDF). **Todas las pruebas usan textos y posiciones armados a mano con cifras inventadas** (la plantilla ficticia de la sección 10.1). El estado real del dueño no está en el repositorio y no se reprodujo. Lo que depende del PDF real o de la librería (extractor, topes de tiempo, contraseña, OCR) **no está hecho ni verificado**.
+
+### 15.1 Qué hay
+
+| Pieza (en `lib/src/estado_cuenta_pdf/`) | Qué hace |
+|---|---|
+| `documento_de_texto.dart` | `FragmentoDeTexto` (texto, `x`, `y`, ancho), `LineaDeTexto`, `PaginaDeTexto`, `DocumentoDeTexto`. Arma las líneas por la coordenada vertical (tolerancia 3 pt) y ordena por `x`: **el orden de entrada no importa**. `y` crece **hacia abajo**; el extractor convierte desde el sistema del PDF. `TopesDeTexto` con los topes de la sección 5 (30 páginas, 60,000 y 400,000 caracteres, 20,000 fragmentos por página, 6,000 líneas, 1,000 por fragmento, mínimo de 200 caracteres para tener texto) |
+| `normalizar_texto.dart` | `normalizarTexto` (minúsculas, sin acentos ni eñe, NBSP y espacios colapsados, sin ancho cero) y `normalizarEtiqueta` (además sin `:` final) |
+| `analizadores.dart` | `analizarImporte` (centavos; `$`, signo antes, entre `$` e importe o después; miles con coma; **exactamente dos decimales**; rechaza `1.234,56`, dos signos, paréntesis, `+`, texto extra; máximo 13 cifras enteras), `analizarPorcentaje` (puntos base, hasta dos decimales), `analizarMeses`, `analizarFechaDiaMes` (año deducido del corte; rechaza fuera del periodo), `analizarFechaConMes` (`dd-MMM-aaaa`, mes en español abreviado, `sept`, nombre completo; separadores `-`, `/`, espacio), `terminacionDeCuenta` (**solo los últimos 4 dígitos**) |
+| `estado_cuenta_leido.dart` | `EstadoCuentaLeido`: la lista blanca de la sección 6.1 (31 campos en `CampoEstadoCuenta`). **Sus únicos campos de texto son `plantilla`, `emisor` y `terminacion`**; todo lo demás es `int` o `Fecha`. Cada campo es nulo si el PDF no lo trae. El límite disponible conserva su signo. Incluye lo que se guarda (`cargosParaGuardar` = comisiones + IVA, etc.) y `huellaCanonica` (texto de los campos aceptados, sin terminación ni plantilla, para el UUID v5 de R11) |
+| `cuadre_estado_cuenta.dart` | `cuadrarEstadoCuenta`: **C1, C2, C3, C7 y C8** sin tolerancia; veredicto `cumple`, `noCumple` o `noEvaluable` (este último **bloquea**, R9). `FormaDeCuadre` fija el «saldo del periodo» de C7 por plantilla. C4 a C6 existen como ids y salen `noEvaluable` hasta F2/F3 |
+| `validaciones_estado_cuenta.dart` | V1, V2, V3 (también puerta) y las advertencias que no bloquean: sobregiro, los MSI ocupan límite (evidencia de P8), mínimo mayor que el total, tasa y CAT fuera de rango, fecha límite lejana, cargos de B1 distintos de los de B2, moneda no declarada. `ParametrosDePlausibilidad` con los umbrales |
+| `lector.dart` | `LectorEstadoCuenta` (interfaz: `id`, `emisor`, `version`, `reconoce`, `leer`), `FichaDePlantilla` y `LectorPorFicha` (el motor de lectura por geometría). Errores de documento como excepción corta; campos que faltan como `ProblemaDeLectura` |
+| `lector_banco_ejemplo.dart` | La ficha y el lector de `banco_ejemplo/tarjeta@1` (ficticia, sección 10.1) |
+| `registro_de_lectores.dart` | `RegistroDeLectores` (ids únicos; `detectar`: exactamente uno o `plantilla_no_reconocida`) y `analizar(doc)`: el flujo de la sección 4.1 hasta la vista previa, con `AnalisisDeEstadoCuenta` (`puedeGuardar`, `bloqueos`, cuadres, validaciones, advertencias, reporte). **No guarda nada** |
+| `reporte_de_forma.dart` | `ReporteDeForma`: páginas, líneas, frases ancla halladas por lector, líneas por bloque, fallas y campos opcionales ausentes; solo tokens fijos y conteos |
+| `errores.dart` | `ErrorEstadoCuenta` (código fijo + detalle fijo, mensaje fijo en español; **nunca** texto del PDF) |
+
+Pruebas nuevas (160; el paquete pasó de 633 a 793): `normalizar_texto_test`, `analizador_importes_test` (EC7), `analizador_fechas_test` (EC8), `documento_de_texto_test` (líneas y topes), `estado_cuenta_leido_test` (EC13, incluida una prueba de **reflexión** sobre la clase), `lector_banco_ejemplo_test` (EC3, EC6, EC11, EC12, EC13 y EC21 en texto), `cuadre_estado_cuenta_test` (EC4, EC5, EC6, EC31 y V1 a V3), `registro_de_lectores_test` (EC9, EC10, EC20), `reporte_de_forma_test` (EC36), `arquitectura_estado_cuenta_test` (EC15 y EC37 en lo que toca al dominio: ningún `import` fuera del paquete, nada impreso, nada de `double` en dinero ni tasas, ningún PDF versionado). Ayuda: `test/ayuda_estado_cuenta.dart` (arma el estado ficticio con posiciones y sus variantes).
+
+### 15.2 Ficha de plantilla `banco_ejemplo/tarjeta@1` (sin cifras ni datos)
+
+Es la ficha **ficticia**. La del banco real del dueño se escribe igual (misma estructura) cuando él pruebe con su estado y reporte, con el `ReporteDeForma`, qué no se reconoce; no se escribe antes porque las frases fijas del banco real no se conocen y no se inventan (R-1).
+
+- **Id y versión:** `banco_ejemplo/tarjeta@1`; emisor `banco_ejemplo`.
+- **Frases ancla obligatorias** (se buscan como texto normalizado contenido en alguna línea): el nombre de la institución («Banco Ejemplo»), el título del producto («Estado de cuenta de tarjeta de crédito») y los encabezados de B1 («Resumen de pago y línea de crédito»), B2 («Resumen de movimientos») y B5 («Información general»). **Opcionales** (solo cuentan líneas): B3 («Movimientos del periodo») y B4 («Detalle de compras a meses»).
+- **Orden y bloques:** una sola columna de bloques apilados (B1, B2, B3, B4, B5), cada encabezado en su propia línea, aunque pasen a otra página. Un bloque va desde su encabezado hasta el siguiente. Lo anterior a B1 es la `cabecera` (cuenta y moneda).
+- **Cabecera:** `Número de cuenta` con el número a su derecha (solo se conservan los últimos 4 dígitos; si el texto trae dos terminaciones distintas en todo el documento: `varias_cuentas`); `Moneda` (se admiten «Pesos mexicanos», «Pesos», «MXN», «Moneda nacional»; otra: `moneda_no_admitida`; ausente: se asume pesos con advertencia).
+- **B1:** las fechas van en una **rejilla con la etiqueta arriba y el valor justo debajo, en la misma columna**: `Periodo` (formato «dd-MMM-aaaa al dd-MMM-aaaa»; se toma el inicio), `Fecha de corte`, `Fecha límite de pago`. Los importes van **a la derecha de su etiqueta**, con o sin un `$` suelto antes: `Total a pagar`, `Pago mínimo`, `Pago mínimo más mensualidades sin intereses` (opcional), `Límite de crédito`, `Saldo restante de compras a meses`, `Pagos diferidos` (opcional), `Intereses, comisiones e IVA` (opcional), `Saldo utilizado`, `Límite disponible` (con signo).
+- **B2** (todos obligatorios, importe a la derecha): `Saldo anterior`, `Pagos`, `Ajustes`, `Compras`, `Retiros`, `Mensualidades de compras a meses`, `Subtotal`, `Comisiones`, `Intereses ordinarios`, `IVA`, `Saldo total`. Se imprimen **sin signo** y los pagos y ajustes se restan en C3.
+- **B5** (todo opcional): `CAT`, `Tasa de interés ordinaria`, `Tasa de interés moratoria` (porcentaje), `Saldo promedio diario`, `Base para el cálculo de intereses`, `Pago para saldar en 12 meses` (importe), `Meses para saldar pagando solo el mínimo` (entero).
+- **Forma de C7:** «saldo del periodo» = **subtotal** de B2.
+- **Cómo se busca un valor:** primero a la derecha de la etiqueta en la misma línea (se prueban 1, 2 y 3 fragmentos seguidos, para un `$` suelto) y, si no, en la línea inmediatamente inferior (a no más de 40 pt) cuyo fragmento caiga en la columna de la etiqueta (± 10 pt). El número de cuenta toma el resto de la línea. Si nada se interpreta con el analizador estricto: `campo_no_encontrado`.
+
+### 15.3 Puntos de extensión (no construidos)
+
+- **F2 (B4):** agregar a `EstadoCuentaLeido` las filas de saldo a meses y la rama de **C5 y C6** en `cuadrarEstadoCuenta` (ya existen sus ids). La ficha declara el bloque `b4` (hoy solo se cuentan sus líneas).
+- **F3 (B3):** agregar los movimientos y **C4**; `analizarFechaDiaMes(texto, corte:, desde:)` ya deduce el año y rechaza fuera del periodo (EC8).
+- **F4:** otro emisor es otra `FichaDePlantilla` (y su lector `LectorPorFicha`) agregada a `RegistroDeLectores`, con su ficha y sus pruebas. Un `@2` del mismo emisor **no borra** el `@1`. El OCR local de Windows (aprobado por el dueño) produce un `DocumentoDeTexto` igual que el extractor: **el dominio no cambia**.
+- **App:** el extractor entrega un `DocumentoDeTexto` con `DocumentoDeTexto.desdeFragmentos` (que aplica los topes de texto). La app hace la huella (hash de `huellaCanonica`), el UUID v5 en `ClavesId`, los avisos que necesitan el libro («límite disponible distinto», «límite de la ficha distinto», «tasa distinta», «fecha límite distinta», «posible duplicado de cargos») y los casos de uso. Los topes de archivo, tiempo, contraseña y elementos activos son del extractor.
+- **Backend:** no falta nada nuevo para F1. La migración `20261160000000_finanzas_estados_cuenta_columnas.sql` ya trae `via = 'pdf'`, `plantilla`, las columnas informativas y `fin_deudas.terminacion`.
+
+### 15.4 Criterios de la sección 14 y su estado
+
+| Estado | Criterios |
+|---|---|
+| **Cubiertos en el dominio** | EC3, EC4 (C1, C2, C3, C7, C8 y las variantes que les tocan), EC5, EC6 (la parte de dominio), EC7, EC8, EC9, EC10, EC11, EC12, EC13 (la parte de dominio), EC20 (la parte de dominio: `sin_texto`), EC21 (la parte de dominio), EC31 (la parte de dominio), EC36, y de EC15 y EC37 lo que toca al dominio |
+| **Pendientes (necesitan la app o la librería)** | EC1, EC2, EC14, EC15 (red en la app), EC16 a EC19, EC22 a EC30, EC32 a EC35, EC37 (el adaptador) |
+| **Pendientes por su fase** | EC4 en C4, C5 y C6 (F2 y F3), EC32, EC33 |
+
+### 15.5 Contradicciones y decisiones que necesito del dueño
+
+| # | Qué pasó | Recomendación |
+|---|---|---|
+| **A1** | **La variante «IVA distinto» no rompe solo C1 y C2.** La sección 7 define `cargos = int + cms + iva` con los datos de B2 y C7 usa `cargos`; un IVA distinto en B2 (con total, saldo y utilizado sin cambiar) rompe también C7. La sección 10.1 y EC4 dicen «C1 y C2 a la vez». Implementé C7 **como está escrito** y la prueba afirma `C1`, `C2` y `C7` | **Corregir el texto de la sección 10.1 y EC4** («rompe C1, C2 y C7»). La alternativa (que C7 use la línea «Intereses, comisiones e IVA» de B1) quitaría independencia a C7; hoy esa línea solo genera la advertencia «cargos de B1 distintos» |
+| **A2** | **Signo de pagos y ajustes en B2.** Supuse que se imprimen sin signo y se restan (sección 10.1) y V2 rechaza `pagos` o `compras` negativos. Si el banco real los imprime con signo, V2 los bloquearía | Confirmarlo con el estado real en la prueba del dueño. Si difiere, se agrega un `signo` por campo en la ficha (cambio local a esa plantilla) |
+| **A3** | **Negativos entre paréntesis o con «CR».** El analizador estricto solo acepta `-`, `−` (U+2212) y el signo al final. Un importe `(1,234.56)` se rechaza como `importe_invalido` | Mantener la rigidez (R10) y agregar el formato **solo** si el estado real lo usa, con prueba |
+| **A4** | **Umbrales de plausibilidad** (advertencias, no puertas): tasa ordinaria > 200 %, CAT > 400 %, fecha límite a más de 60 días del corte. Son míos | Ajustarlos con tus estados; están en `ParametrosDePlausibilidad` |
+| **A5** | **Moneda no declarada:** si el PDF no trae una línea de moneda, asumo pesos y lo aviso sin bloquear. Una moneda declarada distinta de pesos sí bloquea | Confirmar si tu estado imprime la moneda; si no, queda la advertencia |
+| **A6** | **Dos plantillas del mismo emisor:** el detector usa «contiene» sobre texto normalizado, así que una plantilla `@2` cuyas frases ancla incluyan todas las de `@1` haría que **ambas** reconocieran el PDF y entonces no se reconocería ninguna (R8). Regla para quien escriba una ficha nueva: **al menos una frase obligatoria propia que la otra plantilla no contenga** (una prueba lo ejercita) | Dejarlo así y anotarlo en la ficha de cada plantilla |
+| **A7** | **«PDF imagen» y «ninguna frase ancla».** La sección 8.3 manda el mensaje «parece una imagen» cuando el texto es < 200 caracteres **o** cuando no aparece ninguna frase ancla. El dominio solo devuelve `sin_texto` en el primer caso; con texto suficiente y ninguna ancla devuelve `plantilla_no_reconocida` | Dejarlo: la pantalla puede decidir con el `ReporteDeForma` si todas las anclas salieron «no» y usar el mensaje de imagen |
+| **A8** | **Registro por omisión.** `RegistroDeLectores.predeterminado()` contiene hoy solo el lector ficticio. Cuando exista el lector del banco real, el ficticio debería quedar solo para pruebas y desarrollo | Sacarlo del registro de la versión que usa el dueño al agregar el real |
+| **A9** | **Etiqueta de la terminación.** Leo la terminación de «Número de cuenta». En el estado real puede llamarse de otra forma (por ejemplo, «Número de tarjeta») o venir enmascarada | Se resuelve en la ficha real (la ficha admite varias etiquetas por campo); un número enmascarado ya se lee bien |
+
+### 15.6 Qué no se verificó
+
+- Nada contra un PDF real ni contra la librería de PDF: el dominio solo ve `DocumentoDeTexto`. **Que `pdfrx_engine` entregue fragmentos con posiciones fiables es justo la prueba de piso (F0) que sigue abierta**, así como que las coordenadas lleguen con `y` hacia abajo y con ancho por fragmento (si la librería no da el ancho, se estima con 5 pt por carácter, que puede fallar en la prueba de columnas).
+- La tolerancia vertical (3 pt), la de columna (10 pt) y el salto máximo (40 pt) son valores razonables, **no calibrados con un estado real**.
+- Los topes de la sección 5 están implementados para el texto; los de archivo, tiempo, contraseña y elementos activos son del extractor y no existen todavía.
+- Estado de las pruebas en la fecha de este avance: `dart analyze` sin hallazgos nuevos (quedan 2 anteriores a este trabajo, en `reportes.dart` y `alertas.dart`) y `dart test` en verde (793 pruebas).
+
+## 16. Avance F0/F1: la parte de la app, solo laptop (10/dic/2026)
+
+> Lo construido en `app/lib/modulos/finanzas/importacion_pdf/` (carpeta nueva), su ruta, la dependencia y sus pruebas en `app/test/modulos/finanzas/importacion_pdf/`. **Todas las pruebas usan PDFs inventados generados en la propia prueba** («Banco Ejemplo», terminación 0000); no hay ningún PDF ni cifra real en el repositorio (lo vigila una prueba de arquitectura). El dominio (`paquetes/finanzas_dominio`) **no se tocó**. No hay migraciones.
+
+### 16.1 Librería elegida: `pdfrx_engine 0.9.3` (plan B no necesario)
+
+- **Versión fijada sin `^`:** `pdfrx_engine: 0.9.3` en `app/pubspec.yaml` (publicada el 17/nov/2026, más de dos semanas; requiere Dart `^3.13.0`, el SDK del proyecto es `^3.13.5`). Las versiones 0.9.4 en adelante piden Dart `^3.14` y **no** se usaron.
+- Trae `pdfium_dart 0.4.3` (un *build hook* de Dart que **descarga PDFium compilado de `github.com/bblanchon/pdfium-binaries` al compilar**, para cada destino, y compila una pequeña biblioteca de C con `native_toolchain_c`), más `archive`, `image`, `posix` y `rxdart`. `flutter pub get` resolvió, `flutter analyze` pasó, y el hook corrió en este entorno (Linux x64) de modo que `flutter test` usa PDFium de verdad.
+- **El adaptador es el único archivo que importa la librería:** `extractor_pdfrx.dart` (clase `ExtractorPdfrx`, interfaz `ExtractorDeTextoPdf` en `extractor_texto_pdf.dart`). Pasarse a `syncfusion_flutter_pdf` (plan B) es escribir otro adaptador con la misma interfaz y cambiar una línea en `proveedores_importacion_pdf.dart`; una prueba de arquitectura vigila que ningún otro archivo (de `lib` ni de `test`) importe `pdfrx`.
+- **Qué usa de la librería:** `PdfDocument.openData` con un nombre de origen fijo (`'memoria'`, para que la librería no calcule nada con el contenido ni el nombre), `isEncrypted`, `pages`, `rotation`, `height` y `loadText()` (texto y caja de cada carácter). No renderiza páginas, no abre enlaces, no ejecuta nada.
+- **Contraseña:** el adaptador pasa un proveedor de contraseña que siempre devuelve `null`: un PDF con contraseña se rechaza (`con_contrasena`). EC19 (diálogo de contraseña con 3 intentos) **no se construyó**: el dueño aprobó rechazarlo con un mensaje (pendiente de pedirlo si hace falta).
+
+### 16.2 Prueba de piso (F0) y topes
+
+`extractor_pdfrx_test.dart` (etiqueta `pdfium`) genera PDFs inventados con `generador_pdf.dart` (PDF 1.4 hecho a mano: Helvetica, con y sin compresión Flate, cifrado RC4 con contraseña o con clave vacía, JavaScript, Launch, archivo incrustado, árbol de páginas circular, «bomba» de descompresión, sin texto, páginas giradas, truncado) y verifica contra la librería real:
+
+- que **cada fragmento llega con posición** (`x`, `y` hacia abajo y ancho), con y sin compresión, y que el estado ficticio completo hecho PDF pasa por el lector del dominio y **`puedeGuardar` es verdadero** (también con el orden de las líneas barajado);
+- los topes: archivo de más de 5 MiB, vacío, sin `%PDF-` en los primeros 1024 bytes, truncado, más de 30 páginas (31 rechaza, 30 acepta), árbol circular, bomba de descompresión de 32 MiB, páginas giradas, tiempo de extracción de 20 s y cancelación desde la pantalla;
+- contraseña, cifrado (incluida clave vacía: **se rechaza por omisión**, con la constante `aceptarCifradoConClaveVacia` en `ConfiguracionDelExtractor` para cambiarlo) y elementos activos (`/JavaScript`, `/JS`, `/Launch`, `/EmbeddedFile`, `/XFA`, `/RichMedia`), que se buscan en los bytes **antes** de abrir y no se ejecutan;
+- que la extracción **no deja archivos nuevos** en el directorio temporal.
+
+**Resultado en Linux x64 (este entorno): 16 de 16 en verde**, con PDFium real. La prueba **no se omite en silencio**: solo se salta si se pone `GRAVITY_OMITIR_PDFIUM=1`, e imprime un aviso. **No se pudo correr en Windows** (no hay Windows aquí): hay que correrla en la laptop del dueño: `cd app && flutter test --tags pdfium test/modulos/finanzas/importacion_pdf/extractor_pdfrx_test.dart`.
+
+Cómo se arman los fragmentos (`armado_de_fragmentos.dart`, Dart puro, probado sin PDF): PDFium da **la caja ajustada al dibujo de cada carácter** (una «a» mide menos que una «T»), no la caja de la línea. Por eso los umbrales son múltiplos de una altura de referencia de la página (percentil 85 de la altura de letras y dígitos): hueco mayor que 1.2 alturas = otra columna; mayor que 0.4 = un espacio; cambio de altura mayor que 1.0 = otra línea. La `y` de un fragmento es la mediana del centro vertical de sus letras y dígitos, convertida de «hacia arriba» a «hacia abajo» restando de la altura de la página. El ancho sale de las cajas; si no hay, el dominio lo estima (5 pt por carácter).
+
+| Tope | Valor | Dónde |
+|---|---|---|
+| Archivo | 5 MiB (se mira antes de leer y mientras se lee por pedazos) | `TopesDePdf.bytes` |
+| Cabecera | `%PDF-` en los primeros 1024 bytes | `TopesDePdf.bytesDeCabecera` |
+| Extracción | 20 s (apertura y texto de todas las páginas) | `TopesDePdf.tiempoDeExtraccion` |
+| Páginas y texto | 30 páginas y los topes de caracteres del dominio | `TopesDeTexto` (dominio) |
+| Lectura y cuadre | 5 s de referencia (es síncrono y tarda milisegundos) | `TopesDePdf.tiempoDeLectura` |
+
+### 16.3 Piezas de la app
+
+| Archivo (en `importacion_pdf/`) | Qué hace |
+|---|---|
+| `errores_pdf.dart`, `topes_pdf.dart` | Códigos y mensajes fijos en español del archivo y la librería (nunca texto, importes, nombre ni ruta); topes y revisión de bytes |
+| `armado_de_fragmentos.dart`, `extractor_texto_pdf.dart`, `extractor_pdfrx.dart` | Convierte las cajas de la librería en `DocumentoDeTexto`; interfaz del extractor; **el único adaptador** |
+| `lector_de_pdf.dart` | Del archivo al `AnalisisDeEstadoCuenta`; **nunca lanza** por un PDF raro: devuelve leído, no reconocido, imagen, fallido o cancelado |
+| `claves_id_pdf.dart` | Huella (SHA-256 de `huellaCanonica`) y UUID v5 de `estado-cuenta:<deuda>:<corte>:<huella>` y de los cargos del banco |
+| `servicio_estado_cuenta_pdf.dart` | Tarjetas candidatas (solo donde se puede escribir), avisos de la vista previa (6.3) y **guardar**: `via = 'pdf'`, `limite_disponible_origen = 'pdf'`, reimportar no duplica, una corrección entra como la más reciente, cargos del banco solo con la casilla |
+| `vista_previa_pdf.dart`, `pantalla_importar_estado_cuenta_pdf.dart` | La pantalla: inicial, leyendo (con **Cancelar**), error, «parece una imagen», «no reconozco este formato» y la vista previa |
+| `ruta_importar_estado_cuenta_pdf.dart`, `proveedores_importacion_pdf.dart` | La ruta `/finanzas/importar-estado-cuenta`, el botón de entrada y los proveedores (extractor, selector de archivos, servicio) que las pruebas reemplazan |
+
+**Ruta y botón (solo laptop).** `GoRoute` con `exigeAccion(Accion.escribir)` y `redirect` que, si el dispositivo no es laptop, regresa a `/finanzas` (el mismo patrón de las demás secciones `_soloLaptop`; en la tablet además pasa por su pantalla de entrada). El botón «Importar estado de cuenta (PDF)…» está en Finanzas › Importar (`importar.dart`, un cambio de 4 líneas) y **no se dibuja** si `importacionPdfDisponibleProvider` es falso (solo `TipoDispositivo.laptop`, es decir Windows). La ruta está registrada en `rutasFinanzas()` para todas las plataformas porque ese es el único lugar donde se arman las rutas; en Android **existe en el código pero es inalcanzable** (redirige) y el botón no se dibuja. No se agregó ningún permiso de Android.
+
+**Vista previa.** Encabezado «Estado de cuenta de {emisor}, terminación {0000}, corte {fecha}» y plantilla; campos por bloque con «No viene en este estado» donde falta; **una fila por cuadre con texto** («Cuadra», «No cuadra», «No se pudo comprobar») además del icono y el color, con las dos cifras; advertencias del dominio; selector de tarjeta; avisos (límite disponible distinto, límite de la ficha distinto con «Abrir la ficha», sobregiro, tasa distinta que **pide confirmar**, fecha límite distinta, posible duplicado de cargos); casilla de cargos **sin marcar** y, si se marca, una **confirmación** con las cifras; motivo obligatorio solo en el libro de Papá; barra fija abajo con **Descartar** y **Guardar**. El límite disponible **negativo** se muestra con su signo y sin recortar (las cifras se parten en renglones, no se cortan con puntos). Los montos **abren ocultos**. Si el PDF no cuadra o no se reconoce, **Guardar queda apagado** y «Capturar a mano (en blanco)» abre el diálogo ya existente `DialogoEstadoDeCuenta` **sin pasarle nada de lo leído** (decisión del dueño). «No reconozco este formato» muestra el reporte de forma (solo tokens y conteos) **para leerlo en pantalla**: no se copia (Finanzas no usa el portapapeles ni texto seleccionable, D3) y el aviso ya no pide copiarlo (revisión B-1, 11/dic/2026).
+
+### 16.4 Criterios de la sección 14: estado tras esta tanda
+
+| Estado | Criterios |
+|---|---|
+| **Cubiertos con pruebas de la app** | EC1 (ruta y botón por dispositivo; **la ubicación «Deudas › tarjeta › Estados de cuenta» del criterio no se hizo**, ver 16.6), EC2 (en lo que toca a la cuenta maestra y a quien no escribe), EC9 (captura en blanco), EC13 (nada de los datos inventados en pantalla), EC15 (prueba de arquitectura: sin red, sin `dart:io`, sin imprimir; la «red que falla» no se hizo), EC16, EC17 (adaptador, etiqueta `pdfium`), EC18, EC20, EC21 (mensajes fijos sin cifras), EC22, EC23, EC24, EC25, EC27 (avisos con las dos cifras; no edita el límite), EC29, EC30, EC35, EC37 |
+| **Cubiertos solo en parte** | EC14 (el extractor no deja archivos en el temporal y el módulo no escribe: lo vigilan la prueba del adaptador y la de arquitectura; **no se probó** la base local, la cola ni la bitácora), EC26 (la tarjeta se propone por el emisor; **no hay terminación en la ficha**, ver 16.5), EC28 (los cargos entran con `via = importacion`; la prueba de bloqueo por límite es de la parte de Finanzas) |
+| **No construidos** | EC19 (contraseña con diálogo), EC31 (la parte de la app: la evidencia de P8 solo llega como advertencia del dominio), EC32 a EC34 (F2 y F3) |
+
+### 16.5 Lo que falta en el modelo de la app o del servidor (recomendación)
+
+No escribí migraciones ni toqué el modelo de datos de Finanzas (no son mis carpetas). Con lo que hay, **se guarda todo lo que el modelo actual admite** y esto queda fuera:
+
+1. **`EstadoDeCuenta` y `filaEstadoDeCuenta` no tienen `plantilla`, `pago_minimo_con_msi` ni `iva`** (la migración `20261160000000_finanzas_estados_cuenta_columnas.sql` ya trae las columnas). Hoy el corte se guarda sin ellos. *Recomendación:* agregar los tres campos opcionales al modelo, a la fila y al repositorio de Supabase; el servicio ya tiene los valores a mano.
+2. **`Deuda` no tiene `terminacion`** (la columna `fin_deudas.terminacion` existe). Por eso la tarjeta se propone solo por el emisor y, si hay duda, la persona elige; no se ofrece «Recordar la terminación» (EC26). *Recomendación:* agregar `terminacion` a `Deuda` y a su fila; la pantalla ya lista las tarjetas con su libro.
+3. **Las claves de id** (`ClavesIdPdf`) viven en esta carpeta porque `ClavesId` no es mía. *Recomendación:* moverlas a `ClavesId` y que la prueba de SQL de EC25 use las mismas.
+4. **El borrador no se guarda en el teléfono** (a propósito, R3): si la app se cierra antes de **Guardar** no queda nada.
+
+### 16.6 Decisiones que necesito del dueño
+
+| # | Decisión | Recomendación |
+|---|---|---|
+| **D-1** | **PDF cifrado con clave vacía.** Algunos bancos cifran el estado con una clave vacía; PDFium los abre sin pedir contraseña. Hoy se **rechazan** (lo pedido: «cifrado se rechaza») | Dejarlo así hasta ver si el banco del dueño lo hace; abrirlos es cambiar una constante (`aceptarCifradoConClaveVacia`) y ya hay una prueba que lo cubre |
+| **D-2** | **Dónde está la entrada.** Está en Finanzas › Importar, que solo ve quien administra el hogar. Quien escribe en su propio libro pero no administra (por ejemplo la pareja en el suyo) **no ve el botón** aunque la ruta sí la deja entrar. EC1 pide «Deudas › tarjeta › Estados de cuenta» | Agregar el botón en la ficha de la deuda (carpeta de Finanzas, junto a «Estado de cuenta») y dejar el de Importar como segundo acceso |
+| **D-3** | **PDFium dentro de la app de Android.** El hook de `pdfium_dart` baja PDFium para **todos** los destinos, así que el APK crecerá (unos MB por arquitectura) aunque la función no se use en el teléfono | Si el tamaño del APK importa, mover la función a un paquete solo de escritorio o excluirla del destino Android en la tanda de integración; la prueba de CI de Android dirá cuánto pesa |
+| **D-4** | **Ruta registrada en todas las plataformas.** La ruta se arma en `rutasFinanzas()`, que no sabe de plataformas; en Android redirige. Si se prefiere **no registrarla** en Android, hay que pasarle a `rutasFinanzas()` el tipo de dispositivo (cambio del módulo de Finanzas y de la plataforma) | Dejar el redireccionamiento (es lo mismo que hacen Arranque, Importar y Ajustes) |
+
+### 16.7 Qué no se verificó
+
+- **Compilación nativa de Windows y de Android.** En este entorno solo corren `flutter analyze` y `flutter test` en Linux. **No se compiló** `flutter build windows` ni `flutter build apk`. Riesgos concretos: el hook de `pdfium_dart` necesita red hacia GitHub al compilar (en CI y en la laptop) y un compilador de C (en Windows, Visual Studio con «Desarrollo para el escritorio con C++», que Flutter ya exige; en Android, el NDK); Windows necesita el **Modo de desarrollador** activado para los enlaces simbólicos de los plugins; el tamaño del APK (D-3); y el aviso de licencia de PDFium (BSD) en la pantalla de licencias.
+- **El selector de archivos en Windows** (`file_picker`): se asume que `lengthSync()` y `readAsByteStream()` funcionan sobre el archivo elegido; si el plugin copia el PDF a una carpeta temporal, **esa copia no la borra esta función** (EC14 pide que no quede nada). Hay que mirar la carpeta temporal en la laptop después de importar.
+- **Un estado de cuenta real.** Los umbrales de `armado_de_fragmentos.dart` (1.2, 0.4 y 1.0 alturas) están calibrados con la fuente Helvetica de los PDFs inventados y con las cajas que PDFium da; **no se probaron con la fuente ni la maquetación de un banco real**. La plantilla ficticia es la única registrada.
+- **Un PDF que PDFium se tarde en abrir de verdad.** El tope de 20 s protege a la pantalla (el usuario puede cancelar y la lectura se abandona), pero una llamada nativa bloqueada **no se puede detener** desde Dart; la librería corre en su propio aislado y no se creó otro proceso (decisión: sin proceso hijo al inicio).
+- Pruebas ejecutadas: ver el reporte de la tanda.
+
+### 16.8 Acceso desde la ficha de la tarjeta (11/dic/2026)
+
+El segundo acceso de EC1 quedó hecho: el botón «Leer estado de cuenta en PDF» aparece en la ficha de la deuda de clase tarjeta, junto a «Estado de cuenta», solo en la laptop y solo para quien puede escribir en ese libro. Abre el lector con esa tarjeta ya propuesta. El de Finanzas › Importar se conserva. Esto reemplaza lo que dicen las secciones 16.4 y 16.6 (D-2) sobre que la ubicación de EC1 no estaba hecha.
+
+### 16.9 Revisión M-4 y B-1/B-5: lo que se corrigió y lo que no (agente finanzas, 11/dic/2026)
+
+La revisión de calidad (`docs/revisiones/fase-8-finanzas-alimentacion-pdf.md`, M-4) señaló cuatro riesgos de tratar el PDF como entrada hostil. Esto es lo que se hizo y lo que queda.
+
+**Corregido (con pruebas con PDFs inventados, sin PDFs reales):**
+
+1. **El escaneo de elementos activos (`topes_pdf.dart`) ahora lee los bytes nombre por nombre, como PDF** (ISO 32000-1, 7.3.5), en una sola pasada de tiempo lineal. Antes buscaba la cadena `/JS` y daba por terminado el nombre en cualquier byte que no fuera letra o dígito. Tres consecuencias:
+   - **Menos falsos rechazos.** Los bytes de un flujo comprimido (por ejemplo, un logotipo) parecen aleatorios; con la regla vieja un archivo tenía del orden de 1 % de probabilidad por cada 200 KB de traer `/JS` por azar y se rechazaba con «trae elementos activos». Con el final de nombre exacto (un nombre termina en espacio en blanco o delimitador; un byte alto sigue el nombre) es unas doce veces menor.
+   - **Menos evasiones.** Los nombres escritos con `#xx` (`/J#53` es `/JS`; `/Java#53cript`) ahora se ven; antes pasaban.
+   - **`/EmbeddedFiles` (el árbol de nombres del catálogo) sigue sin contar:** el nombre completo es distinto.
+2. **Un archivo adjunto (`/EmbeddedFile`) tiene su propio código** (`con_archivo_adjunto`, «Este PDF trae un archivo adjunto y no se abre…») distinto de `con_elementos_activos`. Así, si el estado real del dueño se rechaza, el mensaje dice **cuál** de las dos cosas fue, sin ver el archivo. Un adjunto no ejecuta nada y este lector nunca lo abre (solo usa la API de texto), pero **se sigue rechazando por omisión** (sección 5, decisión del dueño): aceptarlo es **una sola constante**, `TopesDePdf.aceptarArchivosAdjuntos`, que sigue rechazando `/JavaScript`, `/JS`, `/Launch`, `/XFA` y `/RichMedia`. Hay prueba de las dos posturas.
+3. **B-1:** el aviso «No reconozco este formato» ya no pide «copiar» el reporte de forma; dice que se lea en pantalla. Prueba incluida (sin `SelectableText`, sin la palabra «copia»).
+4. **B-5:** la pantalla se prueba a 360 dp con letra 2.0, con 48 dp en los botones, en los cuatro estilos de día y de noche y con las guías de contraste y de zonas táctiles de Flutter, en cada estado (inicial, leyendo, vista previa con sobregiro, no cuadra, formato no reconocido, parece una imagen, contraseña y archivo adjunto).
+
+**No corregible desde la app (y por qué), con recomendación:**
+
+| # | Riesgo | Por qué no se corrige aquí | Recomendación |
+|---|---|---|---|
+| M-4.1 | `loadText()` carga **todo** el texto de la página en memoria **antes** de que se apliquen los topes de caracteres (el tope por página y el total se comprueban **después**, antes de armar fragmentos: ahí sí protegen). | `pdfrx_engine 0.9.3` solo ofrece `loadText()` completo (`PdfPage.loadText`); no expone el conteo de caracteres ni una lectura parcial. Lo que sí lo acota: archivo de 5 MiB, 30 páginas y los 20 s de tiempo máximo. Medirlo y acotarlo de verdad pide `FPDFText_CountChars` de `pdfium_dart`, que **no es una dependencia directa** (agregarla es un paquete nuevo: decisión del dueño). | Medir la memoria con un PDF inventado de 30 páginas densas (≈ 60 000 caracteres por página) en la laptop del dueño antes de darlo por bueno. Si pasa de unos cientos de MB, o bien (a) declarar `pdfium_dart` como dependencia directa y consultar el conteo antes de `loadText()` (un cambio en `extractor_pdfrx.dart`, el único archivo que toca la librería), o bien (b) bajar el tope de archivo a 2 MiB (un estado de cuenta real pesa decenas o cientos de KB). |
+| M-4.2 | El escaneo **no ve dentro de objetos comprimidos** (`/Type /ObjStm`) ni dentro de flujos con filtros: un `/JS` guardado dentro de un objeto comprimido pasa. | Ver dentro exige descomprimir (Flate) con un tope, y el módulo tiene prohibido `dart:io` (prueba de arquitectura, R3) y no hay paquete de compresión como dependencia directa. Un adjunto **no** puede esconderse así: su diccionario es un flujo, y los flujos nunca van dentro de un objeto comprimido, por eso `/EmbeddedFile` siempre se ve. | Dejarlo como está y escrito: es una red limitada; la defensa de fondo es **no ejecutar nada** (solo texto, sin dibujar, sin enlaces, sin formularios). Si se quiere cerrar, `package:archive` (ya llega por `pdfrx_engine`) permitiría inflar con tope de 8 MiB; es una dependencia directa nueva y se decide aparte. |
+| M-4.3 | Un **estado real puede traer `/EmbeddedFile`** (por ejemplo, el XML de una factura o un certificado) y hoy se rechazaría. | Es una decisión de política del dueño (sección 5), no un error. No se verificó con ningún PDF bancario real. | **Decisión D-5 (nueva):** esperar a que el estado real del dueño se rechace. Si el código que sale es `con_archivo_adjunto`, cambiar `TopesDePdf.aceptarArchivosAdjuntos` a `true` (una línea, con prueba) es seguro: el adjunto nunca se abre. Si sale `con_elementos_activos`, hay un programa en el PDF y **no** se acepta. |
+| M-4.4 | **PDFium queda fijado** (`chromium/8125`, por `pdfium_dart 0.4.3`) y no recibe correcciones de seguridad sin subir `pdfrx_engine` a mano. | Es una decisión de mantenimiento, no de código. | **Política escrita (propuesta):** cada trimestre, y siempre que se publique una alerta de PDFium, revisar si hay una versión nueva de `pdfrx_engine` (misma regla de la Fase 0: versión fijada exacta, con más de dos semanas de publicada, con la CI de Android y Windows en verde), correr `flutter test --tags pdfium` en la laptop y anotar la fecha de la última revisión en esta sección. **Última revisión: ninguna todavía** (versión fijada el 10/dic/2026: `pdfrx_engine 0.9.3`; no se consultó si hay una nueva). |
+| M-4.5 | **R-3:** el tiempo máximo (20 s) protege la pantalla, no detiene PDFium si se atora. | Un código nativo no se puede interrumpir desde Dart; lanzar otro proceso está descartado (sin proceso hijo, sección 16.7). | Dejarlo como está; si el dueño nota la laptop atorada con un PDF, cerrar la app y reportar el código (no el archivo). |
+
+**Qué no se verificó:** ningún PDF real de un banco (ni se compartió ninguno con el repositorio); ni la tasa real de falsos rechazos (solo la estimada por la probabilidad de los bytes aleatorios y por una prueba con bytes pseudoaleatorios de generador fijo); ni la memoria ni el tiempo de PDFium con un PDF muy denso o hostil; ni Windows (la etiqueta `pdfium` solo corrió en Linux x64).
+
+
+### 16.10 Avisos de licencia de PDFium y de pdfrx (hallazgo M-3, 11/dic/2026)
+
+Hecho (agente diseno): la pantalla de licencias de la app (`LicensePage`, alimentada por `LicenseRegistry`) ahora muestra, además de las cinco fuentes (SIL OFL 1.1), estos avisos con **texto real, sin modificar**, guardados en `app/assets/licencias/` y declarados en `app/pubspec.yaml`; el registro está en `app/lib/diseno/licencias.dart` (`licenciasNativas`):
+
+| Aviso | Archivo | De dónde sale el texto |
+|---|---|---|
+| `pdfrx_engine` (MIT) | `pdfrx_engine-MIT.txt` | `LICENSE` del paquete `pdfrx_engine 0.9.3` en el caché de pub |
+| `pdfium_dart` (MIT) | `pdfium_dart-MIT.txt` | `LICENSE` del paquete `pdfium_dart 0.4.3` (el *build hook* que baja PDFium) |
+| `PDFium` (BSD de 3 cláusulas del proyecto + Apache-2.0) | `PDFium.txt` | `pdfium.txt` de las licencias de compilación de `pdfium-binaries` |
+| `pdfium-binaries` (MIT) | `pdfium-binaries-MIT.txt` | `pdfium-binaries.txt`, misma fuente |
+
+Prueba: `app/test/diseno/licencias_test.dart` (los textos existen, están en el `pubspec` y en el registro, no se duplican al registrar dos veces, y la pantalla se ve sin desbordes, con contraste y zonas táctiles de 48 dp a 360 dp con letra 2.0 en los cuatro estilos, de día y de noche, tanto la lista como el texto de PDFium y de pdfrx_engine).
+
+**Lo que falta (no se inventó):**
+1. Los paquetes `pdfrx_engine` y `pdfium_dart` **no traen** el texto de PDFium ni el de las bibliotecas de terceros que van dentro del binario. Ese texto viene solo en el archivo `pdfium-*.tgz` que el hook descarga de `bblanchon/pdfium-binaries` (versión `chromium/8125`), y el entorno de desarrollo solo conserva la `libpdfium.so`, no la carpeta `licenses/` del archivo. Los textos de `PDFium.txt` y `pdfium-binaries-MIT.txt` se tomaron de una compilación de `pdfium-binaries` de otra versión (la copia que trae `pypdfium2 5.13.0`); el texto de PDFium es el mismo proyecto y licencia, pero **no es el archivo exacto de `chromium/8125`**.
+2. **Pendiente:** al compilar con red, tomar de ese archivo la carpeta `licenses/` (abseil, freetype, ICU, libjpeg-turbo, libpng, zlib, lcms, openjpeg, libtiff, agg23, fast_float, simdutf, llvm-libc u otras que traiga) y sumarlas a `app/assets/licencias/` y a `licenciasNativas`. Hasta entonces el aviso de terceros de PDFium está incompleto.
+3. Flutter ya agrega por su cuenta el `LICENSE` de cada paquete de pub al compilar la app (`NOTICES`); no se pudo comprobar aquí (`flutter build bundle` pide el SDK de Android), por lo que `pdfrx_engine` y `pdfium_dart` pueden aparecer repetidos en la pantalla. Es solo cosmético.
+4. **Falta una entrada en la interfaz:** hoy ninguna pantalla de Ajustes abre `showLicensePage`; el registro está completo pero la persona no tiene dónde verlo. Se pide a plataforma/ajustes un botón «Licencias» en Ajustes › Acerca de.

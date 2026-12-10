@@ -66,6 +66,9 @@ dependencies:
   # Lógica pura de Hábitos (agente habitos, Fase 3).
   habitos_dominio:
     path: ../paquetes/habitos_dominio
+  # Lógica pura de Alimentación: presupuesto de comida simple (Fase 8).
+  alimentacion_dominio:
+    path: ../paquetes/alimentacion_dominio
   # Selector de archivos nativo (Android y Windows) para Finanzas › Importar
   # datos (decisión del dueño, 23/oct/2026).
   file_picker: ^13.1.0
@@ -96,6 +99,7 @@ dependencies:
   # `ReproductorDeAudio`; solo `voz/audio/reproductor_audioplayers.dart` lo
   # importa.
   audioplayers: 6.8.1
+  pdfrx_engine: 0.9.3
 
 dev_dependencies:
   flutter_test:
@@ -130,6 +134,12 @@ flutter:
     - assets/fonts/IBMPlexMono/OFL.txt
     - assets/fonts/Inter/OFL.txt
     - assets/fonts/PlusJakartaSans/OFL.txt
+    # Avisos de licencia del código nativo de terceros que ya va en la app
+    # (lectura de PDF de Finanzas): textos reales, sin modificar.
+    - assets/licencias/PDFium.txt
+    - assets/licencias/pdfium-binaries-MIT.txt
+    - assets/licencias/pdfrx_engine-MIT.txt
+    - assets/licencias/pdfium_dart-MIT.txt
     # Catálogo de voces descargables (motor de voz, P3.2a-2): solo datos
     # (nombres, tamaños, huellas, licencias); los modelos NO van en la app.
     - assets/voces/catalogo.json

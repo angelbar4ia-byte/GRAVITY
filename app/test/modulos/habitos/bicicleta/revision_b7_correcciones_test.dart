@@ -16,6 +16,7 @@ import 'package:gravity/modulos/habitos/datos/modelos.dart';
 import 'package:gravity/modulos/habitos/datos/modelos_agenda.dart';
 import 'package:gravity/modulos/habitos/datos/repositorio.dart';
 import 'package:gravity/modulos/habitos/datos/repositorio_agenda.dart';
+import 'package:gravity/nucleo/bici/validacion_bici.dart' show FilaBiciInvalida;
 import 'package:gravity/nucleo/cola/contrato_rastro_bici.dart';
 import 'package:habitos_dominio/habitos_dominio.dart';
 
@@ -291,6 +292,8 @@ void main() {
   });
 
   group('B7-M5 · listas de música solo de servicios permitidos', () {
+    // La bici ya no crea listas (11/dic/2026); la regla vive en el repositorio
+    // (misma del servidor) y en el módulo Música (`servicio_musica_test`).
     setUp(() => m = MundoBici(ahora: sabado28));
 
     test('un enlace de un mapa o de una ruta no se guarda como lista', () async {
@@ -301,14 +304,8 @@ void main() {
         'https://ejemplo.mx/mi-ruta.gpx',
       ]) {
         await expectLater(
-          m.servicio.guardarLista(nombre: 'Lista', enlace: e),
-          throwsA(
-            isA<ArgumentError>().having(
-              (x) => x.message,
-              'mensaje',
-              errorServicioDeMusicaNoPermitido,
-            ),
-          ),
+          m.sembrarLista(nombre: 'Lista', enlace: e),
+          throwsA(isA<FilaBiciInvalida>().having((x) => x.campo, 'campo', 'enlace')),
           reason: e,
         );
       }
@@ -322,7 +319,7 @@ void main() {
         'https://music.youtube.com/playlist?list=PLabc',
         'https://music.amazon.com.mx/playlists/B012345678',
       ]) {
-        await m.servicio.guardarLista(nombre: 'Lista', enlace: e);
+        await m.sembrarLista(nombre: 'Lista', enlace: e);
       }
       expect((await m.servicio.cargar()).listas, hasLength(3));
     });

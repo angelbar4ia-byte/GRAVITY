@@ -39,6 +39,7 @@ import 'package:gravity/nucleo/avisos/repositorio_avisos.dart'
     show TipoEquipoAvisos;
 import 'package:gravity/nucleo/base_local/base_local.dart';
 import 'package:gravity/nucleo/bici/enlaces_externos.dart';
+import 'package:gravity/nucleo/bici/ids_bici.dart';
 import 'package:gravity/nucleo/bici/ubicacion_local.dart';
 import 'package:gravity/nucleo/cola/cola_sin_conexion.dart';
 import 'package:gravity/nucleo/contratos/dispositivo.dart';
@@ -51,6 +52,8 @@ import 'package:gravity/nucleo/sensibles/subida_diferida.dart';
 import 'package:gravity/nucleo/sesion/proveedores_sesion.dart';
 import 'package:gravity/nucleo/sesion/servicio_sesion_falso.dart';
 import 'package:gravity/nucleo/bici/repositorio_bici.dart';
+import 'package:habitos_dominio/habitos_dominio.dart'
+    show ActividadMusica, AppMusica, ListaMusica;
 
 const persona = 'uid-ana';
 
@@ -203,6 +206,26 @@ class MundoBici {
     await s.crearBicicleta(nombre: 'Mi bici (ejemplo)', odometroInicialM: odometroM);
     reprogramaciones = 0;
   }
+
+  /// Deja una lista de música de la bicicleta ya hecha (como si la hubiera creado
+  /// el módulo Música). La bicicleta no crea listas (decisión del dueño,
+  /// 11/dic/2026); esto solo **siembra** el dato directo en el repositorio, que
+  /// aplica las mismas reglas del servidor (rechaza enlaces que no son de música).
+  Future<void> sembrarLista({
+    required String nombre,
+    required String enlace,
+    int orden = 1,
+  }) => repo.guardarListaMusica(
+    quien,
+    ListaMusica(
+      id: IdsBici.listaMusica(),
+      nombre: nombre.trim(),
+      actividad: ActividadMusica.bicicleta,
+      app: AppMusica.otra,
+      enlace: enlace.trim(),
+      orden: orden,
+    ),
+  );
 
   /// El día tipo del diseño: trabajo de 9:00 a 18:00 de lunes a viernes.
   Future<void> diaTipo() async {

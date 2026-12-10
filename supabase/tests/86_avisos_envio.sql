@@ -1,6 +1,9 @@
 -- Entrega de avisos (Edge Function), retención, aviso al suplente de papá, retiro de una bolsa compartida y
 -- consultas repetidas de la maestra (criterios 27, 40, 42, 49, 50 y P12).
 begin;
+-- Papá conectado en el servidor: estas pruebas ejercen avisos de Papá (libro representado, Cuidados o Alimentación), que desde la
+-- migración 20261173 no se generan con la bandera apagada (sin fila).
+select pruebas.conectar_papa();
 
 select pruebas.nuevo_adulto('teo@ejemplo.test');
 select pruebas.como_postgres();
