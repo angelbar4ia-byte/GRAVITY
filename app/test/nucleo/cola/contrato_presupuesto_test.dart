@@ -87,8 +87,8 @@ void main() {
         for (final MapEntry(key: p, value: tipo) in parametros.entries) {
           expect(firma.tipoDe(p), tipo, reason: p);
         }
-        // Lo demás tiene valor por omisión (p_persona_id: la app pide el del
-        // hogar).
+        // Lo demás tiene valor por omisión (p_semana: la de hoy). `p_persona_id`
+        // solo se manda al mirar el monto de una persona; sin él, el del hogar.
         for (final p in firma.parametros) {
           if (!parametros.containsKey(p.nombre)) {
             expect(p.tieneDefault, isTrue, reason: p.nombre);
@@ -136,7 +136,12 @@ void main() {
       expect(lista, matches(RegExp('(^|\\s)$c\\s')), reason: c);
     }
     final montos = cuerpoDeLaTabla(TablasPresupuesto.montos);
-    for (final c in const ['persona_id', 'semana', 'monto_centavos']) {
+    for (final c in const [
+      'persona_id',
+      'semana',
+      'monto_centavos',
+      'umbral_cerca_pb',
+    ]) {
       expect(montos, matches(RegExp('(^|\\s)$c\\s')), reason: c);
     }
     // Solo se lee: ni INSERT, ni UPDATE, ni DELETE directos para la app.
@@ -331,5 +336,82 @@ void main() {
     expect(fijar, 'Presupuesto de comida · Fijar el monto semanal');
     expect(fijar, isNot(contains('1500')));
     expect(descripcionPresupuesto('finanzas.movimiento', '{}'), isNull);
+  });
+
+  group('monto por persona y umbral «Ya casi» (decisión del 11/dic/2026)', () {
+    test('fijar y quitar el monto aceptan persona y umbral (opcionales)', () {
+      final fijar = rpcsDePresupuesto[TipoColaPresupuesto.fijarMonto]!;
+      expect(fijar.opcionales, {
+        'p_persona_id': 'uuid',
+        'p_umbral_cerca_pb': 'integer',
+      });
+      final firma = firmas[fijar.funcion]!;
+      expect(firma.tipoDe('p_persona_id'), 'uuid');
+      expect(firma.tipoDe('p_umbral_cerca_pb'), 'integer');
+      expect(firma.sinDefault, {'p_hogar_id', 'p_semana', 'p_monto_centavos'});
+      final quitar = rpcsDePresupuesto[TipoColaPresupuesto.quitarMonto]!;
+      expect(quitar.opcionales, {'p_persona_id': 'uuid'});
+      expect(firmas[quitar.funcion]!.tipoDe('p_persona_id'), 'uuid');
+    });
+
+    test('el umbral por omisión y su tope siguen siendo los del servidor', () {
+      // 1000 puntos base = 10 %; el servidor acepta de 0 a 5000.
+      expect(sql, contains('coalesce(p_umbral_cerca_pb, v_umbral, 1000)'));
+      expect(sql, contains('p_umbral_cerca_pb not between 0 and 5000'));
+    });
+
+    test('las dos lecturas aceptan p_persona_id', () {
+      for (final f in [funcionResumenPresupuesto, funcionEstadoPresupuesto]) {
+        expect(parametrosDeLectura[f], contains('p_persona_id'));
+        expect(firmas[f]!.tipoDe('p_persona_id'), 'uuid');
+        expect(
+          firmas[f]!.parametros.firstWhere((p) => p.nombre == 'p_persona_id').tieneDefault,
+          isTrue,
+        );
+      }
+    });
+  });
+
+  group('libro de la casa: lo que la app lee y escribe de `ali_ajustes`', () {
+    final fase7 = migracion('20261126000000_alimentacion_fase7.sql');
+    final finanzas = migracion('20261021000000_finanzas_mvp1.sql');
+
+    test('ali_ajustes: columnas, escritura directa solo de libro_casa_id y '
+        'RLS de escritura del dueño', () {
+      final cuerpo = RegExp(
+        r'create table public\.ali_ajustes \((.*?)\n\);',
+        dotAll: true,
+      ).firstMatch(fase7)![1]!;
+      for (final c in const ['hogar_id', 'libro_casa_id']) {
+        expect(cuerpo, matches(RegExp('(^|\\s)$c\\s')), reason: c);
+      }
+      expect(
+        fase7,
+        contains(
+          'grant insert (hogar_id, libro_casa_id), update (hogar_id, libro_casa_id) on public.ali_ajustes to authenticated',
+        ),
+      );
+      // Quién escribe: la política de ajustes del dueño (no la pareja).
+      expect(
+        fase7,
+        contains("ali_puede7(hogar_id, 'ajustes', null, 'escribir')"),
+      );
+    });
+
+    test('fin_libros: nombre, tipo compartido y activo (los candidatos)', () {
+      final cuerpo = RegExp(
+        r'create table public\.fin_libros \((.*?)\n\);',
+        dotAll: true,
+      ).firstMatch(finanzas)![1]!;
+      for (final c in const ['id', 'nombre', 'tipo', 'activo']) {
+        expect(cuerpo, matches(RegExp('(^|\\s)$c\\s')), reason: c);
+      }
+      expect(cuerpo, contains("'compartido'"));
+    });
+
+    test('el cierre exige el libro guardado (AL007): por eso se guarda antes',
+        () {
+      expect(sql, contains('lote_libro_casa_sin_elegir'));
+    });
   });
 }
