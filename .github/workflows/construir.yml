@@ -54,6 +54,70 @@ jobs:
           path: app/build/app/outputs/flutter-apk/app-debug.apk
           retention-days: 14
 
+  # Paquete para Google Play (prueba interna). Solo en push a main o a mano,
+  # nunca en PR. Se omite sin fallar si faltan los 4 secretos de GitHub.
+  # No publica en Play: el .aab se sube a mano (docs/DESPLIEGUE_PLAY_STORE.md).
+  android-play:
+    needs: pruebas
+    if: github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && github.ref == 'refs/heads/main')
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: app
+    env:
+      KS_B64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+      KS_PASS: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+      KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+      KEY_PASS: ${{ secrets.ANDROID_KEY_PASSWORD }}
+    steps:
+      - name: Revisar secretos de firma
+        id: firma
+        run: |
+          if [ -n "$KS_B64" ] && [ -n "$KS_PASS" ] && [ -n "$KEY_ALIAS" ] && [ -n "$KEY_PASS" ]; then
+            echo "listo=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "listo=false" >> "$GITHUB_OUTPUT"
+            echo "Faltan secretos de firma: se omite el paquete para Play."
+          fi
+      - uses: actions/checkout@v4
+        if: steps.firma.outputs.listo == 'true'
+      - uses: actions/setup-java@v4
+        if: steps.firma.outputs.listo == 'true'
+        with:
+          distribution: temurin
+          java-version: 17
+      - uses: subosito/flutter-action@v2
+        if: steps.firma.outputs.listo == 'true'
+        with:
+          flutter-version: 3.47.7
+          channel: stable
+          cache: true
+      - name: Preparar llave de subida
+        if: steps.firma.outputs.listo == 'true'
+        run: |
+          umask 077
+          echo "$KS_B64" | base64 -d > "$RUNNER_TEMP/subida.jks"
+          {
+            echo "storeFile=$RUNNER_TEMP/subida.jks"
+            echo "storePassword=$KS_PASS"
+            echo "keyAlias=$KEY_ALIAS"
+            echo "keyPassword=$KEY_PASS"
+          } > android/key.properties
+      - if: steps.firma.outputs.listo == 'true'
+        run: flutter pub get
+      - name: Compilar appbundle
+        if: steps.firma.outputs.listo == 'true'
+        run: flutter build appbundle --release --build-number=${{ github.run_number }}
+      - name: Borrar llave
+        if: always() && steps.firma.outputs.listo == 'true'
+        run: rm -f "$RUNNER_TEMP/subida.jks" android/key.properties
+      - uses: actions/upload-artifact@v4
+        if: steps.firma.outputs.listo == 'true'
+        with:
+          name: gravity-android-play-aab
+          path: app/build/app/outputs/bundle/release/app-release.aab
+          retention-days: 30
+
   windows:
     needs: pruebas
     runs-on: windows-latest
