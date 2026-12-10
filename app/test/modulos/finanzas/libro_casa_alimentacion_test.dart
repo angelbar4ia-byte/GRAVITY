@@ -47,12 +47,12 @@ Future<RepositorioLibroCasaEnMemoria> _montar(
   LibroCasaAlimentacion? elegido,
   List<LibroCasaAlimentacion> compartidos = const [_casa, _otro],
   bool puedeElegir = true,
-  RepositorioLibroCasaEnMemoria? repo,
+  RepositorioLibroCasaEnMemoria? repoLibro,
 }) async {
   final repo = repositorioDe(sesion);
   addTearDown(repo.cerrar);
   final RepositorioLibroCasaEnMemoria libro =
-      repo ??
+      repoLibro ??
       RepositorioLibroCasaEnMemoria(
         libroElegido: elegido,
         compartidosDelHogar: compartidos,
@@ -139,7 +139,7 @@ void main() {
       tester,
       dueno,
       elegido: _casa,
-      repo: _Rechaza(
+      repoLibro: _Rechaza(
         libroElegido: _casa,
         compartidosDelHogar: const [_casa, _otro],
       ),
