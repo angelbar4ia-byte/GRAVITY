@@ -712,4 +712,514 @@ void main() {
       expect(cierres(), isEmpty);
     });
   });
+
+  group('monto por persona y umbral «Ya casi» (decisión del 11/dic/2026)', () {
+    Future<void> personas() async {
+      servidor.tablas['personas'] = [
+        {'id': 'ana', 'nombre_visible': 'Ana'},
+        {'id': 'bea', 'nombre_visible': 'Bea'},
+      ];
+    }
+
+    Iterable<(String, Map<String, Object?>)> fijados() => servidor.llamadas
+        .where((l) => l.$1 == 'ali_fijar_monto_semanal');
+
+    test('el monto propio y el umbral suben por la cola con p_persona_id y '
+        'p_umbral_cerca_pb; el del hogar no los lleva', () async {
+      final b = await telefono('ana', 'dueno');
+      await b.servicio.fijarMonto(lunes, 150000);
+      await b.servicio.fijarMonto(
+        lunes,
+        50000,
+        personaId: 'ana',
+        umbralCercaPuntosBase: 2500,
+      );
+      expect(await b.cola.contarPendientes(), 0, reason: 'todo subió');
+      expect(servidor.montos, hasLength(2));
+      final hogar = servidor.montos.firstWhere((m) => m['persona_id'] == null);
+      final propio = servidor.montos.firstWhere((m) => m['persona_id'] == 'ana');
+      expect(hogar['monto_centavos'], 150000);
+      expect(hogar['umbral_cerca_pb'], 1000, reason: '10 % por omisión');
+      expect(propio['monto_centavos'], 50000);
+      expect(propio['umbral_cerca_pb'], 2500);
+      final llamadas = fijados().toList();
+      expect(llamadas.first.$2.keys, {
+        'p_hogar_id',
+        'p_semana',
+        'p_monto_centavos',
+      });
+      expect(llamadas.last.$2['p_persona_id'], 'ana');
+      expect(llamadas.last.$2['p_umbral_cerca_pb'], 2500);
+    });
+
+    test('el hogar y la persona se leen por separado', () async {
+      final b = await telefono('ana', 'dueno');
+      await b.servicio.fijarMonto(lunes, 150000);
+      await b.servicio.fijarMonto(lunes, 50000, personaId: 'ana');
+      final hogar = await b.repo.montos();
+      expect(hogar, hasLength(1));
+      expect(hogar.single.centavos, 150000);
+      final propios = await b.repo.montos(personaId: 'ana');
+      expect(propios.single.centavos, 50000);
+      expect(propios.single.personaId, 'ana');
+      expect(await b.repo.personasConMonto(), {'ana'});
+    });
+
+    test('el resumen de una persona solo cuenta lo que ella agregó y manda '
+        'p_persona_id; el del hogar sigue contando todo', () async {
+      final ana = await telefono('ana', 'dueno');
+      final bea = await telefono('bea', 'pareja');
+      await ana.servicio.fijarMonto(lunes, 150000);
+      await ana.servicio.fijarMonto(lunes, 50000, personaId: 'ana');
+      await agregar(ana, 'leche', 'Leche', 2000, 2850);
+      await agregar(bea, 'jitomate', 'Jitomate', 1000, 2400);
+
+      final propio = await ana.repo.resumen(lunes, personaId: 'ana');
+      expect(propio.personaId, 'ana');
+      expect(propio.lista.montoCentavos, 50000);
+      expect(propio.comprometidoCentavos, 5700);
+      expect(propio.restanteCentavos, 44300);
+      expect(propio.estado, dom.EstadoPresupuesto.dentro);
+      final hogar = await ana.repo.resumen(lunes);
+      expect(hogar.lista.montoCentavos, 150000);
+      expect(hogar.comprometidoCentavos, 8100);
+      final llamadas = servidor.llamadas
+          .where((l) => l.$1 == 'ali_resumen_presupuesto_simple')
+          .toList();
+      expect(llamadas.first.$2['p_persona_id'], 'ana');
+      expect(llamadas.last.$2.containsKey('p_persona_id'), isFalse);
+
+      // Bea todavía no tiene monto propio: no hereda el del hogar.
+      final deBea = await bea.repo.resumen(lunes, personaId: 'bea');
+      expect(deBea.lista.montoCentavos, isNull);
+      expect(deBea.estado, dom.EstadoPresupuesto.sinMonto);
+      expect(deBea.comprometidoCentavos, 2400);
+      expect(
+        await ana.repo.estado(lunes, personaId: 'ana'),
+        dom.EstadoPresupuesto.dentro,
+      );
+    });
+
+    test('el umbral editable cambia el indicador y se hereda con el monto',
+        () async {
+      final b = await telefono('ana', 'dueno');
+      await b.servicio.fijarMonto(lunes, 10000);
+      await agregar(b, 'despensa', 'Despensa', 1000, 8500);
+      // Quedan 15 %: con 10 % «Cabe».
+      expect(await b.repo.estado(lunes), dom.EstadoPresupuesto.dentro);
+      await b.servicio.fijarMonto(lunes, 10000, umbralCercaPuntosBase: 2000);
+      expect(await b.repo.estado(lunes), dom.EstadoPresupuesto.cerca);
+      final r = await b.repo.resumen(lunes);
+      expect(r.umbralCercaPuntosBase, 2000);
+      // Otra semana sin umbral: el servidor hereda el 20 %.
+      final sig = DateTime.utc(2026, 12, 14);
+      await b.servicio.fijarMonto(sig, 12000);
+      final fila = servidor.montos.firstWhere(
+        (m) => m['semana'] == '2026-12-14',
+      );
+      expect(fila['umbral_cerca_pb'], 2000);
+      expect((await b.repo.resumen(sig)).umbralCercaPuntosBase, 2000);
+    });
+
+    test('sin señal: el monto propio y el umbral se ven al instante y suben '
+        'solos al volver', () async {
+      final b = await telefono('ana', 'dueno');
+      await b.servicio.fijarMonto(lunes, 150000);
+      await b.repo.montos(); // con señal: la copia recuerda los montos
+      servidor.caido = true;
+      await b.servicio.fijarMonto(
+        lunes,
+        50000,
+        personaId: 'ana',
+        umbralCercaPuntosBase: 3000,
+      );
+      expect(await b.cola.contarPendientes(), 1);
+      final propios = await b.repo.montos(personaId: 'ana');
+      expect(propios.single.centavos, 50000);
+      expect(propios.single.umbralCercaPuntosBase, 3000);
+      final r = await b.repo.resumen(lunes, personaId: 'ana');
+      expect(r.lista.montoCentavos, 50000);
+      expect(r.umbralCercaPuntosBase, 3000);
+      // El del hogar sigue igual.
+      expect((await b.repo.resumen(lunes)).lista.montoCentavos, 150000);
+      expect(servidor.montos.where((m) => m['persona_id'] != null), isEmpty);
+
+      servidor.caido = false;
+      ahora = ahora.add(const Duration(minutes: 1));
+      await b.cola.procesar();
+      expect(await b.cola.contarPendientes(), 0);
+      final propio = servidor.montos.firstWhere((m) => m['persona_id'] == 'ana');
+      expect(propio['umbral_cerca_pb'], 3000);
+      await b.cola.procesar();
+      expect(servidor.montos, hasLength(2), reason: 'no se duplica');
+    });
+
+    test('quitar el monto propio no toca el del hogar', () async {
+      final b = await telefono('ana', 'dueno');
+      await b.servicio.fijarMonto(lunes, 150000);
+      await b.servicio.fijarMonto(lunes, 50000, personaId: 'ana');
+      expect(await b.servicio.quitarMonto(lunes, personaId: 'ana'), isTrue);
+      expect(servidor.montos.single['persona_id'], isNull);
+      final quitar = servidor.llamadas.where(
+        (l) => l.$1 == 'ali_quitar_monto_semanal',
+      );
+      expect(quitar.single.$2['p_persona_id'], 'ana');
+      expect(await b.servicio.quitarMonto(lunes, personaId: 'ana'), isFalse);
+    });
+
+    test('la copia guarda aparte el resumen de cada monto y se lee sin señal',
+        () async {
+      final b = await telefono('ana', 'dueno');
+      await b.servicio.fijarMonto(lunes, 150000);
+      await b.servicio.fijarMonto(lunes, 50000, personaId: 'ana');
+      await agregar(b, 'leche', 'Leche', 2000, 2850);
+      await b.repo.items();
+      await b.repo.resumen(lunes);
+      await b.repo.resumen(lunes, personaId: 'ana');
+      await b.repo.estado(lunes, personaId: 'ana');
+      final copia = jsonDecode(
+        (await b.almacen.leer('alimentacion.copia.ana'))!,
+      ) as Map;
+      expect((copia['resumenes'] as Map).keys, containsAll([
+        '2026-12-07',
+        '2026-12-07@ana',
+      ]));
+      servidor.caido = true;
+      final r = await b.repo.resumen(lunes, personaId: 'ana');
+      expect(r.lista.montoCentavos, 50000);
+      expect(r.restanteCentavos, 50000 - 5700);
+      expect(
+        await b.repo.estado(lunes, personaId: 'ana'),
+        dom.EstadoPresupuesto.dentro,
+      );
+    });
+
+    test('la cuenta maestra lee el monto de cada persona, no fija ninguno',
+        () async {
+      await personas();
+      final ana = await telefono('ana', 'dueno');
+      final bea = await telefono('bea', 'pareja');
+      await ana.servicio.fijarMonto(lunes, 50000, personaId: 'ana');
+      await bea.servicio.fijarMonto(lunes, 20000, personaId: 'bea');
+      final mae = await telefono('mae', 'maestra');
+      expect(await mae.repo.personasConMonto(), {'ana', 'bea'});
+      expect(
+        (await mae.repo.montos(personaId: 'bea')).single.centavos,
+        20000,
+      );
+      expect([for (final a in await mae.servicio.ambitos()) a.etiqueta], [
+        'Del hogar',
+        'Ana',
+        'Bea',
+      ]);
+      final v = await mae.servicio.vista(lunes, personaId: 'bea');
+      expect(v.resumen!.montoCentavos, 20000);
+      expect(v.puedeFijarMontoAqui, isFalse);
+      await expectLater(
+        mae.servicio.fijarMonto(lunes, 1000, personaId: 'bea'),
+        throwsA(isA<PermisoDenegado>()),
+      );
+    });
+
+    test('el servidor no deja que dueño y pareja vean ni fijen el monto del '
+        'otro, ni un umbral fuera de 0 a 5000', () async {
+      final ana = await telefono('ana', 'dueno');
+      final bea = await telefono('bea', 'pareja');
+      await bea.servicio.fijarMonto(lunes, 20000, personaId: 'bea');
+      // La RLS no le entrega la fila.
+      expect(await ana.repo.montos(personaId: 'bea'), isEmpty);
+      expect(await ana.repo.personasConMonto(), isEmpty);
+      await expectLater(
+        ana.servicio.vista(lunes, personaId: 'bea'),
+        throwsA(isA<PermisoDenegado>()),
+      );
+      // Y si lo pidiera directo, el servidor lo rechaza.
+      await expectLater(
+        () => ana.cliente.rpc('ali_resumen_presupuesto_simple', params: {
+          'p_hogar_id': 'hogar-1',
+          'p_semana': '2026-12-07',
+          'p_persona_id': 'bea',
+        }),
+        throwsA(isA<PostgrestException>()),
+      );
+      await expectLater(
+        () => ana.cliente.rpc('ali_fijar_monto_semanal', params: {
+          'p_hogar_id': 'hogar-1',
+          'p_semana': '2026-12-07',
+          'p_monto_centavos': 1000,
+          'p_persona_id': 'bea',
+        }),
+        throwsA(
+          isA<PostgrestException>().having((e) => e.code, 'code', '42501'),
+        ),
+      );
+      await expectLater(
+        () => ana.cliente.rpc('ali_fijar_monto_semanal', params: {
+          'p_hogar_id': 'hogar-1',
+          'p_semana': '2026-12-07',
+          'p_monto_centavos': 1000,
+          'p_umbral_cerca_pb': 5001,
+        }),
+        throwsA(
+          isA<PostgrestException>().having((e) => e.code, 'code', '22023'),
+        ),
+      );
+    });
+
+    test('el familiar con Papá solo pregunta el indicador del hogar: nada de '
+        'personas ni cifras', () async {
+      final ana = await telefono('ana', 'dueno');
+      await ana.servicio.fijarMonto(lunes, 150000);
+      await ana.servicio.fijarMonto(lunes, 50000, personaId: 'ana');
+      final fam = await telefono('abu', 'familiar', papa: true);
+      expect(await fam.repo.estado(lunes), dom.EstadoPresupuesto.dentro);
+      expect(await fam.repo.montos(personaId: 'ana'), isEmpty);
+      await expectLater(
+        fam.servicio.vista(lunes, personaId: 'ana'),
+        throwsA(isA<PermisoDenegado>()),
+      );
+      await expectLater(
+        () => fam.cliente.rpc('ali_estado_presupuesto_simple', params: {
+          'p_hogar_id': 'hogar-1',
+          'p_semana': '2026-12-07',
+          'p_persona_id': 'ana',
+        }),
+        throwsA(isA<PostgrestException>()),
+      );
+      // El indicador que recibe es solo una palabra, sin cifras.
+      final r = await fam.cliente.rpc('ali_estado_presupuesto_simple', params: {
+        'p_hogar_id': 'hogar-1',
+        'p_semana': '2026-12-07',
+      });
+      expect(r, isA<String>());
+      expect(['dentro', 'cerca', 'pasado', 'sin_monto'], contains(r));
+    });
+
+    test('Casa/tablet y cuidadora no leen montos ni preguntan el indicador',
+        () async {
+      final ana = await telefono('ana', 'dueno');
+      await ana.servicio.fijarMonto(lunes, 150000);
+      final casa = await telefono('tablet', 'casa');
+      expect(await casa.repo.montos(), isEmpty);
+      await expectLater(
+        () => casa.cliente.rpc('ali_estado_presupuesto_simple', params: {
+          'p_hogar_id': 'hogar-1',
+          'p_semana': '2026-12-07',
+        }),
+        throwsA(isA<PostgrestException>()),
+      );
+      final cuidadora = await telefono('cui', 'cuidador');
+      expect(await cuidadora.repo.montos(), isEmpty);
+      expect(await cuidadora.repo.items(), isEmpty);
+    });
+  });
+
+  group('libro de la casa del cierre (servidor simulado)', () {
+    Future<_Banco> conCompra(String persona, String cuenta) async {
+      final b = await telefono(persona, cuenta);
+      await agregar(b, 'leche', 'Leche', 2000, 2850);
+      await b.repo.marcar('leche', compradoEn: ahora);
+      return b;
+    }
+
+    Future<ResultadoRegistroLote> cerrar(
+      _Banco b, {
+      required String cuenta,
+      String? libroId,
+    }) async => b.servicio.registrarCompraEnFinanzas(
+      semana: lunes,
+      cuentaPagoId: cuenta,
+      confirmado: (await b.servicio.vista(lunes)).lote,
+      libroId: libroId,
+    );
+
+    List<int> guardados() => [
+      for (var i = 0; i < servidor.peticiones.length; i++)
+        if (servidor.peticiones[i].tabla == 'ali_ajustes' &&
+            servidor.peticiones[i].metodo == 'POST')
+          i,
+    ];
+
+    String? libroGuardado() => [
+      ...?servidor.tablas['ali_ajustes'],
+    ].map((a) => a['libro_casa_id']).whereType<String>().firstOrNull;
+
+    test('ya guardado: se lee con su nombre y no se guarda otra vez', () async {
+      final b = await conCompra('ana', 'dueno');
+      final sit = await b.servicio.libroCasa.situacion();
+      expect(sit.estado.name, 'elegido');
+      expect(sit.libro!.nombre, 'Casa');
+      expect([for (final l in sit.opciones) l.id], ['libro-casa']);
+      await cerrar(b, cuenta: 'caja');
+      expect(guardados(), isEmpty);
+      expect(servidor.movimientos, hasLength(1));
+    });
+
+    test('un único libro compartido: se usa solo y se guarda ANTES del cierre '
+        '(el servidor lo exige guardado)', () async {
+      servidor.sembrarLibroDeLaCasa(guardado: false);
+      final b = await conCompra('ana', 'dueno');
+      final o = await b.servicio.opcionesDeCierre();
+      expect(o.situacion!.estado.name, 'unicoSinGuardar');
+      expect(o.libro!.id, 'libro-casa');
+      expect(o.cuentas.map((c) => c.id), ['caja']);
+      expect(libroGuardado(), isNull, reason: 'solo se guarda al confirmar');
+      await cerrar(b, cuenta: 'caja');
+      expect(libroGuardado(), 'libro-casa');
+      final i = guardados().single;
+      final j = servidor.peticiones.indexWhere(
+        (p) => p.tabla == 'ali_registrar_lote_simple',
+      );
+      expect(i, lessThan(j));
+      expect(servidor.movimientos.values.single['libro_origen_id'], 'libro-casa');
+      // La segunda compra ya no guarda nada.
+      await agregar(b, 'pan', 'Pan', 1000, 1500);
+      await b.repo.marcar('pan', compradoEn: ahora);
+      await cerrar(b, cuenta: 'caja');
+      expect(guardados(), hasLength(1));
+    });
+
+    test('varios libros compartidos: se elige, se registra en ese y queda '
+        'guardado', () async {
+      servidor.sembrarLibroDeLaCasa(
+        guardado: false,
+        otrosLibros: [
+          {'id': 'libro-viaje', 'nombre': 'Viaje'},
+        ],
+      );
+      final b = await conCompra('ana', 'dueno');
+      final o = await b.servicio.opcionesDeCierre();
+      expect(o.hayQueElegirLibro, isTrue);
+      expect([for (final l in o.librosPorElegir) l.nombre], ['Casa', 'Viaje']);
+      await expectLater(
+        cerrar(b, cuenta: 'caja-libro-viaje'),
+        throwsA(isA<dom.ErrorPresupuestoSimple>()),
+      );
+      expect(guardados(), isEmpty);
+      expect(servidor.movimientos, isEmpty);
+      expect(
+        (await b.servicio.cuentasDeLibro('libro-viaje')).map((c) => c.id),
+        ['caja-libro-viaje'],
+      );
+      await cerrar(b, cuenta: 'caja-libro-viaje', libroId: 'libro-viaje');
+      expect(libroGuardado(), 'libro-viaje');
+      expect(
+        servidor.movimientos.values.single['libro_origen_id'],
+        'libro-viaje',
+      );
+    });
+
+    test('la pareja no puede dejar guardado el libro (RLS: solo el dueño): se '
+        'le explica y no se envía nada', () async {
+      servidor.sembrarLibroDeLaCasa(guardado: false);
+      final b = await conCompra('bea', 'pareja');
+      final o = await b.servicio.opcionesDeCierre();
+      expect(o.puedeGuardarLibro, isFalse);
+      await expectLater(
+        cerrar(b, cuenta: 'caja'),
+        throwsA(
+          isA<dom.ErrorPresupuestoSimple>().having(
+            (e) => e.mensaje,
+            'mensaje',
+            contains('Solo el dueño'),
+          ),
+        ),
+      );
+      expect(guardados(), isEmpty);
+      expect(servidor.movimientos, isEmpty);
+      // Aunque la app lo intentara directo, el servidor lo rechaza.
+      await expectLater(
+        b.repo.libros.elegir('libro-casa'),
+        throwsA(
+          isA<dom.ErrorPresupuestoSimple>().having(
+            (e) => e.mensaje,
+            'mensaje',
+            contains('Solo quien administra'),
+          ),
+        ),
+      );
+    });
+
+    test('con el libro ya guardado por el dueño, la pareja sí cierra',
+        () async {
+      final b = await conCompra('bea', 'pareja');
+      final r = await cerrar(b, cuenta: 'caja');
+      expect(r.productos, 1);
+      expect(servidor.movimientos, hasLength(1));
+    });
+
+    test('solo cuentan los libros compartidos y activos', () async {
+      servidor.sembrarLibroDeLaCasa(
+        guardado: false,
+        otrosLibros: [
+          {'id': 'libro-mio', 'nombre': 'Mío', 'tipo': 'personal'},
+          {'id': 'libro-viejo', 'nombre': 'Viejo', 'activo': false},
+        ],
+      );
+      final b = await telefono('ana', 'dueno');
+      expect([for (final l in await b.repo.libros.compartidos()) l.id], [
+        'libro-casa',
+      ]);
+      await expectLater(
+        b.repo.libros.elegir('libro-viejo'),
+        throwsA(
+          isA<dom.ErrorPresupuestoSimple>().having(
+            (e) => e.mensaje,
+            'mensaje',
+            contains('compartido activo'),
+          ),
+        ),
+      );
+      await expectLater(
+        b.servicio.libroCasa.cambiar('libro-mio'),
+        throwsA(isA<dom.ErrorPresupuestoSimple>()),
+      );
+      expect(libroGuardado(), isNull);
+    });
+
+    test('sin ningún libro compartido avisa con el motivo', () async {
+      servidor.sembrarLibroDeLaCasa(guardado: false, conLibroCasa: false);
+      final b = await conCompra('ana', 'dueno');
+      final o = await b.servicio.opcionesDeCierre();
+      expect(o.situacion!.estado.name, 'sinLibros');
+      await expectLater(
+        cerrar(b, cuenta: 'caja'),
+        throwsA(
+          isA<dom.ErrorPresupuestoSimple>().having(
+            (e) => e.mensaje,
+            'mensaje',
+            contains('Todavía no hay un libro de la casa'),
+          ),
+        ),
+      );
+      expect(servidor.movimientos, isEmpty);
+    });
+
+    test('el dueño cambia el libro de la casa (Ajustes de Finanzas) entre los '
+        'compartidos; sin señal avisa y no guarda', () async {
+      servidor.sembrarLibroDeLaCasa(
+        otrosLibros: [
+          {'id': 'libro-viaje', 'nombre': 'Viaje'},
+        ],
+      );
+      final b = await telefono('ana', 'dueno');
+      final libro = await b.servicio.libroCasa.cambiar('libro-viaje');
+      expect(libro.nombre, 'Viaje');
+      expect(libroGuardado(), 'libro-viaje');
+      expect((await b.repo.libroDeLaCasa())!.id, 'libro-viaje');
+      servidor.caido = true;
+      await expectLater(
+        b.repo.libros.elegir('libro-casa'),
+        throwsA(
+          isA<dom.ErrorPresupuestoSimple>().having(
+            (e) => e.mensaje,
+            'mensaje',
+            contains('Sin conexión'),
+          ),
+        ),
+      );
+      servidor.caido = false;
+      expect(libroGuardado(), 'libro-viaje');
+    });
+  });
 }
