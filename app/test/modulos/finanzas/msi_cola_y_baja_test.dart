@@ -17,8 +17,12 @@ import 'package:gravity/modulos/finanzas/datos/repositorio_memoria.dart';
 import 'package:gravity/modulos/finanzas/datos/repositorio_supabase.dart';
 import 'package:gravity/nucleo/base_local/base_local.dart';
 import 'package:gravity/nucleo/cola/cola_sin_conexion.dart';
+import 'package:gravity/nucleo/cola/enviador_supabase.dart';
 import 'package:gravity/nucleo/contratos/roles.dart';
+import 'package:gravity/nucleo/cola/contrato_servidor.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
 
+import '../../nucleo/cola/postgrest_simulado.dart';
 import 'ayuda_finanzas.dart';
 
 /// Enviador que deja todo pendiente (sin señal o con el servidor rechazando).
@@ -535,6 +539,190 @@ void main() {
           throwsA(isA<ErrorFinanzas>().having((e) => e.sinConexion, 'sinConexion', isTrue)),
         );
       });
+    });
+  });
+
+  group('crearMsiCompleto con el enviador real y la función fin_msi_crear', () {
+    late PostgrestSimulado servidor;
+    late SupabaseClient cliente;
+    late BaseLocal base;
+    late ColaSinConexion cola;
+    late RepositorioFinanzasSupabase repo;
+    late DateTime ahora;
+
+    const cuenta = Cuenta(
+      id: 'cuenta-msi',
+      nombre: 'MSI ejemplo',
+      tipo: TipoCuenta.prestamo,
+      libroId: 'libro-1',
+    );
+    final deuda = Deuda(
+      id: 'deuda-msi',
+      libroId: 'libro-1',
+      nombre: 'MSI ejemplo',
+      tipo: TipoDeuda.msi,
+      clase: ClaseDeuda.msi,
+      acreedor: 'Tienda de ejemplo',
+      montoOriginal: 600000,
+      cuentaPasivoId: 'cuenta-msi',
+      abono: 50000,
+      frecuencia: Frecuencia.mensual,
+      calendario: CalendarioConfig.mensual([
+        5,
+      ], regla: ReglaDiaInhabil.sinCambio),
+      permitePagoAnticipado: false,
+    );
+    final ficha = Msi(
+      id: 'msi-1',
+      libroId: 'libro-1',
+      deudaId: 'deuda-msi',
+      tarjetaDeudaId: 'tarjeta-1',
+      cuentaPasivoId: 'cuenta-msi',
+      comercio: 'Tienda de ejemplo',
+      fechaCompra: Fecha(2026, 12, 1),
+      montoTotal: 600000,
+      mensualidades: 12,
+    );
+
+    setUp(() async {
+      servidor = await PostgrestSimulado.iniciar()
+        ..exigirDependenciasDeMsi = true;
+      servidor
+        ..sembrar('fin_deudas', {'id': 'tarjeta-1', 'hogar_id': 'hogar-1'});
+      cliente = await servidor.cliente('uid-ana');
+      base = BaseLocal.enMemoria();
+      ahora = DateTime.utc(2026, 12, 9, 12);
+      cola = ColaSinConexion(
+        base: base,
+        enviador: EnviadorSupabase(cliente, tablas: tablasDeLaColaFinanzas),
+        reloj: () => ahora,
+      );
+      repo = RepositorioFinanzasSupabase(
+        fuente: FuenteTablasEnMemoria(),
+        cola: cola,
+        hogarId: 'hogar-1',
+        personaId: 'persona-1',
+        esperaSubida: const Duration(seconds: 5),
+      );
+      await repo.cargar();
+    });
+
+    tearDown(() async {
+      await repo.cerrar();
+      await cliente.dispose();
+      await base.close();
+      await servidor.cerrar();
+    });
+
+    test('cabe: una sola llamada, queda guardado y subido', () async {
+      servidor.disponiblePorTarjetaDeuda['tarjeta-1'] = 600000;
+      final r = await repo.crearMsiCompleto(
+        cuentaPasivo: cuenta,
+        deuda: deuda,
+        msi: ficha,
+      );
+      expect(r, ResultadoEscritura.guardado);
+      expect(
+        [for (final p in servidor.peticiones) '${p.metodo} ${p.tabla}'],
+        ['POST fin_msi_crear'],
+      );
+      expect(servidor.idsDe('fin_msi'), ['msi-1']);
+      expect(servidor.idsDe('fin_cuentas'), ['cuenta-msi']);
+      expect(servidor.idsDe('fin_deudas'), containsAll(['deuda-msi']));
+    });
+
+    test('FN001: se ve con su cuenta y su deuda mientras espera y el servidor '
+        'no guarda nada; a las ~24 h desaparece sin restos', () async {
+      servidor.disponiblePorTarjetaDeuda['tarjeta-1'] = 100000;
+      final r = await repo.crearMsiCompleto(
+        cuentaPasivo: cuenta,
+        deuda: deuda,
+        msi: ficha,
+      );
+      expect(r, ResultadoEscritura.enCola);
+      var datos = (await repo.cargar()).datos;
+      expect(datos.msi.map((m) => m.id), ['msi-1']);
+      expect(datos.deudas.map((d) => d.id), contains('deuda-msi'));
+      expect(datos.cuentas.map((c) => c.id), contains('cuenta-msi'));
+      expect(servidor.idsDe('fin_msi'), isEmpty);
+      expect(servidor.idsDe('fin_cuentas'), isEmpty);
+      expect(servidor.idsDe('fin_deudas'), ['tarjeta-1']);
+
+      // Pasan ~24 h de reintentos: queda en «Por revisar».
+      for (var i = 0; i < 60; i++) {
+        final reg = (await cola.registros()).singleWhere(
+          (x) => x.id == 'msi-1',
+        );
+        if (reg.estado != EstadoPendiente.pendiente) break;
+        ahora = reg.siguienteIntento ?? ahora.add(const Duration(hours: 1));
+        await cola.procesar();
+      }
+      final reg = (await cola.registros()).singleWhere((x) => x.id == 'msi-1');
+      expect(reg.estado, EstadoPendiente.rechazado);
+      expect(reg.ultimoError, motivoLimiteTarjetaExcedido);
+      datos = (await repo.cargar()).datos;
+      expect(datos.msi, isEmpty);
+      expect(datos.cuentas.map((c) => c.id), isNot(contains('cuenta-msi')));
+      expect(datos.deudas.map((d) => d.id), isNot(contains('deuda-msi')));
+      // Nada que limpiar en el servidor.
+      expect(servidor.idsDe('fin_cuentas'), isEmpty);
+      expect(servidor.idsDe('fin_deudas'), ['tarjeta-1']);
+      expect(servidor.idsDe('fin_msi'), isEmpty);
+    });
+
+    test('sin permiso (42501): ErrorFinanzas legible, sin códigos, y no queda '
+        'a la vista', () async {
+      servidor.fallar(
+        funcionCrearMsi,
+        const ErrorForzado(
+          '42501',
+          'permission denied for table fin_msi',
+          estado: 403,
+        ),
+      );
+      await expectLater(
+        repo.crearMsiCompleto(cuentaPasivo: cuenta, deuda: deuda, msi: ficha),
+        throwsA(
+          isA<ErrorFinanzas>().having(
+            (e) => e.mensaje,
+            'mensaje',
+            allOf(contains('Por revisar'), isNot(contains('42501'))),
+          ),
+        ),
+      );
+      expect((await repo.cargar()).datos.msi, isEmpty);
+      final reg = (await cola.registros()).single;
+      expect(reg.estado, EstadoPendiente.rechazado);
+      expect(reg.ultimoError, motivoMsiSinPermiso);
+      expect(servidor.idsDe('fin_msi'), isEmpty);
+    });
+
+    test('el vínculo de un MSI sube después de la ficha cuando cabe', () async {
+      servidor.disponiblePorTarjetaDeuda['tarjeta-1'] = 100000;
+      await repo.crearMsiCompleto(
+        cuentaPasivo: cuenta,
+        deuda: deuda,
+        msi: ficha,
+      );
+      await repo.agregarVinculosEstadoCuenta([
+        VinculoEstadoCuenta.deMsi(
+          id: 'vin-1',
+          libroId: 'libro-1',
+          deudaId: 'tarjeta-1',
+          fechaCorte: Fecha(2026, 12, 15),
+          msiId: 'msi-1',
+          resultado: ResultadoVinculo.conciliado,
+          como: ComoVinculo.difiere,
+          registradoPor: 'persona-1',
+          registradoEn: DateTime.utc(2026, 12, 16),
+        ),
+      ]);
+      expect(servidor.idsDe('fin_vinculos_estado_cuenta'), isEmpty);
+      servidor.disponiblePorTarjetaDeuda['tarjeta-1'] = 600000;
+      ahora = ahora.add(const Duration(hours: 2));
+      await cola.procesar();
+      expect(servidor.idsDe('fin_msi'), ['msi-1']);
+      expect(servidor.idsDe('fin_vinculos_estado_cuenta'), ['vin-1']);
     });
   });
 }
