@@ -2,6 +2,15 @@
 
 > Guía para el dueño, 7/dic/2026. **Hazla en una sola sesión, sin dejar la app vieja y la base nueva (o al revés) por horas.** Nada de esto se probó contra tu Supabase real: es lo que hay que comprobar al aplicar.
 
+## Si ya aplicaste hasta la `20261158` (tu caso actual): el orden es el inverso
+
+Las migraciones `20261159` a `20261171` se aplican **primero la base y después la app**, al revés de lo que dicen los pasos 1 y 2 de más abajo (esos eran para las llaves de la `20261154` y la `20261155`, que ya tienes).
+
+- **Por qué la base primero:** según lo que leí en esas migraciones, son aditivas: columnas opcionales o con valor por omisión, tablas nuevas, restricciones que solo se amplían; no cambian llaves primarias ni borran columnas. La app que ya tienes sigue subiendo con ellas. Lo único que cambia con la app vieja es lo pedido: el servidor rechaza una compra de tarjeta que supera lo disponible (error `FN001`).
+- **Por qué no la app primero:** la app nueva crea las compras a meses con `fin_msi_crear` (`20261171`) y usa tablas y columnas de la conciliación y del presupuesto de comida. Si la instalas antes de aplicarlas, esas partes fallan hasta que lo hagas.
+- **Pasos:** el 0 (respaldo) → el 2 (`db push`; el `--dry-run` debe listar **solo** `20261159` a `20261171`: si lista más o menos, detente) → el 3 (función Edge) → el 1 (compilar e instalar la app) → el 4 (prueba de humo).
+- **Honestidad:** esto es mi lectura de las migraciones; no está probado contra tu Supabase real. Si el `--dry-run` o el `db push` te muestran algo distinto, detente y pégame el mensaje (sin claves).
+
 ## Por qué el orden importa
 
 Desde la migración `20261154` y `20261155`, las tablas de gimnasio, bicicleta, música, objetivos, bloques, registros, marcas de la Biblia y revisiones tienen llave primaria `(persona_id, id)`. La app nueva sube con `on_conflict=persona_id,id`; la app vieja sube con `on_conflict=id`, que ya no tiene llave y Postgres rechaza (error 42P10). Por eso la app y la base tienen que cambiar juntas. **Lo que registres mientras tanto no se pierde:** se guarda primero en el equipo y la cola lo reenvía cuando la nube ya es compatible.
@@ -23,7 +32,7 @@ Desde la migración `20261154` y `20261155`, las tablas de gimnasio, bicicleta, 
    ```
    Las pendientes esperadas son de `20261146000000` a `20261171000000` (Finanzas: fugas, dispersión, Realtime, cambiar reparto, pagos al corte, ingreso anulado; Hábitos: gimnasio, bicicleta, llaves por persona 1 y 2, solo servicios de música, modo pareja de la bici y música para varias actividades; la `20261159000000_finanzas_limite_tarjeta.sql`: tarjeta al límite en el servidor y límite disponible del estado de cuenta; y, al final, cuatro de la conciliación con el estado de cuenta: `20261160000000_finanzas_estados_cuenta_columnas.sql`, `20261161000000_finanzas_conciliacion_estado_cuenta.sql`, `20261162000000_finanzas_conciliacion_avisos.sql` `20261163000000_finanzas_msi_limite_tarjeta.sql`; y cuatro más: `20261164000000_hogar_conexion_papa.sql`, `20261165000000_finanzas_vinculos_msi.sql`, `20261166000000_finanzas_conciliacion_avisos_papa_msi.sql` y `20261167000000_finanzas_msi_dar_de_baja.sql`; las tres del presupuesto de comida simple de Alimentación: `20261168000000_alimentacion_presupuesto_simple_tablas.sql`, `20261169000000_alimentacion_presupuesto_simple_funciones.sql` y `20261170000000_alimentacion_presupuesto_simple_quitar_y_desligar.sql`: quitar el monto semanal y desligar de la lista los productos cuyo movimiento se anula en Finanzas); y la última, `20261171000000_finanzas_msi_crear_atomico.sql` (crear una compra a meses en una sola transacción: sin cuenta ni deuda huérfanas si el límite de la tarjeta rechaza).
 
-## 1. Construir e instalar la app nueva (ANTES de aplicar las migraciones)
+## 1. Construir e instalar la app nueva (ANTES de aplicar las migraciones; si ya aplicaste hasta la `20261158`, hazlo DESPUÉS, ver arriba)
 
 Compila e instala en el teléfono y en la laptop, pero **todavía no apliques las migraciones**:
 
@@ -43,10 +52,10 @@ Compila e instala en el teléfono y en la laptop, pero **todavía no apliques la
   ```
 - **Antes de seguir:** abre la app nueva en el teléfono y comprueba que entra, que ves Finanzas y Hábitos y que no se cierra. Si falla aquí, no apliques nada.
 
-## 2. Aplicar las migraciones (en los siguientes minutos)
+## 2. Aplicar las migraciones (en los siguientes minutos; si ya aplicaste hasta la `20261158`, empiezas aquí)
 
 ```
-supabase db push --dry-run     # debe listar solo 20261146 … 20261171; si lista más o menos, detente
+supabase db push --dry-run     # debe listar solo 20261146 … 20261171 (si ya aplicaste hasta la 20261158: solo 20261159 … 20261171); si lista más o menos, detente
 supabase db push               # sin --include-seed
 ```
 
