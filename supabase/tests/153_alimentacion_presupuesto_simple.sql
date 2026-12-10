@@ -57,12 +57,12 @@ select pruebas.ok(not exists (select 1 from pg_proc p join pg_namespace n on n.o
 select pruebas.igual(
   (select string_agg(column_name, ',' order by ordinal_position) from information_schema.columns
     where table_schema = 'public' and table_name = 'ali_lista_simple'),
-  'id,hogar_id,semana,nombre,cantidad_milesimas,precio_unitario_centavos,total_centavos,agregado_por,agregado_en,comprado,comprado_en,comprado_por,movimiento_id,actualizado_por,actualizado_en',
-  'ali_lista_simple tiene exactamente estas columnas');
+  'id,hogar_id,semana,nombre,cantidad_milesimas,precio_unitario_centavos,total_centavos,agregado_por,agregado_en,comprado,comprado_en,comprado_por,movimiento_id,actualizado_por,actualizado_en,comercio,unidad',
+  'ali_lista_simple tiene exactamente estas columnas (las dos últimas, comercio y unidad, vienen de la 20261175)');
 select pruebas.igual(
   (select coalesce(string_agg(table_name || '.' || column_name, ', '), '') from information_schema.columns
-    where table_schema = 'public' and table_name in ('ali_lista_simple', 'ali_presupuesto_semanal') and data_type = 'text' and column_name <> 'nombre'),
-  '', 'Sin texto libre largo: el único texto es el nombre del producto (1 a 80)');
+    where table_schema = 'public' and table_name in ('ali_lista_simple', 'ali_presupuesto_semanal') and data_type = 'text' and column_name not in ('nombre', 'comercio', 'unidad')),
+  '', 'Sin texto libre largo: solo el nombre (1 a 80), la tienda (1 a 60, 20261175) y la unidad (conjunto cerrado)');
 select pruebas.ok((select pg_get_expr(adbin, adrelid) ilike '%persona_actual()%' from pg_attrdef d join pg_attribute a on a.attrelid = d.adrelid and a.attnum = d.adnum
    where d.adrelid = 'public.ali_lista_simple'::regclass and a.attname = 'agregado_por'), 'agregado_por sale de persona_actual() por omisión');
 
