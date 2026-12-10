@@ -130,6 +130,9 @@ void main() {
     await tester.pumpAndSettle();
     expect(libro.libroElegido?.id, _casa.id);
     expect(libro.guardados, 0);
+    // Se avisa con el motivo del servicio (sin «Listo.»).
+    expect(find.byType(SnackBar), findsOneWidget);
+    expect(find.textContaining('Listo.'), findsNothing);
   });
 
   testWidgets('la pareja lo ve pero no lo cambia', (tester) async {

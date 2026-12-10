@@ -903,7 +903,7 @@ void main() {
       );
       await tester.tap(find.byKey(const ValueKey('ambito-$personaAna')));
       await tester.pumpAndSettle();
-      expect(find.text('Mi monto'), findsOneWidget);
+      expect(find.text('MI MONTO'), findsOneWidget);
       expect(find.byKey(const ValueKey('nota-monto-persona')), findsOneWidget);
       expect(
         find.text('Quedan \$443.00 de \$500.00 esta semana'),
@@ -999,7 +999,7 @@ void main() {
       expect(find.byKey(const ValueKey('fijar-monto')), findsNothing);
       await tester.tap(find.byKey(const ValueKey('ambito-$personaAna')));
       await tester.pumpAndSettle();
-      expect(find.text('Monto de Ana'), findsOneWidget);
+      expect(find.text('MONTO DE ANA'), findsOneWidget);
       expect(
         find.text('Quedan \$443.00 de \$500.00 esta semana'),
         findsOneWidget,
