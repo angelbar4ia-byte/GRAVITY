@@ -1,3 +1,15 @@
+## Sin publicar (Fase 8: lector de estados de cuenta en PDF, F0 y F1)
+
+- `lib/src/estado_cuenta_pdf/`: `DocumentoDeTexto` (páginas, líneas y fragmentos
+  con posición; topes de texto), normalizador de texto, analizadores estrictos
+  de importe (centavos), fecha (`dd/mm` con el año del corte y `dd-MMM-aaaa` en
+  español) y porcentaje (puntos base), `EstadoCuentaLeido` (lista blanca: solo
+  la terminación de la cuenta), puerta de cuadre C1, C2, C3, C7 y C8, validaciones
+  V1 a V3, advertencias, `ReporteDeForma`, `LectorEstadoCuenta` con lectura por
+  geometría, el lector ficticio `banco_ejemplo/tarjeta@1` y `RegistroDeLectores`
+  con el detector por frases ancla. Dart puro, sin librería de PDF. Ver
+  `docs/specs/fase-8-finanzas-importar-estado-cuenta.md`, sección 15.
+
 ## Sin publicar (Fase 1)
 
 - Libros de D19: `Libro`, `permisoEnLibro` (el suplente escribe solo sin albacea

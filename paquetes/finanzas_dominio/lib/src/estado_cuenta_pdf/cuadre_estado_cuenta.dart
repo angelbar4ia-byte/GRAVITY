@@ -29,8 +29,16 @@ enum IdCuadre {
     true,
   ),
   c4('C4', 'Los movimientos listados suman lo que cambió el saldo', false),
-  c5('C5', 'Las mensualidades de la tabla de meses suman lo del resumen', false),
-  c6('C6', 'Los saldos restantes de la tabla de meses suman lo del límite', false),
+  c5(
+    'C5',
+    'Las mensualidades de la tabla de meses suman lo del resumen',
+    false,
+  ),
+  c6(
+    'C6',
+    'Los saldos restantes de la tabla de meses suman lo del límite',
+    false,
+  ),
   c7(
     'C7',
     'El saldo utilizado es el saldo del periodo + compras a meses por pagar + cargos',
@@ -73,7 +81,12 @@ class CuadreEstadoCuenta {
   /// Lo que sale de sumar los demás datos (`null` si falta alguno).
   final int? calculado;
 
-  const CuadreEstadoCuenta(this.id, this.estado, {this.impreso, this.calculado});
+  const CuadreEstadoCuenta(
+    this.id,
+    this.estado, {
+    this.impreso,
+    this.calculado,
+  });
 
   bool get cumple => estado == EstadoDeCuadre.cumple;
 
@@ -134,10 +147,7 @@ class EvaluacionDeCuadres {
   }
 
   /// Un bloqueo por cada cuadre que no cumple o no se pudo evaluar.
-  List<ErrorEstadoCuenta> get bloqueos => [
-    for (final c in cuadres)
-      ?c.bloqueo,
-  ];
+  List<ErrorEstadoCuenta> get bloqueos => [for (final c in cuadres) ?c.bloqueo];
 }
 
 /// Evalúa los cuadres de [estado]. Por omisión, los de la Fase 1
@@ -165,11 +175,7 @@ EvaluacionDeCuadres cuadrarEstadoCuenta(
     for (final id in ids)
       switch (id) {
         // C1: tot = sub + int + cms + iva
-        IdCuadre.c1 => comparar(
-          id,
-          e.totalAPagar,
-          _suma([e.subtotal, cargos]),
-        ),
+        IdCuadre.c1 => comparar(id, e.totalAPagar, _suma([e.subtotal, cargos])),
         // C2: sal = sub + cms + int + iva
         IdCuadre.c2 => comparar(id, e.saldoTotal, _suma([e.subtotal, cargos])),
         // C3: sub = ant − pag − aju + com + ret + mens

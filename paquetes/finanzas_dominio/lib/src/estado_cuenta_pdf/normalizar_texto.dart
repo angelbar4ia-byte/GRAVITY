@@ -7,9 +7,7 @@ library;
 
 final RegExp _anchoCero = RegExp(r'[​-‍⁠﻿­]');
 final RegExp _marcasCombinadas = RegExp(r'[̀-ͯ]');
-final RegExp _blancos = RegExp(
-  r'[\s   -     　]+',
-);
+final RegExp _blancos = RegExp(r'[\s   -     　]+');
 
 const Map<String, String> _sinAcento = {
   'á': 'a', 'à': 'a', 'â': 'a', 'ä': 'a', 'ã': 'a', 'å': 'a', //
@@ -23,10 +21,9 @@ const Map<String, String> _sinAcento = {
 /// Texto normalizado para comparar: minúsculas, sin acentos, con los
 /// espacios colapsados y recortado.
 String normalizarTexto(String texto) {
-  final sinCeros = texto.replaceAll(_anchoCero, '').replaceAll(
-    _marcasCombinadas,
-    '',
-  );
+  final sinCeros = texto
+      .replaceAll(_anchoCero, '')
+      .replaceAll(_marcasCombinadas, '');
   final minusculas = sinCeros.toLowerCase();
   final salida = StringBuffer();
   for (final caracter in minusculas.split('')) {

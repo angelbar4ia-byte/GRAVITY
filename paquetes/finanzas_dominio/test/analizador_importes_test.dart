@@ -96,7 +96,15 @@ void main() {
     });
 
     test('rechaza coma decimal, signo, más de dos decimales y basura', () {
-      for (final malo in ['78,4 %', '-5 %', '5.123 %', '', 'abc', '5 %%', '%']) {
+      for (final malo in [
+        '78,4 %',
+        '-5 %',
+        '5.123 %',
+        '',
+        'abc',
+        '5 %%',
+        '%',
+      ]) {
         expect(
           () => analizarPorcentaje(malo),
           throwsA(isA<ErrorEstadoCuenta>()),

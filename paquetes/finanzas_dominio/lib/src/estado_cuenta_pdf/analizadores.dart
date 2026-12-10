@@ -42,7 +42,8 @@ int analizarImporte(String texto) {
   if (enteros.length > 13) {
     throw const ErrorEstadoCuenta(CodigosEstadoCuenta.importeInvalido);
   }
-  final centavos = int.parse(enteros) * 100 + int.parse(numero.substring(numero.length - 2));
+  final centavos =
+      int.parse(enteros) * 100 + int.parse(numero.substring(numero.length - 2));
   return signos == 1 ? -centavos : centavos;
 }
 
@@ -113,9 +114,7 @@ const Map<String, int> _mesesEnEspanol = {
   'dic': 12, 'diciembre': 12,
 };
 
-final RegExp _fechaConMes = RegExp(
-  r'^(\d{1,2})[-/ ]([a-z]+)\.?[-/ ](\d{4})$',
-);
+final RegExp _fechaConMes = RegExp(r'^(\d{1,2})[-/ ]([a-z]+)\.?[-/ ](\d{4})$');
 
 /// Lee una fecha completa `dd-MMM-aaaa` con el mes en español (`14-ENE-2027`,
 /// `3-feb-2027`, `03 Sept 2026`): sin importar mayúsculas ni acentos y con
@@ -137,9 +136,7 @@ Fecha analizarFechaConMes(String texto) {
 String? terminacionDeCuenta(String texto) {
   final digitos = texto.replaceAll(RegExp(r'[^0-9]'), '');
   if (digitos.isEmpty || digitos.length > 19) return null;
-  return digitos.length <= 4
-      ? digitos
-      : digitos.substring(digitos.length - 4);
+  return digitos.length <= 4 ? digitos : digitos.substring(digitos.length - 4);
 }
 
 Fecha _fechaOInvalida(int anio, int mes, int dia) {

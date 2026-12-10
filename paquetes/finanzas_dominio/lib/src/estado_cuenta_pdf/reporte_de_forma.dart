@@ -32,6 +32,10 @@ class ReporteDeForma {
   /// encontrados, validaciones, y el error del documento si lo hubo.
   final List<String> fallas;
 
+  /// Campos opcionales que este PDF no trae (por su nombre fijo): no
+  /// bloquean; sirven para ver qué no encontró el lector.
+  final List<String> opcionalesAusentes;
+
   ReporteDeForma({
     required this.paginas,
     required this.lineas,
@@ -39,9 +43,11 @@ class ReporteDeForma {
     this.plantilla,
     Map<String, int> lineasPorBloque = const {},
     List<String> fallas = const [],
+    List<String> opcionalesAusentes = const [],
   }) : lectores = List.unmodifiable(lectores),
        lineasPorBloque = Map.unmodifiable(lineasPorBloque),
-       fallas = List.unmodifiable(fallas);
+       fallas = List.unmodifiable(fallas),
+       opcionalesAusentes = List.unmodifiable(opcionalesAusentes);
 
   /// Texto para copiar. Solo tokens fijos y números de conteo.
   String aTexto() {
@@ -62,6 +68,9 @@ class ReporteDeForma {
       );
     }
     b.writeln('fallas: ${fallas.isEmpty ? 'ninguna' : fallas.join(' ')}');
+    if (opcionalesAusentes.isNotEmpty) {
+      b.writeln('no_vienen: ${opcionalesAusentes.join(' ')}');
+    }
     return b.toString();
   }
 

@@ -336,7 +336,9 @@ class LectorPorFicha implements LectorEstadoCuenta {
   /// Devuelve si el PDF declara la moneda. Lanza `moneda_no_admitida` si
   /// alguna declaración no es pesos mexicanos.
   bool _verificarMoneda(DocumentoDeTexto doc) {
-    final admitidas = {for (final m in ficha.monedasAdmitidas) normalizarTexto(m)};
+    final admitidas = {
+      for (final m in ficha.monedasAdmitidas) normalizarTexto(m),
+    };
     var declarada = false;
     for (final etiqueta in ficha.etiquetasDeMoneda) {
       for (final c in _buscar(doc.lineas, normalizarEtiqueta(etiqueta))) {
@@ -359,7 +361,10 @@ class LectorPorFicha implements LectorEstadoCuenta {
     DocumentoDeTexto doc,
   ) {
     for (final etiqueta in c.etiquetas) {
-      for (final coincidencia in _buscar(region, normalizarEtiqueta(etiqueta))) {
+      for (final coincidencia in _buscar(
+        region,
+        normalizarEtiqueta(etiqueta),
+      )) {
         for (final texto in _candidatos(coincidencia, doc, c.tipo, c.modo)) {
           final valor = _interpretar(c.tipo, texto);
           if (valor != null) return valor;

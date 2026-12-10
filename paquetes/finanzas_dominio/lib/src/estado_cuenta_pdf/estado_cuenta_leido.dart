@@ -223,8 +223,7 @@ class EstadoCuentaLeido {
     CampoEstadoCuenta.limiteCredito.codigo: limiteCredito,
     CampoEstadoCuenta.comprasAMesesSaldo.codigo: comprasAMesesSaldo,
     CampoEstadoCuenta.pagosDiferidos.codigo: pagosDiferidos,
-    CampoEstadoCuenta.interesesComisionesIvaB1.codigo:
-        interesesComisionesIvaB1,
+    CampoEstadoCuenta.interesesComisionesIvaB1.codigo: interesesComisionesIvaB1,
     CampoEstadoCuenta.saldoUtilizado.codigo: saldoUtilizado,
     CampoEstadoCuenta.limiteDisponible.codigo: limiteDisponible,
     CampoEstadoCuenta.saldoAnterior.codigo: saldoAnterior,
@@ -244,8 +243,7 @@ class EstadoCuentaLeido {
     CampoEstadoCuenta.saldoPromedioDiario.codigo: saldoPromedioDiario,
     CampoEstadoCuenta.baseDeIntereses.codigo: baseDeIntereses,
     CampoEstadoCuenta.pagoParaSaldarEn12Meses.codigo: pagoParaSaldarEn12Meses,
-    CampoEstadoCuenta.mesesPagandoSoloElMinimo.codigo:
-        mesesPagandoSoloElMinimo,
+    CampoEstadoCuenta.mesesPagandoSoloElMinimo.codigo: mesesPagandoSoloElMinimo,
   };
 
   /// Texto canónico de los **campos aceptados** (R11): mismos valores, mismo

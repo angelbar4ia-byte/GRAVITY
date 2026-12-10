@@ -109,12 +109,13 @@ DocumentoDeTexto armarEstadoFicticio({
     contador++;
     return switch (contador % 3) {
       0 => t.toUpperCase().replaceAll(' ', ' '),
-      1 => t
-          .replaceAll('í', 'i')
-          .replaceAll('é', 'e')
-          .replaceAll('ó', 'o')
-          .replaceAll('á', 'a')
-          .replaceAll(' ', '  '),
+      1 =>
+        t
+            .replaceAll('í', 'i')
+            .replaceAll('é', 'e')
+            .replaceAll('ó', 'o')
+            .replaceAll('á', 'a')
+            .replaceAll(' ', '  '),
       _ => t.toLowerCase(),
     };
   }
@@ -154,7 +155,8 @@ DocumentoDeTexto armarEstadoFicticio({
 
   // Cabecera (con datos personales inventados que NO deben salir).
   linea([
-    frag(etiqueta('a_emisor', 'BANCO EJEMPLO'), 40),
+    if (!sinFila.contains('a_emisor'))
+      frag(etiqueta('a_emisor', 'BANCO EJEMPLO'), 40),
     frag('Página 1 de 2', 480),
   ]);
   ancla('a_producto', 'Estado de cuenta de tarjeta de crédito');
@@ -162,10 +164,16 @@ DocumentoDeTexto armarEstadoFicticio({
   linea([frag('Domicilio', 40), frag(domicilioInventado, 140)]);
   linea([frag('RFC', 40), frag(rfcInventado, 140)]);
   if (!sinFila.contains('cuenta')) {
-    linea([frag(etiqueta('cuenta', 'Número de cuenta'), 40), frag(valores['cuenta']!, 140)]);
+    linea([
+      frag(etiqueta('cuenta', 'Número de cuenta'), 40),
+      frag(valores['cuenta']!, 140),
+    ]);
   }
   if (!sinMoneda && !sinFila.contains('moneda')) {
-    linea([frag(etiqueta('moneda', 'Moneda'), 40), frag(valores['moneda']!, 140)]);
+    linea([
+      frag(etiqueta('moneda', 'Moneda'), 40),
+      frag(valores['moneda']!, 140),
+    ]);
   }
   y += 14;
 
@@ -214,7 +222,12 @@ DocumentoDeTexto armarEstadoFicticio({
   // Página 2: encabezado repetido, B3, B4 y B5.
   pagina = p2;
   y = 40;
-  linea([frag('BANCO EJEMPLO', 40), frag('Página 2 de 2', 480)]);
+  if (!sinFila.contains('a_emisor')) {
+    linea([
+      frag(renombres['a_emisor'] ?? 'BANCO EJEMPLO', 40),
+      frag('Página 2 de 2', 480),
+    ]);
+  }
   linea([
     frag('Número de cuenta', 40),
     frag(cuentaPaginaDos ?? valores['cuenta']!, 140),
@@ -272,21 +285,28 @@ DocumentoDeTexto armarEstadoFicticio({
   var paginas = [p1, p2];
   if (barajar) {
     final azar = Random(7);
-    paginas = [for (final p in paginas) ([...p]..shuffle(azar))];
+    paginas = [
+      for (final p in paginas) ([...p]..shuffle(azar)),
+    ];
   }
   return DocumentoDeTexto.desdeFragmentos(paginas);
 }
 
-/// Un lector «@2» del mismo emisor con una frase ancla obligatoria más (para
-/// probar que `@1` y `@2` conviven, EC10).
+/// La frase del producto en la plantilla «@2» ficticia.
+const frase2DeProducto = 'Tarjeta de crédito Banco Ejemplo, versión nueva';
+
+/// Un lector «@2» del mismo emisor con otra frase del producto (para probar
+/// que `@1` y `@2` conviven, EC10).
 LectorEstadoCuenta lectorBancoEjemploTarjeta2() => LectorPorFicha(
   FichaDePlantilla(
     emisor: fichaBancoEjemploTarjeta1.emisor,
     producto: fichaBancoEjemploTarjeta1.producto,
     version: 2,
+    // Misma institución, otra frase del producto: el diseño de la plantilla
+    // nueva (`renombres: {'a_producto': frase2DeProducto}`).
     anclas: [
-      ...fichaBancoEjemploTarjeta1.anclas,
-      const FraseAncla('version', 'Formato 2'),
+      fichaBancoEjemploTarjeta1.anclas.first,
+      const FraseAncla('producto', frase2DeProducto),
     ],
     bloques: fichaBancoEjemploTarjeta1.bloques,
     campos: fichaBancoEjemploTarjeta1.campos,

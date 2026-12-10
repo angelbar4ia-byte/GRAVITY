@@ -31,7 +31,8 @@ class FallaDeValidacion {
   int get hashCode => Object.hash(codigo, campo);
 
   @override
-  String toString() => 'FallaDeValidacion(${campo == null ? codigo : '$codigo:$campo'})';
+  String toString() =>
+      'FallaDeValidacion(${campo == null ? codigo : '$codigo:$campo'})';
 }
 
 final RegExp _cuatroDigitos = RegExp(r'^[0-9]{4}$');
@@ -128,10 +129,7 @@ enum AdvertenciaEstadoCuenta {
     'tasa_fuera_de_rango',
     'La tasa ordinaria se ve fuera de lo razonable.',
   ),
-  catFueraDeRango(
-    'cat_fuera_de_rango',
-    'El CAT se ve fuera de lo razonable.',
-  ),
+  catFueraDeRango('cat_fuera_de_rango', 'El CAT se ve fuera de lo razonable.'),
   fechaLimiteLejana(
     'fecha_limite_lejana',
     'La fecha límite de pago queda muy lejos del corte.',
@@ -196,9 +194,8 @@ List<AdvertenciaEstadoCuenta> advertenciasDeEstadoCuenta(
   }
 
   final b1 = e.interesesComisionesIvaB1;
-  final b2 = (e.interesesOrdinarios == null ||
-          e.comisiones == null ||
-          e.iva == null)
+  final b2 =
+      (e.interesesOrdinarios == null || e.comisiones == null || e.iva == null)
       ? null
       : e.interesesOrdinarios! + e.comisiones! + e.iva!;
   if (b1 != null && b2 != null && b1 != b2) {

@@ -34,8 +34,12 @@ class FragmentoDeTexto {
   final double y;
   final double ancho;
 
-  FragmentoDeTexto(this.texto, {required this.x, required this.y, double? ancho})
-    : ancho = ancho ?? texto.length * 5.0;
+  FragmentoDeTexto(
+    this.texto, {
+    required this.x,
+    required this.y,
+    double? ancho,
+  }) : ancho = ancho ?? texto.length * 5.0;
 
   /// Derecha del fragmento.
   double get xFinal => x + ancho;
@@ -135,7 +139,10 @@ class DocumentoDeTexto {
       var caracteres = 0;
       final utiles = <FragmentoDeTexto>[];
       for (final f in entrada) {
-        if (!f.x.isFinite || !f.y.isFinite || !f.ancho.isFinite || f.ancho < 0) {
+        if (!f.x.isFinite ||
+            !f.y.isFinite ||
+            !f.ancho.isFinite ||
+            f.ancho < 0) {
           throw const ErrorEstadoCuenta(CodigosEstadoCuenta.textoInvalido);
         }
         if (f.texto.length > TopesDeTexto.caracteresPorFragmento) {

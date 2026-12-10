@@ -395,3 +395,76 @@ Las pruebas del dominio van en `paquetes/finanzas_dominio/test/` (`dart test`); 
 | **EC35** | **Generador de PDFs:** el generador de pruebas produce PDFs que el adaptador lee (con y sin compresión) y las variantes de la sección 10; **ningún PDF** queda versionado y ninguna prueba abre `data/personal/` ni un PDF real | adaptador + prueba de repositorio |
 | **EC36** | **Reporte de forma:** el `ReporteDeForma` de un caso fallido lista frases ancla halladas, líneas por bloque y cuadres fallidos y **no contiene** ningún importe ni texto | dominio |
 | **EC37** | **Aprobación y fecha:** ningún paquete de PDF aparece en `pubspec.yaml` hasta que el dueño apruebe uno (versión exacta, ≥ 2 semanas, licencia comprobada); el adaptador es el único archivo que lo importa | revisión + prueba de arquitectura |
+
+## 15. Avance F0/F1: dominio puro (10/dic/2026)
+
+> Lo construido en `paquetes/finanzas_dominio` (Dart puro, sin paquetes nuevos, sin Flutter, sin PDF). **Todas las pruebas usan textos y posiciones armados a mano con cifras inventadas** (la plantilla ficticia de la sección 10.1). El estado real del dueño no está en el repositorio y no se reprodujo. Lo que depende del PDF real o de la librería (extractor, topes de tiempo, contraseña, OCR) **no está hecho ni verificado**.
+
+### 15.1 Qué hay
+
+| Pieza (en `lib/src/estado_cuenta_pdf/`) | Qué hace |
+|---|---|
+| `documento_de_texto.dart` | `FragmentoDeTexto` (texto, `x`, `y`, ancho), `LineaDeTexto`, `PaginaDeTexto`, `DocumentoDeTexto`. Arma las líneas por la coordenada vertical (tolerancia 3 pt) y ordena por `x`: **el orden de entrada no importa**. `y` crece **hacia abajo**; el extractor convierte desde el sistema del PDF. `TopesDeTexto` con los topes de la sección 5 (30 páginas, 60,000 y 400,000 caracteres, 20,000 fragmentos por página, 6,000 líneas, 1,000 por fragmento, mínimo de 200 caracteres para tener texto) |
+| `normalizar_texto.dart` | `normalizarTexto` (minúsculas, sin acentos ni eñe, NBSP y espacios colapsados, sin ancho cero) y `normalizarEtiqueta` (además sin `:` final) |
+| `analizadores.dart` | `analizarImporte` (centavos; `$`, signo antes, entre `$` e importe o después; miles con coma; **exactamente dos decimales**; rechaza `1.234,56`, dos signos, paréntesis, `+`, texto extra; máximo 13 cifras enteras), `analizarPorcentaje` (puntos base, hasta dos decimales), `analizarMeses`, `analizarFechaDiaMes` (año deducido del corte; rechaza fuera del periodo), `analizarFechaConMes` (`dd-MMM-aaaa`, mes en español abreviado, `sept`, nombre completo; separadores `-`, `/`, espacio), `terminacionDeCuenta` (**solo los últimos 4 dígitos**) |
+| `estado_cuenta_leido.dart` | `EstadoCuentaLeido`: la lista blanca de la sección 6.1 (31 campos en `CampoEstadoCuenta`). **Sus únicos campos de texto son `plantilla`, `emisor` y `terminacion`**; todo lo demás es `int` o `Fecha`. Cada campo es nulo si el PDF no lo trae. El límite disponible conserva su signo. Incluye lo que se guarda (`cargosParaGuardar` = comisiones + IVA, etc.) y `huellaCanonica` (texto de los campos aceptados, sin terminación ni plantilla, para el UUID v5 de R11) |
+| `cuadre_estado_cuenta.dart` | `cuadrarEstadoCuenta`: **C1, C2, C3, C7 y C8** sin tolerancia; veredicto `cumple`, `noCumple` o `noEvaluable` (este último **bloquea**, R9). `FormaDeCuadre` fija el «saldo del periodo» de C7 por plantilla. C4 a C6 existen como ids y salen `noEvaluable` hasta F2/F3 |
+| `validaciones_estado_cuenta.dart` | V1, V2, V3 (también puerta) y las advertencias que no bloquean: sobregiro, los MSI ocupan límite (evidencia de P8), mínimo mayor que el total, tasa y CAT fuera de rango, fecha límite lejana, cargos de B1 distintos de los de B2, moneda no declarada. `ParametrosDePlausibilidad` con los umbrales |
+| `lector.dart` | `LectorEstadoCuenta` (interfaz: `id`, `emisor`, `version`, `reconoce`, `leer`), `FichaDePlantilla` y `LectorPorFicha` (el motor de lectura por geometría). Errores de documento como excepción corta; campos que faltan como `ProblemaDeLectura` |
+| `lector_banco_ejemplo.dart` | La ficha y el lector de `banco_ejemplo/tarjeta@1` (ficticia, sección 10.1) |
+| `registro_de_lectores.dart` | `RegistroDeLectores` (ids únicos; `detectar`: exactamente uno o `plantilla_no_reconocida`) y `analizar(doc)`: el flujo de la sección 4.1 hasta la vista previa, con `AnalisisDeEstadoCuenta` (`puedeGuardar`, `bloqueos`, cuadres, validaciones, advertencias, reporte). **No guarda nada** |
+| `reporte_de_forma.dart` | `ReporteDeForma`: páginas, líneas, frases ancla halladas por lector, líneas por bloque, fallas y campos opcionales ausentes; solo tokens fijos y conteos |
+| `errores.dart` | `ErrorEstadoCuenta` (código fijo + detalle fijo, mensaje fijo en español; **nunca** texto del PDF) |
+
+Pruebas nuevas (160; el paquete pasó de 633 a 793): `normalizar_texto_test`, `analizador_importes_test` (EC7), `analizador_fechas_test` (EC8), `documento_de_texto_test` (líneas y topes), `estado_cuenta_leido_test` (EC13, incluida una prueba de **reflexión** sobre la clase), `lector_banco_ejemplo_test` (EC3, EC6, EC11, EC12, EC13 y EC21 en texto), `cuadre_estado_cuenta_test` (EC4, EC5, EC6, EC31 y V1 a V3), `registro_de_lectores_test` (EC9, EC10, EC20), `reporte_de_forma_test` (EC36), `arquitectura_estado_cuenta_test` (EC15 y EC37 en lo que toca al dominio: ningún `import` fuera del paquete, nada impreso, nada de `double` en dinero ni tasas, ningún PDF versionado). Ayuda: `test/ayuda_estado_cuenta.dart` (arma el estado ficticio con posiciones y sus variantes).
+
+### 15.2 Ficha de plantilla `banco_ejemplo/tarjeta@1` (sin cifras ni datos)
+
+Es la ficha **ficticia**. La del banco real del dueño se escribe igual (misma estructura) cuando él pruebe con su estado y reporte, con el `ReporteDeForma`, qué no se reconoce; no se escribe antes porque las frases fijas del banco real no se conocen y no se inventan (R-1).
+
+- **Id y versión:** `banco_ejemplo/tarjeta@1`; emisor `banco_ejemplo`.
+- **Frases ancla obligatorias** (se buscan como texto normalizado contenido en alguna línea): el nombre de la institución («Banco Ejemplo»), el título del producto («Estado de cuenta de tarjeta de crédito») y los encabezados de B1 («Resumen de pago y línea de crédito»), B2 («Resumen de movimientos») y B5 («Información general»). **Opcionales** (solo cuentan líneas): B3 («Movimientos del periodo») y B4 («Detalle de compras a meses»).
+- **Orden y bloques:** una sola columna de bloques apilados (B1, B2, B3, B4, B5), cada encabezado en su propia línea, aunque pasen a otra página. Un bloque va desde su encabezado hasta el siguiente. Lo anterior a B1 es la `cabecera` (cuenta y moneda).
+- **Cabecera:** `Número de cuenta` con el número a su derecha (solo se conservan los últimos 4 dígitos; si el texto trae dos terminaciones distintas en todo el documento: `varias_cuentas`); `Moneda` (se admiten «Pesos mexicanos», «Pesos», «MXN», «Moneda nacional»; otra: `moneda_no_admitida`; ausente: se asume pesos con advertencia).
+- **B1:** las fechas van en una **rejilla con la etiqueta arriba y el valor justo debajo, en la misma columna**: `Periodo` (formato «dd-MMM-aaaa al dd-MMM-aaaa»; se toma el inicio), `Fecha de corte`, `Fecha límite de pago`. Los importes van **a la derecha de su etiqueta**, con o sin un `$` suelto antes: `Total a pagar`, `Pago mínimo`, `Pago mínimo más mensualidades sin intereses` (opcional), `Límite de crédito`, `Saldo restante de compras a meses`, `Pagos diferidos` (opcional), `Intereses, comisiones e IVA` (opcional), `Saldo utilizado`, `Límite disponible` (con signo).
+- **B2** (todos obligatorios, importe a la derecha): `Saldo anterior`, `Pagos`, `Ajustes`, `Compras`, `Retiros`, `Mensualidades de compras a meses`, `Subtotal`, `Comisiones`, `Intereses ordinarios`, `IVA`, `Saldo total`. Se imprimen **sin signo** y los pagos y ajustes se restan en C3.
+- **B5** (todo opcional): `CAT`, `Tasa de interés ordinaria`, `Tasa de interés moratoria` (porcentaje), `Saldo promedio diario`, `Base para el cálculo de intereses`, `Pago para saldar en 12 meses` (importe), `Meses para saldar pagando solo el mínimo` (entero).
+- **Forma de C7:** «saldo del periodo» = **subtotal** de B2.
+- **Cómo se busca un valor:** primero a la derecha de la etiqueta en la misma línea (se prueban 1, 2 y 3 fragmentos seguidos, para un `$` suelto) y, si no, en la línea inmediatamente inferior (a no más de 40 pt) cuyo fragmento caiga en la columna de la etiqueta (± 10 pt). El número de cuenta toma el resto de la línea. Si nada se interpreta con el analizador estricto: `campo_no_encontrado`.
+
+### 15.3 Puntos de extensión (no construidos)
+
+- **F2 (B4):** agregar a `EstadoCuentaLeido` las filas de saldo a meses y la rama de **C5 y C6** en `cuadrarEstadoCuenta` (ya existen sus ids). La ficha declara el bloque `b4` (hoy solo se cuentan sus líneas).
+- **F3 (B3):** agregar los movimientos y **C4**; `analizarFechaDiaMes(texto, corte:, desde:)` ya deduce el año y rechaza fuera del periodo (EC8).
+- **F4:** otro emisor es otra `FichaDePlantilla` (y su lector `LectorPorFicha`) agregada a `RegistroDeLectores`, con su ficha y sus pruebas. Un `@2` del mismo emisor **no borra** el `@1`. El OCR local de Windows (aprobado por el dueño) produce un `DocumentoDeTexto` igual que el extractor: **el dominio no cambia**.
+- **App:** el extractor entrega un `DocumentoDeTexto` con `DocumentoDeTexto.desdeFragmentos` (que aplica los topes de texto). La app hace la huella (hash de `huellaCanonica`), el UUID v5 en `ClavesId`, los avisos que necesitan el libro («límite disponible distinto», «límite de la ficha distinto», «tasa distinta», «fecha límite distinta», «posible duplicado de cargos») y los casos de uso. Los topes de archivo, tiempo, contraseña y elementos activos son del extractor.
+- **Backend:** no falta nada nuevo para F1. La migración `20261160000000_finanzas_estados_cuenta_columnas.sql` ya trae `via = 'pdf'`, `plantilla`, las columnas informativas y `fin_deudas.terminacion`.
+
+### 15.4 Criterios de la sección 14 y su estado
+
+| Estado | Criterios |
+|---|---|
+| **Cubiertos en el dominio** | EC3, EC4 (C1, C2, C3, C7, C8 y las variantes que les tocan), EC5, EC6 (la parte de dominio), EC7, EC8, EC9, EC10, EC11, EC12, EC13 (la parte de dominio), EC20 (la parte de dominio: `sin_texto`), EC21 (la parte de dominio), EC31 (la parte de dominio), EC36, y de EC15 y EC37 lo que toca al dominio |
+| **Pendientes (necesitan la app o la librería)** | EC1, EC2, EC14, EC15 (red en la app), EC16 a EC19, EC22 a EC30, EC32 a EC35, EC37 (el adaptador) |
+| **Pendientes por su fase** | EC4 en C4, C5 y C6 (F2 y F3), EC32, EC33 |
+
+### 15.5 Contradicciones y decisiones que necesito del dueño
+
+| # | Qué pasó | Recomendación |
+|---|---|---|
+| **A1** | **La variante «IVA distinto» no rompe solo C1 y C2.** La sección 7 define `cargos = int + cms + iva` con los datos de B2 y C7 usa `cargos`; un IVA distinto en B2 (con total, saldo y utilizado sin cambiar) rompe también C7. La sección 10.1 y EC4 dicen «C1 y C2 a la vez». Implementé C7 **como está escrito** y la prueba afirma `C1`, `C2` y `C7` | **Corregir el texto de la sección 10.1 y EC4** («rompe C1, C2 y C7»). La alternativa (que C7 use la línea «Intereses, comisiones e IVA» de B1) quitaría independencia a C7; hoy esa línea solo genera la advertencia «cargos de B1 distintos» |
+| **A2** | **Signo de pagos y ajustes en B2.** Supuse que se imprimen sin signo y se restan (sección 10.1) y V2 rechaza `pagos` o `compras` negativos. Si el banco real los imprime con signo, V2 los bloquearía | Confirmarlo con el estado real en la prueba del dueño. Si difiere, se agrega un `signo` por campo en la ficha (cambio local a esa plantilla) |
+| **A3** | **Negativos entre paréntesis o con «CR».** El analizador estricto solo acepta `-`, `−` (U+2212) y el signo al final. Un importe `(1,234.56)` se rechaza como `importe_invalido` | Mantener la rigidez (R10) y agregar el formato **solo** si el estado real lo usa, con prueba |
+| **A4** | **Umbrales de plausibilidad** (advertencias, no puertas): tasa ordinaria > 200 %, CAT > 400 %, fecha límite a más de 60 días del corte. Son míos | Ajustarlos con tus estados; están en `ParametrosDePlausibilidad` |
+| **A5** | **Moneda no declarada:** si el PDF no trae una línea de moneda, asumo pesos y lo aviso sin bloquear. Una moneda declarada distinta de pesos sí bloquea | Confirmar si tu estado imprime la moneda; si no, queda la advertencia |
+| **A6** | **Dos plantillas del mismo emisor:** el detector usa «contiene» sobre texto normalizado, así que una plantilla `@2` cuyas frases ancla incluyan todas las de `@1` haría que **ambas** reconocieran el PDF y entonces no se reconocería ninguna (R8). Regla para quien escriba una ficha nueva: **al menos una frase obligatoria propia que la otra plantilla no contenga** (una prueba lo ejercita) | Dejarlo así y anotarlo en la ficha de cada plantilla |
+| **A7** | **«PDF imagen» y «ninguna frase ancla».** La sección 8.3 manda el mensaje «parece una imagen» cuando el texto es < 200 caracteres **o** cuando no aparece ninguna frase ancla. El dominio solo devuelve `sin_texto` en el primer caso; con texto suficiente y ninguna ancla devuelve `plantilla_no_reconocida` | Dejarlo: la pantalla puede decidir con el `ReporteDeForma` si todas las anclas salieron «no» y usar el mensaje de imagen |
+| **A8** | **Registro por omisión.** `RegistroDeLectores.predeterminado()` contiene hoy solo el lector ficticio. Cuando exista el lector del banco real, el ficticio debería quedar solo para pruebas y desarrollo | Sacarlo del registro de la versión que usa el dueño al agregar el real |
+| **A9** | **Etiqueta de la terminación.** Leo la terminación de «Número de cuenta». En el estado real puede llamarse de otra forma (por ejemplo, «Número de tarjeta») o venir enmascarada | Se resuelve en la ficha real (la ficha admite varias etiquetas por campo); un número enmascarado ya se lee bien |
+
+### 15.6 Qué no se verificó
+
+- Nada contra un PDF real ni contra la librería de PDF: el dominio solo ve `DocumentoDeTexto`. **Que `pdfrx_engine` entregue fragmentos con posiciones fiables es justo la prueba de piso (F0) que sigue abierta**, así como que las coordenadas lleguen con `y` hacia abajo y con ancho por fragmento (si la librería no da el ancho, se estima con 5 pt por carácter, que puede fallar en la prueba de columnas).
+- La tolerancia vertical (3 pt), la de columna (10 pt) y el salto máximo (40 pt) son valores razonables, **no calibrados con un estado real**.
+- Los topes de la sección 5 están implementados para el texto; los de archivo, tiempo, contraseña y elementos activos son del extractor y no existen todavía.
+- Estado de las pruebas en la fecha de este avance: `dart analyze` sin hallazgos nuevos (quedan 2 anteriores a este trabajo, en `reportes.dart` y `alertas.dart`) y `dart test` en verde (793 pruebas).

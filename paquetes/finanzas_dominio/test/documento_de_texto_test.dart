@@ -98,18 +98,14 @@ void main() {
 
     test('más de 20,000 fragmentos en una página', () {
       expect(
-        error([
-          List.generate(20001, (i) => f('x', 0, i * 10.0)),
-        ])?.codigo,
+        error([List.generate(20001, (i) => f('x', 0, i * 10.0))])?.codigo,
         CodigosEstadoCuenta.textoDemasiadoGrande,
       );
     });
 
     test('más de 60,000 caracteres en una página', () {
       expect(
-        error([
-          List.generate(61, (i) => f('x' * 1000, 0, i * 10.0)),
-        ])?.codigo,
+        error([List.generate(61, (i) => f('x' * 1000, 0, i * 10.0))])?.codigo,
         CodigosEstadoCuenta.textoDemasiadoGrande,
       );
     });

@@ -45,7 +45,16 @@ void main() {
     });
 
     test('una fecha que no existe o con otro formato es inválida', () {
-      for (final mala in ['31/02', '32/01', '00/01', '10/13', '10/00', '1-1', 'ab/cd', '']) {
+      for (final mala in [
+        '31/02',
+        '32/01',
+        '00/01',
+        '10/13',
+        '10/00',
+        '1-1',
+        'ab/cd',
+        '',
+      ]) {
         expect(
           () => analizarFechaDiaMes(mala, corte: corte),
           throwsA(

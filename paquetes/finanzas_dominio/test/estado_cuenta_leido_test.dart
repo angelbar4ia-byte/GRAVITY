@@ -29,38 +29,41 @@ void main() {
       );
     });
 
-    test('por reflexión: solo tres campos son texto y ninguno es de persona', () {
-      final clase = reflectClass(EstadoCuentaLeido);
-      final campos = <String, Type>{};
-      for (final d in clase.declarations.values) {
-        if (d is VariableMirror && !d.isStatic) {
-          campos[MirrorSystem.getName(d.simpleName)] = d.type.reflectedType;
+    test(
+      'por reflexión: solo tres campos son texto y ninguno es de persona',
+      () {
+        final clase = reflectClass(EstadoCuentaLeido);
+        final campos = <String, Type>{};
+        for (final d in clase.declarations.values) {
+          if (d is VariableMirror && !d.isStatic) {
+            campos[MirrorSystem.getName(d.simpleName)] = d.type.reflectedType;
+          }
         }
-      }
-      // Ningún nombre sugiere datos personales.
-      final prohibido = RegExp(
-        r'nombre|titular|domicilio|direccion|dirección|rfc|clabe|cuenta|curp|telefono|correo|calle',
-        caseSensitive: false,
-      );
-      for (final nombre in campos.keys) {
-        expect(prohibido.hasMatch(nombre), isFalse, reason: nombre);
-      }
-      // El único texto libre es la plantilla, el emisor y la terminación.
-      final textos = campos.entries
-          .where((e) => e.value == String)
-          .map((e) => e.key)
-          .toSet();
-      expect(textos, {'plantilla', 'emisor', 'terminacion'});
-      // Todo lo demás: importes (int), fechas (Fecha).
-      for (final e in campos.entries) {
-        expect(
-          [String, int, Fecha].contains(e.value),
-          isTrue,
-          reason: '${e.key} es ${e.value}',
+        // Ningún nombre sugiere datos personales.
+        final prohibido = RegExp(
+          r'nombre|titular|domicilio|direccion|dirección|rfc|clabe|cuenta|curp|telefono|correo|calle',
+          caseSensitive: false,
         );
-      }
-      expect(campos.length, CampoEstadoCuenta.values.length + 2);
-    });
+        for (final nombre in campos.keys) {
+          expect(prohibido.hasMatch(nombre), isFalse, reason: nombre);
+        }
+        // El único texto libre es la plantilla, el emisor y la terminación.
+        final textos = campos.entries
+            .where((e) => e.value == String)
+            .map((e) => e.key)
+            .toSet();
+        expect(textos, {'plantilla', 'emisor', 'terminacion'});
+        // Todo lo demás: importes (int), fechas (Fecha).
+        for (final e in campos.entries) {
+          expect(
+            [String, int, Fecha].contains(e.value),
+            isTrue,
+            reason: '${e.key} es ${e.value}',
+          );
+        }
+        expect(campos.length, CampoEstadoCuenta.values.length + 2);
+      },
+    );
   });
 
   group('EstadoCuentaLeido', () {

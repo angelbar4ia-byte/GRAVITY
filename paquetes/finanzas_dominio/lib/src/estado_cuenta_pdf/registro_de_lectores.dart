@@ -151,9 +151,13 @@ class RegistroDeLectores {
         plantilla: lector.id,
         lineasPorBloque: lectura.lineasPorBloque,
         fallas: [
-          for (final p in lectura.problemas) p.error.codigoCompleto,
+          for (final p in lectura.bloqueantes) p.error.codigoCompleto,
           for (final v in validaciones) v.bloqueo.codigoCompleto,
           for (final c in cuadres.bloqueos) c.codigoCompleto,
+        ],
+        opcionalesAusentes: [
+          for (final p in lectura.problemas)
+            if (!p.bloquea) p.campo.codigo,
         ],
       ),
     );

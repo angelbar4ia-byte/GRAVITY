@@ -29,10 +29,8 @@ abstract final class CodigosEstadoCuenta {
 const Map<String, String> _mensajes = {
   CodigosEstadoCuenta.plantillaNoReconocida:
       'No reconozco este formato de estado de cuenta.',
-  CodigosEstadoCuenta.sinTexto:
-      'Este PDF parece una imagen, no trae texto.',
-  CodigosEstadoCuenta.noCuadra:
-      'Las cifras de este PDF no cuadran entre sí.',
+  CodigosEstadoCuenta.sinTexto: 'Este PDF parece una imagen, no trae texto.',
+  CodigosEstadoCuenta.noCuadra: 'Las cifras de este PDF no cuadran entre sí.',
   CodigosEstadoCuenta.cuadreNoEvaluable:
       'Falta un dato para comprobar que las cifras cuadran.',
   CodigosEstadoCuenta.formaInvalida:
