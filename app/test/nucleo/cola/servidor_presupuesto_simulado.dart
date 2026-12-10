@@ -1,5 +1,5 @@
 // Servidor simulado del presupuesto de comida simple (migraciones 20261168 a
-// 20261170): un servidor HTTP real (`dart:io`) que habla lo mínimo de PostgREST
+// 20261170 y 20261172): un servidor HTTP real (`dart:io`) que habla lo mínimo de PostgREST
 // y aplica las reglas de las funciones del servidor.
 //
 // - **Contrato real:** las firmas (nombre de función, de parámetros y cuáles
@@ -9,6 +9,11 @@
 //   validaciones (`22023`), idempotencia (`ya_estaba`), `P0002` si el producto no
 //   existe, `23505` si el id es de otra persona, vínculo con el movimiento (suma
 //   exacta, un solo movimiento). Los mensajes son los de las migraciones.
+// - **Cerrar la compra** (`ali_registrar_lote_simple`, 20261172): gasto y vínculo
+//   en una sola operación (todo o nada), idempotente por `p_movimiento_id`
+//   (`ya_estaba`), con `p_monto_esperado` (`AL001`) y los códigos estables
+//   `AL001` a `AL010` con la clave de la migración en `message`. `FN001` y
+//   `AL010` (que dependen de otra sesión) se fuerzan con [fallar].
 // - **Lecturas:** las tablas por `GET` (la RLS: sin permiso, ninguna fila) y el
 //   resumen con el dominio.
 // - Errores forzados por función, respuestas perdidas y servidor caído.
@@ -57,6 +62,10 @@ class ServidorPresupuestoSimulado {
 
   /// Bandera del servidor `hogar_conexion_papa` (D32).
   bool papaConectado = false;
+
+  /// Personas que NO escriben en el libro de la casa (la pareja puede no ser
+  /// miembro de ese libro): `ali_registrar_lote_simple` les da `42501`.
+  final Set<String> sinEscribirEnElLibro = {};
 
   /// Las filas de `ali_lista_simple` y de `ali_presupuesto_semanal`.
   final List<Map<String, Object?>> lista = [];
@@ -283,6 +292,7 @@ class ServidorPresupuestoSimulado {
       'ali_marcar_item_simple' => _marcar(quien, params),
       'ali_regresar_item_simple' => _regresar(quien, params),
       'ali_vincular_lote_simple' => _vincular(quien, params),
+      'ali_registrar_lote_simple' => _registrarLote(quien, params),
       'ali_resumen_presupuesto_simple' => _resumen(quien, params),
       'ali_estado_presupuesto_simple' =>
         _resumen(quien, params, indicador: true)['estado'],
@@ -611,6 +621,148 @@ class ServidorPresupuestoSimulado {
       'movimiento_id': mov['id'],
       'productos': sel.length,
       'ya_estaba': ligados == sel.length,
+    };
+  }
+
+  /// Los códigos estables del cierre de la compra: `message` es la clave y el
+  /// `hint` una frase sin datos (aquí solo importa el código y la clave).
+  Never _rechazarLote(String codigo, String clave) =>
+      throw _Error(codigo, clave, estado: 400);
+
+  /// `ali_registrar_lote_simple` (20261172): todo o nada. Lo que falla antes de
+  /// escribir no deja nada; el gasto y el vínculo se escriben juntos al final.
+  Map<String, Object?> _registrarLote(String quien, Map<String, Object?> p) {
+    if (!puede(quien, 'marcar')) {
+      _rechazar('42501', 'Tu cuenta no cierra compras de la lista.');
+    }
+    final movimientoId = p['p_movimiento_id'];
+    final cuentaId = p['p_cuenta_origen_id'];
+    if (movimientoId == null || cuentaId == null) {
+      _rechazar('22023', 'Faltan el movimiento o la cuenta de pago.');
+    }
+    final ids = ((p['p_ids'] as List?) ?? const []).cast<String>();
+    if (ids.isEmpty || ids.length > 200 || ids.toSet().length != ids.length) {
+      _rechazar('22023', 'Indica de 1 a 200 productos distintos.');
+    }
+    final esperado = p['p_monto_esperado'];
+    if (esperado != null && (esperado is! int || esperado <= 0)) {
+      _rechazar(
+        '22023',
+        'El importe esperado va en centavos y es mayor que cero.',
+      );
+    }
+    if (p['p_fecha'] != null) {
+      final f = _fecha(p['p_fecha']);
+      if (f.isAfter(_hoy.add(const Duration(days: 1))) ||
+          f.isBefore(_hoy.subtract(const Duration(days: 90)))) {
+        _rechazar(
+          '22023',
+          'La fecha de la compra está fuera de lo permitido (hasta 90 días atrás).',
+        );
+      }
+    }
+    final nota = ((p['p_nota'] as String?) ?? '')
+        .replaceAll(RegExp(r'\s+'), ' ')
+        .trim();
+    if (nota.length > 200) {
+      _rechazar(
+        '22023',
+        'La nota es de hasta 200 caracteres y sin caracteres de control.',
+      );
+    }
+    final libro = [
+      ...?tablas['ali_ajustes'],
+    ].map((a) => a['libro_casa_id']).whereType<String>().firstOrNull;
+    if (libro == null) _rechazarLote('AL007', 'lote_libro_casa_sin_elegir');
+    if (sinEscribirEnElLibro.contains(quien)) {
+      _rechazar('42501', 'No escribes en el libro de la casa.');
+    }
+    final categoria = [...?tablas['fin_categorias']].where(
+      (k) =>
+          k['nivel'] == 1 &&
+          k['es_del_sistema'] == true &&
+          k['nombre'] == 'Alimentación' &&
+          k['cuenta_gasto_id'] != null,
+    ).firstOrNull;
+    if (categoria == null) _rechazarLote('AL009', 'lote_categoria_faltante');
+    final destino = '${categoria['cuenta_gasto_id']}';
+
+    final previo = movimientos['$movimientoId'];
+    if (previo != null &&
+        (previo['tipo'] != 'gasto' ||
+            previo['libro_origen_id'] != libro ||
+            previo['cuenta_origen_id'] != cuentaId ||
+            previo['cuenta_destino_id'] != destino ||
+            previo['anulado'] == true)) {
+      _rechazarLote('AL006', 'lote_movimiento_otro');
+    }
+
+    final filas = [for (final id in ids) _fila(id)];
+    if (filas.any((f) => f == null) || !puede(quien, 'ver_lista')) {
+      _rechazarLote('AL005', 'lote_renglon_inexistente');
+    }
+    final sel = filas.cast<Map<String, Object?>>();
+    if (sel.any((f) => f['comprado'] != true)) {
+      _rechazarLote('AL003', 'lote_no_comprado');
+    }
+    if (sel.any((f) => f['total_centavos'] == null)) {
+      _rechazarLote('AL002', 'lote_sin_precio');
+    }
+    if (sel.any(
+      (f) => f['movimiento_id'] != null && f['movimiento_id'] != movimientoId,
+    )) {
+      _rechazarLote('AL004', 'lote_ya_ligado');
+    }
+    final total = sel.fold<int>(0, (s, f) => s + (f['total_centavos']! as int));
+    if (esperado != null && esperado != total) {
+      _rechazarLote('AL001', 'lote_monto_cambio');
+    }
+    if (total <= 0) {
+      _rechazar('22023', 'El importe de la compra debe ser mayor que cero.');
+    }
+    final ligados = sel.where((f) => f['movimiento_id'] == movimientoId).length;
+    if (previo != null) {
+      if (previo['monto_centavos'] != total) {
+        _rechazarLote('AL006', 'lote_movimiento_otro');
+      }
+      if (ligados == sel.length) {
+        return {
+          'movimiento_id': movimientoId,
+          'productos': sel.length,
+          'monto_centavos': total,
+          'ya_estaba': true,
+        };
+      }
+    } else {
+      final cuenta = [
+        ...?tablas['fin_cuentas'],
+      ].where((c) => c['id'] == cuentaId && c['libro_id'] == libro).firstOrNull;
+      if (cuenta == null) _rechazarLote('AL008', 'lote_cuenta_invalida');
+      if ((cuenta['estado'] ?? 'activa') != 'activa') {
+        _rechazar('55000', 'La cuenta no está activa.');
+      }
+      movimientos['$movimientoId'] = {
+        'id': movimientoId,
+        'hogar_id': hogarId,
+        'tipo': 'gasto',
+        'libro_origen_id': libro,
+        'cuenta_origen_id': cuentaId,
+        'cuenta_destino_id': destino,
+        'monto_centavos': total,
+        'categoria_id': categoria['id'],
+        'nota': nota.isEmpty ? null : nota,
+        'fecha': p['p_fecha'],
+        'via': 'manual',
+      };
+    }
+    for (final f in sel) {
+      f['movimiento_id'] = movimientoId;
+    }
+    return {
+      'movimiento_id': movimientoId,
+      'productos': sel.length,
+      'monto_centavos': total,
+      'ya_estaba': false,
     };
   }
 

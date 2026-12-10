@@ -5,7 +5,8 @@
 //   nada de IA o de compartir; y nada de voz, del asistente, de las
 //   herramientas ni del puente a las bocinas los usa.
 // - En ejecución: una sesión completa de uso (agregar, marcar, fijar el monto,
-//   cerrar la compra, un rechazo y un servidor caído) no escribe ningún importe
+//   cerrar la compra con `ali_registrar_lote_simple`, un cierre rechazado y otro
+//   que se reintenta, un rechazo y un servidor caído) no escribe ningún importe
 //   en `print` ni en `debugPrint`, y «Por revisar» no muestra dinero.
 import 'dart:async';
 import 'dart:convert';
@@ -149,6 +150,8 @@ void main() {
       );
       final lunes = DateTime.utc(2026, 12, 7);
       final importes = ['2850', '5700', '150000', '1500.00', '28.50', '57.00'];
+      // Un cierre ya subido deja el producto ligado: para los dos siguientes el
+      // servidor responde lo que se fuerza.
 
       await runZonedGuarded(
         () async {
@@ -165,13 +168,47 @@ void main() {
               .then((_) {});
           await repo.marcar('leche', compradoEn: ahora);
           await repo.resumen(lunes);
-          await repo.registrarGastoLote(
+          await repo.registrarLote(
             movimientoId: 'mov1',
-            centavos: 5700,
             cuentaPagoId: 'caja',
-            nota: 'Compra',
+            ids: ['leche'],
+            montoEsperadoCentavos: 5700,
+            nota: 'Compra de la lista (1 producto)',
+            fecha: ahora,
           );
-          await repo.vincularLote('mov1', ['leche']);
+          // Un cierre rechazado para siempre y otro que se reintenta, con
+          // cifras en el texto del servidor: ninguna llega a la persona ni a
+          // los registros.
+          servidor.fallar(
+            'ali_registrar_lote_simple',
+            const ErrorForzado('AL004', 'lote_ya_ligado 5700 28.50 57.00'),
+          );
+          try {
+            await repo.registrarLote(
+              movimientoId: 'mov2',
+              cuentaPagoId: 'caja',
+              ids: ['leche'],
+              montoEsperadoCentavos: 5700,
+              nota: 'Compra de la lista (1 producto)',
+              fecha: ahora,
+            );
+          } on dom.ErrorPresupuestoSimple catch (e) {
+            for (final i in importes) {
+              expect(e.mensaje, isNot(contains(i)));
+            }
+          }
+          servidor.fallar(
+            'ali_registrar_lote_simple',
+            const ErrorForzado('AL001', 'lote_monto_cambio 5700 1500.00'),
+          );
+          await repo.registrarLote(
+            movimientoId: 'mov3',
+            cuentaPagoId: 'caja',
+            ids: ['leche'],
+            montoEsperadoCentavos: 5700,
+            nota: 'Compra de la lista (1 producto)',
+            fecha: ahora,
+          );
           // Un rechazo con cifras en el texto del servidor.
           servidor.fallar(
             'ali_agregar_item_simple',
@@ -230,6 +267,14 @@ void main() {
         todos.any((r) => r.estado == EstadoPendiente.rechazado),
         isTrue,
       );
+      // El cierre rechazado y el que se reintenta están en la cola, con su
+      // motivo legible y sin dinero.
+      expect(
+        todos.where((r) => r.tipo == TipoColaPresupuesto.registrarLote).map(
+          (r) => r.ultimoError,
+        ),
+        containsAll([motivoLoteYaLigado, motivoLoteMontoCambio]),
+      );
       for (final r in todos) {
         final texto = '${descripcionRegistro(r)} ${r.ultimoError ?? ''}';
         for (final i in importes) {
@@ -244,6 +289,9 @@ void main() {
         'p_precio_unitario_centavos': 2850,
         'p_monto_centavos': 150000,
         'p_cantidad_milesimas': 2000,
+        'p_monto_esperado': 5700,
+        'p_nota': 'Compra de la lista (1 producto)',
+        'p_fecha': '2026-12-10',
       });
       for (final tipo in TipoColaPresupuesto.todos) {
         final texto = descripcionPresupuesto(tipo, carga)!;
@@ -251,6 +299,8 @@ void main() {
         expect(texto, isNot(contains('150000')), reason: tipo);
         expect(texto, isNot(contains('1500')), reason: tipo);
         expect(texto, isNot(contains('2000')), reason: tipo);
+        expect(texto, isNot(contains('5700')), reason: tipo);
+        expect(texto, isNot(contains('Compra de la lista')), reason: tipo);
       }
     });
   });

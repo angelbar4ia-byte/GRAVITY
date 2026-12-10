@@ -1,4 +1,5 @@
-// Lee las migraciones del presupuesto de comida simple (20261168 a 20261170) y
+// Lee las migraciones del presupuesto de comida simple (20261168 a 20261170 y,
+// para cerrar la compra en una transacción, 20261172) y
 // saca de ellas la firma de cada función (nombre, parámetros, tipos y cuáles
 // tienen valor por omisión). Es la fuente del contrato: la prueba de contrato
 // compara la app contra esto, y el servidor simulado rechaza lo que el de
@@ -30,7 +31,13 @@ const archivosDelPresupuesto = [
   '20261168000000_alimentacion_presupuesto_simple_tablas.sql',
   '20261169000000_alimentacion_presupuesto_simple_funciones.sql',
   '20261170000000_alimentacion_presupuesto_simple_quitar_y_desligar.sql',
+  archivoDeRegistrarLote,
 ];
+
+/// `ali_registrar_lote_simple`: cierra la compra (gasto y vínculo) en una sola
+/// transacción.
+const archivoDeRegistrarLote =
+    '20261172000000_alimentacion_registrar_lote_simple.sql';
 
 Directory carpetaDeMigraciones() => [
   Directory('../supabase/migrations'),
@@ -49,7 +56,7 @@ String migracion(String archivo, {bool conComentarios = false}) {
 /// Todo el SQL del presupuesto, sin comentarios de línea.
 String sqlDelPresupuesto() => archivosDelPresupuesto.map(migracion).join('\n');
 
-/// Las firmas de todas las funciones que crean las tres migraciones.
+/// Las firmas de todas las funciones que crean las migraciones.
 Map<String, FirmaSql> firmasDelPresupuesto() {
   final firmas = <String, FirmaSql>{};
   final re = RegExp(

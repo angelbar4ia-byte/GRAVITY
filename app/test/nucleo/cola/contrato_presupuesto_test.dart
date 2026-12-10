@@ -1,11 +1,14 @@
 // El contrato de la cola del presupuesto de comida simple
 // (lib/nucleo/cola/contrato_alimentacion.dart) coincide con las migraciones
-// 20261168 a 20261170: nombres de función, nombres y tipos de parámetros, cuáles
+// 20261168 a 20261170 y 20261172 (`ali_registrar_lote_simple`, el cierre de la
+// compra en una transacción): nombres de función, nombres y tipos de parámetros, cuáles
 // son obligatorios, qué funciones concede el servidor, las tablas y columnas que
 // la app lee y los trozos de mensaje que la app reconoce.
 //
 // Es la prueba que falla si backend renombra una función o un parámetro, o si la
 // app deja de mandar uno obligatorio.
+import 'dart:io';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:gravity/nucleo/cola/cola_sin_conexion.dart';
 import 'package:gravity/nucleo/cola/contrato_alimentacion.dart';
@@ -23,7 +26,7 @@ void main() {
     expect(firmas['ali_vincular_lote_simple']!.tipoDe('p_ids'), 'uuid[]');
   });
 
-  group('las ocho funciones de escritura', () {
+  group('las nueve funciones de escritura', () {
     for (final MapEntry(key: tipo, value: contrato) in rpcsDePresupuesto.entries) {
       test('${contrato.funcion}: nombre, parámetros y tipos exactos', () {
         final firma = firmas[contrato.funcion];
@@ -58,6 +61,13 @@ void main() {
           }
         }
         expect(tipo.startsWith(TipoColaPresupuesto.prefijo), isTrue);
+        // Lo que la app exige aunque el servidor tenga valor por omisión es
+        // un opcional de la función (nunca un parámetro que no existe).
+        expect(
+          contrato.opcionales.keys.toSet().containsAll(contrato.exigidosPorLaApp),
+          isTrue,
+          reason: 'exigidosPorLaApp de ${contrato.funcion}',
+        );
       });
     }
 
@@ -155,15 +165,139 @@ void main() {
     }
   });
 
+  group('ali_registrar_lote_simple (20261172): el cierre de la compra', () {
+    final cierre = migracion(archivoDeRegistrarLote);
+    final contrato = rpcsDePresupuesto[TipoColaPresupuesto.registrarLote]!;
+
+    test('nombre, parámetros, tipos y valores por omisión, uno por uno', () {
+      expect(funcionRegistrarLote, 'ali_registrar_lote_simple');
+      expect(contrato.funcion, funcionRegistrarLote);
+      final firma = firmas[funcionRegistrarLote]!;
+      // El orden y los nombres de la firma del servidor.
+      expect([for (final p in firma.parametros) p.nombre], [
+        'p_hogar_id',
+        'p_movimiento_id',
+        'p_cuenta_origen_id',
+        'p_ids',
+        'p_nota',
+        'p_fecha',
+        'p_monto_esperado',
+      ]);
+      expect([for (final p in firma.parametros) p.tipo], [
+        'uuid',
+        'uuid',
+        'uuid',
+        'uuid[]',
+        'text',
+        'date',
+        'bigint',
+      ]);
+      expect(firma.sinDefault, {
+        'p_hogar_id',
+        'p_movimiento_id',
+        'p_cuenta_origen_id',
+        'p_ids',
+      });
+      // La app manda los mismos y exige SIEMPRE el total confirmado, aunque el
+      // servidor lo deje opcional.
+      expect(contrato.permitidos, firma.nombres);
+      expect(contrato.obligatorios.keys.toSet(), firma.sinDefault);
+      expect(contrato.exigidosPorLaApp, {'p_monto_esperado'});
+      expect(firma.tipoDe('p_monto_esperado'), 'bigint');
+    });
+
+    test('devuelve jsonb y solo se concede a authenticated', () {
+      expect(
+        cierre,
+        matches(RegExp(
+          r'returns\s+jsonb\s+language\s+plpgsql',
+          caseSensitive: false,
+        )),
+      );
+      expect(
+        cierre,
+        contains(
+          'grant execute on function public.ali_registrar_lote_simple'
+          '(uuid, uuid, uuid, uuid[], text, date, bigint) to authenticated',
+        ),
+      );
+      expect(cierre, isNot(contains('to anon')));
+      expect(cierre, isNot(contains('to service_role')));
+    });
+
+    test('AL001 a AL010 siguen en la migración, cada uno con su clave', () {
+      expect(clavesDelCierreDeLote.keys, [
+        for (var i = 1; i <= 10; i++) 'AL${i.toString().padLeft(3, '0')}',
+      ]);
+      for (final MapEntry(key: codigo, value: clave)
+          in clavesDelCierreDeLote.entries) {
+        expect(
+          cierre,
+          matches(
+            RegExp("errcode\\s*=\\s*'$codigo'\\s*,\\s*message\\s*=\\s*'$clave'"),
+          ),
+          reason: '$codigo ya no es «$clave»',
+        );
+      }
+      // Y no hay códigos AL nuevos que la app no traduzca.
+      final enMigracion = {
+        for (final m in RegExp(r"errcode\s*=\s*'(AL\d{3})'").allMatches(cierre))
+          m[1]!,
+      };
+      expect(enMigracion, clavesDelCierreDeLote.keys.toSet());
+    });
+
+    test('los demás códigos que la app traduce del cierre existen en el '
+        'servidor: 42501, 22023, FN001 y 55000', () {
+      for (final c in const ['42501', '22023']) {
+        expect(cierre, contains("errcode = '$c'"), reason: c);
+      }
+      // FN001 y 55000 los lanzan los disparadores y validadores del libro, no
+      // la función; siguen escritos en sus migraciones.
+      final todas = carpetaDeMigraciones()
+          .listSync()
+          .whereType<File>()
+          .where((f) => f.path.endsWith('.sql'))
+          .map((f) => f.readAsStringSync())
+          .join('\n');
+      expect(todas, contains("errcode = 'FN001'"));
+      expect(todas, contains("errcode = '55000'"));
+    });
+
+    test('lo que la app reconoce del texto de 22023 (la fecha) sigue ahí', () {
+      expect(cierre.toLowerCase(), contains('hasta 90 días atrás'));
+    });
+
+    test('ya no es un tipo de Finanzas: la carga NO lleva el importe como dato '
+        'de confianza ni las columnas de un movimiento', () {
+      final todos = contrato.permitidos;
+      for (final columna in const [
+        'monto_centavos',
+        'cuenta_destino_id',
+        'categoria_id',
+        'libro_origen_id',
+      ]) {
+        expect(todos, isNot(contains(columna)));
+      }
+      // Es SECURITY INVOKER: valen la RLS y los disparadores de quien llama.
+      expect(
+        cierre,
+        isNot(matches(RegExp(r'security\s+definer', caseSensitive: false))),
+      );
+    });
+  });
+
   test('los códigos de error que la app traduce son los que el servidor usa', () {
     for (final codigo in const ['P0002', '22023', '42501', '23505', '54000']) {
       expect(sql, contains("errcode = '$codigo'"), reason: codigo);
     }
   });
 
-  test('el lote se liga después de que exista el gasto en el libro', () {
+  test('el vínculo de reparación se sube después de que exista el gasto en el '
+      'libro; el cierre de la compra no depende de él (nivel 0)', () {
     expect(nivelVincularLote, greaterThan(nivelesDeSubidaFinanzas['fin_movimientos']!));
     expect(rpcsDePresupuesto[TipoColaPresupuesto.vincularLote]!.nivel, nivelVincularLote);
+    expect(rpcsDePresupuesto[TipoColaPresupuesto.registrarLote]!.nivel, 0);
     for (final MapEntry(key: tipo, value: c) in rpcsDePresupuesto.entries) {
       if (tipo != TipoColaPresupuesto.vincularLote) expect(c.nivel, 0, reason: tipo);
     }

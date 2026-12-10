@@ -28,6 +28,17 @@ class _MenuFijo implements FuenteMenuPresupuesto {
   Future<MenuEnPresupuesto> deSemana(DateTime lunes) async => menu;
 }
 
+/// Lo que hace la hoja de confirmación: toma el lote que ve la persona y lo
+/// cierra con él.
+Future<ResultadoRegistroLote> cerrarCompra(
+  ServicioPresupuestoSimple s, {
+  required String cuenta,
+}) async => s.registrarCompraEnFinanzas(
+  semana: lunes7,
+  cuentaPagoId: cuenta,
+  confirmado: (await s.vista(lunes7)).lote,
+);
+
 Matcher _errorDe(String parte) => throwsA(
   isA<dom.ErrorPresupuestoSimple>().having(
     (e) => e.mensaje,
@@ -243,10 +254,7 @@ void main() {
       expect(r.porComprarCentavos, 28088);
       // Ahora sí, con movimiento.
       await s.marcarComprado(ids['Leche']!);
-      await s.registrarCompraEnFinanzas(
-        semana: lunes7,
-        cuentaPagoId: 'cuenta-efectivo',
-      );
+      await cerrarCompra(s, cuenta: 'cuenta-efectivo');
       await expectLater(s.regresar(ids['Leche']!), _errorDe('Finanzas'));
       r = (await s.vista(lunes7)).resumen!;
       expect(r.gastadoCentavos, 5700);
@@ -593,6 +601,11 @@ void main() {
         () => f.registrarCompraEnFinanzas(
           semana: lunes7,
           cuentaPagoId: 'cuenta-efectivo',
+          confirmado: const dom.LotePorRegistrar(
+            ids: ['x'],
+            totalCentavos: 100,
+            sinPrecio: 0,
+          ),
         ),
       );
     });
@@ -664,10 +677,7 @@ void main() {
       expect(antes.lote.productos, 2);
       expect(antes.lote.sinPrecio, 1);
 
-      final r = await s.registrarCompraEnFinanzas(
-        semana: lunes7,
-        cuentaPagoId: 'cuenta-tarjeta',
-      );
+      final r = await cerrarCompra(s, cuenta: 'cuenta-tarjeta');
       expect(e.repo.movimientos, hasLength(1));
       final mov = e.repo.movimientos.single;
       expect(mov.centavos, 8400);
@@ -684,10 +694,7 @@ void main() {
       final despues = await s.vista(lunes7);
       expect(despues.lote.productos, 0);
       await expectLater(
-        s.registrarCompraEnFinanzas(
-          semana: lunes7,
-          cuentaPagoId: 'cuenta-efectivo',
-        ),
+        cerrarCompra(s, cuenta: 'cuenta-efectivo'),
         _errorDe('No hay compras'),
       );
       expect(e.repo.movimientos, hasLength(1));
@@ -700,10 +707,7 @@ void main() {
       await s.marcarComprado(ids['Leche']!);
       expect((await s.opcionesDeCierre()).libro, isNull);
       await expectLater(
-        s.registrarCompraEnFinanzas(
-          semana: lunes7,
-          cuentaPagoId: 'cuenta-efectivo',
-        ),
+        cerrarCompra(s, cuenta: 'cuenta-efectivo'),
         _errorDe('libro de la casa'),
       );
       expect(e.repo.movimientos, isEmpty);
@@ -715,51 +719,98 @@ void main() {
       final ids = await e.sembrar(s);
       await s.marcarComprado(ids['Leche']!);
       await expectLater(
-        s.registrarCompraEnFinanzas(semana: lunes7, cuentaPagoId: ' '),
+        cerrarCompra(s, cuenta: ' '),
         _errorDe('cuenta'),
       );
       expect(e.repo.movimientos, isEmpty);
     });
 
-    test('si el vínculo falla, el gasto queda y se reintenta sin duplicar',
+    test('un rechazo permanente del servidor se avisa con su motivo y no deja '
+        'nada: ni gasto ni vínculo; la lista sigue ofreciendo el cierre',
         () async {
       final e = EntornoPresupuesto();
       final s = e.servicio();
       final ids = await e.sembrar(s);
       await s.marcarComprado(ids['Leche']!);
-      e.repo.fallarProximoVinculo = true;
-      ErrorVinculoPendiente? pendiente;
-      try {
-        await s.registrarCompraEnFinanzas(
-          semana: lunes7,
-          cuentaPagoId: 'cuenta-efectivo',
-        );
-      } on ErrorVinculoPendiente catch (x) {
-        pendiente = x;
-      }
-      expect(pendiente, isNotNull);
-      expect(e.repo.movimientos, hasLength(1));
-      expect((await e.repo.items()).every((i) => i.movimientoId == null), isTrue);
-      final r = await s.reintentarVinculo(pendiente!);
-      expect(r.totalCentavos, 5700);
-      expect(e.repo.movimientos, hasLength(1), reason: 'no se registra otro');
-      expect(
-        (await e.repo.items()).where((i) => i.movimientoId != null),
-        hasLength(1),
+      e.repo.rechazarProximoCierre =
+          'Algún producto ya no está marcado como comprado.';
+      await expectLater(
+        cerrarCompra(s, cuenta: 'cuenta-efectivo'),
+        _errorDe('ya no está marcado como comprado'),
       );
+      expect(e.repo.movimientos, isEmpty);
+      expect((await e.repo.items()).every((i) => i.movimientoId == null), isTrue);
+      expect((await s.vista(lunes7)).lote.productos, 1);
+      // Se vuelve a cerrar y entra: un solo gasto.
+      final r = await cerrarCompra(s, cuenta: 'cuenta-efectivo');
+      expect(r.totalCentavos, 5700);
+      expect(e.repo.movimientos, hasLength(1));
     });
 
-    test('un lote cambiado a media operación lo rechaza el servidor: la suma '
-        'debe ser exacta', () async {
+    test('se registra exactamente lo que la persona confirmó: si la lista '
+        'cambió desde la confirmación, no se escribe nada', () async {
       final e = EntornoPresupuesto();
       final s = e.servicio();
       final ids = await e.sembrar(s);
       await s.marcarComprado(ids['Leche']!);
-      await e.repo.registrarGastoLote(
-        movimientoId: 'mov-a-mano',
-        centavos: 1,
-        cuentaPagoId: 'cuenta-efectivo',
-        nota: 'x',
+      await s.marcarComprado(ids['Tortillas']!);
+      final confirmado = (await s.vista(lunes7)).lote;
+      expect(confirmado.totalCentavos, 5700 + 2400);
+      // Entre la confirmación y el cierre, alguien regresa un producto.
+      await s.regresar(ids['Tortillas']!);
+      await expectLater(
+        s.registrarCompraEnFinanzas(
+          semana: lunes7,
+          cuentaPagoId: 'cuenta-efectivo',
+          confirmado: confirmado,
+        ),
+        _errorDe('cambió'),
+      );
+      expect(e.repo.movimientos, isEmpty);
+      // Con el lote nuevo confirmado, sí.
+      final r = await cerrarCompra(s, cuenta: 'cuenta-efectivo');
+      expect(r.totalCentavos, 5700);
+      expect(e.repo.movimientos.single.centavos, 5700);
+    });
+
+    test('el servicio manda el total confirmado: el servidor lo contrasta con '
+        'la suma de los precios', () async {
+      final e = EntornoPresupuesto();
+      final s = e.servicio();
+      final ids = await e.sembrar(s);
+      await s.marcarComprado(ids['Leche']!);
+      final r = await cerrarCompra(s, cuenta: 'cuenta-efectivo');
+      expect(r.pendienteDeSubir, isFalse);
+      // Directo al repositorio con un total distinto: lo rechaza (AL001).
+      await s.marcarComprado(ids['Tortillas']!);
+      await expectLater(
+        e.repo.registrarLote(
+          movimientoId: 'otro',
+          cuentaPagoId: 'cuenta-efectivo',
+          ids: [ids['Tortillas']!],
+          montoEsperadoCentavos: 1,
+          nota: 'x',
+          fecha: DateTime(2026, 12, 10),
+        ),
+        _errorDe('precio de la lista cambió'),
+      );
+      expect(e.repo.movimientos, hasLength(1));
+    });
+
+    test('un lote cambiado a media operación lo rechaza el servidor al ligar '
+        'un gasto que ya existe: la suma debe ser exacta (reparación)',
+        () async {
+      final e = EntornoPresupuesto();
+      final s = e.servicio();
+      final ids = await e.sembrar(s);
+      await s.marcarComprado(ids['Leche']!);
+      e.repo.movimientos.add(
+        const MovimientoLoteRegistrado(
+          id: 'mov-a-mano',
+          centavos: 1,
+          cuentaPagoId: 'cuenta-efectivo',
+          nota: 'x',
+        ),
       );
       await expectLater(
         e.repo.vincularLote('mov-a-mano', [ids['Leche']!]),

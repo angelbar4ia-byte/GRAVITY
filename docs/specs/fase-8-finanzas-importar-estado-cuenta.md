@@ -551,3 +551,8 @@ No escribí migraciones ni toqué el modelo de datos de Finanzas (no son mis car
 - **Un estado de cuenta real.** Los umbrales de `armado_de_fragmentos.dart` (1.2, 0.4 y 1.0 alturas) están calibrados con la fuente Helvetica de los PDFs inventados y con las cajas que PDFium da; **no se probaron con la fuente ni la maquetación de un banco real**. La plantilla ficticia es la única registrada.
 - **Un PDF que PDFium se tarde en abrir de verdad.** El tope de 20 s protege a la pantalla (el usuario puede cancelar y la lectura se abandona), pero una llamada nativa bloqueada **no se puede detener** desde Dart; la librería corre en su propio aislado y no se creó otro proceso (decisión: sin proceso hijo al inicio).
 - Pruebas ejecutadas: ver el reporte de la tanda.
+
+### 16.8 Acceso desde la ficha de la tarjeta (11/dic/2026)
+
+El segundo acceso de EC1 quedó hecho: el botón «Leer estado de cuenta en PDF» aparece en la ficha de la deuda de clase tarjeta, junto a «Estado de cuenta», solo en la laptop y solo para quien puede escribir en ese libro. Abre el lector con esa tarjeta ya propuesta. El de Finanzas › Importar se conserva. Esto reemplaza lo que dicen las secciones 16.4 y 16.6 (D-2) sobre que la ubicación de EC1 no estaba hecha.
+

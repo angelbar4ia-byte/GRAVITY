@@ -8,6 +8,8 @@ import 'package:alimentacion_dominio/alimentacion_dominio.dart' as dom;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:gravity/app/alimentacion/copia_presupuesto.dart';
 import 'package:gravity/app/alimentacion/repositorio_presupuesto_servidor.dart';
+import 'package:gravity/modulos/alimentacion/casos_uso/servicio_alimentacion.dart'
+    show PermisoDenegado;
 import 'package:gravity/modulos/alimentacion/casos_uso/servicio_presupuesto_simple.dart';
 import 'package:gravity/modulos/finanzas/datos/fuente_tablas.dart';
 import 'package:gravity/modulos/finanzas/datos/repositorio_supabase.dart';
@@ -412,23 +414,61 @@ void main() {
       return b;
     }
 
-    test('registra UN gasto y liga los productos, de punta a punta', () async {
+    /// Lo que hace la hoja de confirmación: toma el lote que se ve y lo cierra.
+    Future<ResultadoRegistroLote> cerrar(
+      _Banco b, {
+      String cuenta = 'caja',
+    }) async => b.servicio.registrarCompraEnFinanzas(
+      semana: lunes,
+      cuentaPagoId: cuenta,
+      confirmado: (await b.servicio.vista(lunes)).lote,
+    );
+
+    List<(String, Map<String, Object?>)> cierres() => [
+      for (final l in servidor.llamadas)
+        if (l.$1 == 'ali_registrar_lote_simple') l,
+    ];
+
+    test('registra UN gasto y liga los productos con UNA sola función, de '
+        'punta a punta', () async {
       final b = await conCompra();
       final opciones = await b.servicio.opcionesDeCierre();
       expect(opciones.libro!.id, 'libro-casa');
       expect(opciones.cuentas.single.id, 'caja');
-      final r = await b.servicio.registrarCompraEnFinanzas(
-        semana: lunes,
-        cuentaPagoId: 'caja',
-      );
+      final r = await cerrar(b);
       expect(r.productos, 2);
       expect(r.totalCentavos, 5700 + 11238);
+      expect(r.pendienteDeSubir, isFalse);
       expect(servidor.movimientos, hasLength(1));
       final mov = servidor.movimientos.values.single;
       expect(mov['monto_centavos'], 16938);
       expect(mov['cuenta_destino_id'], 'gasto-ali');
       expect(mov['tipo'], 'gasto');
       expect(servidor.lista.every((f) => f['movimiento_id'] == mov['id']), isTrue);
+      // Una sola llamada de cierre, con el id del teléfono y el total
+      // confirmado; nada por la cola de Finanzas ni un vínculo aparte.
+      final c = cierres().single.$2;
+      expect(c['p_movimiento_id'], r.movimientoId);
+      expect(mov['id'], r.movimientoId);
+      expect(c['p_monto_esperado'], 16938);
+      expect(c['p_cuenta_origen_id'], 'caja');
+      expect(c['p_ids'], unorderedEquals(['leche', 'pollo']));
+      expect(c['p_fecha'], '2026-12-10');
+      expect(servidor.funcionesLlamadas, isNot(contains('ali_vincular_lote_simple')));
+      expect(
+        [
+          for (final p in servidor.peticiones)
+            if (p.metodo == 'POST' && p.tabla == 'fin_movimientos') p,
+        ],
+        isEmpty,
+      );
+      expect(
+        [
+          for (final x in await b.cola.registros())
+            if (x.tipo == TiposCola.movimiento) x,
+        ],
+        isEmpty,
+      );
       // Ya ligados: no hay otro lote por registrar.
       final vista = await b.servicio.vista(lunes);
       expect(vista.lote.productos, 0);
@@ -437,11 +477,13 @@ void main() {
     test('sin señal al cerrar: avisa que necesita señal y no deja nada a '
         'medias en la cola', () async {
       final b = await conCompra();
+      final confirmado = (await b.servicio.vista(lunes)).lote;
       servidor.caido = true;
       await expectLater(
         () => b.servicio.registrarCompraEnFinanzas(
           semana: lunes,
           cuentaPagoId: 'caja',
+          confirmado: confirmado,
         ),
         throwsA(
           isA<dom.ErrorPresupuestoSimple>().having(
@@ -456,81 +498,178 @@ void main() {
       final cierre = [
         for (final r in await b.cola.registros())
           if (r.tipo == TiposCola.movimiento ||
-              r.tipo == TipoColaPresupuesto.vincularLote)
+              r.tipo == TipoColaPresupuesto.vincularLote ||
+              r.tipo == TipoColaPresupuesto.registrarLote)
             r,
       ];
       expect(cierre, isEmpty);
     });
 
-    test('si el gasto no alcanza a subir, el vínculo espera (P0002) y al volver '
-        'suben gasto y vínculo en orden, sin duplicar el gasto', () async {
+    test('si la señal se va justo al enviar, queda guardado (pendiente) y al '
+        'volver sube con el MISMO id: un gasto, un vínculo', () async {
       final b = await conCompra();
       servidor.fallar(
-        'fin_movimientos',
+        'ali_registrar_lote_simple',
         const ErrorForzado('PGRST000', 'sin conexión con la base', estado: 503),
       );
-      final r = await b.servicio.registrarCompraEnFinanzas(
-        semana: lunes,
-        cuentaPagoId: 'caja',
-      );
+      final r = await cerrar(b);
+      expect(r.pendienteDeSubir, isTrue);
       expect(r.productos, 2);
       expect(servidor.movimientos, isEmpty);
-      // El vínculo se intentó antes de que existiera el gasto y se reintenta.
-      final vinculo = (await b.cola.registros()).singleWhere(
-        (x) => x.tipo == TipoColaPresupuesto.vincularLote,
+      final registro = (await b.cola.registros()).singleWhere(
+        (x) => x.tipo == TipoColaPresupuesto.registrarLote,
       );
-      expect(vinculo.estado, EstadoPendiente.pendiente);
-      // Mientras tanto, la lista ya los ve ligados.
+      expect(registro.id, r.movimientoId);
+      expect(registro.estado, EstadoPendiente.pendiente);
+      // Mientras tanto, la lista ya los ve ligados (no se ofrece otro cierre).
       final items = await b.repo.items();
       expect(items.where((i) => i.movimientoId != null), hasLength(2));
+      expect((await b.servicio.vista(lunes)).lote.productos, 0);
       ahora = ahora.add(const Duration(minutes: 2));
       await b.cola.procesar();
-      ahora = ahora.add(const Duration(minutes: 2));
-      await b.cola.procesar();
-      expect(servidor.movimientos, hasLength(1));
-      expect(servidor.lista.every((f) => f['movimiento_id'] != null), isTrue);
+      expect(servidor.movimientos.keys, [r.movimientoId]);
+      expect(servidor.lista.every((f) => f['movimiento_id'] == r.movimientoId), isTrue);
       expect(await b.cola.contarPendientes(), 0);
+      expect(
+        {for (final c in cierres()) c.$2['p_movimiento_id']},
+        {r.movimientoId},
+      );
     });
 
-    test('si el servidor rechaza el vínculo, avisa con el motivo y se puede '
-        'reintentar sin registrar otro gasto', () async {
+    test('si otro equipo cambió un precio entre lo confirmado y lo que hay, no '
+        'se registra nada y se pide revisar (sin llamar al servidor)', () async {
+      final b = await conCompra();
+      final confirmado = (await b.servicio.vista(lunes)).lote;
+      servidor.lista.first['precio_unitario_centavos'] = 3000;
+      servidor.lista.first['total_centavos'] = 6000;
+      await expectLater(
+        () => b.servicio.registrarCompraEnFinanzas(
+          semana: lunes,
+          cuentaPagoId: 'caja',
+          confirmado: confirmado,
+        ),
+        throwsA(
+          isA<dom.ErrorPresupuestoSimple>().having(
+            (e) => e.mensaje,
+            'mensaje',
+            allOf(contains('cambió'), isNot(contains('6000'))),
+          ),
+        ),
+      );
+      expect(cierres(), isEmpty);
+      expect(servidor.movimientos, isEmpty);
+      expect(
+        [
+          for (final x in await b.cola.registros())
+            if (x.tipo == TipoColaPresupuesto.registrarLote) x,
+        ],
+        isEmpty,
+      );
+    });
+
+    test('AL001 en el servidor (el precio cambió justo en medio): queda para '
+        'reintentar con el mismo id y entra cuando el total coincide',
+        () async {
       final b = await conCompra();
       servidor.fallar(
-        'ali_vincular_lote_simple',
-        const ErrorForzado(
-          '22023',
-          'La suma de los productos no es el monto del movimiento: 16938.',
-        ),
+        'ali_registrar_lote_simple',
+        const ErrorForzado('AL001', 'lote_monto_cambio'),
+      );
+      final r = await cerrar(b);
+      expect(r.pendienteDeSubir, isTrue);
+      final registro = (await b.cola.registros()).singleWhere(
+        (x) => x.tipo == TipoColaPresupuesto.registrarLote,
+      );
+      expect(registro.estado, EstadoPendiente.pendiente);
+      expect(registro.ultimoError, motivoLoteMontoCambio);
+      expect(servidor.movimientos, isEmpty);
+      ahora = ahora.add(const Duration(minutes: 1));
+      await b.cola.procesar();
+      expect(servidor.movimientos.keys, [r.movimientoId]);
+      expect({for (final c in cierres()) c.$2['p_movimiento_id']}, {r.movimientoId});
+    });
+
+    test('un rechazo permanente del servidor se avisa AL MOMENTO con su motivo, '
+        'queda en «Por revisar» con lo escrito, y se puede cerrar de nuevo con '
+        'otro id', () async {
+      final b = await conCompra();
+      servidor.fallar(
+        'ali_registrar_lote_simple',
+        const ErrorForzado('AL003', 'lote_no_comprado SECRETO 16938'),
       );
       Object? error;
       try {
-        await b.servicio.registrarCompraEnFinanzas(
-          semana: lunes,
-          cuentaPagoId: 'caja',
-        );
+        await cerrar(b);
       } catch (e) {
         error = e;
       }
-      expect(error, isA<ErrorVinculoPendiente>());
-      final pendiente = error! as ErrorVinculoPendiente;
-      expect(pendiente.mensaje, contains('suma de los productos'));
-      expect(pendiente.mensaje, isNot(contains('16938')));
-      expect(servidor.movimientos, hasLength(1));
-      expect(servidor.lista.every((f) => f['movimiento_id'] == null), isTrue);
-      // Reintentar (el servidor ya no falla): liga, y sigue habiendo UN gasto.
-      await b.servicio.reintentarVinculo(pendiente);
-      expect(servidor.movimientos, hasLength(1));
-      expect(servidor.lista.every((f) => f['movimiento_id'] != null), isTrue);
+      expect(error, isA<dom.ErrorPresupuestoSimple>());
+      final mensaje = (error! as dom.ErrorPresupuestoSimple).mensaje;
+      expect(mensaje, motivoLoteNoComprado);
+      expect(mensaje, isNot(contains('SECRETO')));
+      expect(mensaje, isNot(contains('16938')));
+      expect(servidor.movimientos, isEmpty);
+      final rechazado = (await b.cola.registros()).singleWhere(
+        (x) => x.tipo == TipoColaPresupuesto.registrarLote,
+      );
+      expect(rechazado.estado, EstadoPendiente.rechazado);
+      final carga = jsonDecode(rechazado.carga) as Map;
+      expect(carga['p_ids'], unorderedEquals(['leche', 'pollo']));
+      expect(carga['p_monto_esperado'], 16938);
+      // La lista NO se ve ligada por un cierre rechazado.
+      expect((await b.servicio.vista(lunes)).lote.productos, 2);
+      // Otro intento (ya sin el problema) usa otro id y entra: un solo gasto.
+      final r = await cerrar(b);
+      expect(r.movimientoId, isNot(rechazado.id));
+      expect(servidor.movimientos.keys, [r.movimientoId]);
     });
 
-    test('pedir el vínculo dos veces no lo duplica en la cola', () async {
+    test('con cambios de esos productos sin subir, no cierra: espera a que '
+        'suban (si no, el servidor los vería sin comprar)', () async {
       final b = await conCompra();
-      await b.repo.registrarGastoLote(
-        movimientoId: 'mov-a',
-        centavos: 16938,
-        cuentaPagoId: 'caja',
-        nota: 'Compra',
+      await agregar(b, 'pan', 'Pan', 1000, 2400);
+      servidor.fallar(
+        'ali_marcar_item_simple',
+        const ErrorForzado('PGRST000', 'sin conexión con la base', estado: 503),
       );
+      await b.repo.marcar('pan', compradoEn: ahora);
+      expect(
+        (await b.cola.registros()).any(
+          (x) =>
+              x.tipo == TipoColaPresupuesto.marcarItem &&
+              x.estado == EstadoPendiente.pendiente,
+        ),
+        isTrue,
+      );
+      await expectLater(
+        () => cerrar(b),
+        throwsA(
+          isA<dom.ErrorPresupuestoSimple>().having(
+            (e) => e.mensaje,
+            'mensaje',
+            contains('sin subir'),
+          ),
+        ),
+      );
+      expect(cierres(), isEmpty);
+      // Cuando suben, el cierre pasa con los tres.
+      ahora = ahora.add(const Duration(minutes: 2));
+      await b.cola.procesar();
+      final r = await cerrar(b);
+      expect(r.productos, 3);
+      expect(servidor.movimientos.values.single['monto_centavos'], 16938 + 2400);
+    });
+
+    test('pedir el vínculo de reparación dos veces no lo duplica en la cola',
+        () async {
+      final b = await conCompra();
+      // Un gasto que ya existe (hecho antes o a mano) y que no se ligó.
+      servidor.movimientos['mov-a'] = {
+        'id': 'mov-a',
+        'tipo': 'gasto',
+        'libro_origen_id': 'libro-casa',
+        'monto_centavos': 16938,
+      };
       await b.repo.vincularLote('mov-a', ['leche', 'pollo']);
       await b.repo.vincularLote('mov-a', ['leche', 'pollo']);
       final vinculos = [
@@ -542,20 +681,35 @@ void main() {
         servidor.funcionesLlamadas.where((f) => f == 'ali_vincular_lote_simple'),
         hasLength(1),
       );
+      expect(servidor.lista.every((f) => f['movimiento_id'] == 'mov-a'), isTrue);
     });
 
     test('la cuenta de pago tiene que ser del libro de la casa', () async {
       final b = await conCompra();
       await expectLater(
-        () => b.repo.registrarGastoLote(
-          movimientoId: 'mov-a',
-          centavos: 16938,
-          cuentaPagoId: 'cuenta-ajena',
-          nota: 'Compra',
-        ),
+        () => cerrar(b, cuenta: 'cuenta-ajena'),
         throwsA(isA<dom.ErrorPresupuestoSimple>()),
       );
       expect(servidor.movimientos, isEmpty);
+      expect(cierres(), isEmpty);
+    });
+
+    test('quien no cierra compras (familiar) no llega a la cola', () async {
+      await conCompra();
+      final f = await telefono('luis', 'familiar', papa: true);
+      await expectLater(
+        () => f.servicio.registrarCompraEnFinanzas(
+          semana: lunes,
+          cuentaPagoId: 'caja',
+          confirmado: const dom.LotePorRegistrar(
+            ids: ['leche'],
+            totalCentavos: 5700,
+            sinPrecio: 0,
+          ),
+        ),
+        throwsA(isA<PermisoDenegado>()),
+      );
+      expect(cierres(), isEmpty);
     });
   });
 }

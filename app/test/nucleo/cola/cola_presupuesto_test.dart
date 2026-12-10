@@ -4,10 +4,16 @@
 //
 // - ids del teléfono: reenviar tras una respuesta perdida no duplica;
 // - nombres de parámetros exactos (el simulador da PGRST202 si no coinciden);
-// - el vínculo con el gasto sube DESPUÉS del gasto;
+// - el vínculo con el gasto sube DESPUÉS del gasto (reparación de un gasto que ya
+//   existe) y el cierre normal de la compra es UNA sola función
+//   (`ali_registrar_lote_simple`, 20261172): gasto y vínculo juntos, idempotente
+//   por el id del movimiento, siempre con el total confirmado;
 // - los errores del servidor se traducen a español sin su texto ni cifras;
 // - un rechazo permanente pasa a «Por revisar» sin perder lo escrito;
-// - P0002 (aún no existe el producto) se reintenta ~24 h antes de rendirse.
+// - P0002 (aún no existe el producto) se reintenta ~24 h antes de rendirse;
+// - cierre de la compra: AL001 y AL010 se reintentan con el mismo id (y pasan a
+//   «Por revisar»), FN001 con su política de 24 h, y AL002 a AL009, 42501, 22023
+//   y 55000 son rechazos permanentes con motivo en español.
 import 'dart:convert';
 
 import 'package:drift/drift.dart' show Value;
@@ -241,6 +247,480 @@ void main() {
     ];
     expect(orden.indexOf('fin_movimientos'), lessThan(orden.indexOf('ali_vincular_lote_simple')));
     expect(servidor.lista.single, containsPair('movimiento_id', 'mov1'));
+  });
+
+  // ------------------------------------------- cierre de la compra (20261172)
+
+  /// Un renglón comprado del servidor (como lo deja `ali_marcar_item_simple`).
+  Map<String, Object?> comprado(
+    String id, {
+    int? total = 5700,
+    String? movimiento,
+    bool marcado = true,
+  }) => {
+    'id': id,
+    'hogar_id': hogar,
+    'semana': '2026-12-07',
+    'nombre': 'Producto $id',
+    'cantidad_milesimas': 1000,
+    'precio_unitario_centavos': total,
+    'agregado_por': persona,
+    'agregado_en': ahora.toUtc().toIso8601String(),
+    'comprado': marcado,
+    'comprado_en': marcado ? ahora.toUtc().toIso8601String() : null,
+    'comprado_por': marcado ? persona : null,
+    'movimiento_id': movimiento,
+    'total_centavos': total,
+  };
+
+  Map<String, Object?> cierre({
+    String movimiento = 'mov1',
+    List<String> ids = const ['p1', 'p2'],
+    int? monto = 8100,
+    String cuenta = 'caja',
+    Map<String, Object?> extra = const {},
+  }) => {
+    'p_hogar_id': hogar,
+    'p_movimiento_id': movimiento,
+    'p_cuenta_origen_id': cuenta,
+    'p_ids': ids,
+    'p_nota': 'Compra de la lista (${ids.length} productos)',
+    'p_fecha': '2026-12-10',
+    'p_monto_esperado': ?monto,
+    ...extra,
+  };
+
+  void sembrarLote() => servidor.lista
+    ..add(comprado('p1', total: 5700))
+    ..add(comprado('p2', total: 2400));
+
+  Future<RegistroPendiente> procesarCierre(
+    Map<String, Object?> carga, {
+    String? id,
+  }) async {
+    final registroId = id ?? '${carga['p_movimiento_id']}';
+    await encolar(TipoColaPresupuesto.registrarLote, carga, id: registroId);
+    await cola.procesar();
+    return registro(registroId);
+  }
+
+  group('cerrar la compra: una sola función del servidor', () {
+    test('sube gasto y vínculo en UNA llamada, con los parámetros exactos y '
+        'sin tocar la cola ni la tabla de Finanzas', () async {
+      sembrarLote();
+      final rg = await procesarCierre(cierre());
+      expect(rg.estado, EstadoPendiente.enviado);
+      expect(servidor.funcionesLlamadas, ['ali_registrar_lote_simple']);
+      expect(servidor.llamadas.single.$2.keys.toSet(), {
+        'p_hogar_id',
+        'p_movimiento_id',
+        'p_cuenta_origen_id',
+        'p_ids',
+        'p_nota',
+        'p_fecha',
+        'p_monto_esperado',
+      });
+      expect(servidor.llamadas.single.$2['p_monto_esperado'], 8100);
+      // Ninguna escritura directa en fin_movimientos ni vínculo aparte.
+      expect(
+        [
+          for (final p in servidor.peticiones)
+            if (p.metodo == 'POST') p.tabla,
+        ],
+        ['ali_registrar_lote_simple'],
+      );
+      expect(servidor.movimientos.keys, ['mov1']);
+      expect(servidor.movimientos['mov1'], containsPair('monto_centavos', 8100));
+      expect(servidor.lista.map((f) => f['movimiento_id']), ['mov1', 'mov1']);
+    });
+
+    test('va en el nivel 0: el cierre sube DESPUÉS de marcar los productos '
+        'que se hicieron antes, en la misma ronda', () async {
+      await encolar(TipoColaPresupuesto.agregarItem, agregar('p1'), id: 'p1');
+      await encolar(TipoColaPresupuesto.marcarItem, {
+        'p_id': 'p1',
+        'p_comprado_en': ahora.toUtc().toIso8601String(),
+      }, id: 'm1');
+      await encolar(
+        TipoColaPresupuesto.registrarLote,
+        cierre(ids: ['p1'], monto: 5700),
+        id: 'mov1',
+      );
+      final r = await cola.procesar();
+      expect((r.enviados, r.reintentos, r.rechazados), (3, 0, 0));
+      expect(servidor.funcionesLlamadas, [
+        'ali_agregar_item_simple',
+        'ali_marcar_item_simple',
+        'ali_registrar_lote_simple',
+      ]);
+      expect(servidor.lista.single, containsPair('movimiento_id', 'mov1'));
+    });
+
+    test('el mismo cierre dos veces en la cola es un solo registro y no '
+        'duplica el gasto', () async {
+      sembrarLote();
+      await encolar(TipoColaPresupuesto.registrarLote, cierre(), id: 'mov1');
+      await encolar(TipoColaPresupuesto.registrarLote, cierre(), id: 'mov1');
+      expect(await cola.registros(), hasLength(1));
+      await cola.procesar();
+      expect(servidor.movimientos, hasLength(1));
+    });
+
+    test('respuesta perdida: el reenvío con el mismo id devuelve ya_estaba, '
+        'sin segundo gasto ni segundo vínculo', () async {
+      sembrarLote();
+      servidor.perderRespuestas = 1;
+      await encolar(TipoColaPresupuesto.registrarLote, cierre(), id: 'mov1');
+      var r = await cola.procesar();
+      expect((r.enviados, r.reintentos), (0, 1));
+      expect((await registro('mov1')).estado, EstadoPendiente.pendiente);
+      // El servidor sí lo guardó.
+      expect(servidor.movimientos, hasLength(1));
+      esperar(const Duration(minutes: 1));
+      r = await cola.procesar();
+      expect(r.enviados, 1);
+      expect(servidor.funcionesLlamadas, hasLength(2));
+      expect(servidor.movimientos, hasLength(1));
+      expect((await registro('mov1')).estado, EstadoPendiente.enviado);
+    });
+
+    test('sin p_monto_esperado no se sube: «Por revisar» sin llamar al '
+        'servidor', () async {
+      sembrarLote();
+      final rg = await procesarCierre(cierre(monto: null));
+      expect(rg.estado, EstadoPendiente.rechazado);
+      expect(rg.ultimoError, contains('p_monto_esperado'));
+      expect(servidor.llamadas, isEmpty);
+      expect(servidor.movimientos, isEmpty);
+    });
+
+    test('una carga con un parámetro que el servidor no conoce se rechaza '
+        'sin llamarlo', () async {
+      sembrarLote();
+      final rg = await procesarCierre(
+        cierre(extra: {'p_importe_centavos': 8100}),
+      );
+      expect(rg.estado, EstadoPendiente.rechazado);
+      expect(rg.ultimoError, contains('p_importe_centavos'));
+      expect(servidor.llamadas, isEmpty);
+    });
+
+    test('AL001 (un precio cambió): no deja nada, se reintenta con el MISMO '
+        'id y entra cuando el total vuelve a coincidir', () async {
+      sembrarLote();
+      servidor.lista.first['total_centavos'] = 6000; // otro equipo cambió
+      var rg = await procesarCierre(cierre());
+      expect(rg.estado, EstadoPendiente.pendiente);
+      expect(rg.ultimoError, motivoLoteMontoCambio);
+      expect(servidor.movimientos, isEmpty);
+      expect(servidor.lista.every((f) => f['movimiento_id'] == null), isTrue);
+      servidor.lista.first['total_centavos'] = 5700;
+      esperar(const Duration(minutes: 1));
+      await cola.procesar();
+      rg = await registro('mov1');
+      expect(rg.estado, EstadoPendiente.enviado);
+      expect(servidor.movimientos.keys, ['mov1']);
+      expect(
+        {for (final l in servidor.llamadas) l.$2['p_movimiento_id']},
+        {'mov1'},
+      );
+    });
+
+    test('AL001 que persiste: tras el plazo pasa a «Por revisar» con el motivo '
+        'legible y lo escrito intacto', () async {
+      sembrarLote();
+      servidor.lista.first['total_centavos'] = 6000;
+      await encolar(TipoColaPresupuesto.registrarLote, cierre(), id: 'mov1');
+      var vueltas = 0;
+      while ((await registro('mov1')).estado == EstadoPendiente.pendiente) {
+        await cola.procesar();
+        esperar(const Duration(minutes: 1));
+        if (++vueltas > 200) fail('nunca se rindió');
+      }
+      final rg = await registro('mov1');
+      expect(rg.estado, EstadoPendiente.rechazado);
+      expect(
+        rg.intentos,
+        const PoliticaReintentos().intentosParaAcumular(plazoLoteCambiado),
+      );
+      expect(rg.intentos, lessThan(15));
+      expect(rg.ultimoError, motivoLoteMontoCambio);
+      expect(rg.ultimoError, isNot(contains('Falló')));
+      // Lo escrito sigue ahí para reintentar o descartar.
+      final carga = jsonDecode(rg.carga) as Map;
+      expect(carga['p_ids'], ['p1', 'p2']);
+      expect(carga['p_monto_esperado'], 8100);
+      expect(servidor.movimientos, isEmpty);
+    });
+
+    test('AL010 (el lote cambió en medio): se reintenta con el mismo id y '
+        'después entra', () async {
+      sembrarLote();
+      servidor.fallar(
+        'ali_registrar_lote_simple',
+        const ErrorForzado('AL010', 'lote_cambio_en_curso'),
+      );
+      var rg = await procesarCierre(cierre());
+      expect(rg.estado, EstadoPendiente.pendiente);
+      expect(rg.ultimoError, motivoLoteCambioEnCurso);
+      esperar(const Duration(minutes: 1));
+      await cola.procesar();
+      rg = await registro('mov1');
+      expect(rg.estado, EstadoPendiente.enviado);
+      expect(servidor.movimientos, hasLength(1));
+    });
+
+    test('AL010 que persiste pasa a «Por revisar» con su motivo', () async {
+      sembrarLote();
+      servidor.fallar(
+        'ali_registrar_lote_simple',
+        const ErrorForzado('AL010', 'lote_cambio_en_curso'),
+        veces: 200,
+      );
+      await encolar(TipoColaPresupuesto.registrarLote, cierre(), id: 'mov1');
+      var vueltas = 0;
+      while ((await registro('mov1')).estado == EstadoPendiente.pendiente) {
+        await cola.procesar();
+        esperar(const Duration(minutes: 1));
+        if (++vueltas > 200) fail('nunca se rindió');
+      }
+      final rg = await registro('mov1');
+      expect(rg.estado, EstadoPendiente.rechazado);
+      expect(rg.ultimoError, motivoLoteCambioEnCurso);
+    });
+
+    test('FN001 (límite de la tarjeta): se reintenta con la política de 24 h '
+        'ya existente y luego pasa a «Por revisar»', () async {
+      sembrarLote();
+      servidor.fallar(
+        'ali_registrar_lote_simple',
+        const ErrorForzado('FN001', 'limite_tarjeta_excedido'),
+        veces: 200,
+      );
+      await encolar(TipoColaPresupuesto.registrarLote, cierre(), id: 'mov1');
+      var vueltas = 0;
+      while ((await registro('mov1')).estado == EstadoPendiente.pendiente) {
+        await cola.procesar();
+        esperar();
+        if (++vueltas > 200) fail('nunca se rindió');
+      }
+      final rg = await registro('mov1');
+      expect(rg.estado, EstadoPendiente.rechazado);
+      expect(rg.intentos, 57);
+      expect(rg.ultimoError, motivoLimiteTarjetaExcedido);
+      expect(servidor.movimientos, isEmpty);
+    });
+
+    test('FN001 que se resuelve (un abono subió): el reintento con el mismo id '
+        'entra', () async {
+      sembrarLote();
+      servidor.fallar(
+        'ali_registrar_lote_simple',
+        const ErrorForzado('FN001', 'limite_tarjeta_excedido'),
+      );
+      var rg = await procesarCierre(cierre());
+      expect(rg.estado, EstadoPendiente.pendiente);
+      expect(rg.ultimoError, motivoLimiteTarjetaExcedido);
+      esperar(const Duration(minutes: 1));
+      await cola.procesar();
+      expect((await registro('mov1')).estado, EstadoPendiente.enviado);
+      expect(servidor.movimientos, hasLength(1));
+    });
+
+    test('los rechazos permanentes (AL002 a AL009, 42501, 22023, 55000, '
+        '23503) pasan a «Por revisar» al primer intento, con un motivo en '
+        'español sin el texto del servidor ni cifras', () async {
+      final casos = <(String, String, String)>[
+        ('AL002', 'lote_sin_precio', motivoLoteSinPrecio),
+        ('AL003', 'lote_no_comprado', motivoLoteNoComprado),
+        ('AL004', 'lote_ya_ligado', motivoLoteYaLigado),
+        ('AL005', 'lote_renglon_inexistente', motivoLoteRenglonInexistente),
+        ('AL006', 'lote_movimiento_otro', motivoLoteMovimientoOtro),
+        ('AL007', 'lote_libro_casa_sin_elegir', motivoLoteLibroSinElegir),
+        ('AL008', 'lote_cuenta_invalida', motivoLoteCuentaInvalida),
+        ('AL009', 'lote_categoria_faltante', motivoLoteCategoriaFaltante),
+        ('42501', 'No escribes en el libro de la casa.', motivoLoteSinPermiso),
+        ('22023', 'Indica de 1 a 200 productos distintos.', motivoLoteDatos),
+        (
+          '22023',
+          'La fecha de la compra está fuera de lo permitido (hasta 90 días atrás).',
+          motivoLoteFecha,
+        ),
+        ('55000', 'La cuenta no está activa.', motivoLoteCuentaInvalida),
+        ('23503', 'Key (cuenta_origen_id)=(caja) is not present', motivoLoteCuentaInvalida),
+      ];
+      var n = 0;
+      for (final (codigo, mensaje, motivo) in casos) {
+        final id = 'mov-${n++}';
+        servidor.fallar(
+          'ali_registrar_lote_simple',
+          ErrorForzado(codigo, '$mensaje SECRETO-DEL-SERVIDOR 98765'),
+        );
+        final rg = await procesarCierre(cierre(movimiento: id));
+        expect(rg.estado, EstadoPendiente.rechazado, reason: codigo);
+        expect(rg.intentos, 1, reason: codigo);
+        expect(rg.ultimoError, motivo, reason: codigo);
+        expect(rg.ultimoError, isNot(contains('SECRETO')), reason: codigo);
+        expect(rg.ultimoError, isNot(contains(RegExp(r'\d'))), reason: codigo);
+        expect(rg.ultimoError, isNot(contains(codigo)), reason: codigo);
+        // Lo escrito sigue intacto.
+        expect((jsonDecode(rg.carga) as Map)['p_ids'], ['p1', 'p2']);
+      }
+    });
+
+    test('los motivos del cierre no llevan códigos, cifras ni dinero', () {
+      for (final m in [
+        motivoLoteMontoCambio,
+        motivoLoteCambioEnCurso,
+        motivoLoteSinPrecio,
+        motivoLoteNoComprado,
+        motivoLoteYaLigado,
+        motivoLoteRenglonInexistente,
+        motivoLoteMovimientoOtro,
+        motivoLoteLibroSinElegir,
+        motivoLoteCuentaInvalida,
+        motivoLoteCategoriaFaltante,
+        motivoLoteSinPermiso,
+        motivoLoteFecha,
+        motivoLoteDatos,
+      ]) {
+        expect(m, isNot(contains(RegExp(r'\d|\$|AL0|FN0'))), reason: m);
+        expect(m.trim(), isNotEmpty);
+      }
+    });
+
+    test('rechazos que decide el servidor de verdad: producto regresado, sin '
+        'precio, ya ligado a otro gasto y producto inexistente', () async {
+      servidor.lista
+        ..add(comprado('pendiente', marcado: false, total: null))
+        ..add(comprado('sin-precio', total: null))
+        ..add(comprado('ligado', movimiento: 'otro-mov'))
+        ..add(comprado('libre', total: 1000));
+      final casos = <String, (List<String>, String)>{
+        'a': (['pendiente'], motivoLoteNoComprado),
+        'b': (['sin-precio'], motivoLoteSinPrecio),
+        'c': (['ligado'], motivoLoteYaLigado),
+        'd': (['no-existe'], motivoLoteRenglonInexistente),
+      };
+      for (final MapEntry(key: id, value: (ids, motivo)) in casos.entries) {
+        final rg = await procesarCierre(
+          cierre(movimiento: 'mov-$id', ids: ids, monto: 1000),
+        );
+        expect(rg.estado, EstadoPendiente.rechazado, reason: id);
+        expect(rg.ultimoError, motivo, reason: id);
+      }
+      expect(servidor.movimientos, isEmpty);
+      expect(servidor.lista.last['movimiento_id'], isNull);
+    });
+
+    test('sin libro de la casa (AL007), sin cuenta del libro (AL008) y sin '
+        'categoría (AL009)', () async {
+      sembrarLote();
+      servidor.tablas['fin_categorias'] = [];
+      var rg = await procesarCierre(cierre(movimiento: 'a'));
+      expect(rg.ultimoError, motivoLoteCategoriaFaltante);
+      servidor.sembrarLibroDeLaCasa();
+      rg = await procesarCierre(cierre(movimiento: 'b', cuenta: 'de-otro'));
+      expect(rg.ultimoError, motivoLoteCuentaInvalida);
+      servidor.tablas['ali_ajustes'] = [
+        {'hogar_id': hogar, 'libro_casa_id': null},
+      ];
+      rg = await procesarCierre(cierre(movimiento: 'c'));
+      expect(rg.ultimoError, motivoLoteLibroSinElegir);
+      expect(servidor.movimientos, isEmpty);
+    });
+
+    test('quien no cierra compras (42501): la pareja sin el libro de la casa y '
+        'el familiar', () async {
+      sembrarLote();
+      servidor.sinEscribirEnElLibro.add(persona);
+      var rg = await procesarCierre(cierre(movimiento: 'a'));
+      expect(rg.estado, EstadoPendiente.rechazado);
+      expect(rg.ultimoError, motivoLoteSinPermiso);
+      servidor.cuentas[persona] = 'familiar';
+      rg = await procesarCierre(cierre(movimiento: 'b'));
+      expect(rg.ultimoError, motivoLoteSinPermiso);
+      expect(servidor.movimientos, isEmpty);
+    });
+
+    test('un rechazo permanente se puede reintentar tras corregir la lista y '
+        'sube con el mismo id', () async {
+      sembrarLote();
+      servidor.lista.last['comprado'] = false;
+      var rg = await procesarCierre(cierre());
+      expect(rg.estado, EstadoPendiente.rechazado);
+      expect(rg.ultimoError, motivoLoteNoComprado);
+      servidor.lista.last['comprado'] = true;
+      await cola.reintentar('mov1');
+      await cola.procesar();
+      rg = await registro('mov1');
+      expect(rg.estado, EstadoPendiente.enviado);
+      expect(servidor.movimientos.keys, ['mov1']);
+    });
+
+    test('es personal: nunca con el origen «tablet de la casa» (D14, D28)',
+        () async {
+      expect(
+        () => cola.encolar(
+          tipo: TipoColaPresupuesto.registrarLote,
+          carga: cierre(),
+          id: 'mov1',
+          personaId: persona,
+          origen: OrigenRegistro.tabletCasa,
+        ),
+        throwsArgumentError,
+      );
+      expect(await cola.registros(), isEmpty);
+      // Y un registro viejo con ese origen no sube ni llama al servidor.
+      final enviador = EnviadorSupabase(
+        cliente,
+        tablas: const {},
+        rpcs: rpcsDePresupuesto,
+      );
+      await expectLater(
+        enviador.enviar(
+          PeticionEnvio(
+            id: 'mov1',
+            tipo: TipoColaPresupuesto.registrarLote,
+            carga: cierre(),
+            creadoEn: ahora,
+            intento: 1,
+            personaId: persona,
+            origen: OrigenRegistro.tabletCasa,
+          ),
+        ),
+        throwsA(isA<RechazoEnvio>()),
+      );
+      expect(servidor.llamadas, isEmpty);
+    });
+
+    test('«Por revisar» lo nombra sin dinero ni nombres', () {
+      final d = descripcionPresupuesto(
+        TipoColaPresupuesto.registrarLote,
+        jsonEncode(cierre()),
+      )!;
+      expect(d, 'Presupuesto de comida · Cerrar la compra de la lista');
+      expect(d, isNot(contains('8100')));
+    });
+
+    test('ali_vincular_lote_simple sigue sirviendo para reparar un gasto que '
+        'ya existe', () async {
+      servidor.lista.add(comprado('p1', total: 5700));
+      servidor.movimientos['mov-a-mano'] = {
+        'id': 'mov-a-mano',
+        'tipo': 'gasto',
+        'libro_origen_id': 'libro-casa',
+        'monto_centavos': 5700,
+      };
+      await encolar(TipoColaPresupuesto.vincularLote, {
+        'p_hogar_id': hogar,
+        'p_movimiento_id': 'mov-a-mano',
+        'p_ids': ['p1'],
+      }, id: 'rep1');
+      await cola.procesar();
+      expect((await registro('rep1')).estado, EstadoPendiente.enviado);
+      expect(servidor.lista.single, containsPair('movimiento_id', 'mov-a-mano'));
+    });
   });
 
   group('errores del servidor', () {

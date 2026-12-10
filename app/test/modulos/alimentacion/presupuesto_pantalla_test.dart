@@ -579,19 +579,22 @@ void main() {
       expect(e.repo.movimientos, isEmpty);
     });
 
-    testWidgets('si el vínculo falla ofrece reintentar sin registrar otro gasto',
-        (tester) async {
+    testWidgets('si el servidor rechaza el cierre muestra el motivo, no '
+        'registra nada y se puede volver a intentar', (tester) async {
       final ids = <String, String>{};
       final e = await _conLista(ids: ids);
       await e.servicio().marcarComprado(ids['Leche']!);
       await _montar(tester, const PantallaPresupuesto(), e);
-      e.repo.fallarProximoVinculo = true;
+      e.repo.rechazarProximoCierre =
+          'Un precio de la lista cambió después de que confirmaste el total.';
       await tester.tap(find.byKey(const ValueKey('registrar-en-finanzas')));
       await tester.pumpAndSettle();
       await tester.tap(find.byKey(const ValueKey('confirmar-registro')));
       await tester.pumpAndSettle();
-      expect(find.text('Reintentar el vínculo'), findsOneWidget);
-      expect(e.repo.movimientos, hasLength(1));
+      expect(find.textContaining('Un precio de la lista cambió'), findsOneWidget);
+      expect(find.text('Reintentar el vínculo'), findsNothing);
+      expect(find.text('Registrar el gasto'), findsOneWidget);
+      expect(e.repo.movimientos, isEmpty);
       await tester.tap(find.byKey(const ValueKey('confirmar-registro')));
       await tester.pumpAndSettle();
       expect(e.repo.movimientos, hasLength(1));

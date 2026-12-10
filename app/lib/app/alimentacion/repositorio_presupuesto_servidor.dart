@@ -18,11 +18,14 @@
 ///   regresar, fijar y quitar el monto y ligar el lote. Ninguna tabla se escribe
 ///   directo. Se intenta subir enseguida; sin señal queda guardado y sube solo.
 ///   Un rechazo permanente del servidor pasa a «Por revisar» con lo escrito.
-/// - **Cerrar la compra** (sección 4, opción B): el gasto de la casa va por la
-///   cola de Finanzas (`finanzas.movimiento`, nivel 5) y el vínculo
-///   (`ali_vincular_lote_simple`) por la de Alimentación (nivel 6): el servidor
-///   exige que el movimiento ya exista. Ver el hueco en la sección 14 de la
-///   especificación.
+/// - **Cerrar la compra** (sección 4, opción B): UN solo registro de la cola de
+///   Alimentación ([TipoColaPresupuesto.registrarLote]) cuya carga es el cuerpo
+///   de `ali_registrar_lote_simple` (migración `20261172`): el servidor inserta el
+///   gasto en el libro de la casa y liga el lote en una transacción. El id del
+///   movimiento lo genera el teléfono (idempotente) y se manda SIEMPRE el total
+///   que la persona confirmó. Ya no se escribe en la cola de Finanzas.
+///   `ali_vincular_lote_simple` ([vincularLote]) queda solo como reparación de un
+///   gasto que ya existe.
 /// - **D3 y D6:** ningún precio ni monto sale de aquí hacia la voz, la IA ni los
 ///   registros de depuración; los errores del servidor se traducen y su texto
 ///   nunca se muestra.
@@ -32,16 +35,12 @@ import 'dart:async';
 import 'dart:convert';
 
 import 'package:alimentacion_dominio/alimentacion_dominio.dart' as dom;
-import 'package:finanzas_dominio/finanzas_dominio.dart'
-    show Fecha, Movimiento, TipoMovimiento, ViaCaptura;
 import 'package:uuid/uuid.dart';
 
 import '../../modulos/alimentacion/datos/modelos.dart' show CuentaPago;
 import '../../modulos/alimentacion/datos/presupuesto_simple.dart';
-import '../../modulos/finanzas/datos/filas.dart' show filaMovimiento;
 import '../../modulos/finanzas/datos/fuente_tablas.dart';
 import '../../modulos/finanzas/datos/repositorio.dart' show ErrorFinanzas;
-import '../../modulos/finanzas/datos/repositorio_supabase.dart' show TiposCola;
 import '../../nucleo/base_local/base_local.dart'
     show EstadoPendiente, RegistroPendiente;
 import '../../nucleo/cola/cola_sin_conexion.dart';
@@ -265,7 +264,8 @@ class RepositorioPresupuestoSimpleServidor
             final i = porId[id];
             if (i == null) break;
             porId[id] = i.regresarAPendiente();
-          case TipoColaPresupuesto.vincularLote:
+          case TipoColaPresupuesto.vincularLote ||
+              TipoColaPresupuesto.registrarLote:
             for (final x in (c['p_ids'] as List? ?? const [])) {
               final i = porId['$x'];
               if (i != null && i.comprado) {
@@ -722,26 +722,54 @@ class RepositorioPresupuestoSimpleServidor
     }
   }
 
-  /// El gasto de Alimentación del libro de la casa: sale de la cuenta de pago a
-  /// la cuenta de gasto de la categoría «Alimentación» (la del sistema, nivel 1),
-  /// como el gasto que ya registra `ali_marcar_comprada`. Va por la cola de
-  /// Finanzas (`finanzas.movimiento`), idempotente por [movimientoId]: un
-  /// reintento no registra otro. Nunca se llama solo.
+  /// Los registros sin subir de esta persona que tocan alguno de [ids] (alta,
+  /// cambio, borrado, marcar o regresar). Cerrar la compra antes de que suban
+  /// haría que el servidor no vea el producto comprado (`AL003`, `AL005`).
+  Future<bool> _hayCambiosSinSubir(List<String> ids) async {
+    const tipos = {
+      TipoColaPresupuesto.agregarItem,
+      TipoColaPresupuesto.editarItem,
+      TipoColaPresupuesto.borrarItem,
+      TipoColaPresupuesto.marcarItem,
+      TipoColaPresupuesto.regresarItem,
+    };
+    final propios = ids.toSet();
+    return [
+      for (final r in await _pendientes())
+        if (tipos.contains(r.tipo) && propios.contains('${_carga(r)['p_id']}'))
+          r,
+    ].isNotEmpty;
+  }
+
+  /// `ali_registrar_lote_simple(p_hogar_id, p_movimiento_id, p_cuenta_origen_id,
+  /// p_ids, p_nota, p_fecha, p_monto_esperado)`: cierra la compra en UNA llamada
+  /// del servidor (gasto en el libro de la casa y vínculo, o nada). Va por la cola
+  /// de Alimentación con el id del movimiento como id del registro: pedirlo dos
+  /// veces no lo duplica y un reenvío tras una respuesta perdida devuelve
+  /// `ya_estaba`. SIEMPRE lleva `p_monto_esperado`. Nunca se llama solo.
+  ///
+  /// Si el servidor lo rechaza ahora mismo de forma permanente, el registro queda
+  /// en «Por revisar» (con lo escrito) y aquí se lanza el motivo en español. Un
+  /// precio que cambió (`AL001`), un lote que cambió en medio (`AL010`) o el
+  /// límite de la tarjeta (`FN001`) se reintentan solos con el mismo id; sin
+  /// señal queda guardado y sube cuando vuelva (devuelve `false`).
   @override
-  Future<String> registrarGastoLote({
+  Future<bool> registrarLote({
     required String movimientoId,
-    required int centavos,
     required String cuentaPagoId,
+    required List<String> ids,
+    required int montoEsperadoCentavos,
     required String nota,
+    required DateTime fecha,
   }) async {
     if (await _libroCasaId() == null) {
       throw const dom.ErrorPresupuestoSimple(
         'Todavía no hay un libro de la casa elegido.',
       );
     }
-    if (centavos <= 0) {
+    if (montoEsperadoCentavos <= 0 || ids.isEmpty) {
       throw const dom.ErrorPresupuestoSimple(
-        'El gasto debe ser mayor que cero.',
+        'No hay compras con precio por registrar.',
       );
     }
     final cuentas = await cuentasDePagoCasa();
@@ -750,55 +778,54 @@ class RepositorioPresupuestoSimpleServidor
         'Esa cuenta no está entre las que puedes usar para esta compra.',
       );
     }
-    Map<String, Object?>? categoria;
-    try {
-      for (final k in await fuente.leer('fin_categorias')) {
-        if (k['nivel'] == 1 &&
-            k['es_del_sistema'] == true &&
-            k['nombre'] == 'Alimentación' &&
-            k['cuenta_gasto_id'] != null) {
-          categoria = Map<String, Object?>.of(k);
-        }
+    if (await _hayCambiosSinSubir(ids)) {
+      await _subirAhora();
+      if (await _hayCambiosSinSubir(ids)) {
+        throw const dom.ErrorPresupuestoSimple(
+          'Todavía hay cambios de estos productos sin subir al servidor. '
+          'Cuando suban, cierra la compra.',
+        );
       }
-    } on ErrorFinanzas catch (e) {
-      throw _errorDeLectura(e);
     }
-    if (categoria == null) {
-      throw const dom.ErrorPresupuestoSimple(
-        'No encontramos la cuenta de gasto de Alimentación en Finanzas. '
-        'Revisa las categorías del libro.',
+    final previo = [
+      for (final r in await cola.registros())
+        if (r.id == movimientoId) r,
+    ].firstOrNull;
+    if (previo == null) {
+      await cola.encolar(
+        tipo: TipoColaPresupuesto.registrarLote,
+        carga: {
+          'p_hogar_id': hogarId,
+          'p_movimiento_id': movimientoId,
+          'p_cuenta_origen_id': cuentaPagoId,
+          'p_ids': ids,
+          'p_nota': nota,
+          'p_fecha': _fechaSql(fecha),
+          'p_monto_esperado': montoEsperadoCentavos,
+        },
+        id: movimientoId,
+        personaId: personaId,
       );
     }
-    final ahora = _ahora();
-    final movimiento = Movimiento(
-      id: movimientoId,
-      tipo: TipoMovimiento.gasto,
-      fecha: Fecha.deDateTime(ahora),
-      registradoEn: ahora,
-      cuentaOrigenId: cuentaPagoId,
-      cuentaDestinoId: '${categoria['cuenta_gasto_id']}',
-      monto: centavos,
-      realizadoPor: personaId,
-      registradoPor: personaId,
-      via: ViaCaptura.manual,
-      categoriaId: '${categoria['id']}',
-      nota: nota,
-    );
-    await cola.encolar(
-      tipo: TiposCola.movimiento,
-      carga: filaMovimiento(movimiento, hogarId: hogarId),
-      id: movimientoId,
-      personaId: personaId,
-    );
     await _subirAhora();
-    return movimientoId;
+    for (final r in await cola.registros()) {
+      if (r.id != movimientoId) continue;
+      if (r.estado == EstadoPendiente.rechazado) {
+        throw dom.ErrorPresupuestoSimple(
+          r.ultimoError ?? motivoPresupuestoNoAceptado,
+        );
+      }
+      return r.estado == EstadoPendiente.enviado;
+    }
+    return false;
   }
 
-  /// `ali_vincular_lote_simple(p_hogar_id, p_movimiento_id, p_ids)`: va **después**
-  /// del gasto (nivel 6). El registro de la cola tiene un id propio del
-  /// movimiento: pedirlo dos veces no lo duplica. Si el servidor lo rechaza ahora
-  /// mismo, queda en «Por revisar» y aquí se avisa con el motivo, para que la
-  /// pantalla ofrezca reintentar sin registrar otro gasto.
+  /// `ali_vincular_lote_simple(p_hogar_id, p_movimiento_id, p_ids)`: **solo
+  /// reparación** de un gasto que ya existe en el libro de la casa (el cierre
+  /// normal es [registrarLote]); va **después** del gasto (nivel 6). El registro
+  /// de la cola tiene un id propio del movimiento: pedirlo dos veces no lo
+  /// duplica. Si el servidor lo rechaza ahora mismo, queda en «Por revisar» y
+  /// aquí se avisa con el motivo.
   @override
   Future<void> vincularLote(String movimientoId, List<String> ids) async {
     final registroId = const Uuid().v5(

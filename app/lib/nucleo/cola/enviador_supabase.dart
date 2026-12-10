@@ -124,7 +124,10 @@ class EnviadorSupabase implements EnviadorOrdenado {
   /// su propio nivel de subida y errores traducidos al español: el presupuesto
   /// de comida simple ([rpcsDePresupuesto]). La carga son los parámetros de la
   /// función y **solo** los que su contrato permite; el texto del servidor nunca
-  /// llega a la persona ([traducirErrorDePresupuesto]).
+  /// llega a la persona ([traducirErrorDePresupuesto]). Incluye el cierre de la
+  /// compra en una sola transacción ([TipoColaPresupuesto.registrarLote]), que
+  /// exige `p_monto_esperado` ([ContratoRpc.exigidosPorLaApp]) y cuyos `AL001`,
+  /// `AL010` y `FN001` se reintentan con su propio plazo.
   final Map<String, ContratoRpc> rpcs;
 
   /// Recibe lo que respondió una función de [funciones] (tipo y respuesta).
