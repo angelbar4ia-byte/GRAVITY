@@ -485,9 +485,11 @@ void main() {
       };
       for (final MapEntry(key: tabla, value: fila) in filas.entries) {
         final limpia = sinColumnasDelServidor(tabla, fila);
+        // `alter table … add column a …, add column b …` (varias en una).
         final existentes = {
           ..._columnas(tablas[tabla]!),
           ...?agregadas[tabla],
+          for (final m in RegExp(r'add column (\w+)').allMatches(sql)) m[1]!,
         };
         expect(limpia.keys.where((c) => !existentes.contains(c)), isEmpty,
             reason: 'columna que no existe en $tabla');
