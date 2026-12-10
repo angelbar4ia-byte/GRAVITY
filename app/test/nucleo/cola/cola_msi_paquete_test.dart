@@ -108,11 +108,6 @@ void main() {
   Future<RegistroPendiente> registro(String id) async =>
       (await cola.registros()).singleWhere((r) => r.id == id);
 
-  List<String> postsA(String tabla) => [
-    for (final p in servidor.peticiones)
-      if (p.metodo == 'POST' && p.tabla == tabla) p.id!,
-  ];
-
   /// Las llamadas a la función que crea el MSI.
   List<PeticionRecibida> llamadas() => [
     for (final p in servidor.peticiones)

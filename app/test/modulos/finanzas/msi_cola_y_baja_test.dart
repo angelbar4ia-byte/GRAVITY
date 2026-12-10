@@ -587,8 +587,7 @@ void main() {
     setUp(() async {
       servidor = await PostgrestSimulado.iniciar()
         ..exigirDependenciasDeMsi = true;
-      servidor
-        ..sembrar('fin_deudas', {'id': 'tarjeta-1', 'hogar_id': 'hogar-1'});
+      servidor.sembrar('fin_deudas', {'id': 'tarjeta-1', 'hogar_id': 'hogar-1'});
       cliente = await servidor.cliente('uid-ana');
       base = BaseLocal.enMemoria();
       ahora = DateTime.utc(2026, 12, 9, 12);
