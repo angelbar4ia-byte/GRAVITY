@@ -672,6 +672,19 @@ void main() {
             expect(tester.takeException(), isNull);
             for (final k in e.value.botones) {
               final boton = _clave(k);
+              // Las listas arman solo lo cercano: se baja hasta el botón.
+              if (boton.evaluate().isEmpty) {
+                await tester.scrollUntilVisible(
+                  boton,
+                  300,
+                  scrollable: find
+                      .descendant(
+                        of: find.byType(ContenidoLaptop),
+                        matching: find.byType(Scrollable),
+                      )
+                      .first,
+                );
+              }
               expect(boton, findsWidgets, reason: k);
               await tester.ensureVisible(boton.first);
               await tester.pump();

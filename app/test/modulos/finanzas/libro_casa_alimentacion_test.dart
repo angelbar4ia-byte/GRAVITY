@@ -51,7 +51,7 @@ Future<RepositorioLibroCasaEnMemoria> _montar(
 }) async {
   final repo = repositorioDe(sesion);
   addTearDown(repo.cerrar);
-  final libro =
+  final RepositorioLibroCasaEnMemoria libro =
       repo ??
       RepositorioLibroCasaEnMemoria(
         libroElegido: elegido,
