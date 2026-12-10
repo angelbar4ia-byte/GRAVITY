@@ -3,7 +3,6 @@
 // $1,500.00 = 150000 centavos (especificación, sección 10).
 import 'package:alimentacion_dominio/alimentacion_dominio.dart' as dom;
 import 'package:gravity/modulos/alimentacion/casos_uso/servicio_presupuesto_simple.dart';
-import 'package:gravity/modulos/alimentacion/datos/libro_casa.dart';
 import 'package:gravity/modulos/alimentacion/datos/modelos.dart'
     show CuentaPago;
 import 'package:gravity/modulos/alimentacion/datos/presupuesto_simple.dart';

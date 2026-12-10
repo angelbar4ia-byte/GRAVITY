@@ -78,76 +78,77 @@ void main() {
 
   for (final estilo in estilosIncluidos) {
     for (final brillo in Brightness.values) {
-      testWidgets(
-        '${estilo.id} ${brillo.name} · pantalla de licencias · 360 dp con '
-        'letra 2.0',
-        (tester) async {
-          registrarLicenciasFuentes();
-          fijarVentana(tester, const Size(360, 800));
-          fijarEscalaDeLetra(tester, 2.0);
-          final handle = tester.ensureSemantics();
-          final desbordes = await recolectarDesbordes(() async {
-            await montarConEstilo(
-              tester,
-              const LicensePage(applicationName: 'GRAVITY'),
-              estilo: estilo,
-              brillo: brillo,
-              densidad: Densidad.comoda,
-            );
-            // Las licencias se cargan de los recursos de forma asíncrona.
-            await tester.runAsync(
-              () => Future<void>.delayed(const Duration(milliseconds: 300)),
-            );
-            await tester.pump(const Duration(milliseconds: 300));
-            await tester.pump(const Duration(milliseconds: 300));
-          });
-          expect(desbordes, isEmpty);
-          expect(tester.takeException(), isNull);
-
-          // PDFium y pdfrx_engine se ven en la lista (desplazando si hace
-          // falta) y su texto se abre sin desbordes.
-          for (final paquete in ['PDFium', 'pdfrx_engine']) {
-            final fila = find.text(paquete);
-            await tester.scrollUntilVisible(
-              fila,
-              200,
-              scrollable: find.byType(Scrollable).first,
-            );
-            expect(fila, findsOneWidget, reason: paquete);
-            await tester.ensureVisible(fila);
-            await tester.pump(const Duration(milliseconds: 300));
-            await expectLater(
-              tester,
-              meetsGuideline(androidTapTargetGuideline),
-            );
-            await expectLater(tester, meetsGuideline(textContrastGuideline));
-            final desbordesDetalle = await recolectarDesbordes(() async {
-              await tester.tap(fila);
-              await tester.pump(const Duration(milliseconds: 400));
-              await tester.pump(const Duration(milliseconds: 400));
-              await tester.runAsync(
-                () => Future<void>.delayed(const Duration(milliseconds: 100)),
+      // `null` es la lista de paquetes; los demás abren el texto de ese paquete.
+      for (final paquete in <String?>[null, 'PDFium', 'pdfrx_engine']) {
+        testWidgets(
+          '${estilo.id} ${brillo.name} · pantalla de licencias · '
+          '${paquete ?? 'lista'} · 360 dp con letra 2.0',
+          (tester) async {
+            registrarLicenciasFuentes();
+            fijarVentana(tester, const Size(360, 800));
+            fijarEscalaDeLetra(tester, 2.0);
+            final handle = tester.ensureSemantics();
+            final desbordes = await recolectarDesbordes(() async {
+              await montarConEstilo(
+                tester,
+                const LicensePage(applicationName: 'GRAVITY'),
+                estilo: estilo,
+                brillo: brillo,
+                densidad: Densidad.comoda,
               );
-              await tester.pump(const Duration(milliseconds: 400));
+              // Las licencias se cargan de los recursos de forma asíncrona:
+              // espera a que aparezca la lista.
+              for (var i = 0; i < 100; i++) {
+                if (find.byType(Scrollable).evaluate().isNotEmpty) break;
+                await tester.runAsync(
+                  () => Future<void>.delayed(const Duration(milliseconds: 50)),
+                );
+                await tester.pump(const Duration(milliseconds: 50));
+              }
+              await tester.pump(const Duration(milliseconds: 300));
+              if (paquete != null) {
+                final fila = find.text(paquete);
+                await tester.scrollUntilVisible(
+                  fila,
+                  200,
+                  scrollable: find.byType(Scrollable).first,
+                );
+                expect(fila, findsOneWidget, reason: paquete);
+                await tester.ensureVisible(fila);
+                await tester.pump(const Duration(milliseconds: 300));
+                await expectLater(
+                  tester,
+                  meetsGuideline(androidTapTargetGuideline),
+                );
+                await tester.tap(fila);
+                await tester.pump(const Duration(milliseconds: 400));
+                await tester.runAsync(
+                  () => Future<void>.delayed(const Duration(milliseconds: 100)),
+                );
+                await tester.pump(const Duration(milliseconds: 400));
+                await tester.pump(const Duration(milliseconds: 400));
+              }
             });
-            expect(desbordesDetalle, isEmpty, reason: paquete);
-            expect(tester.takeException(), isNull, reason: paquete);
-            expect(
-              find.textContaining(
-                paquete == 'PDFium' ? 'PDFium Authors' : 'MIT License',
-                findRichText: true,
-              ),
-              findsWidgets,
-              reason: 'texto de $paquete',
-            );
+            expect(desbordes, isEmpty);
+            expect(tester.takeException(), isNull);
+            if (paquete != null) {
+              expect(
+                find.textContaining(
+                  paquete == 'PDFium' ? 'PDFium Authors' : 'MIT License',
+                  findRichText: true,
+                ),
+                findsWidgets,
+                reason: 'texto de $paquete',
+              );
+            } else {
+              expect(find.byType(Scrollable), findsWidgets);
+              expect(find.text('GRAVITY'), findsWidgets);
+            }
             await expectLater(tester, meetsGuideline(textContrastGuideline));
-            await tester.pageBack();
-            await tester.pump(const Duration(milliseconds: 400));
-            await tester.pump(const Duration(milliseconds: 400));
-          }
-          handle.dispose();
-        },
-      );
+            handle.dispose();
+          },
+        );
+      }
     }
   }
 }

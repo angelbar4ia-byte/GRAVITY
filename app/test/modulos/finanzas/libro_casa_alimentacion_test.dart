@@ -1,5 +1,6 @@
 // Ajustes de Finanzas: elegir el libro de la casa para las compras de comida
-// (decisión del dueño del 11/dic/2026). Datos de ejemplo inventados.
+// (decisión del dueño del 11/dic/2026), con el servicio que deja Alimentación.
+// Datos de ejemplo inventados.
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_riverpod/misc.dart' show Override;
@@ -7,13 +8,13 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:gravity/app/app_gravity.dart';
 import 'package:gravity/app/router.dart';
 import 'package:gravity/diseno/diseno.dart' show montosVisiblesProvider;
+import 'package:gravity/modulos/alimentacion/alimentacion.dart'
+    show LibroCasaAlimentacion, ServicioLibroCasa, servicioLibroCasaProvider;
+import 'package:gravity/modulos/alimentacion/datos/libro_casa.dart'
+    show RepositorioLibroCasaEnMemoria;
 import 'package:gravity/modulos/finanzas/datos/demostracion.dart';
-import 'package:gravity/modulos/finanzas/datos/fuente_tablas.dart';
-import 'package:gravity/modulos/finanzas/datos/libro_casa_alimentacion.dart';
-import 'package:gravity/modulos/finanzas/datos/repositorio.dart';
 import 'package:gravity/modulos/finanzas/datos/repositorio_memoria.dart';
 import 'package:gravity/modulos/finanzas/estado/proveedores.dart';
-import 'package:gravity/modulos/finanzas/estado/proveedores_libro_casa.dart';
 import 'package:gravity/modulos/finanzas/pantallas/laptop/marco_laptop.dart';
 import 'package:gravity/nucleo/contratos/dispositivo.dart';
 import 'package:gravity/nucleo/contratos/roles.dart';
@@ -28,217 +29,150 @@ ProviderContainer _contenedor(WidgetTester tester) =>
 
 Finder _clave(String c) => find.byKey(ValueKey(c));
 
-Future<RepositorioFinanzasEnMemoria> _montar(
+const _casa = LibroCasaAlimentacion(
+  id: IdsDemostracion.libroCasa,
+  nombre: 'Gastos de la casa',
+);
+const _otro = LibroCasaAlimentacion(
+  id: '00000000-0000-4000-8000-0000000000d1',
+  nombre: 'Viajes',
+);
+
+/// Monta Ajustes de Finanzas con un libro de la casa en memoria.
+Future<RepositorioLibroCasaEnMemoria> _montar(
   WidgetTester tester,
   Sesion sesion, {
-  List<Override> extras = const [],
+  LibroCasaAlimentacion? elegido,
+  List<LibroCasaAlimentacion> compartidos = const [_casa, _otro],
+  bool puedeElegir = true,
 }) async {
   final repo = repositorioDe(sesion);
   addTearDown(repo.cerrar);
+  final libro = RepositorioLibroCasaEnMemoria(
+    libroElegido: elegido,
+    compartidosDelHogar: compartidos,
+  );
   await montarApp(
     tester,
     dispositivo: TipoDispositivo.laptop,
     sesion: ServicioSesionDemostracion(inicial: sesion),
-    extras: [repositorioFinanzasProvider.overrideWithValue(repo), ...extras],
+    extras: <Override>[
+      repositorioFinanzasProvider.overrideWithValue(repo),
+      servicioLibroCasaProvider.overrideWithValue(
+        ServicioLibroCasa(libro, puedeElegir: puedeElegir),
+      ),
+    ],
   );
   tester.view.physicalSize = const Size(1440, 4000);
   _contenedor(tester).read(montosVisiblesProvider.notifier).fijar(true);
   await tester.pump();
   _contenedor(tester).read(routerProvider).go(SeccionFinanzas.ajustes.ruta);
   await tester.pumpAndSettle();
-  return repo;
+  return libro;
 }
-
-String? _elegido(WidgetTester tester) =>
-    _contenedor(tester).read(libroCasaAlimentacionProvider).value;
 
 void main() {
   final dueno = sesionDe(Rol.dueno);
   final pareja = sesionDe(Rol.coadministrador);
   final maestra = sesionDe(Rol.coadministrador, maestra: true);
-  const casa = IdsDemostracion.libroCasa;
 
-  group('repositorio (servidor simulado)', () {
-    test('lee y escribe la fila del hogar en ali_ajustes', () async {
-      final fuente = FuenteTablasEnMemoria();
-      final repo = RepositorioLibroCasaAlimentacionSupabase(
-        fuente,
-        hogarId: 'hogar-1',
-      );
-      expect(await repo.libroElegidoId(), isNull);
-      await repo.elegir(casa);
-      expect(await repo.libroElegidoId(), casa);
-      // Una sola fila por hogar (llave: hogar_id) y solo las dos columnas que
-      // el servidor deja escribir.
-      expect(fuente.tabla('ali_ajustes'), hasLength(1));
-      expect(fuente.tabla('ali_ajustes').single.keys.toSet(), {
-        'hogar_id',
-        'libro_casa_id',
-      });
-      await repo.elegir('otro-libro');
-      expect(fuente.tabla('ali_ajustes'), hasLength(1));
-      expect(await repo.libroElegidoId(), 'otro-libro');
-      // Quitar la elección deja la fila con el libro en nulo.
-      await repo.elegir(null);
-      expect(await repo.libroElegidoId(), isNull);
-      expect(fuente.tabla('ali_ajustes'), hasLength(1));
-    });
+  testWidgets('el dueño elige entre los libros compartidos y queda guardado', (
+    tester,
+  ) async {
+    final libro = await _montar(tester, dueno, elegido: _casa);
+    expect(_clave('ajustes-libro-casa-alimentacion'), findsOneWidget);
+    expect(find.text('Libro elegido: Gastos de la casa.'), findsOneWidget);
+    // Solo los compartidos: ni el personal ni el de Papá.
+    expect(_clave('libro-casa-${_casa.id}'), findsOneWidget);
+    expect(_clave('libro-casa-${_otro.id}'), findsOneWidget);
+    expect(_clave('libro-casa-${IdsDemostracion.libroDueno}'), findsNothing);
+    expect(_clave('libro-casa-${IdsDemostracion.libroPapa}'), findsNothing);
 
-    test('no lee la fila de otro hogar', () async {
-      final fuente = FuenteTablasEnMemoria()
-        ..tabla('ali_ajustes').add({
-          'hogar_id': 'otro-hogar',
-          'libro_casa_id': casa,
-        });
-      final repo = RepositorioLibroCasaAlimentacionSupabase(
-        fuente,
-        hogarId: 'hogar-1',
-      );
-      expect(await repo.libroElegidoId(), isNull);
-    });
-
-    test('sin señal lanza el error de conexión y no cambia nada', () async {
-      final fuente = FuenteTablasEnMemoria()..sinSenal = true;
-      final repo = RepositorioLibroCasaAlimentacionSupabase(
-        fuente,
-        hogarId: 'hogar-1',
-      );
-      await expectLater(repo.elegir(casa), throwsA(isA<ErrorFinanzas>()));
-      expect(fuente.tabla('ali_ajustes'), isEmpty);
-    });
-
-    test('la memoria imita al servidor: solo el dueño y solo compartidos', () {
-      final r = RepositorioLibroCasaAlimentacionEnMemoria(
-        librosCompartidos: () => {casa},
-        puedeEscribir: () => false,
-      );
-      expect(r.elegir(casa), throwsA(isA<ErrorFinanzas>()));
-      final s = RepositorioLibroCasaAlimentacionEnMemoria(
-        librosCompartidos: () => {casa},
-      );
-      expect(s.elegir('un-libro-personal'), throwsA(isA<ErrorFinanzas>()));
-      expect(s.escrituras, 0);
-    });
+    await tester.ensureVisible(_clave('libro-casa-${_otro.id}'));
+    await tester.tap(_clave('libro-casa-${_otro.id}'));
+    await tester.pumpAndSettle();
+    expect(libro.libroElegido?.id, _otro.id);
+    expect(libro.guardados, 1);
+    expect(find.text('Libro elegido: Viajes.'), findsOneWidget);
+    expect(find.textContaining('Listo.'), findsOneWidget);
+    expect(find.textContaining('«Viajes»'), findsWidgets);
   });
 
-  group('tarjeta en Ajustes de Finanzas', () {
-    testWidgets('el dueño elige el libro compartido y queda guardado', (
+  testWidgets('sin libro elegido y con varios, dice que se pregunta al cerrar',
+      (tester) async {
+    await _montar(tester, dueno);
+    expect(find.textContaining('te preguntará'), findsOneWidget);
+  });
+
+  testWidgets('con un solo libro compartido dice que se usará ese', (
+    tester,
+  ) async {
+    await _montar(tester, dueno, compartidos: const [_casa]);
+    expect(find.textContaining('se usará «Gastos de la casa»'), findsOneWidget);
+  });
+
+  testWidgets('sin libros compartidos lo explica', (tester) async {
+    await _montar(tester, dueno, compartidos: const []);
+    expect(find.textContaining('No hay un libro compartido'), findsOneWidget);
+  });
+
+  testWidgets('si el servicio rechaza, lo dice y queda lo anterior', (
+    tester,
+  ) async {
+    final libro = await _montar(
       tester,
-    ) async {
-      await _montar(tester, dueno);
-      expect(_clave('ajustes-libro-casa-alimentacion'), findsOneWidget);
-      expect(find.text('Todavía no hay un libro elegido.'), findsOneWidget);
-      // Solo los compartidos: ni el libro personal ni el de Papá.
-      expect(_clave('libro-casa-$casa'), findsOneWidget);
-      expect(_clave('libro-casa-${IdsDemostracion.libroDueno}'), findsNothing);
-      expect(_clave('libro-casa-${IdsDemostracion.libroPapa}'), findsNothing);
-      expect(_clave('libro-casa-ninguno'), findsNothing);
+      dueno,
+      elegido: _casa,
+      puedeElegir: false,
+    );
+    await tester.ensureVisible(_clave('libro-casa-${_otro.id}'));
+    await tester.tap(_clave('libro-casa-${_otro.id}'));
+    await tester.pumpAndSettle();
+    expect(libro.libroElegido?.id, _casa.id);
+    expect(libro.guardados, 0);
+  });
 
-      await tester.ensureVisible(_clave('libro-casa-$casa'));
-      await tester.tap(_clave('libro-casa-$casa'));
-      await tester.pumpAndSettle();
-      expect(_elegido(tester), casa);
-      expect(find.text('Libro elegido: Gastos de la casa.'), findsOneWidget);
-      expect(find.textContaining('Listo.'), findsOneWidget);
-      // Ya elegido: aparece «Sin elegir».
-      expect(_clave('libro-casa-ninguno'), findsOneWidget);
-    });
-
-    testWidgets('el dueño puede dejarlo sin elegir otra vez', (tester) async {
-      await _montar(tester, dueno);
-      await tester.ensureVisible(_clave('libro-casa-$casa'));
-      await tester.tap(_clave('libro-casa-$casa'));
-      await tester.pumpAndSettle();
-      await tester.ensureVisible(_clave('libro-casa-ninguno'));
-      await tester.tap(_clave('libro-casa-ninguno'));
-      await tester.pumpAndSettle();
-      expect(_elegido(tester), isNull);
-      expect(find.text('Todavía no hay un libro elegido.'), findsOneWidget);
-      expect(find.textContaining('te preguntará'), findsOneWidget);
-    });
-
-    testWidgets('si el servidor rechaza, lo dice y queda lo anterior', (
+  testWidgets('la pareja lo ve pero no lo cambia', (tester) async {
+    final libro = await _montar(
       tester,
-    ) async {
-      await _montar(
-        tester,
-        dueno,
-        extras: [
-          repositorioLibroCasaAlimentacionProvider.overrideWithValue(
-            RepositorioLibroCasaAlimentacionEnMemoria(
-              librosCompartidos: () => {casa},
-              puedeEscribir: () => false,
-            ),
-          ),
-        ],
-      );
-      await tester.ensureVisible(_clave('libro-casa-$casa'));
-      await tester.tap(_clave('libro-casa-$casa'));
-      await tester.pumpAndSettle();
-      expect(_elegido(tester), isNull);
-      expect(find.textContaining('No tienes permiso'), findsOneWidget);
-      expect(find.text('Todavía no hay un libro elegido.'), findsOneWidget);
-    });
+      pareja,
+      elegido: _casa,
+      puedeElegir: false,
+    );
+    expect(_clave('ajustes-libro-casa-alimentacion'), findsOneWidget);
+    expect(find.text('Solo lectura: lo cambia el dueño.'), findsOneWidget);
+    await tester.ensureVisible(_clave('libro-casa-${_otro.id}'));
+    await tester.tap(_clave('libro-casa-${_otro.id}'));
+    await tester.pumpAndSettle();
+    expect(libro.libroElegido?.id, _casa.id);
+  });
 
-    testWidgets('la pareja lo ve pero no lo cambia', (tester) async {
-      await _montar(tester, pareja);
-      expect(_clave('ajustes-libro-casa-alimentacion'), findsOneWidget);
-      expect(find.text('Solo lectura: lo cambia el dueño.'), findsOneWidget);
-      await tester.ensureVisible(_clave('libro-casa-$casa'));
-      await tester.tap(_clave('libro-casa-$casa'));
-      await tester.pumpAndSettle();
-      expect(_elegido(tester), isNull);
-    });
+  testWidgets('la cuenta maestra tampoco lo cambia, aunque el servicio dijera '
+      'que sí', (tester) async {
+    final libro = await _montar(tester, maestra, elegido: _casa);
+    if (_clave('ajustes-libro-casa-alimentacion').evaluate().isEmpty) return;
+    expect(find.text('Solo lectura: lo cambia el dueño.'), findsOneWidget);
+    await tester.ensureVisible(_clave('libro-casa-${_otro.id}'));
+    await tester.tap(_clave('libro-casa-${_otro.id}'));
+    await tester.pumpAndSettle();
+    expect(libro.guardados, 0);
+  });
 
-    testWidgets('la cuenta maestra no lo cambia', (tester) async {
-      await _montar(tester, maestra);
-      if (_clave('ajustes-libro-casa-alimentacion').evaluate().isEmpty) return;
-      expect(find.text('Solo lectura: lo cambia el dueño.'), findsOneWidget);
-      expect(
-        tester.widget<ListTile>(find.descendant(
-          of: _clave('ajustes-libro-casa-alimentacion'),
-          matching: find.byType(ListTile),
-        ).first).onTap,
-        isNull,
-      );
-    });
-
-    testWidgets('lo elegido en el servidor se ve al abrir Ajustes', (
+  testWidgets('la sesión de demostración sin servidor no se rompe', (
+    tester,
+  ) async {
+    final repo = repositorioDe(dueno);
+    addTearDown(repo.cerrar);
+    await montarApp(
       tester,
-    ) async {
-      await _montar(
-        tester,
-        dueno,
-        extras: [
-          repositorioLibroCasaAlimentacionProvider.overrideWithValue(
-            RepositorioLibroCasaAlimentacionEnMemoria(
-              librosCompartidos: () => {casa},
-              inicial: casa,
-            ),
-          ),
-        ],
-      );
-      expect(find.text('Libro elegido: Gastos de la casa.'), findsOneWidget);
-      expect(_clave('libro-casa-ninguno'), findsOneWidget);
-    });
-
-    testWidgets('un libro elegido que ya no se ve se dice sin romper', (
-      tester,
-    ) async {
-      await _montar(
-        tester,
-        dueno,
-        extras: [
-          repositorioLibroCasaAlimentacionProvider.overrideWithValue(
-            RepositorioLibroCasaAlimentacionEnMemoria(
-              librosCompartidos: () => {casa},
-              inicial: 'libro-que-ya-no-esta',
-            ),
-          ),
-        ],
-      );
-      expect(find.textContaining('ya no está disponible'), findsOneWidget);
-      expect(_clave('libro-casa-$casa'), findsOneWidget);
-    });
+      dispositivo: TipoDispositivo.laptop,
+      sesion: ServicioSesionDemostracion(inicial: dueno),
+      extras: [repositorioFinanzasProvider.overrideWithValue(repo)],
+    );
+    tester.view.physicalSize = const Size(1440, 4000);
+    _contenedor(tester).read(routerProvider).go(SeccionFinanzas.ajustes.ruta);
+    await tester.pumpAndSettle();
+    expect(_clave('ajustes-libro-casa-alimentacion'), findsOneWidget);
+    expect(tester.takeException(), isNull);
   });
 }

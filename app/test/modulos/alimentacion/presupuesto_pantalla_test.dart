@@ -10,7 +10,6 @@ import 'package:gravity/app/sesion_efectiva.dart';
 import 'package:gravity/diseno/diseno.dart';
 import 'package:gravity/modulos/alimentacion/estado/proveedores.dart'
     show alimentacionSinServidorProvider;
-import 'package:gravity/modulos/alimentacion/datos/libro_casa.dart';
 import 'package:gravity/modulos/alimentacion/datos/presupuesto_simple.dart';
 import 'package:gravity/modulos/alimentacion/estado/proveedores_presupuesto.dart';
 import 'package:gravity/modulos/alimentacion/pantallas/menu.dart';
