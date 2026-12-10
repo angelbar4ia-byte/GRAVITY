@@ -1,7 +1,7 @@
 // GENERADO por api/generar_dart.mjs a partir de api/openapi.yaml. No se edita a mano.
 // Permite abrir Swagger UI con doble clic (file://), donde el navegador no deja leer
 // ../openapi.yaml. Servida por http, la página lee openapi.yaml directamente.
-// huella: fnv1a32:778794c0
+// huella: fnv1a32:b1bb8713
 window.ESPECIFICACION_GRAVITY = {
   "openapi": "3.1.0",
   "info": {
@@ -5408,8 +5408,7 @@ window.ESPECIFICACION_GRAVITY = {
                       "bicicleta",
                       "musica",
                       "todo"
-                    ],
-                    "description": "Nulo o ausente da 22023 «alcance no válido» (20261173)."
+                    ]
                   }
                 }
               },
@@ -35865,4 +35864,4 @@ window.ESPECIFICACION_GRAVITY = {
     }
   }
 };
-window.HUELLA_ESPECIFICACION_GRAVITY = 'fnv1a32:778794c0';
+window.HUELLA_ESPECIFICACION_GRAVITY = 'fnv1a32:b1bb8713';

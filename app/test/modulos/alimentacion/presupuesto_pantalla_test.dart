@@ -1217,16 +1217,23 @@ void main() {
               const Offset(0, 3000),
             );
             await tester.pumpAndSettle();
-            
             await tester.tap(find.byKey(const ValueKey('ambito-hogar')));
             await tester.pumpAndSettle();
             // El cierre con varios libros: elegir y ver la cuenta de pago.
             await _ver(tester, 'registrar-en-finanzas');
             await tester.tap(find.byKey(const ValueKey('registrar-en-finanzas')));
             await tester.pumpAndSettle();
+            await tester.ensureVisible(
+              find.byKey(const ValueKey('libro-de-la-casa')),
+            );
+            await tester.pumpAndSettle();
             await tester.tap(find.byKey(const ValueKey('libro-de-la-casa')));
             await tester.pumpAndSettle();
             await tester.tap(find.text('Viaje').last);
+            await tester.pumpAndSettle();
+            await tester.ensureVisible(
+              find.byKey(const ValueKey('confirmar-registro')),
+            );
             await tester.pumpAndSettle();
             await _cerrarHoja(tester);
           });

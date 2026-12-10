@@ -5,7 +5,7 @@ import '../../../nucleo/contratos/roles.dart';
 import 'operacion_api.dart';
 
 /// Huella de api/openapi.yaml con la que se generó este archivo.
-const huellaEspecificacion = 'fnv1a32:778794c0';
+const huellaEspecificacion = 'fnv1a32:b1bb8713';
 
 /// Versión de la especificación (info.version).
 const versionEspecificacion = '0.15.0';

@@ -3757,7 +3757,7 @@ paths:
               type: object
               required: [p_alcance]
               properties:
-                p_alcance: {type: string, enum: [sensibles, diario, entrenamiento, bicicleta, musica, todo], description: 'Nulo o ausente da 22023 «alcance no válido» (20261173).'}
+                p_alcance: {type: string, enum: [sensibles, diario, entrenamiento, bicicleta, musica, todo]}
             example:
               p_alcance: entrenamiento
       responses:

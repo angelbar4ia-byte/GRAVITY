@@ -15,7 +15,6 @@ import 'package:gravity/modulos/alimentacion/alimentacion.dart'
 import 'package:gravity/modulos/alimentacion/datos/libro_casa.dart'
     show RepositorioLibroCasaEnMemoria;
 import 'package:gravity/modulos/finanzas/datos/demostracion.dart';
-import 'package:gravity/modulos/finanzas/datos/repositorio_memoria.dart';
 import 'package:gravity/modulos/finanzas/estado/proveedores.dart';
 import 'package:gravity/modulos/finanzas/pantallas/laptop/marco_laptop.dart';
 import 'package:gravity/nucleo/contratos/dispositivo.dart';
