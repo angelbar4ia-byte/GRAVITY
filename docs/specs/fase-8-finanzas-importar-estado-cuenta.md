@@ -468,3 +468,86 @@ Es la ficha **ficticia**. La del banco real del dueño se escribe igual (misma e
 - La tolerancia vertical (3 pt), la de columna (10 pt) y el salto máximo (40 pt) son valores razonables, **no calibrados con un estado real**.
 - Los topes de la sección 5 están implementados para el texto; los de archivo, tiempo, contraseña y elementos activos son del extractor y no existen todavía.
 - Estado de las pruebas en la fecha de este avance: `dart analyze` sin hallazgos nuevos (quedan 2 anteriores a este trabajo, en `reportes.dart` y `alertas.dart`) y `dart test` en verde (793 pruebas).
+
+## 16. Avance F0/F1: la parte de la app, solo laptop (10/dic/2026)
+
+> Lo construido en `app/lib/modulos/finanzas/importacion_pdf/` (carpeta nueva), su ruta, la dependencia y sus pruebas en `app/test/modulos/finanzas/importacion_pdf/`. **Todas las pruebas usan PDFs inventados generados en la propia prueba** («Banco Ejemplo», terminación 0000); no hay ningún PDF ni cifra real en el repositorio (lo vigila una prueba de arquitectura). El dominio (`paquetes/finanzas_dominio`) **no se tocó**. No hay migraciones.
+
+### 16.1 Librería elegida: `pdfrx_engine 0.9.3` (plan B no necesario)
+
+- **Versión fijada sin `^`:** `pdfrx_engine: 0.9.3` en `app/pubspec.yaml` (publicada el 17/nov/2026, más de dos semanas; requiere Dart `^3.13.0`, el SDK del proyecto es `^3.13.5`). Las versiones 0.9.4 en adelante piden Dart `^3.14` y **no** se usaron.
+- Trae `pdfium_dart 0.4.3` (un *build hook* de Dart que **descarga PDFium compilado de `github.com/bblanchon/pdfium-binaries` al compilar**, para cada destino, y compila una pequeña biblioteca de C con `native_toolchain_c`), más `archive`, `image`, `posix` y `rxdart`. `flutter pub get` resolvió, `flutter analyze` pasó, y el hook corrió en este entorno (Linux x64) de modo que `flutter test` usa PDFium de verdad.
+- **El adaptador es el único archivo que importa la librería:** `extractor_pdfrx.dart` (clase `ExtractorPdfrx`, interfaz `ExtractorDeTextoPdf` en `extractor_texto_pdf.dart`). Pasarse a `syncfusion_flutter_pdf` (plan B) es escribir otro adaptador con la misma interfaz y cambiar una línea en `proveedores_importacion_pdf.dart`; una prueba de arquitectura vigila que ningún otro archivo (de `lib` ni de `test`) importe `pdfrx`.
+- **Qué usa de la librería:** `PdfDocument.openData` con un nombre de origen fijo (`'memoria'`, para que la librería no calcule nada con el contenido ni el nombre), `isEncrypted`, `pages`, `rotation`, `height` y `loadText()` (texto y caja de cada carácter). No renderiza páginas, no abre enlaces, no ejecuta nada.
+- **Contraseña:** el adaptador pasa un proveedor de contraseña que siempre devuelve `null`: un PDF con contraseña se rechaza (`con_contrasena`). EC19 (diálogo de contraseña con 3 intentos) **no se construyó**: el dueño aprobó rechazarlo con un mensaje (pendiente de pedirlo si hace falta).
+
+### 16.2 Prueba de piso (F0) y topes
+
+`extractor_pdfrx_test.dart` (etiqueta `pdfium`) genera PDFs inventados con `generador_pdf.dart` (PDF 1.4 hecho a mano: Helvetica, con y sin compresión Flate, cifrado RC4 con contraseña o con clave vacía, JavaScript, Launch, archivo incrustado, árbol de páginas circular, «bomba» de descompresión, sin texto, páginas giradas, truncado) y verifica contra la librería real:
+
+- que **cada fragmento llega con posición** (`x`, `y` hacia abajo y ancho), con y sin compresión, y que el estado ficticio completo hecho PDF pasa por el lector del dominio y **`puedeGuardar` es verdadero** (también con el orden de las líneas barajado);
+- los topes: archivo de más de 5 MiB, vacío, sin `%PDF-` en los primeros 1024 bytes, truncado, más de 30 páginas (31 rechaza, 30 acepta), árbol circular, bomba de descompresión de 32 MiB, páginas giradas, tiempo de extracción de 20 s y cancelación desde la pantalla;
+- contraseña, cifrado (incluida clave vacía: **se rechaza por omisión**, con la constante `aceptarCifradoConClaveVacia` en `ConfiguracionDelExtractor` para cambiarlo) y elementos activos (`/JavaScript`, `/JS`, `/Launch`, `/EmbeddedFile`, `/XFA`, `/RichMedia`), que se buscan en los bytes **antes** de abrir y no se ejecutan;
+- que la extracción **no deja archivos nuevos** en el directorio temporal.
+
+**Resultado en Linux x64 (este entorno): 16 de 16 en verde**, con PDFium real. La prueba **no se omite en silencio**: solo se salta si se pone `GRAVITY_OMITIR_PDFIUM=1`, e imprime un aviso. **No se pudo correr en Windows** (no hay Windows aquí): hay que correrla en la laptop del dueño: `cd app && flutter test --tags pdfium test/modulos/finanzas/importacion_pdf/extractor_pdfrx_test.dart`.
+
+Cómo se arman los fragmentos (`armado_de_fragmentos.dart`, Dart puro, probado sin PDF): PDFium da **la caja ajustada al dibujo de cada carácter** (una «a» mide menos que una «T»), no la caja de la línea. Por eso los umbrales son múltiplos de una altura de referencia de la página (percentil 85 de la altura de letras y dígitos): hueco mayor que 1.2 alturas = otra columna; mayor que 0.4 = un espacio; cambio de altura mayor que 1.0 = otra línea. La `y` de un fragmento es la mediana del centro vertical de sus letras y dígitos, convertida de «hacia arriba» a «hacia abajo» restando de la altura de la página. El ancho sale de las cajas; si no hay, el dominio lo estima (5 pt por carácter).
+
+| Tope | Valor | Dónde |
+|---|---|---|
+| Archivo | 5 MiB (se mira antes de leer y mientras se lee por pedazos) | `TopesDePdf.bytes` |
+| Cabecera | `%PDF-` en los primeros 1024 bytes | `TopesDePdf.bytesDeCabecera` |
+| Extracción | 20 s (apertura y texto de todas las páginas) | `TopesDePdf.tiempoDeExtraccion` |
+| Páginas y texto | 30 páginas y los topes de caracteres del dominio | `TopesDeTexto` (dominio) |
+| Lectura y cuadre | 5 s de referencia (es síncrono y tarda milisegundos) | `TopesDePdf.tiempoDeLectura` |
+
+### 16.3 Piezas de la app
+
+| Archivo (en `importacion_pdf/`) | Qué hace |
+|---|---|
+| `errores_pdf.dart`, `topes_pdf.dart` | Códigos y mensajes fijos en español del archivo y la librería (nunca texto, importes, nombre ni ruta); topes y revisión de bytes |
+| `armado_de_fragmentos.dart`, `extractor_texto_pdf.dart`, `extractor_pdfrx.dart` | Convierte las cajas de la librería en `DocumentoDeTexto`; interfaz del extractor; **el único adaptador** |
+| `lector_de_pdf.dart` | Del archivo al `AnalisisDeEstadoCuenta`; **nunca lanza** por un PDF raro: devuelve leído, no reconocido, imagen, fallido o cancelado |
+| `claves_id_pdf.dart` | Huella (SHA-256 de `huellaCanonica`) y UUID v5 de `estado-cuenta:<deuda>:<corte>:<huella>` y de los cargos del banco |
+| `servicio_estado_cuenta_pdf.dart` | Tarjetas candidatas (solo donde se puede escribir), avisos de la vista previa (6.3) y **guardar**: `via = 'pdf'`, `limite_disponible_origen = 'pdf'`, reimportar no duplica, una corrección entra como la más reciente, cargos del banco solo con la casilla |
+| `vista_previa_pdf.dart`, `pantalla_importar_estado_cuenta_pdf.dart` | La pantalla: inicial, leyendo (con **Cancelar**), error, «parece una imagen», «no reconozco este formato» y la vista previa |
+| `ruta_importar_estado_cuenta_pdf.dart`, `proveedores_importacion_pdf.dart` | La ruta `/finanzas/importar-estado-cuenta`, el botón de entrada y los proveedores (extractor, selector de archivos, servicio) que las pruebas reemplazan |
+
+**Ruta y botón (solo laptop).** `GoRoute` con `exigeAccion(Accion.escribir)` y `redirect` que, si el dispositivo no es laptop, regresa a `/finanzas` (el mismo patrón de las demás secciones `_soloLaptop`; en la tablet además pasa por su pantalla de entrada). El botón «Importar estado de cuenta (PDF)…» está en Finanzas › Importar (`importar.dart`, un cambio de 4 líneas) y **no se dibuja** si `importacionPdfDisponibleProvider` es falso (solo `TipoDispositivo.laptop`, es decir Windows). La ruta está registrada en `rutasFinanzas()` para todas las plataformas porque ese es el único lugar donde se arman las rutas; en Android **existe en el código pero es inalcanzable** (redirige) y el botón no se dibuja. No se agregó ningún permiso de Android.
+
+**Vista previa.** Encabezado «Estado de cuenta de {emisor}, terminación {0000}, corte {fecha}» y plantilla; campos por bloque con «No viene en este estado» donde falta; **una fila por cuadre con texto** («Cuadra», «No cuadra», «No se pudo comprobar») además del icono y el color, con las dos cifras; advertencias del dominio; selector de tarjeta; avisos (límite disponible distinto, límite de la ficha distinto con «Abrir la ficha», sobregiro, tasa distinta que **pide confirmar**, fecha límite distinta, posible duplicado de cargos); casilla de cargos **sin marcar** y, si se marca, una **confirmación** con las cifras; motivo obligatorio solo en el libro de Papá; barra fija abajo con **Descartar** y **Guardar**. El límite disponible **negativo** se muestra con su signo y sin recortar (las cifras se parten en renglones, no se cortan con puntos). Los montos **abren ocultos**. Si el PDF no cuadra o no se reconoce, **Guardar queda apagado** y «Capturar a mano (en blanco)» abre el diálogo ya existente `DialogoEstadoDeCuenta` **sin pasarle nada de lo leído** (decisión del dueño). «No reconozco este formato» ofrece copiar el reporte de forma (solo tokens y conteos).
+
+### 16.4 Criterios de la sección 14: estado tras esta tanda
+
+| Estado | Criterios |
+|---|---|
+| **Cubiertos con pruebas de la app** | EC1 (ruta y botón por dispositivo; **la ubicación «Deudas › tarjeta › Estados de cuenta» del criterio no se hizo**, ver 16.6), EC2 (en lo que toca a la cuenta maestra y a quien no escribe), EC9 (captura en blanco), EC13 (nada de los datos inventados en pantalla), EC15 (prueba de arquitectura: sin red, sin `dart:io`, sin imprimir; la «red que falla» no se hizo), EC16, EC17 (adaptador, etiqueta `pdfium`), EC18, EC20, EC21 (mensajes fijos sin cifras), EC22, EC23, EC24, EC25, EC27 (avisos con las dos cifras; no edita el límite), EC29, EC30, EC35, EC37 |
+| **Cubiertos solo en parte** | EC14 (el extractor no deja archivos en el temporal y el módulo no escribe: lo vigilan la prueba del adaptador y la de arquitectura; **no se probó** la base local, la cola ni la bitácora), EC26 (la tarjeta se propone por el emisor; **no hay terminación en la ficha**, ver 16.5), EC28 (los cargos entran con `via = importacion`; la prueba de bloqueo por límite es de la parte de Finanzas) |
+| **No construidos** | EC19 (contraseña con diálogo), EC31 (la parte de la app: la evidencia de P8 solo llega como advertencia del dominio), EC32 a EC34 (F2 y F3) |
+
+### 16.5 Lo que falta en el modelo de la app o del servidor (recomendación)
+
+No escribí migraciones ni toqué el modelo de datos de Finanzas (no son mis carpetas). Con lo que hay, **se guarda todo lo que el modelo actual admite** y esto queda fuera:
+
+1. **`EstadoDeCuenta` y `filaEstadoDeCuenta` no tienen `plantilla`, `pago_minimo_con_msi` ni `iva`** (la migración `20261160000000_finanzas_estados_cuenta_columnas.sql` ya trae las columnas). Hoy el corte se guarda sin ellos. *Recomendación:* agregar los tres campos opcionales al modelo, a la fila y al repositorio de Supabase; el servicio ya tiene los valores a mano.
+2. **`Deuda` no tiene `terminacion`** (la columna `fin_deudas.terminacion` existe). Por eso la tarjeta se propone solo por el emisor y, si hay duda, la persona elige; no se ofrece «Recordar la terminación» (EC26). *Recomendación:* agregar `terminacion` a `Deuda` y a su fila; la pantalla ya lista las tarjetas con su libro.
+3. **Las claves de id** (`ClavesIdPdf`) viven en esta carpeta porque `ClavesId` no es mía. *Recomendación:* moverlas a `ClavesId` y que la prueba de SQL de EC25 use las mismas.
+4. **El borrador no se guarda en el teléfono** (a propósito, R3): si la app se cierra antes de **Guardar** no queda nada.
+
+### 16.6 Decisiones que necesito del dueño
+
+| # | Decisión | Recomendación |
+|---|---|---|
+| **D-1** | **PDF cifrado con clave vacía.** Algunos bancos cifran el estado con una clave vacía; PDFium los abre sin pedir contraseña. Hoy se **rechazan** (lo pedido: «cifrado se rechaza») | Dejarlo así hasta ver si el banco del dueño lo hace; abrirlos es cambiar una constante (`aceptarCifradoConClaveVacia`) y ya hay una prueba que lo cubre |
+| **D-2** | **Dónde está la entrada.** Está en Finanzas › Importar, que solo ve quien administra el hogar. Quien escribe en su propio libro pero no administra (por ejemplo la pareja en el suyo) **no ve el botón** aunque la ruta sí la deja entrar. EC1 pide «Deudas › tarjeta › Estados de cuenta» | Agregar el botón en la ficha de la deuda (carpeta de Finanzas, junto a «Estado de cuenta») y dejar el de Importar como segundo acceso |
+| **D-3** | **PDFium dentro de la app de Android.** El hook de `pdfium_dart` baja PDFium para **todos** los destinos, así que el APK crecerá (unos MB por arquitectura) aunque la función no se use en el teléfono | Si el tamaño del APK importa, mover la función a un paquete solo de escritorio o excluirla del destino Android en la tanda de integración; la prueba de CI de Android dirá cuánto pesa |
+| **D-4** | **Ruta registrada en todas las plataformas.** La ruta se arma en `rutasFinanzas()`, que no sabe de plataformas; en Android redirige. Si se prefiere **no registrarla** en Android, hay que pasarle a `rutasFinanzas()` el tipo de dispositivo (cambio del módulo de Finanzas y de la plataforma) | Dejar el redireccionamiento (es lo mismo que hacen Arranque, Importar y Ajustes) |
+
+### 16.7 Qué no se verificó
+
+- **Compilación nativa de Windows y de Android.** En este entorno solo corren `flutter analyze` y `flutter test` en Linux. **No se compiló** `flutter build windows` ni `flutter build apk`. Riesgos concretos: el hook de `pdfium_dart` necesita red hacia GitHub al compilar (en CI y en la laptop) y un compilador de C (en Windows, Visual Studio con «Desarrollo para el escritorio con C++», que Flutter ya exige; en Android, el NDK); Windows necesita el **Modo de desarrollador** activado para los enlaces simbólicos de los plugins; el tamaño del APK (D-3); y el aviso de licencia de PDFium (BSD) en la pantalla de licencias.
+- **El selector de archivos en Windows** (`file_picker`): se asume que `lengthSync()` y `readAsByteStream()` funcionan sobre el archivo elegido; si el plugin copia el PDF a una carpeta temporal, **esa copia no la borra esta función** (EC14 pide que no quede nada). Hay que mirar la carpeta temporal en la laptop después de importar.
+- **Un estado de cuenta real.** Los umbrales de `armado_de_fragmentos.dart` (1.2, 0.4 y 1.0 alturas) están calibrados con la fuente Helvetica de los PDFs inventados y con las cajas que PDFium da; **no se probaron con la fuente ni la maquetación de un banco real**. La plantilla ficticia es la única registrada.
+- **Un PDF que PDFium se tarde en abrir de verdad.** El tope de 20 s protege a la pantalla (el usuario puede cancelar y la lectura se abandona), pero una llamada nativa bloqueada **no se puede detener** desde Dart; la librería corre en su propio aislado y no se creó otro proceso (decisión: sin proceso hijo al inicio).
+- Pruebas ejecutadas: ver el reporte de la tanda.

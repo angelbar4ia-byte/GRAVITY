@@ -16,9 +16,9 @@
 /// de dentro de una frase se conservan como un espacio.
 ///
 /// **`y` de un fragmento** es la **mediana** del centro vertical de sus
-/// caracteres (no la línea base): las cajas de las letras con rabito (g, y, p)
-/// llegan más abajo que las demás y la mediana evita que una palabra con rabito
-/// quede «más abajo» que su vecina. El dominio compara líneas con una
+/// letras y dígitos (no la línea base, y sin contar la puntuación): las cajas
+/// de las letras con rabito (g, y, p) llegan más abajo que las demás y la
+/// mediana evita que una palabra con rabito quede «más abajo» que su vecina. El dominio compara líneas con una
 /// tolerancia de 3 pt.
 ///
 /// **Ancho.** Si la caja del fragmento no tiene ancho, se entrega `null` y el

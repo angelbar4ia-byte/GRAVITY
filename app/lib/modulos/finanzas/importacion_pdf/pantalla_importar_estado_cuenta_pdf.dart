@@ -17,7 +17,6 @@ import 'package:finanzas_dominio/finanzas_dominio.dart'
         VisibilidadLibro,
         puntosBaseEnCien;
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
@@ -185,11 +184,6 @@ class _ImportadorState extends ConsumerState<_Importador> {
     );
   }
 
-  Future<void> _copiarReporte(String texto) async {
-    await Clipboard.setData(ClipboardData(text: texto));
-    if (mounted) avisar(context, 'Reporte de forma copiado.');
-  }
-
   bool _motivoListo(TarjetaCandidata? t) =>
       t == null ||
       !t.esDeLibroRepresentado ||
@@ -321,7 +315,6 @@ class _ImportadorState extends ConsumerState<_Importador> {
               tarjeta: tarjeta,
               alCapturar: _capturarAMano,
               reporte: lectura.reporte?.aTexto(),
-              alCopiar: _copiarReporte,
             ),
           ),
         ]);
@@ -878,14 +871,12 @@ class _AccionesSinLectura extends StatelessWidget {
     required this.tarjeta,
     required this.alCapturar,
     this.reporte,
-    this.alCopiar,
   });
 
   final Widget selector;
   final TarjetaCandidata? tarjeta;
   final Future<void> Function(TarjetaCandidata) alCapturar;
   final String? reporte;
-  final Future<void> Function(String)? alCopiar;
 
   @override
   Widget build(BuildContext context) {
@@ -906,15 +897,22 @@ class _AccionesSinLectura extends StatelessWidget {
           runSpacing: v.espacio,
           children: [
             _BotonCapturarAMano(tarjeta: tarjeta, alCapturar: alCapturar),
-            if (reporte != null && alCopiar != null)
-              OutlinedButton.icon(
-                key: const ValueKey('pdf-copiar-reporte'),
-                onPressed: () => alCopiar!(reporte!),
-                icon: const Icon(Icons.copy_all_outlined),
-                label: const Text('Copiar reporte de forma'),
-              ),
           ],
         ),
+        if (reporte != null) ...[
+          SizedBox(height: v.espacio * 1.5),
+          // Finanzas no usa el portapapeles (D3): el reporte se lee en pantalla.
+          Text(
+            'Reporte de forma (solo tokens y conteos, sin datos tuyos):',
+            style: v.lectura(tamano: 14),
+          ),
+          SizedBox(height: v.espacio / 2),
+          Text(
+            reporte!,
+            key: const ValueKey('pdf-reporte-forma'),
+            style: v.lectura(tamano: 13),
+          ),
+        ],
       ],
     );
   }
