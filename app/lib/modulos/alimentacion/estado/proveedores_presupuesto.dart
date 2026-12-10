@@ -5,6 +5,7 @@ import 'package:alimentacion_dominio/alimentacion_dominio.dart' as dom;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_riverpod/legacy.dart' show StateProvider;
 
+import '../../../app/alimentacion/presupuesto_servidor.dart';
 import '../../../app/sesion_efectiva.dart';
 import '../../../diseno/proveedores.dart' show relojProvider;
 import '../../../nucleo/papa/modo_papa.dart';
@@ -13,12 +14,18 @@ import '../casos_uso/servicio_presupuesto_simple.dart';
 import '../datos/presupuesto_simple.dart';
 import 'proveedores.dart';
 
-/// Donde la plataforma conectará el repositorio de Supabase (tablas
-/// `ali_presupuesto_semanal` y `ali_lista_simple` y funciones `ali_*_simple`).
-/// Mientras sea `null`, una sesión real muestra «todavía no está activo» en
-/// lugar de datos que se pierdan o de ejemplo.
+/// El repositorio del servidor (tablas `ali_presupuesto_semanal` y
+/// `ali_lista_simple`, funciones `ali_*_simple` y cola sin conexión), **solo**
+/// con sesión real y una cuenta que la matriz de permisos deja ver la lista:
+/// dueño, pareja, cuenta maestra y, con el módulo de Papá conectado, el
+/// familiar (D32). La cuenta Casa, la cuidadora y la tablet pública no lo
+/// reciben nunca (D5, D28). Sin él, una sesión real muestra «todavía no está
+/// activo» en lugar de datos que se pierdan o de ejemplo.
 final repositorioPresupuestoServidorProvider =
-    Provider<RepositorioPresupuestoSimple?>((_) => null);
+    Provider<RepositorioPresupuestoSimple?>((ref) {
+      if (!ref.watch(permisosPresupuestoProvider).puedeVerLista) return null;
+      return ref.watch(repositorioPresupuestoDelServidorProvider);
+    });
 
 /// Demostración y pruebas: memoria, vacía. Sesión real: el del servidor si
 /// existe; si no, el honesto sin servidor.

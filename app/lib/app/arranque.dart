@@ -27,6 +27,7 @@ import 'conectividad_diseno.dart';
 import '../nucleo/base_local/base_local.dart';
 import '../nucleo/cola/bandeja_salida.dart';
 import '../nucleo/cola/cola_sin_conexion.dart';
+import '../nucleo/cola/contrato_alimentacion.dart' show rpcsDePresupuesto;
 import '../nucleo/cola/contrato_gimnasio.dart';
 import '../nucleo/cola/contrato_habitos.dart' show tablasInsertarHabitos;
 import '../nucleo/cola/contrato_pareja_bici.dart' show funcionesPareja;
@@ -341,6 +342,7 @@ Future<List<Override>> prepararArranque({
             tablas: tablasDeLaCola,
             upserts: destinosUpsertDeLaApp,
             borrados: borradosDeLaApp,
+            rpcs: rpcsDePresupuesto,
           ),
         ),
       );
@@ -353,6 +355,9 @@ Future<List<Override>> prepararArranque({
         // gana) y se borran por id; nunca molestias, rutas ni contacto.
         upserts: destinosUpsertDeLaApp,
         borrados: borradosDeLaApp,
+        // Presupuesto de comida simple (Fase 8): sube por sus funciones del
+        // servidor, con los errores traducidos; nada de dinero en los mensajes.
+        rpcs: rpcsDePresupuesto,
         // Hábitos (Fase 3): sobres ya cifrados, por la función del servidor.
         funciones: const {
           tipoColaSobres: funcionSubirSobres,

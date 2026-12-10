@@ -302,6 +302,36 @@ class ServicioDeudasAhorro {
     int pagadas = 0,
     String? id,
     bool revisarLimite = true,
+  }) async => (await crearMsiConResultado(
+    libroId: libroId,
+    comercio: comercio,
+    descripcion: descripcion,
+    total: total,
+    meses: meses,
+    fechaCompra: fechaCompra,
+    diaPago: diaPago,
+    tarjetaDeudaId: tarjetaDeudaId,
+    pagadas: pagadas,
+    id: id,
+    revisarLimite: revisarLimite,
+  )).msi;
+
+  /// Lo mismo que [crearMsi], pero dice si la compra **ya está en el servidor**
+  /// o **quedó en la cola** (sin señal, o porque el servidor aún no la deja
+  /// pasar por el límite de la tarjeta: se reintenta hasta ~24 h y luego pasa a
+  /// «Por revisar»). La pantalla lo usa para el aviso «Se guardó en cola».
+  Future<({Msi msi, ResultadoEscritura resultado})> crearMsiConResultado({
+    required String libroId,
+    required String comercio,
+    String? descripcion,
+    required int total,
+    required int meses,
+    required Fecha fechaCompra,
+    required int diaPago,
+    String? tarjetaDeudaId,
+    int pagadas = 0,
+    String? id,
+    bool revisarLimite = true,
   }) async {
     base.exigirAdministrar(libroId);
     if (comercio.trim().isEmpty) {
@@ -398,13 +428,13 @@ class ServicioDeudasAhorro {
       via: revisarLimite ? ViaMsi.manual : ViaMsi.importacion,
       pagadasAlCrear: pagadas,
     );
-    await base.repositorio.crearMsiCompleto(
+    final resultado = await base.repositorio.crearMsiCompleto(
       cuentaPasivo: pasivo,
       deuda: deuda,
       msi: msi,
       apertura: armada.apertura,
     );
-    return msi;
+    return (msi: msi, resultado: resultado);
   }
 
   /// «Dar de baja el MSI» (P-C12, aprobada el 10/dic/2026): la compra a meses

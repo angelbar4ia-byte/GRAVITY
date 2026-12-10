@@ -27,6 +27,7 @@ import '../../casos_uso/servicio_fugas.dart' show DeudaConCalidad;
 import '../fugas/vista_calidad_deuda.dart';
 import '../comunes.dart';
 import 'ayuda_fase2.dart';
+import 'dialogo_baja_msi.dart';
 import 'dialogos_fase2.dart';
 import 'hoja_pago.dart';
 import 'totales_deudas.dart';
@@ -208,6 +209,11 @@ class _TarjetaDeDeuda extends ConsumerWidget {
         ? null
         : ((original - saldo) / original).clamp(0.0, 1.0);
     final puedeRegistrar = c.puedeEscribir && saldo > 0;
+    // «Dar de baja el MSI»: solo para errores de captura, y solo quien
+    // administra el libro (el servidor lo vuelve a revisar).
+    final msiActivo = d.clase == ClaseDeuda.msi && c.puedeAdministrar
+        ? c.datos.msi.where((m) => m.deudaId == d.id && m.activo).firstOrNull
+        : null;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -251,6 +257,7 @@ class _TarjetaDeDeuda extends ConsumerWidget {
             ),
           ),
         if (puedeRegistrar ||
+            msiActivo != null ||
             (!telefono && c.puedeAdministrar) ||
             (!telefono && c.puedeAdministrar && resumen.tarjeta != null))
           Padding(
@@ -287,6 +294,15 @@ class _TarjetaDeDeuda extends ConsumerWidget {
                           ? 'Definir límite'
                           : 'Cambiar límite',
                     ),
+                  ),
+                if (msiActivo != null)
+                  TextButton(
+                    key: ValueKey('baja-msi-${msiActivo.id}'),
+                    style: TextButton.styleFrom(
+                      minimumSize: const Size(48, 48),
+                    ),
+                    onPressed: () => mostrarBajaDeMsi(context, msiActivo.id),
+                    child: const Text('Dar de baja el MSI'),
                   ),
                 if (!telefono &&
                     c.puedeEscribir &&

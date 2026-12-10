@@ -99,6 +99,7 @@ dependencies:
   # `ReproductorDeAudio`; solo `voz/audio/reproductor_audioplayers.dart` lo
   # importa.
   audioplayers: 6.8.1
+  pdfrx_engine: 0.9.3
 
 dev_dependencies:
   flutter_test:

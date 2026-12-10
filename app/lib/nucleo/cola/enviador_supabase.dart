@@ -37,6 +37,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import '../base_local/base_local.dart' show OrigenRegistro;
 import '../sesion/errores_red.dart';
 import 'cola_sin_conexion.dart';
+import 'contrato_alimentacion.dart';
 import 'contrato_gimnasio.dart';
 import 'contrato_habitos.dart' show onConflictDeHabitos;
 import 'contrato_hogar.dart';
@@ -72,6 +73,7 @@ class EnviadorSupabase implements EnviadorOrdenado {
     required this.tablas,
     this.actualizaciones = const {},
     this.funciones = const {},
+    this.rpcs = const {},
     this.alResponderFuncion,
     this.upserts = const {},
     this.borrados = const {},
@@ -87,6 +89,7 @@ class EnviadorSupabase implements EnviadorOrdenado {
     required this.tablas,
     this.actualizaciones = const {},
     this.funciones = const {},
+    this.rpcs = const {},
     this.alResponderFuncion,
     this.upserts = const {},
     this.borrados = const {},
@@ -117,6 +120,13 @@ class EnviadorSupabase implements EnviadorOrdenado {
   /// `hab_subir_sobres`) va a [alResponderFuncion].
   final Map<String, String> funciones;
 
+  /// Tipos que llaman a una **función con parámetros fijos** del servidor, con
+  /// su propio nivel de subida y errores traducidos al español: el presupuesto
+  /// de comida simple ([rpcsDePresupuesto]). La carga son los parámetros de la
+  /// función y **solo** los que su contrato permite; el texto del servidor nunca
+  /// llega a la persona ([traducirErrorDePresupuesto]).
+  final Map<String, ContratoRpc> rpcs;
+
   /// Recibe lo que respondió una función de [funciones] (tipo y respuesta).
   final void Function(String tipo, Object? respuesta)? alResponderFuncion;
 
@@ -146,6 +156,8 @@ class EnviadorSupabase implements EnviadorOrdenado {
 
   @override
   int nivelDeSubida(String tipo) {
+    final rpc = rpcs[tipo];
+    if (rpc != null) return rpc.nivel;
     final destino = upserts[tipo];
     if (destino != null) return niveles[destino.tabla] ?? 0;
     final borra = borrados[tipo];
@@ -166,6 +178,8 @@ class EnviadorSupabase implements EnviadorOrdenado {
   Future<ResultadoEnvio> enviar(PeticionEnvio peticion) async {
     final cliente = _cliente();
     if (cliente.auth.currentSession == null) return ResultadoEnvio.sinSesion;
+    final rpc = rpcs[peticion.tipo];
+    if (rpc != null) return _llamarRpc(cliente, rpc, peticion);
     final funcion = funciones[peticion.tipo];
     if (funcion != null) return _llamarFuncion(cliente, funcion, peticion);
     final cambia = actualizaciones[peticion.tipo];
@@ -278,6 +292,78 @@ class EnviadorSupabase implements EnviadorOrdenado {
     } catch (error) {
       if (esErrorDeRed(error)) rethrow;
       throw const RechazoEnvio('No se pudo subir el lote.');
+    }
+  }
+
+  /// Llama a la función del [contrato] con la carga como parámetros (presupuesto
+  /// de comida simple). Es dinero: nunca sale con el origen «tablet de la casa»
+  /// (D14), la carga solo lleva los parámetros del contrato y **nada de ella ni
+  /// del texto del servidor** se escribe en un mensaje de error (D3, D6).
+  ///
+  /// Todo éxito de la función (incluido `ya_estaba`) es un envío. Los errores
+  /// del servidor se traducen ([traducirErrorDePresupuesto]): `P0002` falta algo
+  /// que quizá aún no sube y se reintenta como dependencia; lo demás permanente
+  /// pasa a «Por revisar» con un motivo redactado.
+  Future<ResultadoEnvio> _llamarRpc(
+    SupabaseClient cliente,
+    ContratoRpc contrato,
+    PeticionEnvio peticion,
+  ) async {
+    if (peticion.origen == OrigenRegistro.tabletCasa) {
+      throw const RechazoEnvio(
+        'El presupuesto de comida pide nombre y PIN: no se sube desde la '
+        'tablet de la casa solo con el nombre (D14).',
+      );
+    }
+    final permitidos = contrato.permitidos;
+    final sobran = [
+      for (final clave in peticion.carga.keys)
+        if (!permitidos.contains(clave)) clave,
+    ];
+    final faltan = [
+      for (final clave in contrato.obligatorios.keys)
+        if (peticion.carga[clave] == null) clave,
+    ];
+    if (sobran.isNotEmpty || faltan.isNotEmpty) {
+      // Solo los nombres de los parámetros, nunca sus valores.
+      throw RechazoEnvio(
+        'Error de la app: este cambio del presupuesto no trae los parámetros '
+        'que el servidor espera (${[...faltan, ...sobran].join(', ')}). Avisa a '
+        'soporte.',
+      );
+    }
+    try {
+      await cliente.rpc(contrato.funcion, params: peticion.carga);
+      return ResultadoEnvio.enviado;
+    } on PostgrestException catch (error) {
+      final traduccion = traducirErrorDePresupuesto(
+        funcion: contrato.funcion,
+        codigo: error.code,
+        mensaje: error.message,
+        clasificarReintento: (codigo) =>
+            clasificarErrorPostgrest(codigo) == ResultadoEnvio.reintentar &&
+            codigo != '23503',
+      );
+      switch (traduccion.destino) {
+        case DestinoDeError.reintentar:
+          return ResultadoEnvio.reintentar;
+        case DestinoDeError.dependencia:
+          throw FaltaDependenciaEnvio(
+            traduccion.motivo!,
+            motivoLegible: true,
+            plazoMaximo: plazoProductoAusente,
+          );
+        case DestinoDeError.rechazo:
+          throw RechazoEnvio(traduccion.motivo!);
+      }
+    } on RechazoEnvio {
+      rethrow;
+    } catch (error) {
+      if (esErrorDeRed(error)) rethrow;
+      throw const RechazoEnvio(
+        'No se pudo subir este cambio del presupuesto de comida. Revísalo o '
+        'descártalo.',
+      );
     }
   }
 

@@ -1,0 +1,201 @@
+// El contrato de la cola del presupuesto de comida simple
+// (lib/nucleo/cola/contrato_alimentacion.dart) coincide con las migraciones
+// 20261168 a 20261170: nombres de función, nombres y tipos de parámetros, cuáles
+// son obligatorios, qué funciones concede el servidor, las tablas y columnas que
+// la app lee y los trozos de mensaje que la app reconoce.
+//
+// Es la prueba que falla si backend renombra una función o un parámetro, o si la
+// app deja de mandar uno obligatorio.
+import 'package:flutter_test/flutter_test.dart';
+import 'package:gravity/nucleo/cola/cola_sin_conexion.dart';
+import 'package:gravity/nucleo/cola/contrato_alimentacion.dart';
+import 'package:gravity/nucleo/cola/contrato_servidor.dart';
+
+import 'firmas_presupuesto.dart';
+
+void main() {
+  final firmas = firmasDelPresupuesto();
+  final sql = sqlDelPresupuesto();
+
+  test('se leyeron las funciones de las migraciones', () {
+    expect(firmas, contains('ali_agregar_item_simple'));
+    expect(firmas['ali_agregar_item_simple']!.parametros, hasLength(7));
+    expect(firmas['ali_vincular_lote_simple']!.tipoDe('p_ids'), 'uuid[]');
+  });
+
+  group('las ocho funciones de escritura', () {
+    for (final MapEntry(key: tipo, value: contrato) in rpcsDePresupuesto.entries) {
+      test('${contrato.funcion}: nombre, parámetros y tipos exactos', () {
+        final firma = firmas[contrato.funcion];
+        expect(firma, isNotNull, reason: 'la función ya no existe');
+        // La app manda todo lo que el servidor exige (los que no tienen valor
+        // por omisión) y nada que el servidor no conozca.
+        expect(
+          contrato.obligatorios.keys.toSet(),
+          firma!.sinDefault,
+          reason: 'obligatorios de ${contrato.funcion}',
+        );
+        expect(
+          firma.nombres.containsAll(contrato.permitidos),
+          isTrue,
+          reason:
+              'la app manda un parámetro que ${contrato.funcion} no tiene: '
+              '${contrato.permitidos.difference(firma.nombres)}',
+        );
+        for (final p in contrato.permitidos) {
+          final tipoApp =
+              contrato.obligatorios[p] ?? contrato.opcionales[p]!;
+          expect(firma.tipoDe(p), tipoApp, reason: '$p de ${contrato.funcion}');
+        }
+        // Y los opcionales que la app no manda tienen valor por omisión.
+        for (final p in firma.parametros) {
+          if (!contrato.permitidos.contains(p.nombre)) {
+            expect(
+              p.tieneDefault,
+              isTrue,
+              reason: '${p.nombre} es obligatorio y la app no lo manda',
+            );
+          }
+        }
+        expect(tipo.startsWith(TipoColaPresupuesto.prefijo), isTrue);
+      });
+    }
+
+    test('cada tipo apunta a una función distinta', () {
+      final funciones = [for (final c in rpcsDePresupuesto.values) c.funcion];
+      expect(funciones.toSet(), hasLength(funciones.length));
+      expect(rpcsDePresupuesto.keys.toSet(), TipoColaPresupuesto.todos);
+    });
+  });
+
+  group('las dos funciones de lectura', () {
+    for (final MapEntry(key: funcion, value: parametros)
+        in parametrosDeLectura.entries) {
+      test('$funcion: parámetros exactos', () {
+        final firma = firmas[funcion]!;
+        expect(firma.nombres.containsAll(parametros.keys), isTrue);
+        for (final MapEntry(key: p, value: tipo) in parametros.entries) {
+          expect(firma.tipoDe(p), tipo, reason: p);
+        }
+        // Lo demás tiene valor por omisión (p_persona_id: la app pide el del
+        // hogar).
+        for (final p in firma.parametros) {
+          if (!parametros.containsKey(p.nombre)) {
+            expect(p.tieneDefault, isTrue, reason: p.nombre);
+          }
+        }
+      });
+    }
+  });
+
+  test('toda función que el servidor concede a authenticated está en el '
+      'contrato (no se olvidó ninguna operación)', () {
+    final concedidas = <String>{};
+    for (final g in RegExp(
+      r'grant execute on function(.*?)to authenticated',
+      dotAll: true,
+    ).allMatches(sql)) {
+      for (final f in RegExp(r'public\.(\w+)\(').allMatches(g[1]!)) {
+        concedidas.add(f[1]!);
+      }
+    }
+    // `ali_puede_simple` la concede la 1.ª migración solo para evaluar la RLS.
+    concedidas.remove('ali_puede_simple');
+    final delContrato = {
+      for (final c in rpcsDePresupuesto.values) c.funcion,
+      ...parametrosDeLectura.keys,
+    };
+    expect(concedidas, delContrato);
+  });
+
+  test('las tablas y columnas que lee la app existen', () {
+    final lista = cuerpoDeLaTabla(TablasPresupuesto.lista);
+    for (final c in const [
+      'id',
+      'nombre',
+      'cantidad_milesimas',
+      'precio_unitario_centavos',
+      'semana',
+      'agregado_por',
+      'agregado_en',
+      'comprado',
+      'comprado_en',
+      'comprado_por',
+      'movimiento_id',
+    ]) {
+      expect(lista, matches(RegExp('(^|\\s)$c\\s')), reason: c);
+    }
+    final montos = cuerpoDeLaTabla(TablasPresupuesto.montos);
+    for (final c in const ['persona_id', 'semana', 'monto_centavos']) {
+      expect(montos, matches(RegExp('(^|\\s)$c\\s')), reason: c);
+    }
+    // Solo se lee: ni INSERT, ni UPDATE, ni DELETE directos para la app.
+    expect(
+      sql,
+      isNot(
+        contains(
+          RegExp(r'grant\s+(insert|update|delete|all)[^;]*ali_(lista_simple|presupuesto_semanal)'),
+        ),
+      ),
+    );
+    expect(
+      sql,
+      contains(
+        RegExp(
+          r'grant select on public\.ali_presupuesto_semanal, public\.ali_lista_simple to authenticated',
+        ),
+      ),
+    );
+  });
+
+  test('los trozos de mensaje que la app reconoce siguen en las migraciones', () {
+    final minusculas = sql.toLowerCase();
+    for (final f in fragmentosDelServidor) {
+      expect(minusculas, contains(f), reason: 'ya no está «$f»');
+    }
+  });
+
+  test('los códigos de error que la app traduce son los que el servidor usa', () {
+    for (final codigo in const ['P0002', '22023', '42501', '23505', '54000']) {
+      expect(sql, contains("errcode = '$codigo'"), reason: codigo);
+    }
+  });
+
+  test('el lote se liga después de que exista el gasto en el libro', () {
+    expect(nivelVincularLote, greaterThan(nivelesDeSubidaFinanzas['fin_movimientos']!));
+    expect(rpcsDePresupuesto[TipoColaPresupuesto.vincularLote]!.nivel, nivelVincularLote);
+    for (final MapEntry(key: tipo, value: c) in rpcsDePresupuesto.entries) {
+      if (tipo != TipoColaPresupuesto.vincularLote) expect(c.nivel, 0, reason: tipo);
+    }
+  });
+
+  test('los tipos son personales: nunca con el origen «tablet de la casa»', () {
+    for (final tipo in TipoColaPresupuesto.todos) {
+      expect(esTipoPersonal(tipo), isTrue, reason: tipo);
+    }
+    expect(
+      prefijosDeTiposPersonales,
+      contains(TipoColaPresupuesto.prefijo),
+    );
+    // Lo demás de Alimentación no se vuelve personal por esto.
+    expect(esTipoPersonal('alimentacion.compras'), isFalse);
+  });
+
+  test('«Por revisar» nombra el registro sin dinero', () {
+    expect(
+      descripcionPresupuesto(
+        TipoColaPresupuesto.agregarItem,
+        '{"p_nombre":"Leche","p_cantidad_milesimas":2000,'
+        '"p_precio_unitario_centavos":2850}',
+      ),
+      'Presupuesto de comida · Agregar un producto: Leche',
+    );
+    final fijar = descripcionPresupuesto(
+      TipoColaPresupuesto.fijarMonto,
+      '{"p_monto_centavos":150000}',
+    )!;
+    expect(fijar, 'Presupuesto de comida · Fijar el monto semanal');
+    expect(fijar, isNot(contains('1500')));
+    expect(descripcionPresupuesto('finanzas.movimiento', '{}'), isNull);
+  });
+}
