@@ -589,6 +589,51 @@ void main() {
       },
     );
 
+    test('el enviador de un MSI completo lanza FaltaDependenciaEnvio con el '
+        'mismo motivo legible cuando fin_msi_crear da FN001', () async {
+      servidor.fallar(
+        'fin_msi_crear',
+        const ErrorForzado('FN001', 'limite_tarjeta_excedido'),
+      );
+      await expectLater(
+        enviadorNormal().enviar(
+          PeticionEnvio(
+            id: 'msi1',
+            tipo: 'finanzas.msi',
+            carga: {
+              'hogar_id': 'h1',
+              'libro_id': 'l1',
+              'deuda_id': 'd-msi1',
+              'cuenta_pasivo_id': 'cp-msi1',
+              claveFilasAntes: [
+                {
+                  'tabla': 'fin_cuentas',
+                  'fila': {'id': 'cp-msi1', 'hogar_id': 'h1'},
+                },
+                {
+                  'tabla': 'fin_deudas',
+                  'fila': {'id': 'd-msi1', 'hogar_id': 'h1'},
+                },
+              ],
+            },
+            creadoEn: ahora,
+            intento: 1,
+          ),
+        ),
+        throwsA(
+          isA<FaltaDependenciaEnvio>()
+              .having((e) => e.motivo, 'motivo', motivoLimiteTarjetaExcedido)
+              .having((e) => e.motivoLegible, 'motivoLegible', isTrue)
+              .having(
+                (e) => e.plazoMaximo,
+                'plazo',
+                plazoLimiteTarjetaExcedido,
+              ),
+        ),
+      );
+      expect(servidor.peticiones.map((p) => p.tabla), ['fin_msi_crear']);
+    });
+
     test(
       'el resto de la clasificación no cambia (400/42P10, 23514…)',
       () async {

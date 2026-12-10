@@ -2035,15 +2035,16 @@ void main() {
       );
     });
 
-    test('la versión de la especificación es la 0.12.0 y lo dice', () {
+    test('la versión de la especificación es la 0.13.0 y lo dice', () {
       expect(
         yaml,
         startsWith(
-          'openapi: 3.1.0\ninfo:\n  title: GRAVITY · APIs del sistema\n  version: 0.12.0\n',
+          'openapi: 3.1.0\ninfo:\n  title: GRAVITY · APIs del sistema\n  version: 0.13.0\n',
         ),
       );
-      expect(versionEspecificacion, '0.12.0');
+      expect(versionEspecificacion, '0.13.0');
       final texto = _plano(yaml);
+      // La historia de la 0.12.0 se conserva y la 0.13.0 la sigue.
       expect(
         texto,
         contains(
@@ -2051,6 +2052,256 @@ void main() {
         ),
       );
       expect(texto, contains('`20261168` y `20261169`'));
+      expect(
+        texto,
+        contains('Fase 8 (Alimentación y Finanzas; versión 0.13.0)'),
+      );
+      expect(texto, contains('`20261170` y `20261171`'));
+    });
+  });
+
+  group('Fase 8: Alimentación · quitar el monto y desligar lo anulado '
+      '(ali_quitar_monto_semanal, 20261170)', () {
+    final quitar = File(
+      '${raiz.path}/supabase/migrations/'
+      '20261170000000_alimentacion_presupuesto_simple_quitar_y_desligar.sql',
+    ).readAsStringSync();
+    const ruta = '/rest/v1/rpc/ali_quitar_monto_semanal';
+    const duenoYPareja = {Rol.dueno, Rol.coadministrador};
+
+    /// Cuerpo de la función: de su `create function` a su `comment on`.
+    final cuerpo = quitar.substring(
+      quitar.indexOf('create function public.ali_quitar_monto_semanal('),
+      quitar.indexOf('comment on function public.ali_quitar_monto_semanal('),
+    );
+
+    test('es la décima función de la lista simple: POST que escribe, solo '
+        'local, de dueño y pareja, concedida solo a authenticated', () {
+      expect(
+        quitar,
+        contains(
+          'create function public.ali_quitar_monto_semanal(p_hogar_id uuid, p_semana date, p_persona_id uuid default null)',
+        ),
+      );
+      expect(cuerpo, contains('language plpgsql security definer'));
+      expect(
+        quitar,
+        contains(
+          'revoke all on function public.ali_quitar_monto_semanal(uuid, date, uuid) from public, anon, authenticated, service_role;',
+        ),
+      );
+      expect(
+        quitar,
+        contains(
+          'grant execute on function public.ali_quitar_monto_semanal(uuid, date, uuid) to authenticated;',
+        ),
+      );
+      // Es la única función nueva concedida a la API: el resto es interno.
+      expect(RegExp('grant execute').allMatches(quitar), hasLength(1));
+      expect(
+        quitar,
+        contains(
+          'revoke execute on function public.ali8s_desligar_anulado(), public.ali8s_lista_guardia() from public, anon, authenticated, service_role;',
+        ),
+      );
+      final ops = operaciones.where((o) => o.ruta == ruta).toList();
+      expect(ops, hasLength(1));
+      final o = ops.single;
+      expect(o.id, 'aliQuitarMontoSemanal');
+      expect(o.metodo, MetodoHttp.post);
+      expect(o.roles, duenoYPareja);
+      expect(o.escribe, isTrue);
+      expect(_rpcDeLectura, isNot(contains(o.id)));
+      expect(o.soloLocal, isTrue);
+      expect(o.fase, 8);
+      expect(o.resumen, isNotEmpty);
+      expect(
+        gruposOperaciones
+            .singleWhere((g) => g.nombre == 'Base de datos')
+            .operaciones
+            .map((x) => x.id),
+        contains('aliQuitarMontoSemanal'),
+      );
+      // Con esta son diez las RPC de monto y lista simple.
+      expect(
+        operaciones.where(
+          (x) =>
+              x.ruta.startsWith('/rest/v1/rpc/ali_') &&
+              (x.ruta.endsWith('_simple') || x.ruta.endsWith('_monto_semanal')),
+        ),
+        hasLength(10),
+      );
+      // Los internos (guardia, función del disparador) no tienen operación.
+      for (final f in ['ali8s_desligar_anulado', 'ali8s_lista_guardia']) {
+        expect(yaml, isNot(contains('/rpc/$f')), reason: f);
+      }
+    });
+
+    test('los parámetros y el resultado documentados son los de la '
+        'migración', () {
+      final bloque = _plano(_bloque(yaml, ruta));
+      for (final p in ['p_hogar_id', 'p_semana', 'p_persona_id']) {
+        expect(bloque, contains('$p:'), reason: p);
+      }
+      // p_persona_id tiene valor por omisión: no es obligatorio.
+      expect(bloque, contains('required: [p_hogar_id, p_semana]'));
+      expect(bloque, isNot(contains('p_monto_centavos')));
+      expect(
+        cuerpo,
+        contains(
+          "jsonb_build_object('quitado', v_n > 0, 'semana', p_semana, 'persona_id', p_persona_id)",
+        ),
+      );
+      expect(bloque, contains('AliQuitarMontoResultado'));
+      final esquema = _plano(yaml);
+      expect(
+        esquema,
+        contains('required: [quitado, semana, persona_id]'),
+      );
+      for (final c in ['quitado', 'semana', 'persona_id']) {
+        expect(esquema, contains('$c: {type:'), reason: c);
+      }
+      // La respuesta no lleva cifras.
+      expect(esquema, isNot(contains('quitado_centavos')));
+    });
+
+    test('los errores documentados son los que la función levanta', () {
+      final levanta = {
+        for (final m in RegExp(r"errcode = '(\w+)'").allMatches(cuerpo))
+          m.group(1)!,
+      };
+      expect(levanta, {'42501', '22023'});
+      final bloque = _plano(_bloque(yaml, ruta));
+      for (final c in levanta) {
+        expect(bloque, contains(c), reason: c);
+      }
+      for (final r in ['200', '400', '401', '403']) {
+        expect(bloque, contains("'$r':"), reason: r);
+      }
+      // No documenta lo que no levanta: ni 23505, ni P0002, ni 54000, ni
+      // respuestas 409 o 500.
+      for (final c in ['23505', 'P0002', '54000']) {
+        expect(
+          bloque.contains(RegExp('(?<![0-9A-Za-z])$c(?![0-9A-Za-z])')),
+          isFalse,
+          reason: 'documenta $c y la función no lo levanta',
+        );
+      }
+      for (final r in ['409', '500']) {
+        expect(bloque, isNot(contains("'$r':")), reason: r);
+      }
+      expect(
+        bloque,
+        contains("'400': \$ref: '#/components/responses/ReglaPresupuestoSimple'"),
+      );
+    });
+
+    test('las reglas documentadas son las de la migración: permiso, monto '
+        'propio, lunes y semana pasada', () {
+      expect(cuerpo, contains("public.ali_puede_simple(p_hogar_id, 'fijar_monto')"));
+      expect(cuerpo, contains('El monto de una persona solo lo quita ella.'));
+      expect(cuerpo, contains('extract(isodow from p_semana) <> 1'));
+      expect(
+        cuerpo,
+        contains("p_semana < date_trunc('week', v_hoy::timestamp)::date"),
+      );
+      expect(
+        cuerpo,
+        contains('delete from public.ali_presupuesto_semanal m'),
+      );
+      expect(quitar, isNot(contains('grant delete')));
+      final bloque = _plano(_bloque(yaml, ruta));
+      expect(bloque, contains('dueño y pareja'));
+      expect(bloque, contains('solo esa persona'));
+      expect(bloque, contains('es anterior a la semana de hoy'));
+      expect(bloque, contains('Solo hoy o el futuro'));
+      expect(bloque, contains('**pasada** no se quita'));
+      expect(bloque, contains('vuelve a heredar el último monto anterior'));
+      expect(bloque, contains('**«sin monto»**'));
+      expect(bloque, contains('Idempotente'));
+      expect(bloque, contains('`quitado: false`'));
+      expect(bloque, contains('Sin bitácora'));
+      expect(quitar, isNot(contains('insert into public.bitacora')));
+      // Las dos lecturas y fijar remiten a la función nueva.
+      for (final r in [
+        '/rest/v1/rpc/ali_fijar_monto_semanal',
+        '/rest/v1/ali_presupuesto_semanal',
+      ]) {
+        expect(
+          _plano(_bloque(yaml, r)),
+          contains('aliQuitarMontoSemanal'),
+          reason: r,
+        );
+      }
+    });
+
+    test('quitar es la RPC del monto de la semana: los ejemplos son '
+        'inventados y el de 200 dice quitado y no quitado', () {
+      final bloque = _plano(_bloque(yaml, ruta));
+      expect(bloque, contains('b0000000-0000-4000-8000-000000000001'));
+      expect(bloque, contains('"quitado": true'));
+      expect(bloque, contains('"quitado": false'));
+      // 2026-12-14 es lunes.
+      expect(DateTime.parse('2026-12-14').weekday, DateTime.monday);
+      expect(bloque, contains("p_semana: '2026-12-14'"));
+    });
+
+    test('el desligado al anular está documentado donde corresponde y no '
+        'es una operación', () {
+      expect(
+        quitar,
+        contains(
+          'create trigger ali8s_z_desligar after insert on public.fin_movimientos',
+        ),
+      );
+      expect(quitar, contains("when (new.tipo = 'anulacion')"));
+      expect(
+        _plano(quitar),
+        contains(
+          'update public.ali_lista_simple i set movimiento_id = null where i.hogar_id = new.hogar_id and i.movimiento_id = new.anula_a',
+        ),
+      );
+      // Solo suelta el movimiento: sigue comprado (la guardia exige que nada
+      // más cambie).
+      expect(
+        _plano(quitar),
+        contains(
+          'and new.comprado and new.comprado_en is not distinct from old.comprado_en and new.comprado_por is not distinct from old.comprado_por',
+        ),
+      );
+      expect(yaml, isNot(contains('/rpc/ali8s_z_desligar')));
+      final lista = _plano(_bloque(yaml, '/rest/v1/ali_lista_simple'));
+      expect(
+        lista,
+        contains('puede quedar nulo con el producto aún comprado'),
+      );
+      expect(lista, contains('`ali8s_z_desligar`'));
+      expect(lista, contains('Solo anular desliga'));
+      final vincular = _plano(
+        _bloque(yaml, '/rest/v1/rpc/ali_vincular_lote_simple'),
+      );
+      expect(vincular, contains('salvo que ese movimiento se anule en Finanzas'));
+      expect(vincular, contains('a otro movimiento vigente'));
+      expect(vincular, contains('al anulado da 22023'));
+      final regresar = _plano(
+        _bloque(yaml, '/rest/v1/rpc/ali_regresar_item_simple'),
+      );
+      expect(regresar, contains('sin `movimiento_id`'));
+      expect(regresar, contains('`20261170`'));
+      expect(regresar, contains('el producto queda sin movimiento'));
+      final esquema = _plano(yaml);
+      expect(
+        esquema,
+        contains('Puede quedar nulo con `comprado` verdadero'),
+      );
+      final tag = esquema.substring(
+        esquema.indexOf('**Alimentación · presupuesto de comida simple'),
+      );
+      expect(tag, contains('`ali_quitar_monto_semanal` (`20261170`)'));
+      expect(
+        tag,
+        contains('no es una operación de la API, es un disparador'),
+      );
     });
   });
   group('Fase 8: Hábitos · Entrenamiento (hab_ent_*, 20261152)', () {

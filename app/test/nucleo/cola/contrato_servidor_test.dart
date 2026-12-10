@@ -14,6 +14,7 @@ import 'dart:io';
 import 'package:finanzas_dominio/finanzas_dominio.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:gravity/modulos/finanzas/datos/filas.dart';
+import 'package:gravity/modulos/finanzas/datos/filas_fase2.dart';
 import 'package:gravity/nucleo/cola/contrato_servidor.dart';
 
 Directory _migraciones() => [
@@ -408,6 +409,92 @@ void main() {
           hogarId: 'h1',
         ),
       );
+    });
+  });
+
+  group('fin_msi_crear (migración 20261171): la cola la llama como el servidor '
+      'la define', () {
+    final firma = RegExp(
+      r'create function public\.fin_msi_crear\(\s*p_cuenta\s+jsonb,\s*p_deuda\s+jsonb,'
+      r'\s*p_msi\s+jsonb,\s*p_apertura\s+jsonb\s+default null\)\s*returns jsonb',
+    );
+
+    test('existe con los parámetros que manda el enviador, a authenticated',
+        () {
+      expect(funcionCrearMsi, 'fin_msi_crear');
+      expect(
+        [
+          parametroMsiCuenta,
+          parametroMsiDeuda,
+          parametroMsiFicha,
+          parametroMsiApertura,
+        ],
+        ['p_cuenta', 'p_deuda', 'p_msi', 'p_apertura'],
+      );
+      expect(firma.hasMatch(sql), isTrue);
+      expect(
+        RegExp(
+          r'grant execute on function public\.fin_msi_crear\(jsonb, jsonb, jsonb, jsonb\)\s+to authenticated',
+        ).hasMatch(sql),
+        isTrue,
+      );
+      // No es SECURITY DEFINER: valen los permisos de quien llama.
+      final cuerpo = sql.substring(sql.indexOf('create function public.fin_msi_crear'));
+      expect(
+        cuerpo.substring(0, cuerpo.indexOf('\$\$')).contains('security definer'),
+        isFalse,
+      );
+    });
+
+    test('las filas de la cola caben en lo que la función acepta: solo '
+        'columnas que existen y que la app puede insertar', () {
+      final msi = Msi(
+        id: 'm1',
+        libroId: 'l1',
+        deudaId: 'd1',
+        tarjetaDeudaId: 't1',
+        cuentaPasivoId: 'c1',
+        fechaCompra: Fecha(2026, 10, 1),
+        montoTotal: 600000,
+        mensualidades: 12,
+      );
+      final filas = {
+        'fin_msi': filaMsi(msi, hogarId: 'h1'),
+        'fin_cuentas': filaCuenta(
+          const Cuenta(
+            id: 'c1',
+            nombre: 'MSI de ejemplo',
+            tipo: TipoCuenta.prestamo,
+            libroId: 'l1',
+          ),
+          hogarId: 'h1',
+        ),
+        'fin_movimientos': filaMovimiento(
+          Movimiento(
+            id: 'ap1',
+            tipo: TipoMovimiento.apertura,
+            fecha: Fecha(2026, 10, 1),
+            registradoEn: DateTime.utc(2026, 10, 1, 14),
+            cuentaOrigenId: 'c1',
+            cuentaDestinoId: 'c2',
+            monto: 600000,
+            realizadoPor: 'p1',
+          ),
+          hogarId: 'h1',
+        ),
+      };
+      for (final MapEntry(key: tabla, value: fila) in filas.entries) {
+        final limpia = sinColumnasDelServidor(tabla, fila);
+        final existentes = {
+          ..._columnas(tablas[tabla]!),
+          ...?agregadas[tabla],
+        };
+        expect(limpia.keys.where((c) => !existentes.contains(c)), isEmpty,
+            reason: 'columna que no existe en $tabla');
+        expect(limpia.keys.where((c) => !conInsert[tabla]!.contains(c)),
+            isEmpty,
+            reason: 'columna sin INSERT en $tabla');
+      }
     });
   });
 
