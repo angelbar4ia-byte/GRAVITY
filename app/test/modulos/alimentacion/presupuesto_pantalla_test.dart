@@ -1143,17 +1143,18 @@ void main() {
       expect(e.repo.libros.guardados, 0);
     });
 
-    testWidgets('letra 2.0 a 360 dp en los cuatro estilos, de día y de noche: '
-        'persona, umbral y cierre con varios libros sin desbordes',
-        (tester) async {
-      final estilos = {
-        'Futurista': estiloFuturista,
-        'Glass': estiloGlass,
-        'Bento': estiloBento,
-        'Sport': estiloSport,
-      };
-      for (final entrada in estilos.entries) {
-        for (final brillo in Brightness.values) {
+    final estilos = {
+      'Futurista': estiloFuturista,
+      'Glass': estiloGlass,
+      'Bento': estiloBento,
+      'Sport': estiloSport,
+    };
+    for (final entrada in estilos.entries) {
+      for (final brillo in Brightness.values) {
+        testWidgets('360 dp con letra 2.0, ${entrada.key} de '
+            '${brillo == Brightness.dark ? 'noche' : 'día'}: monto por '
+            'persona, umbral y cierre con varios libros sin desbordes',
+            (tester) async {
           final e = EntornoPresupuesto(
             hoy: momentoNoche,
             libro: null,
@@ -1240,10 +1241,10 @@ void main() {
           expect(
             desbordes,
             isEmpty,
-            reason: '${entrada.key} $brillo: ${desbordes.join('\n')}',
+            reason: desbordes.join('\n'),
           );
-        }
+        });
       }
-    });
+    }
   });
 }
