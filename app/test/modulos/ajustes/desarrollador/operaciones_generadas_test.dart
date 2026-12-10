@@ -1429,6 +1429,180 @@ void main() {
       });
     });
 
+    group('Fase 8: crear una compra a meses en una transacción (20261171)', () {
+      final crear = File(
+        '${raiz.path}/supabase/migrations/'
+        '20261171000000_finanzas_msi_crear_atomico.sql',
+      ).readAsStringSync();
+      final limite = File(
+        '${raiz.path}/supabase/migrations/'
+        '20261163000000_finanzas_msi_limite_tarjeta.sql',
+      ).readAsStringSync();
+      const ruta = '/rest/v1/rpc/fin_msi_crear';
+      final cuerpo = crear.substring(
+        crear.indexOf('create function public.fin_msi_crear('),
+        crear.indexOf('comment on function public.fin_msi_crear('),
+      );
+
+      test('fin_msi_crear es una operación POST que escribe, de Finanzas, '
+          'solo local y de quien administra el libro', () {
+        expect(
+          _plano(crear),
+          contains(
+            'create function public.fin_msi_crear( p_cuenta jsonb, p_deuda jsonb, p_msi jsonb, p_apertura jsonb default null) returns jsonb language plpgsql set search_path',
+          ),
+        );
+        // SECURITY INVOKER: no hay privilegios nuevos.
+        expect(crear.toLowerCase(), contains('security invoker'));
+        expect(crear.toLowerCase(), isNot(contains('security definer')));
+        expect(
+          crear,
+          contains(
+            'revoke all on function public.fin_msi_crear(jsonb, jsonb, jsonb, jsonb) from public, anon, authenticated, service_role;',
+          ),
+        );
+        expect(
+          crear,
+          contains(
+            'grant execute on function public.fin_msi_crear(jsonb, jsonb, jsonb, jsonb) to authenticated;',
+          ),
+        );
+        expect(RegExp('grant execute').allMatches(crear), hasLength(1));
+        final ops = operaciones.where((o) => o.ruta == ruta).toList();
+        expect(ops, hasLength(1));
+        final o = ops.single;
+        expect(o.id, 'finMsiCrear');
+        expect(o.metodo, MetodoHttp.post);
+        expect(o.roles, {Rol.dueno, Rol.coadministrador});
+        expect(o.escribe, isTrue);
+        expect(_rpcDeLectura, isNot(contains(o.id)));
+        expect(o.soloLocal, isTrue);
+        expect(o.fase, 8);
+        expect(
+          finanzas.map((x) => x.ruta),
+          contains(ruta),
+          reason: 'debe estar en Base de datos · Finanzas',
+        );
+      });
+
+      test('los parámetros documentados son los de la firma y el resultado '
+          'es el de la función', () {
+        final params = RegExp(r'\((.*?)\)\s*returns', dotAll: true)
+            .firstMatch(cuerpo.substring(cuerpo.indexOf('(')))!
+            .group(1)!
+            .split(',')
+            .map((p) => p.trim().split(RegExp(r'\s+')).first)
+            .toList();
+        expect(params, ['p_cuenta', 'p_deuda', 'p_msi', 'p_apertura']);
+        final bloque = _plano(_bloque(yaml, ruta));
+        for (final p in params) {
+          expect(bloque, contains('$p:'), reason: p);
+        }
+        // p_apertura tiene valor por omisión: las otras tres son obligatorias.
+        expect(bloque, contains('required: [p_cuenta, p_deuda, p_msi]'));
+        expect(
+          _plano(cuerpo),
+          contains(
+            "jsonb_build_object('ya_estaba', v_ya, 'msi_id', v_msi, 'cuenta_id', v_cuenta, 'deuda_id', v_deuda, 'apertura_id', v_apertura)",
+          ),
+        );
+        expect(_plano(yaml), contains('FinMsiCrearResultado: type: object'));
+        expect(
+          _plano(yaml),
+          contains(
+            'required: [ya_estaba, msi_id, cuenta_id, deuda_id, apertura_id]',
+          ),
+        );
+        expect(bloque, contains('FinMsiCrearResultado'));
+        // Orden de las piezas y columnas nuevas de la ficha.
+        expect(
+          _plano(cuerpo),
+          contains(
+            "array['fin_cuentas', 'fin_deudas', 'fin_msi', 'fin_movimientos']",
+          ),
+        );
+        expect(
+          _plano(limite),
+          contains("check (via in ('manual', 'importacion'))"),
+        );
+        expect(_plano(limite), contains('pagadas_al_crear smallint'));
+        expect(bloque, contains('enum: [manual, importacion]'));
+        expect(bloque, contains('pagadas_al_crear:'));
+        expect(bloque, contains('b0000000-0000-4000-8000-000000000001'));
+        expect(crear, isNot(contains('insert into public.bitacora')));
+        expect(bloque, contains('Sin entrada de bitácora propia'));
+      });
+
+      test('los errores documentados son los de la migración y FN001 viene '
+          'del límite de la tarjeta', () {
+        final levanta = {
+          for (final m in RegExp(r"errcode = '(\w+)'").allMatches(cuerpo))
+            m.group(1)!,
+        };
+        expect(levanta, {'42501', '22023', '23505'});
+        // 23514 y FN001 son de los disparadores y restricciones de cada pieza.
+        expect(crear, contains('23514'));
+        expect(crear, contains('FN001'));
+        expect(limite, contains("errcode = 'FN001'"));
+        expect(limite, contains('limite_tarjeta_excedido'));
+        final bloque = _plano(_bloque(yaml, ruta));
+        for (final c in ['42501', '22023', '23505', '23514', 'FN001']) {
+          expect(bloque, contains(c), reason: c);
+        }
+        for (final r in ['200', '400', '401', '403', '409']) {
+          expect(bloque, contains("'$r':"), reason: r);
+        }
+        expect(bloque, isNot(contains("'500':")));
+        expect(
+          bloque,
+          contains("'400': \$ref: '#/components/responses/ReglaMsiCrear'"),
+        );
+        expect(RegExp(r'\n    ReglaMsiCrear:').allMatches(yaml), hasLength(1));
+        final resp = _plano(
+          yaml.substring(yaml.indexOf('\n    ReglaMsiCrear:')),
+        );
+        expect(resp, contains('code: FN001'));
+        expect(resp, contains('message: limite_tarjeta_excedido'));
+        expect(resp, contains('no verificado contra un Supabase real'));
+      });
+
+      test('la atomicidad, los permisos y la idempotencia están documentados '
+          'como en la migración', () {
+        final bloque = _plano(_bloque(yaml, ruta));
+        expect(bloque, contains('una transacción'));
+        expect(bloque, contains('se deshace todo'));
+        expect(bloque, contains('`SECURITY INVOKER`'));
+        expect(bloque, contains('has_column_privilege'));
+        expect(bloque, contains('**Idempotente por id**'));
+        expect(bloque, contains('`ya_estaba: true`'));
+        expect(bloque, contains('Coherencia mínima'));
+        // La migración hace lo que dice.
+        expect(cuerpo, contains('has_column_privilege'));
+        expect(cuerpo, contains("'ya_estaba', true"));
+        expect(
+          cuerpo,
+          contains('Ya existe una compra a meses con ese id y otro contenido.'),
+        );
+        expect(cuerpo, contains('Las piezas de un MSI son del mismo hogar.'));
+        expect(cuerpo, contains('Las piezas de un MSI son del mismo libro.'));
+        expect(
+          cuerpo,
+          contains(
+            'La apertura del MSI es un movimiento de apertura de su cuenta.',
+          ),
+        );
+        final tag = _plano(yaml);
+        expect(
+          tag,
+          contains('`fin_msi_crear(p_cuenta, p_deuda, p_msi, p_apertura)`'),
+        );
+        expect(
+          tag,
+          contains('Fase 8, crear una compra a meses en una sola transacción'),
+        );
+      });
+    });
+
     group('Fase 3: Hábitos (habitos y habitos_sensibles)', () {
       String leer(String n) =>
           File('${raiz.path}/supabase/migrations/$n').readAsStringSync();
@@ -2154,10 +2328,7 @@ void main() {
       );
       expect(bloque, contains('AliQuitarMontoResultado'));
       final esquema = _plano(yaml);
-      expect(
-        esquema,
-        contains('required: [quitado, semana, persona_id]'),
-      );
+      expect(esquema, contains('required: [quitado, semana, persona_id]'));
       for (final c in ['quitado', 'semana', 'persona_id']) {
         expect(esquema, contains('$c: {type:'), reason: c);
       }
@@ -2192,27 +2363,29 @@ void main() {
       }
       expect(
         bloque,
-        contains("'400': \$ref: '#/components/responses/ReglaPresupuestoSimple'"),
+        contains(
+          "'400': \$ref: '#/components/responses/ReglaPresupuestoSimple'",
+        ),
       );
     });
 
     test('las reglas documentadas son las de la migración: permiso, monto '
         'propio, lunes y semana pasada', () {
-      expect(cuerpo, contains("public.ali_puede_simple(p_hogar_id, 'fijar_monto')"));
+      expect(
+        cuerpo,
+        contains("public.ali_puede_simple(p_hogar_id, 'fijar_monto')"),
+      );
       expect(cuerpo, contains('El monto de una persona solo lo quita ella.'));
       expect(cuerpo, contains('extract(isodow from p_semana) <> 1'));
       expect(
         cuerpo,
         contains("p_semana < date_trunc('week', v_hoy::timestamp)::date"),
       );
-      expect(
-        cuerpo,
-        contains('delete from public.ali_presupuesto_semanal m'),
-      );
+      expect(cuerpo, contains('delete from public.ali_presupuesto_semanal m'));
       expect(quitar, isNot(contains('grant delete')));
       final bloque = _plano(_bloque(yaml, ruta));
       expect(bloque, contains('dueño y pareja'));
-      expect(bloque, contains('solo esa persona'));
+      expect(bloque, contains('solo lo quita esa persona'));
       expect(bloque, contains('es anterior a la semana de hoy'));
       expect(bloque, contains('Solo hoy o el futuro'));
       expect(bloque, contains('**pasada** no se quita'));
@@ -2271,16 +2444,16 @@ void main() {
       );
       expect(yaml, isNot(contains('/rpc/ali8s_z_desligar')));
       final lista = _plano(_bloque(yaml, '/rest/v1/ali_lista_simple'));
-      expect(
-        lista,
-        contains('puede quedar nulo con el producto aún comprado'),
-      );
+      expect(lista, contains('puede quedar nulo con el producto aún comprado'));
       expect(lista, contains('`ali8s_z_desligar`'));
       expect(lista, contains('Solo anular desliga'));
       final vincular = _plano(
         _bloque(yaml, '/rest/v1/rpc/ali_vincular_lote_simple'),
       );
-      expect(vincular, contains('salvo que ese movimiento se anule en Finanzas'));
+      expect(
+        vincular,
+        contains('salvo que ese movimiento se anule en Finanzas'),
+      );
       expect(vincular, contains('a otro movimiento vigente'));
       expect(vincular, contains('al anulado da 22023'));
       final regresar = _plano(
@@ -2290,18 +2463,12 @@ void main() {
       expect(regresar, contains('`20261170`'));
       expect(regresar, contains('el producto queda sin movimiento'));
       final esquema = _plano(yaml);
-      expect(
-        esquema,
-        contains('Puede quedar nulo con `comprado` verdadero'),
-      );
+      expect(esquema, contains('Puede quedar nulo con `comprado` verdadero'));
       final tag = esquema.substring(
         esquema.indexOf('**Alimentación · presupuesto de comida simple'),
       );
       expect(tag, contains('`ali_quitar_monto_semanal` (`20261170`)'));
-      expect(
-        tag,
-        contains('no es una operación de la API, es un disparador'),
-      );
+      expect(tag, contains('no es una operación de la API, es un disparador'));
     });
   });
   group('Fase 8: Hábitos · Entrenamiento (hab_ent_*, 20261152)', () {
