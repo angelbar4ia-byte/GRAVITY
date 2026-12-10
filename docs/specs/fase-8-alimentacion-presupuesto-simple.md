@@ -251,6 +251,20 @@ La vista de una semana se guardaba mientras la app seguía abierta; al cambiar d
 5. **Un vínculo cuyo gasto fue rechazado para siempre** sigue reintentando 24 horas, porque «movimiento inexistente» (`P0002`) se trata como dependencia. *Recomendación:* que la app descarte el vínculo cuando el gasto de la cola pasa a «Por revisar» (pendiente del lado de la app, sin cambios en el servidor).
 6. **Lecturas.** Una vista hace unas siete peticiones (dos tablas, resumen o estado, personas, menú). *Recomendación:* una función de lectura agregada si el tiempo de apertura (Fase 4) lo pide.
 
+### 14.2 bis Hueco 1 resuelto en el servidor (agente backend, migración `20261172`)
+
+El hueco 1 de 14.2 (gasto y vínculo en dos pasos, con un gasto sin ligar si otro equipo cambia un precio en medio) **quedó resuelto en el servidor**; falta que plataforma lo use.
+
+- **Función:** `ali_registrar_lote_simple(p_hogar_id, p_movimiento_id, p_cuenta_origen_id, p_ids, p_nota default null, p_fecha default null, p_monto_esperado default null) -> {movimiento_id, productos, monto_centavos, ya_estaba}`. Es la firma recomendada, con **un parámetro añadido al final** (`p_monto_esperado`: el total que la persona confirmó en pantalla; si ya no coincide, se rechaza con `AL001`).
+- **Una transacción, `SECURITY INVOKER`** (patrón de `fin_msi_crear`): inserta el gasto de la categoría del sistema «Alimentación» en el libro compartido de la casa, con la RLS y los disparadores de quien llama (incluido el límite de tarjeta `FN001`), y llama a `ali_vincular_lote_simple` (sin cambios) en la misma transacción. O quedan gasto y vínculo, o nada. El importe lo calcula el servidor (suma de los totales del lote); la app ya no genera ni manda el importe como dato de confianza.
+- **Idempotente por `p_movimiento_id`:** repetir devuelve el mismo resultado con `ya_estaba = true`, también si dos llamadas llegan a la vez (candado por id). Un gasto que ya exista con ese id y sea el de esta compra (flujo viejo: gasto hecho, vínculo pendiente) solo se liga, sin duplicarse; uno anulado, de otra cuenta o de otro importe da `AL006`.
+- **Errores de código estable** (clave en `message`, frase sin datos en `hint`; la app los traduce): `AL001` `lote_monto_cambio` (un precio cambió), `AL002` `lote_sin_precio`, `AL003` `lote_no_comprado`, `AL004` `lote_ya_ligado`, `AL005` `lote_renglon_inexistente`, `AL006` `lote_movimiento_otro`, `AL007` `lote_libro_casa_sin_elegir`, `AL008` `lote_cuenta_invalida`, `AL009` `lote_categoria_faltante`, `AL010` `lote_cambio_en_curso`; además `42501`, `22023`, `FN001` y `55000` tal cual.
+- **Si otro equipo cambia un precio en medio:** el vínculo se rechaza, se deshace también el gasto y la app recibe el motivo (`AL001`); reintenta con el total nuevo y **el mismo id de movimiento** (no se «gastó»). Ya no queda un gasto sin ligar. Probado con una sesión que cambia el precio con su transacción abierta mientras llega el cierre (`concurrencia_registrar_lote.sh`, escenario C).
+- **Quién:** dueño y pareja que escriben en el libro de la casa; Casa, cuidadora, familiar, maestra, otro hogar, `anon` y `service_role` no (`42501`).
+- **Lo que cambia para plataforma:** el cierre pasa de dos registros de cola (gasto de Finanzas, nivel 5; vínculo, nivel 6) a **uno solo** de Alimentación con la carga igual a los parámetros de la función. `ali_vincular_lote_simple` se conserva para reparar un gasto ya existente. Para asistente: documentar la operación en `api/openapi.yaml` (API 0.14.0) con los errores `AL001` a `AL010`.
+- **Pruebas:** `supabase/tests/156_alimentacion_registrar_lote_simple.sql` (128 afirmaciones) y `supabase/tests/concurrencia_registrar_lote.sh`. Detalle en `supabase/README.md`.
+- **Lo que no se resolvió:** el hueco 2 (orden entre registros del mismo producto) y los demás de 14.2 siguen como están.
+
 ### 14.3 Decisiones para el dueño
 
 - **Rechazo inmediato sin interrumpir.** Agregar, editar, marcar o borrar que el servidor rechaza no lanza error en pantalla: queda en «Por revisar» y el aviso global lo muestra. Solo el cierre de la compra avisa en el momento. Recomendación: dejarlo así.

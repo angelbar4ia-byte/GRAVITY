@@ -321,7 +321,10 @@ class EnviadorSupabase implements EnviadorOrdenado {
         if (!permitidos.contains(clave)) clave,
     ];
     final faltan = [
-      for (final clave in contrato.obligatorios.keys)
+      for (final clave in [
+        ...contrato.obligatorios.keys,
+        ...contrato.exigidosPorLaApp,
+      ])
         if (peticion.carga[clave] == null) clave,
     ];
     if (sobran.isNotEmpty || faltan.isNotEmpty) {
@@ -351,7 +354,7 @@ class EnviadorSupabase implements EnviadorOrdenado {
           throw FaltaDependenciaEnvio(
             traduccion.motivo!,
             motivoLegible: true,
-            plazoMaximo: plazoProductoAusente,
+            plazoMaximo: traduccion.plazo ?? plazoProductoAusente,
           );
         case DestinoDeError.rechazo:
           throw RechazoEnvio(traduccion.motivo!);

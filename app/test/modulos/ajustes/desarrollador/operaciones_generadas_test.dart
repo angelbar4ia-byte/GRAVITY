@@ -2209,16 +2209,16 @@ void main() {
       );
     });
 
-    test('la versión de la especificación es la 0.13.0 y lo dice', () {
+    test('la versión de la especificación es la 0.14.0 y lo dice', () {
       expect(
         yaml,
         startsWith(
-          'openapi: 3.1.0\ninfo:\n  title: GRAVITY · APIs del sistema\n  version: 0.13.0\n',
+          'openapi: 3.1.0\ninfo:\n  title: GRAVITY · APIs del sistema\n  version: 0.14.0\n',
         ),
       );
-      expect(versionEspecificacion, '0.13.0');
+      expect(versionEspecificacion, '0.14.0');
       final texto = _plano(yaml);
-      // La historia de la 0.12.0 se conserva y la 0.13.0 la sigue.
+      // La historia de la 0.12.0 y la 0.13.0 se conserva y la 0.14.0 la sigue.
       expect(
         texto,
         contains(
@@ -2231,6 +2231,13 @@ void main() {
         contains('Fase 8 (Alimentación y Finanzas; versión 0.13.0)'),
       );
       expect(texto, contains('`20261170` y `20261171`'));
+      expect(
+        texto,
+        contains(
+          'Fase 8 (Alimentación, cerrar la compra en una transacción; versión 0.14.0)',
+        ),
+      );
+      expect(texto, contains('la migración `20261172`'));
     });
   });
 
@@ -2296,14 +2303,15 @@ void main() {
             .map((x) => x.id),
         contains('aliQuitarMontoSemanal'),
       );
-      // Con esta son diez las RPC de monto y lista simple.
+      // Con esta eran diez las RPC de monto y lista simple; con
+      // ali_registrar_lote_simple (20261172) son once.
       expect(
         operaciones.where(
           (x) =>
               x.ruta.startsWith('/rest/v1/rpc/ali_') &&
               (x.ruta.endsWith('_simple') || x.ruta.endsWith('_monto_semanal')),
         ),
-        hasLength(10),
+        hasLength(11),
       );
       // Los internos (guardia, función del disparador) no tienen operación.
       for (final f in ['ali8s_desligar_anulado', 'ali8s_lista_guardia']) {
@@ -2469,6 +2477,239 @@ void main() {
       );
       expect(tag, contains('`ali_quitar_monto_semanal` (`20261170`)'));
       expect(tag, contains('no es una operación de la API, es un disparador'));
+    });
+  });
+  group('Fase 8: Alimentación · cerrar la compra en una transacción '
+      '(ali_registrar_lote_simple, 20261172)', () {
+    String leer(String n) =>
+        File('${raiz.path}/supabase/migrations/$n').readAsStringSync();
+    final registrar = leer(
+      '20261172000000_alimentacion_registrar_lote_simple.sql',
+    );
+    final limite = leer('20261163000000_finanzas_msi_limite_tarjeta.sql');
+    final base = leer('20261021000000_finanzas_mvp1.sql');
+    const ruta = '/rest/v1/rpc/ali_registrar_lote_simple';
+    final cuerpo = registrar.substring(
+      registrar.indexOf('create function public.ali_registrar_lote_simple('),
+      registrar.indexOf(
+        'comment on function public.ali_registrar_lote_simple(',
+      ),
+    );
+
+    test('es la undécima RPC de la lista simple: POST que escribe, solo '
+        'local, de dueño y pareja, SECURITY INVOKER y concedida solo a '
+        'authenticated', () {
+      expect(cuerpo.toLowerCase(), isNot(contains('security definer')));
+      // SECURITY INVOKER es el valor por omisión: no se declara como definer
+      // y la función no cambia de dueño ni de privilegios.
+      expect(
+        registrar,
+        contains(
+          'revoke all on function public.ali_registrar_lote_simple(uuid, uuid, uuid, uuid[], text, date, bigint) from public, anon, authenticated, service_role;',
+        ),
+      );
+      expect(
+        registrar,
+        contains(
+          'grant execute on function public.ali_registrar_lote_simple(uuid, uuid, uuid, uuid[], text, date, bigint) to authenticated;',
+        ),
+      );
+      expect(RegExp('grant execute').allMatches(registrar), hasLength(1));
+      expect(registrar, isNot(contains('insert into public.bitacora')));
+      final ops = operaciones.where((o) => o.ruta == ruta).toList();
+      expect(ops, hasLength(1));
+      final o = ops.single;
+      expect(o.id, 'aliRegistrarLoteSimple');
+      expect(o.metodo, MetodoHttp.post);
+      expect(o.roles, {Rol.dueno, Rol.coadministrador});
+      expect(o.escribe, isTrue);
+      expect(_rpcDeLectura, isNot(contains(o.id)));
+      expect(o.soloLocal, isTrue);
+      expect(o.fase, 8);
+      expect(o.resumen, isNotEmpty);
+      expect(
+        gruposOperaciones
+            .singleWhere((g) => g.nombre == 'Base de datos')
+            .operaciones
+            .map((x) => x.id),
+        contains('aliRegistrarLoteSimple'),
+      );
+      // No es una herramienta del asistente: ni en el catálogo de la IA.
+      final bloque = _plano(_bloque(yaml, ruta));
+      expect(bloque, contains('**Solo local / sin IA:**'));
+      expect(
+        bloque,
+        contains('**no** se agrega al catálogo del asistente en la nube'),
+      );
+      expect(bloque, contains('`SECURITY INVOKER`'));
+      expect(bloque, contains('**undécima** función'));
+      expect(bloque, contains('solo a `authenticated`'));
+    });
+
+    test('los siete parámetros documentados son los de la firma y el '
+        'resultado es el de la función', () {
+      final params = RegExp(r'\((.*?)\)\s*returns', dotAll: true)
+          .firstMatch(cuerpo.substring(cuerpo.indexOf('(')))!
+          .group(1)!
+          .split(',')
+          .map((p) => p.trim().split(RegExp(r'\s+')).first)
+          .toList();
+      expect(params, [
+        'p_hogar_id',
+        'p_movimiento_id',
+        'p_cuenta_origen_id',
+        'p_ids',
+        'p_nota',
+        'p_fecha',
+        'p_monto_esperado',
+      ]);
+      final bloque = _plano(_bloque(yaml, ruta));
+      for (final p in params) {
+        expect(bloque, contains('$p:'), reason: p);
+      }
+      // Las tres últimas tienen valor por omisión; las cuatro primeras no.
+      expect(
+        bloque,
+        contains(
+          'required: [p_hogar_id, p_movimiento_id, p_cuenta_origen_id, p_ids]',
+        ),
+      );
+      expect(bloque, contains('maxItems: 200'));
+      expect(bloque, contains('uniqueItems: true'));
+      expect(bloque, contains('maxLength: 200'));
+      expect(bloque, contains('format: date'));
+      expect(bloque, contains('b0000000-0000-4000-8000-000000000001'));
+      expect(
+        _plano(cuerpo),
+        contains(
+          "jsonb_build_object('movimiento_id', p_movimiento_id, 'productos', v_n, 'monto_centavos', v_total, 'ya_estaba', false)",
+        ),
+      );
+      expect(
+        _plano(yaml),
+        contains(
+          'required: [movimiento_id, productos, monto_centavos, ya_estaba]',
+        ),
+      );
+      expect(bloque, contains('AliRegistrarLoteResultado'));
+      expect(
+        bloque,
+        contains(
+          '{"movimiento_id": "a7400000-0000-4000-8000-000000000002", "productos": 1, "monto_centavos": 5800, "ya_estaba": false}',
+        ),
+      );
+      // 2026-11-10 cae dentro de la ventana de ejemplo (fecha del dispositivo).
+      expect(bloque, contains("p_fecha: '2026-11-10'"));
+      expect(bloque, contains('p_monto_esperado: 5800'));
+      // Dinero en centavos, ningún dato real.
+      expect(bloque, contains('en centavos'));
+    });
+
+    test('los errores documentados son los de la migración y los de los '
+        'disparadores del libro, con su código HTTP', () {
+      final levanta = {
+        for (final m in RegExp(r"errcode = '(\w+)'").allMatches(cuerpo))
+          m.group(1)!,
+      };
+      final propios = [
+        for (var i = 1; i <= 10; i++) 'AL${'$i'.padLeft(3, '0')}',
+      ];
+      expect(levanta, {'42501', '22023', ...propios});
+      // Las claves estables del message de cada código propio.
+      const claves = {
+        'AL001': 'lote_monto_cambio',
+        'AL002': 'lote_sin_precio',
+        'AL003': 'lote_no_comprado',
+        'AL004': 'lote_ya_ligado',
+        'AL005': 'lote_renglon_inexistente',
+        'AL006': 'lote_movimiento_otro',
+        'AL007': 'lote_libro_casa_sin_elegir',
+        'AL008': 'lote_cuenta_invalida',
+        'AL009': 'lote_categoria_faltante',
+        'AL010': 'lote_cambio_en_curso',
+      };
+      final bloque = _plano(_bloque(yaml, ruta));
+      for (final e in claves.entries) {
+        expect(
+          registrar,
+          contains("errcode = '${e.key}', message = '${e.value}'"),
+          reason: e.key,
+        );
+        expect(bloque, contains('`${e.key}` | `${e.value}`'), reason: e.key);
+      }
+      // Los de los disparadores y validadores del libro.
+      expect(limite, contains("errcode = 'FN001'"));
+      expect(limite, contains('limite_tarjeta_excedido'));
+      expect(base, contains("errcode = '55000'"));
+      expect(base, contains("errcode = '23503'"));
+      for (final c in ['42501', '22023', 'FN001', '55000', '23503']) {
+        expect(bloque, contains(c), reason: c);
+      }
+      // El código HTTP de los propios no está verificado y se dice.
+      expect(bloque, contains('no verificado contra un Supabase real'));
+      for (final r in ['200', '400', '401', '403', '409', '500']) {
+        expect(bloque, contains("'$r':"), reason: r);
+      }
+      expect(
+        bloque,
+        contains(
+          "'400': \$ref: '#/components/responses/ReglaRegistrarLoteSimple'",
+        ),
+      );
+      for (final c in [
+        'ReglaRegistrarLoteSimple',
+        'ConflictoRegistrarLoteSimple',
+        'EstadoRegistrarLoteSimple',
+      ]) {
+        expect(RegExp('\\n    $c:').allMatches(yaml), hasLength(1), reason: c);
+      }
+      final resp = _plano(
+        yaml.substring(yaml.indexOf('\n    ReglaRegistrarLoteSimple:')),
+      );
+      for (final k in claves.values) {
+        expect(resp, contains(k), reason: k);
+      }
+      expect(resp, contains('code: FN001'));
+      expect(resp, contains('no verificado contra un Supabase real'));
+      // No documenta lo que la función no puede dar.
+      for (final c in ['23505', 'P0002', '54000']) {
+        expect(
+          bloque.contains(RegExp('(?<![0-9A-Za-z])$c(?![0-9A-Za-z])')),
+          isFalse,
+          reason: 'documenta $c y la función no lo levanta',
+        );
+      }
+    });
+
+    test('la atomicidad, la idempotencia, el importe del servidor y los '
+        'permisos están documentados como en la migración', () {
+      final bloque = _plano(_bloque(yaml, ruta));
+      expect(bloque, contains('una sola transacción'));
+      expect(bloque, contains('**no queda nada**'));
+      expect(bloque, contains('**Idempotente por `p_movimiento_id`**'));
+      expect(bloque, contains('`ya_estaba: true`'));
+      expect(bloque, contains('solo se liga'));
+      expect(bloque, contains('El importe lo calcula el servidor'));
+      expect(bloque, contains('`p_monto_esperado`'));
+      expect(bloque, contains('dueño y pareja'));
+      expect(bloque, contains('escriben en el libro de la casa'));
+      expect(bloque, contains('Sin bitácora nueva'));
+      // La migración hace lo que dice.
+      expect(cuerpo, contains("public.ali_puede_simple(p_hogar_id, 'marcar')"));
+      expect(cuerpo, contains("public.fin_puede(v_libro, 'escribir')"));
+      expect(cuerpo, contains('pg_advisory_xact_lock'));
+      expect(cuerpo, contains('public.ali_vincular_lote_simple('));
+      expect(cuerpo, contains("'ya_estaba', true"));
+      expect(cuerpo, contains('cardinality(p_ids) not between 1 and 200'));
+      expect(cuerpo, contains('p_fecha < v_hoy - 90'));
+      expect(cuerpo, contains('char_length(v_nota) > 200'));
+      // La vecina remite a la nueva y las dos siguen documentadas.
+      final vincular = _plano(
+        _bloque(yaml, '/rest/v1/rpc/ali_vincular_lote_simple'),
+      );
+      expect(vincular, contains('`aliRegistrarLoteSimple`'));
+      final tag = _plano(yaml);
+      expect(tag, contains('`ali_registrar_lote_simple` (`20261172`'));
     });
   });
   group('Fase 8: Hábitos · Entrenamiento (hab_ent_*, 20261152)', () {

@@ -23,6 +23,17 @@ const String segmentoImportarEstadoCuentaPdf = 'importar-estado-cuenta';
 const String rutaImportarEstadoCuentaPdf =
     '${Rutas.finanzas}/$segmentoImportarEstadoCuentaPdf';
 
+/// Parámetro de la ruta con la deuda (tarjeta) con la que se llega desde su
+/// ficha en Deudas. Solo propone la tarjeta: la persona puede cambiarla.
+const String parametroTarjetaImportarEstadoCuentaPdf = 'tarjeta';
+
+/// La ruta con la tarjeta [deudaId] ya propuesta (acceso desde la ficha de la
+/// deuda, Deudas › tarjeta; Fase 8, EC1).
+String rutaImportarEstadoCuentaPdfDeTarjeta(String deudaId) => Uri(
+  path: rutaImportarEstadoCuentaPdf,
+  queryParameters: {parametroTarjetaImportarEstadoCuentaPdf: deudaId},
+).toString();
+
 /// La ruta, para agregar a `rutasFinanzas()`.
 GoRoute rutaDeImportarEstadoCuentaPdf() => GoRoute(
   path: segmentoImportarEstadoCuentaPdf,
@@ -36,9 +47,37 @@ GoRoute rutaDeImportarEstadoCuentaPdf() => GoRoute(
   },
   pageBuilder: (context, estado) => NoTransitionPage<void>(
     key: estado.pageKey,
-    child: const PantallaImportarEstadoCuentaPdf(),
+    child: PantallaImportarEstadoCuentaPdf(
+      tarjetaInicialId:
+          estado.uri.queryParameters[parametroTarjetaImportarEstadoCuentaPdf],
+    ),
   ),
 );
+
+/// Segundo acceso: «Leer estado de cuenta en PDF» en la ficha de una deuda de
+/// clase tarjeta (junto a «Estado de cuenta»). **No se dibuja** fuera de la
+/// laptop. Quien lo pone decide el permiso (escribir en el libro de la deuda);
+/// la ruta lo vuelve a exigir. Llega con esta tarjeta ya propuesta.
+class BotonLeerEstadoCuentaPdf extends ConsumerWidget {
+  const BotonLeerEstadoCuentaPdf({super.key, required this.deudaId});
+
+  final String deudaId;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    if (!ref.watch(importacionPdfDisponibleProvider)) {
+      return const SizedBox.shrink();
+    }
+    return TextButton.icon(
+      key: ValueKey('leer-estado-pdf-$deudaId'),
+      style: TextButton.styleFrom(minimumSize: const Size(48, 48)),
+      onPressed: () =>
+          context.go(rutaImportarEstadoCuentaPdfDeTarjeta(deudaId)),
+      icon: const Icon(Icons.picture_as_pdf_outlined),
+      label: const Text('Leer estado de cuenta en PDF'),
+    );
+  }
+}
 
 /// Botón de entrada (Finanzas › Importar). **No se dibuja** si la función no
 /// está disponible en este dispositivo.

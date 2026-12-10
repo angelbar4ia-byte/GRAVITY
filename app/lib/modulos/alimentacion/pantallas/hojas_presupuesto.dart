@@ -619,9 +619,8 @@ class _HojaCierreState extends ConsumerState<HojaCierre> {
   String? _error;
   bool _guardando = false;
 
-  /// El gasto ya está escrito y falta ligarlo: se reintenta, no se repite.
-  ErrorVinculoPendiente? _pendiente;
-
+  /// Un solo paso: el servidor registra el gasto y liga los productos juntos
+  /// (o no deja nada). Se manda el total que se ve en esta hoja.
   Future<void> _registrar() async {
     if (_guardando) return;
     final servicio = ref.read(servicioPresupuestoSimpleProvider);
@@ -630,24 +629,19 @@ class _HojaCierreState extends ConsumerState<HojaCierre> {
       _error = null;
     });
     try {
-      final r = _pendiente != null
-          ? await servicio.reintentarVinculo(_pendiente!)
-          : await servicio.registrarCompraEnFinanzas(
-              semana: widget.vista.semana,
-              cuentaPagoId: _cuentaId ?? '',
-            );
+      final r = await servicio.registrarCompraEnFinanzas(
+        semana: widget.vista.semana,
+        cuentaPagoId: _cuentaId ?? '',
+        confirmado: widget.vista.lote,
+      );
       ref.read(versionPresupuestoProvider.notifier).state++;
       if (mounted) Navigator.pop(context, r);
-    } on ErrorVinculoPendiente catch (e) {
-      if (mounted) {
-        setState(() {
-          _guardando = false;
-          _pendiente = e;
-          _error = e.mensaje;
-        });
-      }
     } catch (e) {
+      // Un rechazo del servidor (un precio cambió, un producto ya no está
+      // comprado…) llega con su motivo y no deja nada registrado: se corrige
+      // la lista y se vuelve a cerrar.
       if (mounted) {
+        ref.read(versionPresupuestoProvider.notifier).state++;
         setState(() {
           _guardando = false;
           _error = mensajeDeError(e);
@@ -707,7 +701,7 @@ class _HojaCierreState extends ConsumerState<HojaCierre> {
                   child: const Text('Entendido'),
                 ),
               );
-          } else if (o.cuentas.isEmpty && _pendiente == null) {
+          } else if (o.cuentas.isEmpty) {
             children
               ..add(
                 _texto(
@@ -743,24 +737,22 @@ class _HojaCierreState extends ConsumerState<HojaCierre> {
                 ),
               )
               ..add(const SizedBox(height: 12));
-            if (_pendiente == null) {
-              children.add(
-                DropdownButtonFormField<String>(
-                  key: const ValueKey('cuenta-de-pago'),
-                  initialValue: _cuentaId,
-                  isExpanded: true,
-                  decoration: const InputDecoration(labelText: 'Pagado con'),
-                  items: [
-                    for (final c in o.cuentas)
-                      DropdownMenuItem(
-                        value: c.id,
-                        child: Text(c.nombre, overflow: TextOverflow.ellipsis),
-                      ),
-                  ],
-                  onChanged: (c) => setState(() => _cuentaId = c),
-                ),
-              );
-            }
+            children.add(
+              DropdownButtonFormField<String>(
+                key: const ValueKey('cuenta-de-pago'),
+                initialValue: _cuentaId,
+                isExpanded: true,
+                decoration: const InputDecoration(labelText: 'Pagado con'),
+                items: [
+                  for (final c in o.cuentas)
+                    DropdownMenuItem(
+                      value: c.id,
+                      child: Text(c.nombre, overflow: TextOverflow.ellipsis),
+                    ),
+                ],
+                onChanged: (c) => setState(() => _cuentaId = c),
+              ),
+            );
             if (lote.sinPrecio > 0) {
               children
                 ..add(const SizedBox(height: 8))
@@ -780,11 +772,7 @@ class _HojaCierreState extends ConsumerState<HojaCierre> {
                 FilledButton(
                   key: const ValueKey('confirmar-registro'),
                   onPressed: _guardando ? null : _registrar,
-                  child: Text(
-                    _pendiente != null
-                        ? 'Reintentar el vínculo'
-                        : 'Registrar el gasto',
-                  ),
+                  child: const Text('Registrar el gasto'),
                 ),
               )
               ..add(const SizedBox(height: 8))

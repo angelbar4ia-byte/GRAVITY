@@ -220,19 +220,31 @@ abstract interface class RepositorioPresupuestoSimple {
   /// viene marcada). Solo nombres.
   Future<List<CuentaPago>> cuentasDePagoCasa();
 
-  /// Registra el **un solo** gasto de Alimentación en el libro de la casa
-  /// (categoría Alimentación). El servidor no crea este movimiento: lo escribe
-  /// la app, con confirmación. [movimientoId] lo genera el dispositivo, así un
-  /// reintento no duplica. Devuelve el id del movimiento.
-  Future<String> registrarGastoLote({
+  /// `ali_registrar_lote_simple`: cierra la compra en UNA transacción del
+  /// servidor: inserta el **un solo** gasto de Alimentación en el libro de la
+  /// casa (categoría Alimentación) y liga los productos de [ids] a él; o queda
+  /// todo, o nada. [movimientoId] lo genera el dispositivo: reenviar no duplica.
+  /// [montoEsperadoCentavos] es el total que la persona vio y confirmó; si ya no
+  /// es la suma de los precios, el servidor lo rechaza. Solo después de que la
+  /// persona confirma.
+  ///
+  /// Devuelve `true` si el servidor ya lo aceptó y `false` si quedó guardado
+  /// para subir cuando haya señal. Un rechazo permanente (un precio cambió, un
+  /// producto ya no está comprado…) se lanza como [dom.ErrorPresupuestoSimple]
+  /// con el motivo en español, sin cifras.
+  Future<bool> registrarLote({
     required String movimientoId,
-    required int centavos,
     required String cuentaPagoId,
+    required List<String> ids,
+    required int montoEsperadoCentavos,
     required String nota,
+    required DateTime fecha,
   });
 
-  /// `ali_vincular_lote_simple`: liga los productos al movimiento. La suma de
-  /// sus totales debe ser exactamente el monto del movimiento.
+  /// `ali_vincular_lote_simple`: **solo reparación** de un gasto que ya existe
+  /// en el libro de la casa (hecho por el flujo anterior o a mano). El cierre
+  /// normal es [registrarLote]. La suma de los totales de los productos debe ser
+  /// exactamente el monto del movimiento.
   Future<void> vincularLote(String movimientoId, List<String> ids);
 }
 
@@ -310,11 +322,13 @@ class RepositorioPresupuestoSimpleSinServidor
   @override
   Future<List<CuentaPago>> cuentasDePagoCasa() async => const [];
   @override
-  Future<String> registrarGastoLote({
+  Future<bool> registrarLote({
     required String movimientoId,
-    required int centavos,
     required String cuentaPagoId,
+    required List<String> ids,
+    required int montoEsperadoCentavos,
     required String nota,
+    required DateTime fecha,
   }) => throw const dom.ErrorPresupuestoSimple(_mensaje);
   @override
   Future<void> vincularLote(String movimientoId, List<String> ids) =>
@@ -360,6 +374,10 @@ class RepositorioPresupuestoSimpleEnMemoria
 
   /// Pide que el próximo vínculo falle una vez (pruebas del reintento).
   bool fallarProximoVinculo = false;
+
+  /// Si no es `null`, el próximo cierre de la compra se rechaza con este motivo
+  /// (sin escribir nada), como un rechazo permanente del servidor.
+  String? rechazarProximoCierre;
 
   @override
   bool get disponible => true;
@@ -526,20 +544,59 @@ class RepositorioPresupuestoSimpleEnMemoria
   Future<List<CuentaPago>> cuentasDePagoCasa() async => List.of(cuentasPago);
 
   @override
-  Future<String> registrarGastoLote({
+  Future<bool> registrarLote({
     required String movimientoId,
-    required int centavos,
     required String cuentaPagoId,
+    required List<String> ids,
+    required int montoEsperadoCentavos,
     required String nota,
+    required DateTime fecha,
   }) async {
+    if (rechazarProximoCierre != null) {
+      final motivo = rechazarProximoCierre!;
+      rechazarProximoCierre = null;
+      throw dom.ErrorPresupuestoSimple(motivo);
+    }
     if (libroCasa == null) {
       throw const dom.ErrorPresupuestoSimple(
         'Todavía no hay un libro de la casa elegido.',
       );
     }
-    if (centavos <= 0) {
+    if (ids.isEmpty || ids.toSet().length != ids.length) {
       throw const dom.ErrorPresupuestoSimple(
-        'El gasto debe ser mayor que cero.',
+        'Indica los productos distintos de la compra.',
+      );
+    }
+    // Las mismas reglas del servidor, en el mismo orden: todo o nada.
+    var suma = 0;
+    for (final id in ids) {
+      final i = _items.where((x) => x.id == id).firstOrNull;
+      if (i == null) {
+        throw const dom.ErrorPresupuestoSimple(
+          'Algún producto de la compra ya no está en la lista.',
+        );
+      }
+      if (!i.comprado) {
+        throw const dom.ErrorPresupuestoSimple(
+          'Algún producto ya no está marcado como comprado.',
+        );
+      }
+      if (i.totalCentavos == null) {
+        throw const dom.ErrorPresupuestoSimple(
+          'Algún producto de la compra no tiene precio.',
+        );
+      }
+      if (i.movimientoId != null && i.movimientoId != movimientoId) {
+        throw const dom.ErrorPresupuestoSimple(
+          'Algún producto ya está ligado a otro gasto de Finanzas.',
+        );
+      }
+      suma += i.totalCentavos!;
+    }
+    if (suma != montoEsperadoCentavos) {
+      throw const dom.ErrorPresupuestoSimple(
+        'Un precio de la lista cambió después de que confirmaste el total. '
+        'Revisa el total y cierra la compra otra vez.',
       );
     }
     // Idempotente: el mismo movimiento no se escribe dos veces.
@@ -547,13 +604,16 @@ class RepositorioPresupuestoSimpleEnMemoria
       movimientos.add(
         MovimientoLoteRegistrado(
           id: movimientoId,
-          centavos: centavos,
+          centavos: suma,
           cuentaPagoId: cuentaPagoId,
           nota: nota,
         ),
       );
     }
-    return movimientoId;
+    for (final id in ids) {
+      _items[_donde(id)] = _items[_donde(id)].conMovimiento(movimientoId);
+    }
+    return true;
   }
 
   @override

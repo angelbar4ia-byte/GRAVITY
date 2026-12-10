@@ -34,7 +34,11 @@ import 'vista_previa_pdf.dart';
 
 /// La pantalla (dentro del marco de Finanzas de la laptop).
 class PantallaImportarEstadoCuentaPdf extends StatelessWidget {
-  const PantallaImportarEstadoCuentaPdf({super.key});
+  const PantallaImportarEstadoCuentaPdf({super.key, this.tarjetaInicialId});
+
+  /// La deuda (tarjeta) con la que se llegó desde su ficha: llega propuesta y,
+  /// al leer el PDF, preseleccionada. Si no es una candidata, se ignora.
+  final String? tarjetaInicialId;
 
   @override
   Widget build(BuildContext context) => MarcoFinanzasLaptop(
@@ -45,14 +49,15 @@ class PantallaImportarEstadoCuentaPdf extends StatelessWidget {
             mensaje:
                 'La cuenta maestra solo consulta: no guarda estados de cuenta.',
           )
-        : _Importador(contexto: c),
+        : _Importador(contexto: c, tarjetaInicialId: tarjetaInicialId),
   );
 }
 
 class _Importador extends ConsumerStatefulWidget {
-  const _Importador({required this.contexto});
+  const _Importador({required this.contexto, this.tarjetaInicialId});
 
   final ContextoFinanzas contexto;
+  final String? tarjetaInicialId;
 
   @override
   ConsumerState<_Importador> createState() => _ImportadorState();
@@ -150,7 +155,10 @@ class _ImportadorState extends ConsumerState<_Importador> {
         return;
       }
       _lectura = lectura;
-      _deudaId = servicio.preseleccion(candidatas)?.deuda.id;
+      // La tarjeta desde la que se llegó gana; si no, la sugerida por el emisor.
+      _deudaId =
+          _candidataPorId(candidatas, widget.tarjetaInicialId)?.deuda.id ??
+          servicio.preseleccion(candidatas)?.deuda.id;
     });
   }
 
@@ -161,6 +169,17 @@ class _ImportadorState extends ConsumerState<_Importador> {
       _cancelacion = null;
       _lectura = null;
     });
+  }
+
+  TarjetaCandidata? _candidataPorId(
+    List<TarjetaCandidata> candidatas,
+    String? id,
+  ) {
+    if (id == null) return null;
+    for (final t in candidatas) {
+      if (t.deuda.id == id) return t;
+    }
+    return null;
   }
 
   TarjetaCandidata? _tarjetaElegida(List<TarjetaCandidata> candidatas) {
@@ -280,7 +299,11 @@ class _ImportadorState extends ConsumerState<_Importador> {
     if (candidatas.isEmpty) return const _SinTarjetas();
 
     if (lectura == null) {
-      return _Inicial(error: _errorAlElegir, alElegir: _elegir);
+      return _Inicial(
+        error: _errorAlElegir,
+        alElegir: _elegir,
+        propuesta: _candidataPorId(candidatas, widget.tarjetaInicialId),
+      );
     }
 
     final tarjeta = _tarjetaElegida(candidatas);
@@ -613,10 +636,17 @@ class _ImportadorState extends ConsumerState<_Importador> {
 // ----------------------------------------------------------------- piezas
 
 class _Inicial extends StatelessWidget {
-  const _Inicial({required this.error, required this.alElegir});
+  const _Inicial({
+    required this.error,
+    required this.alElegir,
+    this.propuesta,
+  });
 
   final String? error;
   final VoidCallback alElegir;
+
+  /// La tarjeta con la que se llegó desde su ficha, si la hay.
+  final TarjetaCandidata? propuesta;
 
   @override
   Widget build(BuildContext context) {
@@ -636,6 +666,17 @@ class _Inicial extends StatelessWidget {
                 'cuadran.',
                 style: v.lectura(tamano: 14),
               ),
+              if (propuesta != null)
+                Padding(
+                  padding: EdgeInsets.only(top: v.espacio),
+                  child: Text(
+                    'Tarjeta propuesta: ${propuesta!.titulo} '
+                    '(${propuesta!.libroNombre}). Podrás cambiarla antes de '
+                    'guardar.',
+                    key: const ValueKey('pdf-tarjeta-propuesta'),
+                    style: v.lectura(tamano: 14),
+                  ),
+                ),
               SizedBox(height: v.espacio * 2),
               FilledButton.icon(
                 key: const ValueKey('pdf-elegir'),

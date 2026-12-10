@@ -497,7 +497,14 @@ class _TarjetaCierre extends ConsumerWidget {
             onPressed: () async {
               final entorno = _Entorno(context);
               final r = await mostrarHojaCierre(context, vista);
-              if (r != null) entorno.avisar('Compra registrada en Finanzas.');
+              if (r != null) {
+                entorno.avisar(
+                  r.pendienteDeSubir
+                      ? 'La compra quedó guardada y se registrará en '
+                            'Finanzas cuando haya señal.'
+                      : 'Compra registrada en Finanzas.',
+                );
+              }
             },
             child: const Text('Registrar la compra en Finanzas'),
           ),

@@ -8,7 +8,9 @@
 ///   comprado cuando la lista pasa del monto; solo se calcula el aviso.
 /// - **Finanzas** (sección 4, opción B confirmada en D36): marcar comprado
 ///   **nunca** crea un movimiento. Registrar la compra en el libro de la casa es
-///   un paso aparte que la persona confirma ([registrarCompraEnFinanzas]).
+///   un paso aparte que la persona confirma ([registrarCompraEnFinanzas]), que
+///   el servidor cierra en UNA transacción (gasto y vínculo juntos,
+///   `ali_registrar_lote_simple`) con el total que la persona vio.
 /// - **D3 y D6:** ningún precio, monto ni restante sale de aquí hacia la voz ni
 ///   hacia la IA en la nube. Este archivo no importa nada de voz ni de
 ///   asistente.
@@ -123,35 +125,21 @@ class AvisoAlAgregar {
   bool get pasaDelMonto => simulacion?.pasaDelMonto ?? false;
 }
 
-/// El gasto ya se escribió en el libro de la casa pero no se pudo ligar a los
-/// productos. **No se registra otro movimiento:** se reintenta el vínculo.
-class ErrorVinculoPendiente implements Exception {
-  const ErrorVinculoPendiente({
-    required this.movimientoId,
-    required this.ids,
-    required this.totalCentavos,
-    required this.mensaje,
-  });
-
-  final String movimientoId;
-  final List<String> ids;
-  final int totalCentavos;
-  final String mensaje;
-
-  @override
-  String toString() => mensaje;
-}
-
 /// Lo que dejó el cierre de la compra.
 class ResultadoRegistroLote {
   const ResultadoRegistroLote({
     required this.movimientoId,
     required this.productos,
     required this.totalCentavos,
+    this.pendienteDeSubir = false,
   });
   final String movimientoId;
   final int productos;
   final int totalCentavos;
+
+  /// `true` si el cierre quedó guardado pero el servidor todavía no lo
+  /// confirma (sin señal): se registra solo cuando vuelva.
+  final bool pendienteDeSubir;
 }
 
 /// Lo que se necesita para ofrecer el cierre de la compra.
@@ -438,14 +426,22 @@ class ServicioPresupuestoSimple {
 
   /// Registra **un solo** gasto de Alimentación en el libro compartido de la
   /// casa con todo lo comprado de [semana] que aún no está en Finanzas, y liga
-  /// los productos a él. Solo después de que la persona confirma; nunca se
-  /// llama sola al marcar comprado.
+  /// los productos a él, **en una sola operación del servidor**
+  /// (`ali_registrar_lote_simple`): o quedan el gasto y el vínculo, o nada.
+  /// Solo después de que la persona confirma; nunca se llama sola al marcar
+  /// comprado.
   ///
-  /// Si el gasto se escribió y el vínculo falla, lanza [ErrorVinculoPendiente]:
-  /// se reintenta con [reintentarVinculo], sin registrar otro gasto.
+  /// [confirmado] es el lote que la persona vio en la confirmación: se manda su
+  /// total como el importe esperado y, si desde entonces la lista cambió (otro
+  /// equipo, otro precio), no se registra nada y se pide revisar. El id del
+  /// movimiento lo genera este teléfono, así reenviar no duplica. Un rechazo
+  /// permanente del servidor llega como [dom.ErrorPresupuestoSimple] con el
+  /// motivo en español; sin señal el cierre queda guardado y
+  /// [ResultadoRegistroLote.pendienteDeSubir] lo dice.
   Future<ResultadoRegistroLote> registrarCompraEnFinanzas({
     required DateTime semana,
     required String cuentaPagoId,
+    required dom.LotePorRegistrar confirmado,
   }) async {
     _exigir(permisos.puedeMarcarComprado);
     if (cuentaPagoId.trim().isEmpty) {
@@ -460,11 +456,12 @@ class ServicioPresupuestoSimple {
       );
     }
     final lunes = dom.lunesDe(semana);
+    final ahora = _ahora();
     final lote = dom.lotePorRegistrar([
       for (final e in dom.listaDeSemana(
         await _repo.items(),
         semana: lunes,
-        hoy: _ahora(),
+        hoy: ahora,
       ))
         if (e.item.comprado) e.item,
     ]);
@@ -473,46 +470,31 @@ class ServicioPresupuestoSimple {
         'No hay compras con precio por registrar en esta semana.',
       );
     }
+    // Lo que se registra es exactamente lo que la persona confirmó.
+    if (lote.totalCentavos != confirmado.totalCentavos ||
+        lote.ids.toSet().length != confirmado.ids.toSet().length ||
+        !lote.ids.toSet().containsAll(confirmado.ids)) {
+      throw const dom.ErrorPresupuestoSimple(
+        'La lista cambió después de que confirmaste el total, así que no se '
+        'registró nada. Revisa la compra y ciérrala otra vez.',
+      );
+    }
     final movimientoId = _nuevoId();
-    await _repo.registrarGastoLote(
+    final subido = await _repo.registrarLote(
       movimientoId: movimientoId,
-      centavos: lote.totalCentavos,
       cuentaPagoId: cuentaPagoId,
+      ids: lote.ids,
+      montoEsperadoCentavos: lote.totalCentavos,
       nota:
           'Compra de la lista (${lote.productos} '
           '${lote.productos == 1 ? 'producto' : 'productos'})',
+      fecha: ahora,
     );
-    return _vincular(movimientoId, lote.ids, lote.totalCentavos);
-  }
-
-  /// Vuelve a ligar un gasto ya registrado a sus productos.
-  Future<ResultadoRegistroLote> reintentarVinculo(ErrorVinculoPendiente e) {
-    _exigir(permisos.puedeMarcarComprado);
-    return _vincular(e.movimientoId, e.ids, e.totalCentavos);
-  }
-
-  Future<ResultadoRegistroLote> _vincular(
-    String movimientoId,
-    List<String> ids,
-    int totalCentavos,
-  ) async {
-    try {
-      await _repo.vincularLote(movimientoId, ids);
-    } catch (e) {
-      throw ErrorVinculoPendiente(
-        movimientoId: movimientoId,
-        ids: ids,
-        totalCentavos: totalCentavos,
-        mensaje: e is dom.ErrorPresupuestoSimple
-            ? e.mensaje
-            : 'El gasto ya quedó registrado, pero no se pudo ligar a los '
-                  'productos. Reintenta; no se registrará otro.',
-      );
-    }
     return ResultadoRegistroLote(
       movimientoId: movimientoId,
-      productos: ids.length,
-      totalCentavos: totalCentavos,
+      productos: lote.productos,
+      totalCentavos: lote.totalCentavos,
+      pendienteDeSubir: !subido,
     );
   }
 }

@@ -14,13 +14,24 @@
 ///   ya no está devuelve `false`): reenviar tras una respuesta perdida no duplica.
 /// - **Orden de subida:** todo lo de la lista y el monto va en el nivel 0, así
 ///   que se conserva el orden en que se hicieron (agregar antes de marcar).
-///   Ligar la compra con Finanzas ([TipoColaPresupuesto.vincularLote]) va en el
-///   nivel 6: después de `fin_movimientos` (nivel 5), que el servidor exige.
+///   **Cerrar la compra** es UN solo registro ([TipoColaPresupuesto.registrarLote],
+///   `ali_registrar_lote_simple`, migración `20261172`): el servidor inserta el
+///   gasto en el libro de la casa y liga el lote en una transacción, así que ya
+///   no hay un gasto de Finanzas por la cola de Finanzas ni un vínculo aparte. Va
+///   en el nivel 0 (después de marcar los productos, que se subieron antes) y
+///   lleva SIEMPRE `p_monto_esperado` (el total que la persona confirmó) y un id
+///   de movimiento del teléfono (idempotente). [TipoColaPresupuesto.vincularLote]
+///   (nivel 6) se conserva solo para reparar un gasto que ya existe.
 /// - **Errores:** el servidor habla en español, pero **su texto nunca se muestra**:
 ///   [traducirErrorDePresupuesto] lo cambia por un motivo redactado aquí, sin
 ///   cifras. `P0002` (el producto o el movimiento aún no existe en el servidor)
 ///   se reintenta como dependencia; los demás errores del servidor son
 ///   permanentes y el registro pasa a «Por revisar» **con lo que se escribió**.
+///   En el cierre de la compra: `AL001` (un precio cambió) y `AL010` (el lote
+///   cambió en medio) se reintentan con el mismo id un rato
+///   ([plazoLoteCambiado]); `FN001` (límite de la tarjeta) con la política de 24
+///   horas ya existente; `AL002` a `AL009`, `42501`, `22023` y `55000` son
+///   rechazos permanentes.
 /// - **D3 y D6:** ningún precio ni monto entra a la voz, a la IA ni a los
 ///   registros de depuración. Este archivo no importa nada de voz ni de
 ///   asistente, y [descripcionPresupuesto] nunca incluye dinero.
@@ -31,6 +42,9 @@
 library;
 
 import 'dart:convert';
+
+import 'cola_sin_conexion.dart'
+    show motivoLimiteTarjetaExcedido, plazoLimiteTarjetaExcedido;
 
 /// Tipos de la cola del presupuesto de comida simple.
 abstract final class TipoColaPresupuesto {
@@ -46,6 +60,10 @@ abstract final class TipoColaPresupuesto {
   static const regresarItem = '${prefijo}regresar_item';
   static const vincularLote = '${prefijo}vincular_lote';
 
+  /// Cierra la compra: gasto de Alimentación en el libro de la casa y vínculo
+  /// del lote, en una transacción del servidor (`ali_registrar_lote_simple`).
+  static const registrarLote = '${prefijo}registrar_lote';
+
   static const todos = {
     fijarMonto,
     quitarMonto,
@@ -55,12 +73,42 @@ abstract final class TipoColaPresupuesto {
     marcarItem,
     regresarItem,
     vincularLote,
+    registrarLote,
   };
 }
 
-/// Nivel de subida del lote ligado a Finanzas: después de `fin_movimientos`
-/// (nivel 5 en [nivelesDeSubidaFinanzas]).
+/// Nivel de subida del vínculo de reparación ([TipoColaPresupuesto.vincularLote]):
+/// después de `fin_movimientos` (nivel 5 en [nivelesDeSubidaFinanzas]), que el
+/// servidor exige para ligar un gasto que ya existe. El cierre normal
+/// ([TipoColaPresupuesto.registrarLote]) no lo necesita: va en el nivel 0.
 const int nivelVincularLote = 6;
+
+/// Función del servidor que cierra la compra en una sola transacción.
+const String funcionRegistrarLote = 'ali_registrar_lote_simple';
+
+/// Códigos estables del cierre de la compra → la clave que el servidor pone en
+/// `message` (`supabase/migrations/20261172…`). La app reconoce el CÓDIGO; la
+/// clave solo sirve para que la prueba de contrato compruebe que siguen en la
+/// migración. Nunca se muestran.
+const Map<String, String> clavesDelCierreDeLote = {
+  'AL001': 'lote_monto_cambio',
+  'AL002': 'lote_sin_precio',
+  'AL003': 'lote_no_comprado',
+  'AL004': 'lote_ya_ligado',
+  'AL005': 'lote_renglon_inexistente',
+  'AL006': 'lote_movimiento_otro',
+  'AL007': 'lote_libro_casa_sin_elegir',
+  'AL008': 'lote_cuenta_invalida',
+  'AL009': 'lote_categoria_faltante',
+  'AL010': 'lote_cambio_en_curso',
+};
+
+/// Cuánto se reintenta, con el mismo id de movimiento, un cierre que el servidor
+/// rechaza porque un precio cambió (`AL001`) o el lote cambió en medio (`AL010`)
+/// antes de pasarlo a «Por revisar»: **15 minutos aproximadamente** (propuesta:
+/// otro equipo puede estar corrigiendo el precio; no tiene sentido esperar
+/// horas con un total ya confirmado que dejó de ser cierto).
+const plazoLoteCambiado = Duration(minutes: 15);
 
 /// Cuánto se reintenta una operación cuyo producto o movimiento el servidor
 /// todavía no ve (`P0002`) antes de pasarla a «Por revisar»: **24 horas
@@ -74,6 +122,7 @@ class ContratoRpc {
     required this.funcion,
     required this.obligatorios,
     this.opcionales = const {},
+    this.exigidosPorLaApp = const {},
     this.nivel = 0,
   });
 
@@ -85,6 +134,11 @@ class ContratoRpc {
 
   /// Parámetros que la carga puede llevar (el servidor tiene valor por omisión).
   final Map<String, String> opcionales;
+
+  /// Parámetros de [opcionales] que la **app** exige siempre aunque el servidor
+  /// tenga valor por omisión (p. ej. `p_monto_esperado` del cierre de la
+  /// compra: sin él no se sube). Deben estar en [opcionales].
+  final Set<String> exigidosPorLaApp;
 
   /// Nivel de subida (ver [nivelVincularLote]).
   final int nivel;
@@ -157,6 +211,21 @@ const Map<String, ContratoRpc> rpcsDePresupuesto = {
     },
     nivel: nivelVincularLote,
   ),
+  TipoColaPresupuesto.registrarLote: ContratoRpc(
+    funcion: funcionRegistrarLote,
+    obligatorios: {
+      'p_hogar_id': 'uuid',
+      'p_movimiento_id': 'uuid',
+      'p_cuenta_origen_id': 'uuid',
+      'p_ids': 'uuid[]',
+    },
+    opcionales: {
+      'p_nota': 'text',
+      'p_fecha': 'date',
+      'p_monto_esperado': 'bigint',
+    },
+    exigidosPorLaApp: {'p_monto_esperado'},
+  ),
 };
 
 /// Las funciones de **lectura** del servidor (no suben por la cola: necesitan
@@ -186,8 +255,10 @@ enum DestinoDeError {
   /// Falla pasajera (sin señal, servidor ocupado): se reintenta.
   reintentar,
 
-  /// Falta algo que quizá aún no sube (`P0002`, `23503`): se reintenta sin
-  /// detener la ronda y, a las [plazoProductoAusente], pasa a «Por revisar».
+  /// Falta algo que quizá aún no sube (`P0002`, `23503`) o la causa puede
+  /// pasar sola (`AL001`, `AL010`, `FN001` del cierre de la compra): se
+  /// reintenta sin detener la ronda y, al cumplirse [TraduccionDeError.plazo]
+  /// (por omisión [plazoProductoAusente]), pasa a «Por revisar».
   dependencia,
 
   /// El servidor no lo acepta: pasa a «Por revisar» con [TraduccionDeError.motivo].
@@ -195,12 +266,16 @@ enum DestinoDeError {
 }
 
 class TraduccionDeError {
-  const TraduccionDeError(this.destino, [this.motivo]);
+  const TraduccionDeError(this.destino, [this.motivo, this.plazo]);
 
   final DestinoDeError destino;
 
   /// Redactado aquí, nunca copiado del servidor. `null` solo al reintentar.
   final String? motivo;
+
+  /// Solo con [DestinoDeError.dependencia]: cuánto se reintenta antes de pasar
+  /// a «Por revisar». `null` = [plazoProductoAusente].
+  final Duration? plazo;
 }
 
 /// Motivos (en español, sin códigos, cifras ni el texto del servidor).
@@ -229,6 +304,49 @@ const motivoPresupuestoFecha =
 const motivoPresupuestoIdEnUso =
     'Ese producto tiene el mismo identificador que otro de otra persona. '
     'Descártalo y vuelve a agregarlo.';
+
+// Cierre de la compra (`ali_registrar_lote_simple`): sin cifras y sin el texto
+// del servidor. Todos dicen qué hacer; ninguno pierde lo escrito (el registro
+// sigue en «Por revisar» para reintentar o descartar).
+const motivoLoteMontoCambio =
+    'Un precio de la lista cambió después de que confirmaste el total, así que '
+    'no se registró la compra. Revisa el total y cierra la compra otra vez.';
+const motivoLoteCambioEnCurso =
+    'La lista cambió mientras se cerraba la compra y no se registró. Revisa el '
+    'total y cierra la compra otra vez.';
+const motivoLoteSinPrecio =
+    'Algún producto de la compra no tiene precio. Ponle precio y cierra la '
+    'compra otra vez.';
+const motivoLoteNoComprado =
+    'Algún producto ya no está marcado como comprado. Revisa la lista y cierra '
+    'la compra otra vez.';
+const motivoLoteYaLigado =
+    'Algún producto ya está ligado a otro gasto de Finanzas. Revisa la lista.';
+const motivoLoteRenglonInexistente =
+    'Algún producto de la compra ya no está en la lista. Revisa la lista y '
+    'cierra la compra otra vez.';
+const motivoLoteMovimientoOtro =
+    'Ese gasto ya existe en Finanzas con otro contenido o fue anulado. Cierra '
+    'la compra otra vez: se registrará como un gasto nuevo.';
+const motivoLoteLibroSinElegir =
+    'El dueño todavía no elige el libro compartido de las compras de la casa. '
+    'Cuando lo elija, vuelve a cerrar la compra.';
+const motivoLoteCuentaInvalida =
+    'La cuenta de pago no es una cuenta del libro de la casa o ya no está '
+    'activa. Elige otra y cierra la compra otra vez.';
+const motivoLoteCategoriaFaltante =
+    'No está la categoría Alimentación del sistema en Finanzas. Revisa las '
+    'categorías del libro o avisa a soporte.';
+const motivoLoteSinPermiso =
+    'Tu cuenta no puede cerrar la compra: la cierran el dueño o la pareja, y '
+    'hace falta poder escribir en el libro de la casa.';
+const motivoLoteFecha =
+    'La fecha de la compra está muy lejos de hoy y el servidor no la acepta. '
+    'Revisa la fecha de tu teléfono y cierra la compra otra vez.';
+const motivoLoteDatos =
+    'Los datos de la compra no cumplen las reglas (cantidad de productos, '
+    'importe mayor que cero o la fecha de la compra). Revisa la lista y cierra '
+    'la compra otra vez.';
 
 /// Trozos del texto que escribe el servidor y que [traducirErrorDePresupuesto]
 /// **reconoce** para elegir el motivo (jamás se muestran). La prueba de
@@ -265,6 +383,10 @@ TraduccionDeError traducirErrorDePresupuesto({
 }) {
   if (codigo == null || clasificarReintento(codigo)) {
     return const TraduccionDeError(DestinoDeError.reintentar);
+  }
+  if (funcion == funcionRegistrarLote) {
+    final cierre = _traducirCierreDeLote(codigo, mensaje);
+    if (cierre != null) return cierre;
   }
   // No existe lo que se pide: otro equipo aún no sube el alta, o ya lo quitaron.
   if (codigo == 'P0002' || codigo == '23503') {
@@ -325,6 +447,66 @@ TraduccionDeError traducirErrorDePresupuesto({
     DestinoDeError.rechazo,
     motivoPresupuestoNoAceptado,
   );
+}
+
+/// Los errores de `ali_registrar_lote_simple` (cierre de la compra). `null` si
+/// el código no es de los suyos: lo resuelve la traducción general (versión,
+/// producto ausente…). El texto del servidor solo se mira para reconocer el
+/// caso de fecha de `22023`; nunca se muestra.
+TraduccionDeError? _traducirCierreDeLote(String codigo, String? mensaje) {
+  TraduccionDeError rechazo(String motivo) =>
+      TraduccionDeError(DestinoDeError.rechazo, motivo);
+  switch (codigo) {
+    // Un precio cambió o el lote cambió en medio: se reintenta con el MISMO id
+    // un rato (el servidor no dejó nada) y, si persiste, a «Por revisar».
+    case 'AL001':
+      return const TraduccionDeError(
+        DestinoDeError.dependencia,
+        motivoLoteMontoCambio,
+        plazoLoteCambiado,
+      );
+    case 'AL010':
+      return const TraduccionDeError(
+        DestinoDeError.dependencia,
+        motivoLoteCambioEnCurso,
+        plazoLoteCambiado,
+      );
+    // Límite de la tarjeta: la política de 24 horas que ya existe (un abono
+    // encolado después puede subir lo disponible).
+    case 'FN001':
+      return const TraduccionDeError(
+        DestinoDeError.dependencia,
+        motivoLimiteTarjetaExcedido,
+        plazoLimiteTarjetaExcedido,
+      );
+    case 'AL002':
+      return rechazo(motivoLoteSinPrecio);
+    case 'AL003':
+      return rechazo(motivoLoteNoComprado);
+    case 'AL004':
+      return rechazo(motivoLoteYaLigado);
+    case 'AL005':
+      return rechazo(motivoLoteRenglonInexistente);
+    case 'AL006' || '23505':
+      return rechazo(motivoLoteMovimientoOtro);
+    case 'AL007':
+      return rechazo(motivoLoteLibroSinElegir);
+    // La cuenta no es del libro (AL008), no está activa (55000) o no existe
+    // (23503 del validador del libro): permanente, la cuenta salió del servidor.
+    case 'AL008' || '55000' || '23503':
+      return rechazo(motivoLoteCuentaInvalida);
+    case 'AL009':
+      return rechazo(motivoLoteCategoriaFaltante);
+    case '42501':
+      return rechazo(motivoLoteSinPermiso);
+    case '22023':
+      return rechazo(
+        _tiene(mensaje, 'hasta 90 días atrás')
+            ? motivoLoteFecha
+            : motivoLoteDatos,
+      );
+  }
+  return null;
 }
 
 String _motivoDe22023(String funcion, String? mensaje) {
@@ -422,6 +604,7 @@ String? descripcionPresupuesto(String tipo, String cargaJson) {
     TipoColaPresupuesto.fijarMonto => 'Fijar el monto semanal',
     TipoColaPresupuesto.quitarMonto => 'Quitar el monto semanal',
     TipoColaPresupuesto.vincularLote => 'Ligar la compra con Finanzas',
+    TipoColaPresupuesto.registrarLote => 'Cerrar la compra de la lista',
     _ => 'Cambio',
   };
   final base = 'Presupuesto de comida · $que';
