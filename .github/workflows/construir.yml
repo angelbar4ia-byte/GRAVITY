@@ -214,8 +214,34 @@ jobs:
           channel: stable
           cache: true
       - run: flutter pub get
-      - run: flutter build windows --release
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+      # Windows conectado a tu Supabase: solo en main o en la rama de trabajo
+      # del dueño y solo si existen SUPABASE_URL y SUPABASE_ANON_KEY (llave
+      # publicable, nunca service_role). Los secretos van únicamente a este
+      # paso. Sin ellos o en otra rama, sale la versión de demostración.
+      - name: Compilar Windows
+        id: compilar
+        shell: bash
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_ANON_KEY: ${{ secrets.SUPABASE_ANON_KEY }}
+          RAMA_CON_CLAVES: ${{ github.ref == 'refs/heads/main' || github.ref == 'refs/heads/claude/zen-pasteur-b0jblz' }}
+        run: |
+          D=()
+          conectado=false
+          if [ "$RAMA_CON_CLAVES" = "true" ] && [ -n "$SUPABASE_URL" ] && [ -n "$SUPABASE_ANON_KEY" ]; then
+            D=("--dart-define=SUPABASE_URL=$SUPABASE_URL" "--dart-define=SUPABASE_ANON_KEY=$SUPABASE_ANON_KEY")
+            conectado=true
+          fi
+          flutter build windows --release "${D[@]}"
+          echo "conectado=$conectado" >> "$GITHUB_OUTPUT"
+      - if: steps.compilar.outputs.conectado == 'true'
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: gravity-windows
+          path: app/build/windows/x64/runner/Release
+          retention-days: 14
+      - if: steps.compilar.outputs.conectado != 'true'
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: gravity-windows-demo
           path: app/build/windows/x64/runner/Release
