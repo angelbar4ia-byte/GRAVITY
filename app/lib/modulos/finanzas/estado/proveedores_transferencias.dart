@@ -6,12 +6,17 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../app/sesion_efectiva.dart';
 import '../../../diseno/proveedores.dart' show relojProvider;
 import '../../../nucleo/contratos/roles.dart';
+import '../../../nucleo/cola/proveedores_cola.dart';
 import '../../../nucleo/papa/modo_papa.dart';
 import '../../../nucleo/sesion/proveedores_sesion.dart';
 import '../../../nucleo/sesion/servicio_sesion_supabase.dart';
+import 'package:finanzas_dominio/finanzas_dominio.dart'
+    show Cuenta, TipoCuenta, TipoLibro;
+
 import '../datos/demostracion.dart';
 import '../datos/fuente_tablas.dart';
 import '../datos/transferencias.dart';
+import 'proveedores.dart' show cargaFinanzasProvider, hoyFinanzasProvider;
 
 /// Repositorio según la sesión (Supabase, o memoria en demostración).
 final repositorioTransferenciasProvider = Provider<RepositorioTransferencias>((
@@ -22,6 +27,9 @@ final repositorioTransferenciasProvider = Provider<RepositorioTransferencias>((
   if (servicio is ServicioSesionSupabase && sesion?.hogarId != null) {
     return RepositorioTransferenciasSupabase(
       FuenteTablasSupabase(() => servicio.clienteActivo),
+      cola: ref.watch(colaSinConexionProvider),
+      personaId: sesion!.persona.id,
+      hoy: () => ref.read(hoyFinanzasProvider),
     );
   }
   return RepositorioTransferenciasEnMemoria(
@@ -40,6 +48,35 @@ final parteTransferenciaProvider = Provider<ParteTransferencia>((ref) {
     Rol.coadministrador => ParteTransferencia.pareja,
     _ => ParteTransferencia.otra,
   };
+});
+
+/// Cuentas de dinero (efectivo o banco) del libro **personal** de la persona
+/// activa: las únicas de las que el servidor admite una propuesta.
+final cuentasParaProponerProvider = Provider<List<Cuenta>>((ref) {
+  final carga = ref.watch(cargaFinanzasProvider).value;
+  final yo = ref.watch(sesionEfectivaProvider)?.persona.id;
+  if (carga == null || yo == null) return const [];
+  final propios = {
+    for (final l in carga.datos.libros)
+      if (l.tipo == TipoLibro.personal && l.titularId == yo && l.activo) l.id,
+  };
+  return [
+    for (final c in carga.datos.cuentas)
+      if (c.libroId != null &&
+          propios.contains(c.libroId) &&
+          (c.tipo == TipoCuenta.efectivo || c.tipo == TipoCuenta.banco))
+        c,
+  ];
+});
+
+/// La persona que recibe en «pareja → dueño»: el único otro adulto con
+/// Finanzas. Nulo si no hay una sola.
+final duenoQueRecibeProvider = Provider<String?>((ref) {
+  final carga = ref.watch(cargaFinanzasProvider).value;
+  final yo = ref.watch(sesionEfectivaProvider)?.persona.id;
+  if (carga == null || yo == null) return null;
+  final otros = {...carga.adultosConFinanzas}..remove(yo);
+  return otros.length == 1 ? otros.first : null;
 });
 
 /// Subcuentas de la casa (destino de las transferencias a la casa).
@@ -71,6 +108,13 @@ class TransferenciasNotifier extends AsyncNotifier<List<Transferencia>> {
   Future<List<Transferencia>> build() {
     ref.watch(repositorioTransferenciasProvider);
     ref.watch(modoPapaConectadoProvider);
+    // Cuando la cola sube lo pendiente (una propuesta hecha sin señal), se lee
+    // otra vez el estado real desde el servidor.
+    try {
+      ref.watch(pendientesPorSubirProvider);
+    } catch (_) {
+      // Sin cola configurada (demostración, pruebas): nada que vigilar.
+    }
     return _lista();
   }
 
@@ -82,19 +126,27 @@ class TransferenciasNotifier extends AsyncNotifier<List<Transferencia>> {
     }
   }
 
-  Future<void> proponer({
+  Future<ResultadoPropuesta> proponer({
     required RutaTransferencia ruta,
     required int montoCentavos,
     String nota = '',
     String? subcuentaId,
+    String? cuentaOrigenId,
+    String? destinoPersonaId,
   }) async {
-    await _repo.proponer(
-      ruta: ruta,
-      montoCentavos: montoCentavos,
-      nota: nota,
-      subcuentaId: subcuentaId,
+    final resultado = await _repo.enviarPropuesta(
+      PropuestaTransferencia(
+        ruta: ruta,
+        cuentaOrigenId: cuentaOrigenId ?? '',
+        destinoPersonaId: destinoPersonaId,
+        montoCentavos: montoCentavos,
+        fecha: ref.read(hoyFinanzasProvider),
+        nota: nota,
+        subcuentaId: subcuentaId,
+      ),
     );
     await refrescar();
+    return resultado;
   }
 
   /// Confirmar, rechazar o cancelar: siempre por un botón de la persona.

@@ -512,6 +512,10 @@ class _Linea extends ConsumerWidget {
             hijos.add(
               const _Burbuja(texto: textoPropuestaEnviada, esMia: false),
             );
+          case ItemPropuestaEnCola():
+            hijos.add(
+              const _Burbuja(texto: textoPropuestaEnCola, esMia: false),
+            );
           case ItemCrearLibro():
             hijos.add(
               _PreguntaCrearLibro(

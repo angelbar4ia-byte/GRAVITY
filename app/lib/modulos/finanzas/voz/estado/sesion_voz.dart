@@ -22,7 +22,12 @@ import '../../../../diseno/proveedores.dart' show relojProvider;
 import '../../../../nucleo/conectividad/conectividad.dart' show hayRedProvider;
 import '../../casos_uso/servicio_finanzas.dart';
 import '../../datos/repositorio.dart' show ErrorFinanzas;
-import '../../datos/transferencias.dart' show RutaTransferencia;
+import '../../datos/transferencias.dart'
+    show
+        PropuestaRechazada,
+        PropuestaTransferencia,
+        ResultadoPropuesta,
+        RutaTransferencia;
 import '../../estado/proveedores_transferencias.dart'
     show repositorioTransferenciasProvider;
 import '../../estado/proveedores.dart';
@@ -126,6 +131,14 @@ class ItemPropuestaEnviada extends ItemLinea {
   const ItemPropuestaEnviada();
   @override
   String toString() => 'ItemPropuestaEnviada';
+}
+
+/// Una propuesta de transferencia que quedó en la cola sin conexión (no había
+/// señal): se enviará al volver la red, una sola vez. Sin cifras.
+class ItemPropuestaEnCola extends ItemLinea {
+  const ItemPropuestaEnCola();
+  @override
+  String toString() => 'ItemPropuestaEnCola';
 }
 
 /// Lo guardado, plegado en una línea.
@@ -611,7 +624,9 @@ class SesionVoz extends Notifier<EstadoSesionVoz> {
   ///   libro con `via = voz`. El límite de la tarjeta (D35) lo revisa el
   ///   repositorio igual que en el registro manual.
   /// - Entre personas: **solo propone** (`fin_proponer_transferencia`); quien
-  ///   la recibe la confirma. Pide señal (no se encola) y no mueve dinero.
+  ///   la recibe la confirma. No mueve dinero. Sin señal se guarda en la cola
+  ///   sin conexión con su id y su fecha, y se envía al volver la red sin
+  ///   duplicarse; un rechazo definitivo del servidor llega como error.
   Future<void> confirmarTraspaso(String id) async {
     final conv = state.conversacion;
     if (conv == null || state.fase == FaseVoz.guardando) return;
@@ -621,15 +636,24 @@ class SesionVoz extends Notifier<EstadoSesionVoz> {
     state = state.copiar(fase: FaseVoz.guardando, error: null);
     try {
       ResultadoRegistro? r;
+      ResultadoPropuesta? propuesta;
       if (b.esPropuesta) {
-        if (!ref.read(hayRedProvider)) throw ErrorFinanzas.necesitaConexion;
-        final ruta = RutaTransferencia.desdeCodigo(b.ruta!.codigo)!;
-        await ref
+        // El id (el de la tarjeta, un UUID) y la fecha se fijaron al armarla:
+        // un doble toque o un reintento mandan lo MISMO (el servidor es
+        // idempotente por `p_id`). Sin señal queda en la cola sin conexión.
+        propuesta = await ref
             .read(repositorioTransferenciasProvider)
-            .proponer(
-              ruta: ruta,
-              montoCentavos: b.monto.valor!,
-              subcuentaId: b.subcuentaId,
+            .enviarPropuesta(
+              PropuestaTransferencia(
+                id: b.id,
+                ruta: RutaTransferencia.desdeCodigo(b.ruta!.codigo)!,
+                cuentaOrigenId: b.origen.valor!,
+                destinoPersonaId: b.destinoPersonaId,
+                montoCentavos: b.monto.valor!,
+                fecha: b.fecha,
+                subcuentaId: b.subcuentaId,
+              ),
+              intentarYa: ref.read(hayRedProvider),
             );
       } else {
         r = await ref
@@ -653,17 +677,25 @@ class SesionVoz extends Notifier<EstadoSesionVoz> {
         guardados: r == null ? null : state.guardados + 1,
         items: [
           ...state.items,
-          if (r == null)
+          if (propuesta != null && propuesta.enCola)
+            const ItemPropuestaEnCola()
+          else if (propuesta != null)
             const ItemPropuestaEnviada()
           else
-            ItemGuardado(1, enCola: r.enCola),
+            ItemGuardado(1, enCola: r!.enCola),
         ],
         fallosSeguidos: 0,
       );
     } catch (e) {
       if (!ref.mounted) return;
+      // Un rechazo definitivo del servidor ya salió de la cola: la tarjeta se
+      // quita (volver a proponer arma otra, con otro id) y se avisa.
+      final actual = state.conversacion ?? conv;
       state = state.copiar(
         fase: estabaEscuchando ? FaseVoz.escuchando : FaseVoz.reposo,
+        conversacion: e is PropuestaRechazada
+            ? _revisar(actual.quitarTraspaso(id))
+            : null,
         error: e,
         errores: state.errores + 1,
       );

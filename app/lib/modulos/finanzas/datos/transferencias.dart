@@ -12,8 +12,14 @@
 /// Dinero en centavos. Nada de esto sale a la IA ni a las bocinas (D3).
 library;
 
-import 'package:finanzas_dominio/finanzas_dominio.dart';
+import 'dart:async';
 
+import 'package:finanzas_dominio/finanzas_dominio.dart';
+import 'package:uuid/uuid.dart';
+
+import '../../../nucleo/base_local/base_local.dart' show EstadoPendiente;
+import '../../../nucleo/cola/cola_sin_conexion.dart';
+import '../../../nucleo/cola/contrato_transferencias.dart';
 import 'fuente_tablas.dart';
 import 'repositorio.dart';
 
@@ -364,16 +370,128 @@ int aportadoPorPersona(
   return suma;
 }
 
+// -------------------------------------------------------------- propuesta
+
+/// Largo máximo de la nota que acepta el servidor (`p_nota`).
+const largoMaximoNotaServidor = 200;
+
+/// Una propuesta lista para enviarse o encolarse. El [id] y la [fecha] se
+/// **fijan una sola vez**, al armarla: son los mismos en todos los reintentos
+/// (el servidor es idempotente por `p_id` y compara también la fecha).
+class PropuestaTransferencia {
+  PropuestaTransferencia({
+    String? id,
+    required this.ruta,
+    required this.cuentaOrigenId,
+    this.destinoPersonaId,
+    required this.montoCentavos,
+    required this.fecha,
+    this.nota = '',
+    this.subcuentaId,
+  }) : id = id ?? const Uuid().v4();
+
+  final String id;
+  final RutaTransferencia ruta;
+
+  /// Cuenta de dinero propia de la que sale (`p_cuenta_origen`).
+  final String cuentaOrigenId;
+
+  /// Persona que recibe (`p_destino_persona`); nulo si va a la casa.
+  final String? destinoPersonaId;
+  final int montoCentavos;
+  final Fecha fecha;
+  final String nota;
+
+  /// Subcuenta de la casa (`p_subcuenta`); nula si va a una persona.
+  final String? subcuentaId;
+
+  /// Error de validación en español; `null` si se puede enviar. Es la misma
+  /// regla del servidor, para no encolar algo que sería un rechazo seguro.
+  String? get error {
+    if (cuentaOrigenId.isEmpty) return 'Elige la cuenta de la que sale.';
+    if (!ruta.esACasa && (destinoPersonaId ?? '').isEmpty) {
+      return 'Falta la persona que recibe.';
+    }
+    if (nota.trim().length > largoMaximoNotaServidor) {
+      return 'La nota admite hasta $largoMaximoNotaServidor caracteres.';
+    }
+    return errorAlProponer(
+      montoCentavos,
+      nota,
+      ruta: ruta,
+      subcuentaId: subcuentaId,
+    );
+  }
+
+  /// Los parámetros de `fin_proponer_transferencia`, tal como viajan por la
+  /// cola. `p_fecha` va **siempre**.
+  Map<String, Object?> get carga => {
+    'p_id': id,
+    'p_cuenta_origen': cuentaOrigenId,
+    'p_destino_persona': ruta.esACasa ? null : destinoPersonaId,
+    'p_monto_centavos': montoCentavos,
+    'p_fecha': '$fecha',
+    'p_nota': nota.trim().isEmpty ? null : nota.trim(),
+    'p_subcuenta': ruta.esACasa ? subcuentaId : null,
+  };
+
+  @override
+  String toString() => 'PropuestaTransferencia';
+}
+
+/// El servidor rechazó la propuesta de forma definitiva (23505, 42501 o 22023):
+/// ya no está en la cola ni se reintenta. [mensaje] es un motivo en español, sin
+/// códigos ni cifras.
+class PropuestaRechazada extends ErrorFinanzas {
+  const PropuestaRechazada(super.mensaje);
+}
+
+/// Qué pasó con una propuesta.
+class ResultadoPropuesta {
+  const ResultadoPropuesta._(this.id, this.enCola, this.estado);
+
+  /// Subió: [estado] es el que tiene en el servidor (leído de
+  /// `fin_transferencias`; `pendiente` si el receptor aún no responde).
+  const ResultadoPropuesta.enviada(String id, EstadoTransferencia estado)
+    : this._(id, false, estado);
+
+  /// Quedó en la cola sin conexión: se enviará cuando haya señal.
+  const ResultadoPropuesta.enCola(String id) : this._(id, true, null);
+
+  final String id;
+  final bool enCola;
+  final EstadoTransferencia? estado;
+
+  @override
+  String toString() => 'ResultadoPropuesta(${enCola ? 'enCola' : 'enviada'})';
+}
+
 // ------------------------------------------------------------ repositorio
 
 abstract interface class RepositorioTransferencias {
   /// Propone una transferencia (`fin_proponer_transferencia`); devuelve el id.
-  /// A la casa, [subcuentaId] es obligatoria (`p_subcuenta`).
+  /// A la casa, [subcuentaId] es obligatoria (`p_subcuenta`); sin [cuentaOrigenId]
+  /// el servidor no la acepta. Sin señal queda en la cola (ver
+  /// [enviarPropuesta]).
   Future<String> proponer({
     required RutaTransferencia ruta,
     required int montoCentavos,
     String nota = '',
     String? subcuentaId,
+    String? id,
+    String? cuentaOrigenId,
+    String? destinoPersonaId,
+    Fecha? fecha,
+  });
+
+  /// Envía [propuesta]; si no hay señal ([intentarYa] `false` o el servidor no
+  /// contesta), la **guarda en la cola sin conexión** con su mismo `id` y la
+  /// manda al volver la red, sin duplicarse. Un doble toque (mismo `id`) no
+  /// crea otra. Un rechazo definitivo del servidor lanza [ErrorFinanzas] con un
+  /// motivo en español y **no** se reintenta.
+  Future<ResultadoPropuesta> enviarPropuesta(
+    PropuestaTransferencia propuesta, {
+    bool intentarYa = true,
   });
 
   /// Subcuentas de la casa (servicios) para elegir destino.
@@ -399,8 +517,25 @@ abstract interface class RepositorioTransferencias {
 }
 
 class RepositorioTransferenciasSupabase implements RepositorioTransferencias {
-  RepositorioTransferenciasSupabase(this.fuente);
+  RepositorioTransferenciasSupabase(
+    this.fuente, {
+    required this.cola,
+    required this.personaId,
+    this.esperaSubida = const Duration(milliseconds: 1500),
+    Fecha Function()? hoy,
+  }) : _hoy = hoy ?? (() => Fecha.deDateTime(DateTime.now()));
+
   final FuenteTablas fuente;
+
+  /// La cola sin conexión (misma que la de gastos y compras a meses).
+  final ColaSinConexion cola;
+
+  /// Quien propone: el registro de la cola se envía solo con su sesión.
+  final String personaId;
+
+  /// Cuánto se espera el envío inmediato antes de dejarlo en la cola.
+  final Duration esperaSubida;
+  final Fecha Function() _hoy;
 
   @override
   Future<String> proponer({
@@ -408,21 +543,86 @@ class RepositorioTransferenciasSupabase implements RepositorioTransferencias {
     required int montoCentavos,
     String nota = '',
     String? subcuentaId,
+    String? id,
+    String? cuentaOrigenId,
+    String? destinoPersonaId,
+    Fecha? fecha,
   }) async {
-    final error = errorAlProponer(
-      montoCentavos,
-      nota,
-      ruta: ruta,
-      subcuentaId: subcuentaId,
+    final r = await enviarPropuesta(
+      PropuestaTransferencia(
+        id: id,
+        ruta: ruta,
+        cuentaOrigenId: cuentaOrigenId ?? '',
+        destinoPersonaId: destinoPersonaId,
+        montoCentavos: montoCentavos,
+        fecha: fecha ?? _hoy(),
+        nota: nota,
+        subcuentaId: subcuentaId,
+      ),
     );
+    return r.id;
+  }
+
+  @override
+  Future<ResultadoPropuesta> enviarPropuesta(
+    PropuestaTransferencia propuesta, {
+    bool intentarYa = true,
+  }) async {
+    final error = propuesta.error;
     if (error != null) throw ErrorFinanzas(error);
-    final r = await fuente.rpc('fin_proponer_transferencia', {
-      'p_ruta': ruta.codigo,
-      'p_monto_centavos': montoCentavos,
-      'p_nota': nota.trim(),
-      'p_subcuenta': ruta.esACasa ? subcuentaId : null,
-    });
-    return '$r';
+    // Mismo id: `encolar` ignora un id repetido (doble toque, o reenviar algo
+    // que ya está en la cola) y nunca cambia lo ya guardado.
+    await cola.encolar(
+      tipo: TipoColaTransferencias.proponer,
+      carga: propuesta.carga,
+      id: propuesta.id,
+      personaId: personaId,
+    );
+    if (!intentarYa) return ResultadoPropuesta.enCola(propuesta.id);
+    try {
+      await cola.procesar().timeout(esperaSubida);
+    } on TimeoutException {
+      // Sigue en la cola: se reintenta sola.
+    } catch (_) {
+      // La cola reintenta sola.
+    }
+    final registro = (await cola.registros())
+        .where((r) => r.id == propuesta.id)
+        .firstOrNull;
+    switch (registro?.estado) {
+      case EstadoPendiente.enviado:
+        // Tras un envío (o un reenvío) se lee el estado REAL del servidor: el
+        // receptor pudo responder entre tanto.
+        return ResultadoPropuesta.enviada(
+          propuesta.id,
+          await _estadoReal(propuesta.id),
+        );
+      case EstadoPendiente.rechazado:
+        // Rechazo definitivo: sale de la cola (no se reintenta) y se avisa.
+        final motivo =
+            registro!.ultimoError ?? motivoTransferenciaNoAceptada;
+        await cola.descartar(propuesta.id);
+        throw PropuestaRechazada(motivo);
+      case EstadoPendiente.descartado:
+        throw const PropuestaRechazada(motivoTransferenciaNoAceptada);
+      case EstadoPendiente.pendiente:
+      case null:
+        return ResultadoPropuesta.enCola(propuesta.id);
+    }
+  }
+
+  Future<EstadoTransferencia> _estadoReal(String id) async {
+    try {
+      final filas = await fuente.leer('fin_transferencias');
+      for (final f in filas) {
+        if ('${f['id']}' == id) {
+          return EstadoTransferencia.desdeTexto(f['estado'] as String?);
+        }
+      }
+    } catch (_) {
+      // Sin lectura: se supone que sigue pendiente del receptor.
+    }
+    return EstadoTransferencia.pendiente;
   }
 
   @override
@@ -523,6 +723,18 @@ class RepositorioTransferenciasEnMemoria implements RepositorioTransferencias {
   RepositorioTransferenciasEnMemoria comoPersona(String personaId) =>
       RepositorioTransferenciasEnMemoria._(personaId, _a);
 
+  /// Propuestas guardadas sin señal que aún no se envían (para pruebas).
+  int get propuestasEnCola => _a.enCola.length;
+
+  /// Vuelve la señal: se envía lo que estaba en la «cola», una vez cada id.
+  Future<void> alVolverLaRed() async {
+    final pendientes = _a.enCola.entries.toList();
+    _a.enCola.clear();
+    for (final e in pendientes) {
+      await comoPersona(e.value.$1).enviarPropuesta(e.value.$2);
+    }
+  }
+
   /// Cuántas confirmaciones se aplicaron (para pruebas: lo que "se movió").
   int get movimientosAplicados => _a.aplicados;
 
@@ -533,12 +745,47 @@ class RepositorioTransferenciasEnMemoria implements RepositorioTransferencias {
       : ParteTransferencia.otra;
 
   @override
+  Future<ResultadoPropuesta> enviarPropuesta(
+    PropuestaTransferencia propuesta, {
+    bool intentarYa = true,
+  }) async {
+    if (_a.filas.any((t) => t.id == propuesta.id)) {
+      // Mismo id: no se duplica.
+      return ResultadoPropuesta.enviada(
+        propuesta.id,
+        _a.filas.firstWhere((t) => t.id == propuesta.id).estado,
+      );
+    }
+    if (!intentarYa) {
+      // Sin señal: queda en la «cola» (mismo id: un doble toque no la duplica).
+      _a.enCola.putIfAbsent(propuesta.id, () => (_personaId, propuesta));
+      return ResultadoPropuesta.enCola(propuesta.id);
+    }
+    final id = await proponer(
+      id: propuesta.id,
+      ruta: propuesta.ruta,
+      montoCentavos: propuesta.montoCentavos,
+      nota: propuesta.nota,
+      subcuentaId: propuesta.subcuentaId,
+      cuentaOrigenId: propuesta.cuentaOrigenId,
+      destinoPersonaId: propuesta.destinoPersonaId,
+      fecha: propuesta.fecha,
+    );
+    return ResultadoPropuesta.enviada(id, EstadoTransferencia.pendiente);
+  }
+
+  @override
   Future<String> proponer({
     required RutaTransferencia ruta,
     required int montoCentavos,
     String nota = '',
     String? subcuentaId,
+    String? id,
+    String? cuentaOrigenId,
+    String? destinoPersonaId,
+    Fecha? fecha,
   }) async {
+    if (id != null && _a.filas.any((t) => t.id == id)) return id;
     if (!rutasQueOfrece(_parte).contains(ruta)) {
       throw const ErrorFinanzas('Esa ruta no está permitida.');
     }
@@ -557,10 +804,10 @@ class RepositorioTransferenciasEnMemoria implements RepositorioTransferencias {
     final receptor = ruta == RutaTransferencia.parejaADueno
         ? _a.duenoId
         : (_personaId == _a.duenoId ? _a.parejaId : _a.duenoId);
-    final id = 'transf-${++_a.contador}';
+    final idNuevo = id ?? 'transf-${++_a.contador}';
     _a.filas.add(
       Transferencia(
-        id: id,
+        id: idNuevo,
         ruta: ruta,
         origenId: _personaId,
         receptorId: receptor,
@@ -571,7 +818,7 @@ class RepositorioTransferenciasEnMemoria implements RepositorioTransferencias {
         subcuentaId: ruta.esACasa ? subcuentaId : null,
       ),
     );
-    return id;
+    return idNuevo;
   }
 
   @override
@@ -655,6 +902,7 @@ class _Almacen {
   final String parejaId;
   final DateTime Function() reloj;
   final List<Transferencia> filas = [];
+  final Map<String, (String, PropuestaTransferencia)> enCola = {};
   PeriodoAportacion periodo = PeriodoAportacion.mes;
   int contador = 0;
   int aplicados = 0;

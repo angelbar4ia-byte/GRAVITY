@@ -163,7 +163,8 @@ String textoDePreguntaDeTraspaso(PreguntaDeTraspaso p) => switch (p) {
 
 const textoPropuestaEnviada =
     'Propuesta enviada. No se movió dinero: quien la recibe la confirma.';
-const textoPropuestaSinSenal =
-    'Proponer una transferencia necesita señal. No se envió nada.';
+/// Texto fijo (sin cifras) cuando la propuesta queda en la cola sin conexión.
+/// Es el mismo `avisoTransferenciaSeEnviaConSenal` de la cola, con punto.
+const textoPropuestaEnCola = 'Se enviará cuando haya señal.';
 const textoPropuestaAviso =
     'Solo propones: el dinero no se mueve hasta que la otra persona confirme.';

@@ -21,6 +21,7 @@ import '../../../../diseno/diseno.dart';
 import '../../estado/proveedores_transferencias.dart'
     show subcuentasCasaProvider;
 import '../../pantallas/registro/aviso_limite_tarjeta.dart';
+import '../../../../nucleo/conectividad/conectividad.dart' show hayRedProvider;
 import '../monto_en_letra.dart';
 import 'tarjeta_voz.dart' show NombresVoz;
 import 'textos_voz.dart';
@@ -169,6 +170,11 @@ class TarjetaTraspasoVoz extends ConsumerWidget {
                 ),
               const SizedBox(height: 4),
               if (b.esPropuesta) ...[
+                renglon(
+                  'Sale de',
+                  b.origen.valor == null ? 'Falta' : n.cuenta(b.origen.valor),
+                  resaltar: b.origen.confianza == Confianza.probable,
+                ),
                 renglon('Ruta', destinoTexto),
                 if (b.subcuentaId != null)
                   _NombreSubcuenta(id: b.subcuentaId!),
@@ -176,6 +182,12 @@ class TarjetaTraspasoVoz extends ConsumerWidget {
                   textoPropuestaAviso,
                   style: v.lectura(tamano: 13, color: v.texto),
                 ),
+                if (!ref.watch(hayRedProvider))
+                  Text(
+                    textoPropuestaEnCola,
+                    key: ValueKey('traspaso-sin-senal-${b.id}'),
+                    style: v.lectura(tamano: 13, color: v.texto),
+                  ),
               ] else ...[
                 renglon(
                   'Sale de',

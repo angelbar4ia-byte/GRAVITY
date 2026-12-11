@@ -7,6 +7,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../../diseno/diseno.dart';
+import '../../../../nucleo/cola/contrato_transferencias.dart'
+    show avisoTransferenciaSeEnviaConSenal;
 import '../../datos/transferencias.dart';
 import '../../estado/proveedores_transferencias.dart';
 import '../comunes.dart';
@@ -69,6 +71,7 @@ class _EstadoFormulario extends ConsumerState<FormularioTransferencia> {
   final _nota = TextEditingController();
   late RutaTransferencia _ruta = widget.rutas.first;
   String? _subcuenta;
+  String? _cuentaOrigen;
   bool _enviando = false;
 
   @override
@@ -80,6 +83,13 @@ class _EstadoFormulario extends ConsumerState<FormularioTransferencia> {
 
   Future<void> _proponer() async {
     final centavos = centavosDeTexto(_monto.text);
+    final cuentas = ref.read(cuentasParaProponerProvider);
+    final origen =
+        _cuentaOrigen ?? (cuentas.length == 1 ? cuentas.first.id : null);
+    if (origen == null && cuentas.isNotEmpty) {
+      avisar(context, 'Elige la cuenta de la que sale.');
+      return;
+    }
     final error = errorAlProponer(
       centavos,
       _nota.text,
@@ -91,24 +101,33 @@ class _EstadoFormulario extends ConsumerState<FormularioTransferencia> {
       return;
     }
     setState(() => _enviando = true);
-    final ok = await intentar(
-      context,
-      () => ref
+    ResultadoPropuesta? resultado;
+    final ok = await intentar(context, () async {
+      resultado = await ref
           .read(transferenciasProvider.notifier)
           .proponer(
             ruta: _ruta,
             montoCentavos: centavos!,
             nota: _nota.text,
             subcuentaId: _ruta.esACasa ? _subcuenta : null,
-          ),
-    );
+            cuentaOrigenId: origen,
+            destinoPersonaId: _ruta.esACasa
+                ? null
+                : ref.read(duenoQueRecibeProvider),
+          );
+    });
     if (!mounted) return;
     setState(() => _enviando = false);
     if (ok) {
       _monto.clear();
       _nota.clear();
       setState(() => _subcuenta = null);
-      avisar(context, 'Propuesta enviada. Falta que la confirme quien recibe.');
+      avisar(
+        context,
+        resultado?.enCola == true
+            ? '$avisoTransferenciaSeEnviaConSenal.'
+            : 'Propuesta enviada. Falta que la confirme quien recibe.',
+      );
     }
   }
 
@@ -140,6 +159,10 @@ class _EstadoFormulario extends ConsumerState<FormularioTransferencia> {
           ),
         ],
         const SizedBox(height: 8),
+        _SelectorCuentaOrigen(
+          elegida: _cuentaOrigen,
+          alElegir: (id) => setState(() => _cuentaOrigen = id),
+        ),
         CampoMonto(controlador: _monto, etiqueta: 'Monto'),
         TextField(
           key: const ValueKey('transf-nota'),
@@ -158,6 +181,40 @@ class _EstadoFormulario extends ConsumerState<FormularioTransferencia> {
       ],
     ),
   );
+}
+
+/// Cuenta propia de la que sale el dinero (obligatoria en el servidor). Con una
+/// sola cuenta no se pregunta.
+class _SelectorCuentaOrigen extends ConsumerWidget {
+  const _SelectorCuentaOrigen({required this.elegida, required this.alElegir});
+
+  final String? elegida;
+  final ValueChanged<String> alElegir;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final cuentas = ref.watch(cuentasParaProponerProvider);
+    if (cuentas.length < 2) return const SizedBox.shrink();
+    return Column(
+      key: const ValueKey('transf-cuentas'),
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        const Text('Sale de'),
+        Wrap(
+          spacing: 8,
+          children: [
+            for (final c in cuentas)
+              ChoiceChip(
+                key: ValueKey('transf-cuenta-${c.id}'),
+                label: Text(c.nombre),
+                selected: elegida == c.id,
+                onSelected: (_) => alElegir(c.id),
+              ),
+          ],
+        ),
+      ],
+    );
+  }
 }
 
 /// Subcuentas de la casa como fichas; obligatoria en las rutas a la casa.

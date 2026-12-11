@@ -360,12 +360,21 @@ void main() {
       expect(b.ruta, RutaVoz.duenoACasa);
       expect(b.ruta!.codigo, 'dueno_a_casa');
       expect(b.monto.valor, 300000);
-      // A la casa hace falta la subcuenta: la app la pregunta con botones.
-      expect(b.pendientes, [PreguntaDeTraspaso.subcuenta]);
+      // Hace falta la cuenta propia de la que sale (hay dos: Efectivo y BBVA
+      // Débito, nunca la compartida ni una tarjeta) y, a la casa, la subcuenta.
+      expect(b.pendientes, [PreguntaDeTraspaso.origen, PreguntaDeTraspaso.subcuenta]);
+      expect([for (final o in r.estado.siguientePreguntaDeTraspaso!.opciones) o.id], [efectivo, debito]);
+      expect(b.destinoPersonaId, isNull, reason: 'va a la casa');
       expect(r.estado.puedeConfirmarTraspaso(b.id), isFalse);
-      final e = r.estado.elegirTraspaso(b.id, PreguntaDeTraspaso.subcuenta, 'sub-luz');
+      var e = r.estado.elegirTraspaso(b.id, PreguntaDeTraspaso.subcuenta, 'sub-luz');
+      expect(e.puedeConfirmarTraspaso(b.id), isFalse);
+      e = e.elegirTraspaso(b.id, PreguntaDeTraspaso.origen, debito);
       expect(e.puedeConfirmarTraspaso(b.id), isTrue);
       expect(e.traspasos.single.subcuentaId, 'sub-luz');
+      expect(e.traspasos.single.origen.valor, debito);
+      // Una cuenta ajena o una tarjeta no valen como origen.
+      expect(r.estado.elegirTraspaso(b.id, PreguntaDeTraspaso.origen, compartida).traspasos.single.origen.valor, isNull);
+      expect(r.estado.elegirTraspaso(b.id, PreguntaDeTraspaso.origen, nu).traspasos.single.origen.valor, isNull);
     });
 
     test('la pareja: «aporté mil a la casa» y «le mandé mil al dueño»', () {
@@ -373,7 +382,17 @@ void main() {
       expect(unico(di(c, 'aporté mil a la casa')).ruta, RutaVoz.parejaACasa);
       expect(unico(di(c, 'le mandé mil a Alex')).ruta, RutaVoz.parejaADueno);
       expect(unico(di(c, 'le mandé mil al dueño')).ruta, RutaVoz.parejaADueno);
-      expect(unico(di(c, 'le mandé mil al dueño')).pendientes, isEmpty);
+      final aDueno = unico(di(c, 'le mandé mil al dueño'));
+      expect(aDueno.pendientes, [PreguntaDeTraspaso.origen]);
+      expect(aDueno.destinoPersonaId, 'alex', reason: 'la persona se fija al armar la tarjeta');
+    });
+
+    test('con una sola cuenta propia de dinero, el origen sale solo (en ámbar)', () {
+      final solo = [for (final c in cuentasVoz()) if (c.id != debito) c];
+      final b = unico(di(ctxDe(parte: ParteEnTransferencias.pareja, cuentas: solo), 'le mandé mil al dueño'));
+      expect(b.origen.valor, efectivo);
+      expect(b.origen.confianza, Confianza.probable);
+      expect(b.pendientes, isEmpty);
     });
 
     test('FT11 el dueño «le pasé mil a mi pareja»: sin ruta; se ofrece lo manual', () {

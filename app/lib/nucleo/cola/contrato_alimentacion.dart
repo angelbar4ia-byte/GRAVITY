@@ -123,6 +123,7 @@ class ContratoRpc {
     required this.obligatorios,
     this.opcionales = const {},
     this.exigidosPorLaApp = const {},
+    this.nulosPermitidos = const {},
     this.nivel = 0,
   });
 
@@ -139,6 +140,11 @@ class ContratoRpc {
   /// tenga valor por omisión (p. ej. `p_monto_esperado` del cierre de la
   /// compra: sin él no se sube). Deben estar en [opcionales].
   final Set<String> exigidosPorLaApp;
+
+  /// Parámetros de [obligatorios] que **siempre van en la carga pero pueden ir
+  /// en `null`** (el servidor no les da valor por omisión: omitirlos es
+  /// `PGRST202`; p. ej. `p_destino_persona` nulo = la casa).
+  final Set<String> nulosPermitidos;
 
   /// Nivel de subida (ver [nivelVincularLote]).
   final int nivel;

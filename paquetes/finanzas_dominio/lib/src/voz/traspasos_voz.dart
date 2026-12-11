@@ -29,6 +29,7 @@ import '../datos_finanzas.dart';
 import '../dinero.dart';
 import '../fecha.dart';
 import '../libro.dart';
+import '../libros.dart' show TipoLibro;
 import '../limite_tarjeta.dart';
 import 'contexto_de_voz.dart';
 import 'conversacion.dart' show AvisoDeTurno;
@@ -91,6 +92,7 @@ class BorradorTraspaso {
     this.destino = const CampoVoz<String>.vacio(),
     required this.fecha,
     this.ruta,
+    this.destinoPersonaId,
     this.subcuentaId,
     this.sujetoPendiente = false,
     this.direccionAmbar = false,
@@ -102,7 +104,8 @@ class BorradorTraspaso {
   /// Centavos.
   final CampoVoz<int> monto;
 
-  /// Cuenta de la que sale (vacío en [TipoTraspaso.entrePersonas]).
+  /// Cuenta de la que sale. En [TipoTraspaso.entrePersonas] es una cuenta de
+  /// dinero **propia** (`p_cuenta_origen`): la pregunta cuando hay varias.
   final CampoVoz<String> origen;
 
   /// Cuenta a la que entra (vacío en [TipoTraspaso.entrePersonas]).
@@ -111,6 +114,11 @@ class BorradorTraspaso {
 
   /// Solo en [TipoTraspaso.entrePersonas].
   final RutaVoz? ruta;
+
+  /// Persona que recibe (solo en [RutaVoz.parejaADueno]; nulo si va a la casa).
+  /// Se fija al armar la tarjeta: la propuesta puede salir horas después, sin
+  /// señal, y no debe depender de nada más que de lo ya decidido.
+  final String? destinoPersonaId;
 
   /// Subcuenta de la casa que recibe (solo en las rutas a la casa); la elige
   /// la persona con un botón (la app conoce las subcuentas).
@@ -137,8 +145,7 @@ class BorradorTraspaso {
   List<PreguntaDeTraspaso> get pendientes => [
     if (sujetoPendiente) PreguntaDeTraspaso.sujetoDelDeposito,
     if (monto.valor == null || monto.pideRespuesta) PreguntaDeTraspaso.monto,
-    if (!esPropuesta && (origen.valor == null || origen.pideRespuesta))
-      PreguntaDeTraspaso.origen,
+    if (origen.valor == null || origen.pideRespuesta) PreguntaDeTraspaso.origen,
     if (!esPropuesta && (destino.valor == null || destino.pideRespuesta))
       PreguntaDeTraspaso.destino,
     if (esPropuesta && ruta?.esACasa == true && subcuentaId == null)
@@ -163,6 +170,7 @@ class BorradorTraspaso {
     destino: destino ?? this.destino,
     fecha: fecha,
     ruta: ruta,
+    destinoPersonaId: destinoPersonaId,
     subcuentaId: subcuentaId ?? this.subcuentaId,
     sujetoPendiente: sujetoPendiente ?? this.sujetoPendiente,
     direccionAmbar: direccionAmbar ?? this.direccionAmbar,
@@ -301,6 +309,30 @@ CampoVoz<String> _efectivoPorOmision(ContextoDeVoz ctx) {
   }
   if (e.isEmpty) return const CampoVoz<String>.faltante();
   return CampoVoz<String>(confianza: Confianza.dudosa, alternativas: e);
+}
+
+/// Cuentas de dinero (efectivo o banco) del libro **personal** de quien dicta:
+/// el servidor solo admite una propuesta desde ahí (`fin_proponer_transferencia`).
+List<String> _cuentasPropiasDeDinero(ContextoDeVoz ctx) {
+  final propios = {
+    for (final l in ctx.libros)
+      if (l.tipo == TipoLibro.personal && l.titularId == ctx.personaId) l.id,
+  };
+  return [
+    for (final c in _de(ctx, {TipoCuenta.efectivo, TipoCuenta.banco}))
+      if (c.libroId != null && propios.contains(c.libroId)) c.id,
+  ];
+}
+
+/// El origen de una propuesta: la única cuenta propia de dinero, en ámbar; con
+/// varias, pregunta; sin ninguna, queda en rojo.
+CampoVoz<String> _origenPropioPorOmision(ContextoDeVoz ctx) {
+  final ids = _cuentasPropiasDeDinero(ctx);
+  if (ids.length == 1) {
+    return CampoVoz<String>(valor: ids.first, confianza: Confianza.probable);
+  }
+  if (ids.isEmpty) return const CampoVoz<String>.faltante();
+  return CampoVoz<String>(confianza: Confianza.dudosa, alternativas: ids);
 }
 
 /// El lado del banco cuando no se dijo cuenta: la única, en ámbar; con varias,
@@ -524,8 +556,10 @@ ResultadoTraspaso? interpretarTraspaso(
         id: id,
         tipo: clase,
         monto: monto,
+        origen: _origenPropioPorOmision(ctx),
         fecha: ctx.hoy,
         ruta: ruta,
+        destinoPersonaId: ruta == RutaVoz.parejaADueno ? ctx.duenoId : null,
       ),
     );
   }
@@ -864,6 +898,7 @@ List<String> _idsParaLado(
   BorradorTraspaso b, {
   required bool origen,
 }) {
+  if (b.esPropuesta) return origen ? _cuentasPropiasDeDinero(ctx) : const [];
   final Set<TipoCuenta> tipos = switch ((b.tipo, origen)) {
     (TipoTraspaso.deposito, true) => {TipoCuenta.efectivo},
     (TipoTraspaso.deposito, false) => {TipoCuenta.banco},

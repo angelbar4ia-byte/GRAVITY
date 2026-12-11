@@ -563,7 +563,7 @@ La transferencia entre personas **nunca la registra una sola persona** (`ESTRUCT
 
 - La voz **solo propone**: la tarjeta dice «**Proponer** una transferencia» (no «Transferir»), muestra la ruta (p. ej. «Pareja → dueño») y el monto; **Confirmar** = enviar la propuesta. La frase fija de salida (si la voz de salida está activa): «Propuesta enviada. Falta que la confirme la otra persona.» (`anunciaResultado`: se omite en tablet, modo Casa y modo privado.)
 - **Rutas permitidas:** las tres de siempre (pareja→dueño, dueño→casa, pareja→casa). **Papá→persona** queda **fuera** por D32.
-- **Necesita señal:** la propuesta es una llamada directa al servidor, **no pasa por la cola sin conexión** (`transferencias.dart:419`) **[sin verificar si hay un respaldo en cola]**: sin señal, la tarjeta dice «Esto necesita conexión» como las demás operaciones de ese tipo (`servicio_fase2.dart:962-966`, `_exigirSenal`; mensaje `necesitaConexion` en `repositorio.dart`), y **no** guarda nada.
+- **Sin señal se encola** (decisión del dueño, 11/dic/2026; migración `20261179`, `fin_proponer_transferencia` idempotente por `p_id`): la propuesta se guarda en la cola sin conexión (tipo `finanzas.transferencia.proponer`, `contrato_transferencias.dart`) con su **id (UUID) y su fecha fijados al encolar**, y se envía al volver la red **sin duplicarse**. La tarjeta dice, con texto fijo y sin cifras, «Se enviará cuando haya señal.». Un doble toque manda el mismo id y no crea otra. Detalle en 7.7.
 - **Quién ve qué:** la voz **no** muestra la propuesta a otros; el receptor la ve en su sesión.
 
 ### 7.4 Límite de tarjeta (D35), sin excepciones
@@ -597,7 +597,14 @@ La regla vigente: «una compra con tarjeta que excede lo disponible se bloquea *
 - App: tarjeta `TarjetaTraspasoVoz` (monto grande y en letra, origen y destino en renglones con flecha, dirección en ámbar si el verbo fue ambiguo, avisos de segundo toque, bloqueo D35 con «Registrar pago», montos ocultos con S8) y `SesionVoz.confirmarTraspaso`.
 - **Un toque confirma; la voz no.** «Guardar», «confirmar» o «listo» solo llevan el foco al botón (`enfocarGuardar` / `enfocarConfirmar`).
 - «Depósito» ambiguo se pregunta; «me lo depositaron» pasa al ingreso extra ya existente (sin mover efectivo).
-- Entre personas **solo propone** (`RepositorioTransferencias.proponer`, `fin_proponer_transferencia`), con las tres rutas; a la casa pide la subcuenta con botones; **sin señal no envía ni encola** (`ErrorFinanzas.necesitaConexion`). «Papá» no existe: sin ruta ni nombre.
+- Entre personas **solo propone** (`RepositorioTransferencias.enviarPropuesta`, `fin_proponer_transferencia`), con las tres rutas; pide la **cuenta propia de la que sale** (`p_cuenta_origen`; si hay una sola, sale sola en ámbar) y, a la casa, la subcuenta, con botones. «Papá» no existe: sin ruta ni nombre.
+- **Propuesta sin señal (11/dic/2026):**
+  - **Contrato con el servidor:** `p_id` (el id de la tarjeta, generado al armarla y el mismo en todos los reintentos), `p_cuenta_origen`, `p_destino_persona` (nulo si va a la casa; se fija al armar la tarjeta), `p_monto_centavos`, `p_fecha` (**siempre**, fijada al encolar), `p_nota` (la voz no manda nota) y `p_subcuenta`. El registro de la cola usa el mismo id.
+  - **Cola:** tipo `finanzas.transferencia.proponer` (personal: nunca desde la tablet de la casa), nivel de subida 3 (después de cuentas y subcuentas), espera creciente de la cola (hasta 20 intentos) y **expiración a los 7 días** sin poder enviarse (pasa a «Por revisar», no se manda). Con red o 5xx se reintenta con el mismo `p_id`.
+  - **Rechazo definitivo** (`23505`, `42501`, `22023`; cualquier otro código no transitorio igual): no se reintenta, sale de la cola (descartado) y la persona lee un motivo en español sin códigos, cifras ni el texto del servidor (`traducirErrorDeTransferencia`). Si pasa al enviar desde la tarjeta, la tarjeta se quita y el aviso sale en pantalla; si pasa después, en segundo plano, queda en «Por revisar» con ese motivo.
+  - **Éxito:** estado «pendiente de respuesta del receptor»; tras un reenvío se lee el estado real desde `fin_transferencias` (el receptor pudo responder entre tanto) y la lista de transferencias se vuelve a leer cuando la cola sube lo pendiente.
+  - **Privacidad:** la frase dictada nunca llega a la cola ni a un error (solo ruta, cuenta, monto y fecha ya confirmados); el aviso es texto fijo; ningún monto en notificaciones, registros ni errores. Pruebas: `test/nucleo/cola/cola_transferencias_test.dart`, `test/modulos/finanzas/voz/pantalla_voz_traspasos_test.dart` (frase centinela) y `paquetes/finanzas_dominio/test/voz/voz_traspasos_test.dart`.
+  - **Hallazgo corregido:** el cliente llamaba a `fin_proponer_transferencia` con la firma vieja (`p_ruta`), que la migración `20261133` ya había eliminado; ahora usa la firma real (`p_id`, `p_cuenta_origen`, `p_destino_persona`…) también en la pantalla manual de Transferencias, que ahora pide «Sale de» cuando hay más de una cuenta propia.
 - Movimientos propios: `ServicioFinanzas.registrarMovimiento(via: voz, id: …)`; el id se genera al armar la tarjeta, así que un doble toque no duplica. Pago de tarjeta = `pagoDeuda` líquida → pasivo.
 
 **Recortes de esta primera entrega (documentados, no inventados):**
@@ -610,7 +617,7 @@ La regla vigente: «una compra con tarjeta que excede lo disponible se bloquea *
 
 **Pendiente para backend / dueño (no se inventó nada):**
 - Disposición de efectivo con tarjeta de crédito (FT7): exige que `fin_a_validar` admita pasivo → activo; hoy responde 22023.
-- Propuesta sin señal: no hay respaldo en cola. Si el dueño quiere que se encole, hace falta una operación idempotente en el servidor (clave por propuesta); hoy se pide señal.
+- ~~Propuesta sin señal~~: **resuelto** (11/dic/2026): se encola con la operación idempotente de la migración `20261179` (ver 7.7). Queda pendiente de verificar contra un servidor real (no hay uno en esta sesión) y, en un dispositivo, la experiencia sin señal de punta a punta.
 - Mensaje `FN001` para retiros/transferencias desde tarjeta: la app usa el mismo texto que para gastos (`ExcesoDeLimite.texto`); una prueba lo compara con las migraciones `20261159` y `20261177`.
 
 ### 7.6 Casos de frase (hoy = viernes 11/dic/2026; cuentas inventadas: *Efectivo*, *BBVA Débito*, *Nu Débito*, *Nu Crédito*, *Compartida*)

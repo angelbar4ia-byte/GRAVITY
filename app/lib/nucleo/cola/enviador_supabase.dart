@@ -43,6 +43,7 @@ import 'contrato_habitos.dart' show onConflictDeHabitos;
 import 'contrato_hogar.dart';
 import 'contrato_pareja_bici.dart';
 import 'contrato_servidor.dart';
+import 'contrato_transferencias.dart';
 
 /// Código (SQLSTATE) con que el servidor rechaza una compra con tarjeta que
 /// excede lo disponible (`limite_tarjeta_excedido`, D36).
@@ -73,14 +74,17 @@ class EnviadorSupabase implements EnviadorOrdenado {
     required this.tablas,
     this.actualizaciones = const {},
     this.funciones = const {},
-    this.rpcs = const {},
+    Map<String, ContratoRpc> rpcs = const {},
     this.alResponderFuncion,
     this.upserts = const {},
     this.borrados = const {},
     this.banderas = banderasPorHogar,
     this.niveles = nivelesDeSubidaDeLaApp,
     this.columnasDelServidor = columnasQuePoneElServidorDeLaApp,
-  }) : _cliente = (() => cliente);
+    DateTime Function()? reloj,
+  }) : rpcs = {...rpcsDeTransferencias, ...rpcs},
+       _reloj = reloj ?? DateTime.now,
+       _cliente = (() => cliente);
 
   /// Envía con el cliente que devuelva [cliente] en cada envío: en la tablet,
   /// el de la persona que entró con su PIN (I6).
@@ -89,16 +93,20 @@ class EnviadorSupabase implements EnviadorOrdenado {
     required this.tablas,
     this.actualizaciones = const {},
     this.funciones = const {},
-    this.rpcs = const {},
+    Map<String, ContratoRpc> rpcs = const {},
     this.alResponderFuncion,
     this.upserts = const {},
     this.borrados = const {},
     this.banderas = banderasPorHogar,
     this.niveles = nivelesDeSubidaDeLaApp,
     this.columnasDelServidor = columnasQuePoneElServidorDeLaApp,
-  }) : _cliente = cliente;
+    DateTime Function()? reloj,
+  }) : rpcs = {...rpcsDeTransferencias, ...rpcs},
+       _reloj = reloj ?? DateTime.now,
+       _cliente = cliente;
 
   final SupabaseClient Function() _cliente;
+  final DateTime Function() _reloj;
 
   /// Tabla de destino por tipo, p. ej. `{'finanzas.gasto': 'movimientos'}`.
   /// Cada módulo agrega la suya en su fase. Estos tipos **insertan** (con
@@ -127,7 +135,8 @@ class EnviadorSupabase implements EnviadorOrdenado {
   /// llega a la persona ([traducirErrorDePresupuesto]). Incluye el cierre de la
   /// compra en una sola transacción ([TipoColaPresupuesto.registrarLote]), que
   /// exige `p_monto_esperado` ([ContratoRpc.exigidosPorLaApp]) y cuyos `AL001`,
-  /// `AL010` y `FN001` se reintentan con su propio plazo.
+  /// `AL010` y `FN001` se reintentan con su propio plazo. Siempre incluye
+  /// [rpcsDeTransferencias] (proponer una transferencia entre personas).
   final Map<String, ContratoRpc> rpcs;
 
   /// Recibe lo que respondió una función de [funciones] (tipo y respuesta).
@@ -328,7 +337,10 @@ class EnviadorSupabase implements EnviadorOrdenado {
         ...contrato.obligatorios.keys,
         ...contrato.exigidosPorLaApp,
       ])
-        if (peticion.carga[clave] == null) clave,
+        if (contrato.nulosPermitidos.contains(clave)
+            ? !peticion.carga.containsKey(clave)
+            : peticion.carga[clave] == null)
+          clave,
     ];
     if (sobran.isNotEmpty || faltan.isNotEmpty) {
       // Solo los nombres de los parámetros, nunca sus valores.
@@ -338,18 +350,37 @@ class EnviadorSupabase implements EnviadorOrdenado {
         'soporte.',
       );
     }
+    final esTransferencia = contrato.funcion == funcionProponerTransferencia;
+    if (esTransferencia) {
+      // El `p_id` es el id del registro: así cada reintento manda el MISMO id.
+      if (peticion.carga['p_id'] != peticion.id) {
+        throw const RechazoEnvio(
+          'Error de la app: la propuesta de transferencia no trae su '
+          'identificador. Avisa a soporte.',
+        );
+      }
+      if (_reloj().difference(peticion.creadoEn) > plazoPropuestaTransferencia) {
+        throw const RechazoEnvio(motivoTransferenciaExpirada);
+      }
+    }
     try {
       await cliente.rpc(contrato.funcion, params: peticion.carga);
       return ResultadoEnvio.enviado;
     } on PostgrestException catch (error) {
-      final traduccion = traducirErrorDePresupuesto(
-        funcion: contrato.funcion,
-        codigo: error.code,
-        mensaje: error.message,
-        clasificarReintento: (codigo) =>
-            clasificarErrorPostgrest(codigo) == ResultadoEnvio.reintentar &&
-            codigo != '23503',
-      );
+      bool esPasajera(String? codigo) =>
+          clasificarErrorPostgrest(codigo) == ResultadoEnvio.reintentar &&
+          codigo != '23503';
+      final traduccion = esTransferencia
+          ? traducirErrorDeTransferencia(
+              codigo: error.code,
+              clasificarReintento: esPasajera,
+            )
+          : traducirErrorDePresupuesto(
+              funcion: contrato.funcion,
+              codigo: error.code,
+              mensaje: error.message,
+              clasificarReintento: esPasajera,
+            );
       switch (traduccion.destino) {
         case DestinoDeError.reintentar:
           return ResultadoEnvio.reintentar;
@@ -366,9 +397,11 @@ class EnviadorSupabase implements EnviadorOrdenado {
       rethrow;
     } catch (error) {
       if (esErrorDeRed(error)) rethrow;
-      throw const RechazoEnvio(
-        'No se pudo subir este cambio del presupuesto de comida. Revísalo o '
-        'descártalo.',
+      throw RechazoEnvio(
+        esTransferencia
+            ? motivoTransferenciaNoAceptada
+            : 'No se pudo subir este cambio del presupuesto de comida. Revísalo '
+                  'o descártalo.',
       );
     }
   }
