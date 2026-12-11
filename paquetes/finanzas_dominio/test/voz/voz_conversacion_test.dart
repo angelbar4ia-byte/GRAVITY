@@ -130,7 +130,11 @@ void main() {
     });
   });
 
-  group('prueba 19: «guardar» por voz no salta nada', () {
+  // DECISIÓN DEL DUEÑO (11/dic/2026): «guardar», «guarda», «guardar todo» y
+  // «listo» ya NO guardan. Con todo en regla solo piden el toque en el botón
+  // Guardar (`enfocarGuardar`); el guardado exige un toque deliberado. Antes la
+  // acción era `guardarTodo` y la pantalla guardaba al oír la palabra.
+  group('prueba 19: «guardar» por voz no guarda ni salta nada', () {
     test('con una tarjeta en rojo no guarda y pide lo que falta', () {
       final t = conv(ultima: null).decir('cien de gasolina');
       expect(t.estado.hayRojos, isTrue);
@@ -140,16 +144,25 @@ void main() {
       expect(g.frase, FraseFija.preguntaCuenta);
     });
 
-    test('con todo en regla guarda (ámbar no bloquea)', () {
+    test('con todo en regla NO guarda: lleva el foco al botón (ámbar no bloquea)', () {
       final t = conv().decir('cien de gasolina');
       expect(t.estado.borradores.single.cuenta.esAmbar, isTrue);
       expect(t.estado.puedeGuardar, isTrue);
-      for (final palabra in ['guardar', 'listo', 'guárdalo']) {
-        expect(
-          t.estado.decir(palabra).accion,
-          AccionDeTurno.guardarTodo,
-          reason: palabra,
-        );
+      for (final palabra in [
+        'guardar',
+        'guarda',
+        'guardar todo',
+        'guarda todo',
+        'listo',
+        'guárdalo',
+      ]) {
+        final r = t.estado.decir(palabra);
+        expect(r.accion, AccionDeTurno.enfocarGuardar, reason: palabra);
+        expect(r.avisos, [AvisoDeTurno.tocaGuardar], reason: palabra);
+        expect(r.frase, FraseFija.tocaGuardar, reason: palabra);
+        // El estado no cambia: nada se guardó ni se marcó como guardado.
+        expect(r.estado.borradores.length, 1, reason: palabra);
+        expect(r.estado.guardados, isEmpty, reason: palabra);
       }
     });
 
@@ -166,7 +179,7 @@ void main() {
       expect(g.avisos, [AvisoDeTurno.guardarBloqueadoPorAvisos]);
       expect(g.frase, FraseFija.revisaCampoAmbar);
       e = e.reconocer(id, TipoAviso.montoAtipico);
-      expect(e.decir('guardar').accion, AccionDeTurno.guardarTodo);
+      expect(e.decir('guardar').accion, AccionDeTurno.enfocarGuardar);
     });
 
     test('con posible duplicado no guarda hasta «Es otro»', () {
@@ -175,7 +188,7 @@ void main() {
       e = e.conAvisos([aviso(id, TipoAviso.posibleDuplicado)]);
       expect(e.decir('guardar').accion, AccionDeTurno.ninguna);
       e = e.reconocer(id, TipoAviso.posibleDuplicado);
-      expect(e.decir('guardar').accion, AccionDeTurno.guardarTodo);
+      expect(e.decir('guardar').accion, AccionDeTurno.enfocarGuardar);
     });
 
     test('el límite de tarjeta no se acepta con ningún toque ni voz', () {

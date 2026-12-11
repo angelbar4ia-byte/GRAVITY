@@ -3,8 +3,8 @@
 // de semana cerrada y modo Casa. docs/revisiones/fase-8-registro-voz-alimentacion-ci.md
 //
 // Reconocedor falso; nada de esto prueba el micrófono real ni un aparato.
-// Las pruebas con etiqueta `hallazgo` demuestran un defecto abierto:
-//   flutter test --exclude-tags hallazgo
+// Los defectos V-A2, V-M1, V-M3 y V-B2 de la revisión ya están corregidos: sin
+// etiqueta `hallazgo`, corren en el CI.
 import 'package:finanzas_dominio/finanzas_dominio.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/semantics.dart';
@@ -142,7 +142,7 @@ void main() {
     });
   });
 
-  group('HALLAZGO V-A2 · el micrófono sigue abierto cuando la app pasa a segundo plano', () {
+  group('V-A2 · el micrófono se detiene cuando la app pasa a segundo plano (corregido)', () {
     testWidgets(
       'al pasar a `paused` la escucha debe detenerse',
       (tester) async {
@@ -162,13 +162,19 @@ void main() {
               'la pantalla solo atiende `resumed` (didChangeAppLifecycleState); '
               'nadie detiene el micrófono al salir de la app',
         );
+        final escuchas = f.escuchasIniciadas;
+        // Al volver (paused → hidden → inactive → resumed) NO se reanuda sola.
+        tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.hidden);
+        tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
         tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+        await _p(tester);
+        expect(f.escuchando, isFalse, reason: 'no se reanuda solo');
+        expect(f.escuchasIniciadas, escuchas);
       },
-      tags: ['hallazgo'],
     );
   });
 
-  group('HALLAZGO V-M1 (pantalla) · una cifra de 20 dígitos lanza dentro del botón Enviar', () {
+  group('V-M1 (pantalla) · una cifra de 20 dígitos da error controlado, no excepción (corregido)', () {
     testWidgets(
       'escribir «99999999999999999999 de gasolina» no debe producir un error de Flutter',
       (tester) async {
@@ -182,11 +188,10 @@ void main() {
           reason: 'la excepción sale del intérprete (FormatException) y se pierde la frase',
         );
       },
-      tags: ['hallazgo'],
     );
   });
 
-  group('HALLAZGO V-M3 · semana cerrada: la confirmación no vale para otra fecha elegida después', () {
+  group('V-M3 (corregido) · semana cerrada: la confirmación no vale para otra fecha elegida después', () {
     testWidgets(
       'tras «Registrar con fecha de hoy», cambiar a otra fecha de semana cerrada vuelve a pedir confirmación',
       (tester) async {
@@ -215,7 +220,6 @@ void main() {
               'pero `pasadasAHoy` se toma de `fechasDichas` y no mira la fecha nueva',
         );
       },
-      tags: ['hallazgo'],
     );
   });
 

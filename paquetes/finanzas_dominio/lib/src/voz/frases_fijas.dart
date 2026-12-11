@@ -10,6 +10,7 @@ import 'modelos_voz.dart' show TipoPreguntaVoz;
 enum FraseFija {
   escuchando('Te escucho.'),
   reviseYGuarda('Entendí tus movimientos. Revisa y guarda.'),
+  tocaGuardar('Revisa y toca Guardar.'),
   preguntaMonto('Necesito saber cuánto fue.'),
   preguntaCuenta('¿Con qué cuenta?'),
   preguntaCategoria('¿De qué categoría?'),

@@ -185,11 +185,13 @@ void main() {
     }
   });
 
-  group('HALLAZGO V-B2 · quién pagó no se valida contra los miembros del libro', () {
+  group('V-B2 · quién pagó se valida contra los miembros del libro (corregido)', () {
     test(
-      'un borrador con «realizadoPor» de Papá (o de cualquiera) se guarda en el libro personal del dueño',
+      'un borrador con «realizadoPor» de Papá (o de cualquiera) se rechaza y no guarda nada',
       () async {
-        final r = await registrarLoteVoz(base, ctx(), [
+        final antes = repo.datos.movimientos.length;
+        await expectLater(
+          registrarLoteVoz(base, ctx(), [
           BorradorMovimiento(
             id: 'ajeno-1',
             tipo: TipoBorrador.gasto,
@@ -199,12 +201,11 @@ void main() {
             fecha: CampoVoz<Fecha>(valor: hoyDePrueba),
             realizadoPor: const CampoVoz<String>(valor: IdsDemostracion.papa),
           ),
-        ]);
-        // Debería rechazarse (Papá no es miembro del libro del dueño y D32 lo
-        // desconecta). Hoy el servicio lo acepta.
-        expect(r.movimientos.single.realizadoPor, isNot(IdsDemostracion.papa));
+          ]),
+          throwsA(isA<ErrorFinanzas>()),
+        );
+        expect(repo.datos.movimientos.length, antes);
       },
-      tags: ['hallazgo'],
     );
   });
 }

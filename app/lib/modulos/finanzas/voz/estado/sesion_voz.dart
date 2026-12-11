@@ -164,7 +164,12 @@ class EstadoSesionVoz {
     this.vinculados = const [],
     this.avisoMostrado = false,
     this.fechasConfirmadas = const {},
+    this.pedidosDeToqueGuardar = 0,
   });
+
+  /// Cuántas veces la voz pidió «toca Guardar» (la pantalla lleva el foco al
+  /// botón). La voz nunca guarda sola.
+  final int pedidosDeToqueGuardar;
 
   final FaseVoz fase;
 
@@ -242,7 +247,9 @@ class EstadoSesionVoz {
     List<VinculoHecho>? vinculados,
     bool? avisoMostrado,
     Map<String, Fecha>? fechasConfirmadas,
+    int? pedidosDeToqueGuardar,
   }) => EstadoSesionVoz(
+    pedidosDeToqueGuardar: pedidosDeToqueGuardar ?? this.pedidosDeToqueGuardar,
     fechasConfirmadas: fechasConfirmadas ?? this.fechasConfirmadas,
     avisoMostrado: avisoMostrado ?? this.avisoMostrado,
     vincular: vincular ?? this.vincular,
@@ -444,9 +451,19 @@ class SesionVoz extends Notifier<EstadoSesionVoz> {
     } catch (_) {}
     await _suscripcion?.cancel();
     _suscripcion = null;
+    if (!ref.mounted) return;
     if (state.fase == FaseVoz.escuchando) {
       state = state.copiar(fase: FaseVoz.reposo, parcial: '');
     }
+  }
+
+  /// La app pasó a segundo plano (`paused`/`inactive`): el micrófono se apaga
+  /// al instante y **no** se reanuda solo al volver (V-A2). Si no se estaba
+  /// escuchando no hace nada (por ejemplo, durante el diálogo del permiso).
+  Future<void> detenerPorSegundoPlano() async {
+    if (!ref.mounted) return;
+    if (!_escuchando && state.fase != FaseVoz.escuchando) return;
+    await detenerEscucha();
   }
 
   // --------------------------------------------------------------- turnos
@@ -491,8 +508,9 @@ class SesionVoz extends Notifier<EstadoSesionVoz> {
           : null,
     );
     switch (r.accion) {
-      case AccionDeTurno.guardarTodo:
-        guardar();
+      case AccionDeTurno.enfocarGuardar:
+        // «Guardar» dicho no guarda: el foco va al botón y se espera el toque.
+        state = state.copiar(pedidosDeToqueGuardar: state.pedidosDeToqueGuardar + 1);
       case AccionDeTurno.cancelar:
         cancelarTodo();
       case AccionDeTurno.deshacerLote:
@@ -520,7 +538,18 @@ class SesionVoz extends Notifier<EstadoSesionVoz> {
   ) {
     final conv = state.conversacion;
     if (conv == null) return;
-    state = state.copiar(conversacion: _revisar(conv.editar(borradorId, cambio)));
+    final nueva = _revisar(conv.editar(borradorId, cambio));
+    var dichas = state.fechasDichas;
+    final hoy = _contexto?.hoy;
+    final b = nueva.borradores.where((x) => x.id == borradorId).firstOrNull;
+    if (hoy != null &&
+        b != null &&
+        dichas.containsKey(borradorId) &&
+        fechaDelBorrador(b, hoy) != hoy) {
+      // La fecha se cambió a mano: la nota «Fecha dicha» ya no corresponde.
+      dichas = {...dichas}..remove(borradorId);
+    }
+    state = state.copiar(conversacion: nueva, fechasDichas: dichas);
   }
 
   void quitar(String borradorId) {

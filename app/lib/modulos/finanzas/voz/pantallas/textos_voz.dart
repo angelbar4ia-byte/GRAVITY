@@ -84,6 +84,8 @@ String textoDeAviso(AvisoDeTurno a) => switch (a) {
   AvisoDeTurno.esoNoPorVoz =>
     'Eso todavía no lo registro por voz; ábrelo en Transferir o en Deudas.',
   AvisoDeTurno.montoNoValido => 'Ese monto no es válido.',
+  AvisoDeTurno.tocaGuardar => 'Revisa y toca «Guardar todo» para guardar.',
+  AvisoDeTurno.montoFueraDeRango => 'Monto fuera de rango.',
   AvisoDeTurno.montoSobreTope =>
     'Ese monto es demasiado grande para registrarlo por voz.',
 };

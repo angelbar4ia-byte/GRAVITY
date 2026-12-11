@@ -281,6 +281,7 @@ class ServicioFinanzas {
       throw const ErrorFinanzas('Elige una cuenta de este libro para pagar.');
     }
     final quien = _quien(libroId, motivo);
+    _exigirQuienPagoValido(libroId, pagoPor, fecha ?? hoy);
     final porClasificar = _cuentaPorClasificar(libroId);
     final grupo = grupoId ?? (lineas.length > 1 ? _generarId() : null);
     final ahora = _ahora;
@@ -317,6 +318,23 @@ class ServicioFinanzas {
       );
     }
     return movimientos;
+  }
+
+  /// V-B2: «quién pagó» debe ser quien captura o un miembro vigente del libro
+  /// (o su titular). En el libro representado se ignora (siempre va en nombre
+  /// del titular). Defensa en profundidad: la pantalla ya solo ofrece
+  /// miembros, pero una tarjeta armada por otro camino no puede nombrar a quien
+  /// no es del libro (por ejemplo, a Papá en el libro personal, D32).
+  void _exigirQuienPagoValido(String libroId, String? pagoPor, Fecha dia) {
+    if (pagoPor == null || pagoPor == personaId) return;
+    final libro = _libro(libroId);
+    if (libro.tipo == TipoLibro.representado) return;
+    final esMiembro =
+        pagoPor == libro.titularId ||
+        libro.miembros.any((m) => m.personaId == pagoPor && m.vigenteEn(dia));
+    if (!esMiembro) {
+      throw const ErrorFinanzas('Esa persona no es parte de este libro.');
+    }
   }
 
   /// Comercio opcional de un gasto (fugas silenciosas): sin espacios de más,

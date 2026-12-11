@@ -102,6 +102,8 @@ class InterpreteDeVoz {
       for (final m in montos)
         if (m.rechazo == MotivoDeRechazo.montoSobreTope)
           AvisoDeInterpretacion.montoSobreTope
+        else if (m.rechazo == MotivoDeRechazo.montoFueraDeRango)
+          AvisoDeInterpretacion.montoFueraDeRango
         else if (m.rechazo == MotivoDeRechazo.montoNoValido)
           AvisoDeInterpretacion.montoNoValido,
     ];

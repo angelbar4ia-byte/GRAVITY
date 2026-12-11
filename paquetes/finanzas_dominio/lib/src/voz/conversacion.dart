@@ -32,8 +32,10 @@ export 'modelos_voz.dart' show TipoPreguntaVoz;
 enum AccionDeTurno {
   ninguna,
 
-  /// Guardar todas las tarjetas (ya se comprobó que se puede).
-  guardarTodo,
+  /// La persona dijo «guardar»: la voz **no guarda** (decisión del dueño,
+  /// 11/dic/2026; D8). Lleva el foco al botón «Guardar todo» y pide el toque.
+  /// Solo se emite cuando ya se puede guardar.
+  enfocarGuardar,
 
   /// Se descartó todo lo no guardado.
   cancelar,
@@ -56,6 +58,10 @@ enum AvisoDeTurno {
   esoNoPorVoz,
   montoNoValido,
   montoSobreTope,
+  montoFueraDeRango,
+
+  /// «Guardar» dicho en voz: se pide el toque en el botón.
+  tocaGuardar,
 }
 
 /// El resultado de un turno de la conversación.
@@ -346,6 +352,19 @@ class Conversacion {
   /// (modo corto); si no, se interpreta como movimientos nuevos. El texto se
   /// usa y se descarta.
   ResultadoDeTurno decir(String texto) {
+    try {
+      return _decir(texto);
+    } on FormatException {
+      // Defensa en profundidad (V-M1): nada de lo dictado sale en el error.
+      return ResultadoDeTurno(
+        estado: this,
+        avisos: const [AvisoDeTurno.montoFueraDeRango],
+        frase: FraseFija.esoNoPorVoz,
+      );
+    }
+  }
+
+  ResultadoDeTurno _decir(String texto) {
     final tokens = tokenizarVoz(texto);
     final t = normalizadosDe(tokens);
     if (t.isEmpty) {
@@ -428,6 +447,8 @@ class Conversacion {
           AvisoDeInterpretacion.esoNoPorVoz => AvisoDeTurno.esoNoPorVoz,
           AvisoDeInterpretacion.montoNoValido => AvisoDeTurno.montoNoValido,
           AvisoDeInterpretacion.montoSobreTope => AvisoDeTurno.montoSobreTope,
+          AvisoDeInterpretacion.montoFueraDeRango =>
+            AvisoDeTurno.montoFueraDeRango,
         },
     ];
     final nuevo = _copiar(borradores: [...borradores, ...r.borradores]);
@@ -436,6 +457,7 @@ class Conversacion {
       frase = FraseFija.muchosMovimientos;
     } else if (avisos.contains(AvisoDeTurno.esoNoPorVoz) ||
         avisos.contains(AvisoDeTurno.montoSobreTope) ||
+        avisos.contains(AvisoDeTurno.montoFueraDeRango) ||
         avisos.contains(AvisoDeTurno.montoNoValido)) {
       frase = avisos.contains(AvisoDeTurno.montoNoValido)
           ? FraseFija.noEntendi
@@ -570,7 +592,13 @@ class Conversacion {
       );
     }
     if (puedeGuardar) {
-      return ResultadoDeTurno(estado: this, accion: AccionDeTurno.guardarTodo);
+      // La voz no autoriza el guardado: solo lleva la atención al botón.
+      return ResultadoDeTurno(
+        estado: this,
+        accion: AccionDeTurno.enfocarGuardar,
+        avisos: const [AvisoDeTurno.tocaGuardar],
+        frase: FraseFija.tocaGuardar,
+      );
     }
     if (hayRojos) {
       final sig = siguientePregunta;

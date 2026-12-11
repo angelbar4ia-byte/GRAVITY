@@ -17,7 +17,20 @@ const int topeDeMontoCentavos = 100000000;
 const int montoParaSegundaConfirmacionCentavos = 10000000;
 
 /// Por qué se rechazó un monto.
-enum MotivoDeRechazo { montoNoValido, montoSobreTope }
+enum MotivoDeRechazo {
+  montoNoValido,
+  montoSobreTope,
+
+  /// Cifra de más de [maxDigitosDeMonto] dígitos o magnitud que no se puede
+  /// leer con certeza («mil millones»): error controlado, nunca una excepción
+  /// ni un entero que dé la vuelta (V-M1, V-M2).
+  montoFueraDeRango,
+}
+
+/// Más dígitos enteros (sin ceros a la izquierda) que esto: «fuera de rango».
+/// Con 9 dígitos, `pesos * 100` cabe de sobra en 64 bits y el tope exclusivo
+/// de \$1,000,000 sigue mandando.
+const int maxDigitosDeMonto = 9;
 
 /// Un monto leído de la frase.
 class ResultadoNumero {
@@ -230,6 +243,13 @@ int _aCentavos(String s) {
 
 _Cifra? _leerCifra(List<String> t, int i) {
   final w = t[i];
+  final enteras = RegExp(r'^(\d[\d,]*)').firstMatch(w)?.group(1);
+  if (enteras != null) {
+    final sinCeros = enteras.replaceAll(',', '').replaceFirst(RegExp(r'^0+'), '');
+    if (sinCeros.length > maxDigitosDeMonto) {
+      return _Cifra(fin: i + 1, rechazo: MotivoDeRechazo.montoFueraDeRango);
+    }
+  }
   if (RegExp(r'^-\d').hasMatch(w)) {
     return _Cifra(fin: i + 1, rechazo: MotivoDeRechazo.montoNoValido);
   }
@@ -296,6 +316,11 @@ ResultadoNumero? _leerMontoEn(List<String> t, int i) {
     ultimo = e.ultimo;
     conMagnitud = e.conMagnitud;
     esPalabra = true;
+    // «mil millones», «cien mil millones»: la magnitud no se lee con certeza
+    // (antes se tomaba solo «mil» y salía \$1,000). Se rechaza con error claro.
+    if (j < t.length && _millon.contains(t[j]) && e.ultimo != _Ultimo.millon) {
+      return _rechazo(MotivoDeRechazo.montoFueraDeRango, i, j + 1);
+    }
     // «un», «una» sueltos no son un monto («una pizza»); sí «un peso».
     if (pesos == 1 &&
         j == i + 1 &&

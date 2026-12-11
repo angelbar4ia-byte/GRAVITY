@@ -50,6 +50,7 @@ class _EstadoPantalla extends ConsumerState<PantallaRegistrarPorVoz>
     with WidgetsBindingObserver {
   final _campo = TextEditingController();
   final _desplazamiento = ScrollController();
+  final _focoGuardar = FocusNode(debugLabel: 'voz-guardar-todo');
   bool _iniciado = false;
   int _elementos = 0;
 
@@ -64,6 +65,7 @@ class _EstadoPantalla extends ConsumerState<PantallaRegistrarPorVoz>
     WidgetsBinding.instance.removeObserver(this);
     _campo.dispose();
     _desplazamiento.dispose();
+    _focoGuardar.dispose();
     super.dispose();
   }
 
@@ -71,6 +73,15 @@ class _EstadoPantalla extends ConsumerState<PantallaRegistrarPorVoz>
   /// comprobar la puerta; no pide permisos.
   @override
   void didChangeAppLifecycleState(AppLifecycleState estado) {
+    // V-A2: al irse a segundo plano el micrófono se apaga y NO se reanuda
+    // solo: volver a escuchar exige un toque en el micrófono.
+    if (estado == AppLifecycleState.paused ||
+        estado == AppLifecycleState.inactive ||
+        estado == AppLifecycleState.hidden ||
+        estado == AppLifecycleState.detached) {
+      ref.read(sesionVozProvider.notifier).detenerPorSegundoPlano();
+      return;
+    }
     final c = ref.read(contextoFinanzasProvider).value;
     if (estado == AppLifecycleState.resumed && c != null) {
       ref.read(sesionVozProvider.notifier).iniciar(c);
@@ -125,6 +136,13 @@ class _EstadoPantalla extends ConsumerState<PantallaRegistrarPorVoz>
           },
         );
       }
+    });
+    // «Guardar» dicho en voz: el foco va al botón; el guardado exige el toque.
+    ref.listen(sesionVozProvider.select((s) => s.pedidosDeToqueGuardar), (
+      antes,
+      ahora,
+    ) {
+      if (ahora > (antes ?? 0)) _focoGuardar.requestFocus();
     });
     ref.listen(sesionVozProvider.select((s) => s.errores), (antes, ahora) {
       final e = ref.read(sesionVozProvider).error;
@@ -270,6 +288,7 @@ class _EstadoPantalla extends ConsumerState<PantallaRegistrarPorVoz>
                         0,
                         (n, t) => n + t.length,
                       ),
+                      focoGuardar: _focoGuardar,
                       alGuardar: puedeGuardar
                           ? ref.read(sesionVozProvider.notifier).guardar
                           : null,

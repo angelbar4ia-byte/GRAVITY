@@ -132,6 +132,31 @@ void main() {
       );
     });
 
+    // DECISIÓN DEL DUEÑO (11/dic/2026): decir «guardar», «guarda», «guardar
+    // todo» o «listo» NO guarda: lleva el foco al botón y avisa; el guardado
+    // exige el toque. (Antes la voz guardaba directo.)
+    testWidgets('decir «guardar» (o «listo») no guarda: el foco va al botón y '
+        'solo el toque guarda', (tester) async {
+      final repo = await _montar(tester);
+      await _abrir(tester);
+      final antes = repo.datos.movimientos.length;
+      await _escribir(tester, 'cien de gasolina con mi efectivo');
+      for (final palabra in ['guardar', 'guarda todo', 'listo']) {
+        await _escribir(tester, palabra);
+        expect(repo.datos.movimientos.length, antes, reason: palabra);
+        expect(_gastosVoz(repo), 0, reason: palabra);
+      }
+      expect(find.textContaining('toca «Guardar todo»'), findsWidgets);
+      final boton = tester.widget<FilledButton>(
+        find.byKey(const ValueKey('voz-guardar-todo')),
+      );
+      expect(boton.focusNode?.hasFocus, isTrue, reason: 'el foco va al botón');
+      await tester.tap(find.byKey(const ValueKey('voz-guardar-todo')));
+      await tester.pump(const Duration(milliseconds: 300));
+      await tester.pump(const Duration(milliseconds: 300));
+      expect(_gastosVoz(repo), 1, reason: 'solo el toque guarda');
+    });
+
     testWidgets('doble toque en Guardar no duplica', (tester) async {
       final repo = await _montar(tester);
       await _abrir(tester);

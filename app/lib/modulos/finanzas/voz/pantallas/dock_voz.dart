@@ -27,7 +27,11 @@ class DockVoz extends StatelessWidget {
     required this.cantidadParaGuardar,
     required this.alGuardar,
     this.textoDeGuardarDeshabilitado,
+    this.focoGuardar,
   });
+
+  /// Para llevar el foco al botón cuando la voz dice «guardar» (no guarda).
+  final FocusNode? focoGuardar;
 
   final String estado;
   final bool conMicrofono;
@@ -127,6 +131,7 @@ class DockVoz extends StatelessWidget {
                     padding: const EdgeInsets.only(top: 8),
                     child: FilledButton.icon(
                       key: const ValueKey('voz-guardar-todo'),
+                      focusNode: focoGuardar,
                       style: FilledButton.styleFrom(
                         minimumSize: const Size.fromHeight(zonaTactilMinima),
                       ),

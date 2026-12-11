@@ -117,7 +117,8 @@ String notaFechaDicha(Fecha f) {
 ///
 /// - [confirmadas]: id -> fecha con la que se eligió «Guardar con la fecha
 ///   dicha».
-/// - [pasadasAHoy]: ids que se eligió registrar con la fecha de hoy.
+/// - [pasadasAHoy]: ids que se eligió registrar con la fecha de hoy (solo
+///   cuentan mientras su fecha siga siendo la de hoy).
 List<String> borradoresConFechaPorConfirmar(
   DatosFinanzas d,
   List<BorradorMovimiento> borradores,
@@ -131,7 +132,9 @@ List<String> borradoresConFechaPorConfirmar(
     if (libroId == null) continue;
     final fecha = fechaDelBorrador(b, hoy);
     if (!semanaCerradaDe(d, libroId, fecha)) continue;
-    if (pasadasAHoy.contains(b.id)) continue;
+    // «Pasada a hoy» vale solo mientras la fecha siga siendo hoy (V-M3): si
+    // luego se editó a otra fecha de una semana cerrada, se vuelve a pedir.
+    if (pasadasAHoy.contains(b.id) && fecha == hoy) continue;
     if (confirmadas[b.id] == fecha) continue;
     pendientes.add(b.id);
   }

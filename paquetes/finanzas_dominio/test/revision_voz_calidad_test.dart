@@ -4,11 +4,9 @@
 // nunca se adivinan, cifras enormes (desborde de enteros), «mil millones»,
 // Papá (D32) y cuentas de otros libros. Datos inventados (hogar de Ana y Alex).
 //
-// Convención de este archivo: los CONTROLES (lo que debe ser cierto) prueban la
-// regla; las pruebas «HALLAZGO …» FIJAN el comportamiento defectuoso de hoy,
-// con la razón. Cuando el hallazgo se corrija, la prueba fallará y hay que
-// invertirla (pasar de «fija el defecto» a «exige la regla»). Este paquete no
-// tiene `dart_test.yaml` con la etiqueta `hallazgo`, por eso no se usa.
+// V-M1 y V-M2 estaban fijados aquí como defectos; el 11/dic/2026 se corrigieron
+// (error controlado `montoFueraDeRango`) y las pruebas se invirtieron para
+// exigir la regla.
 import 'package:finanzas_dominio/finanzas_dominio.dart';
 import 'package:test/test.dart';
 
@@ -80,50 +78,56 @@ void main() {
     });
   });
 
-  group('HALLAZGO V-M1 · cifras enormes: excepción y desborde de enteros (fija el defecto)', () {
-    test('20 dígitos: el intérprete LANZA FormatException y el mensaje lleva los dígitos', () {
+  group('V-M1 · cifras enormes: error controlado «monto fuera de rango» (corregido)', () {
+    test('20 dígitos: no lanza; el monto se rechaza y la frase no lleva la cifra', () {
       const frase = '99999999999999999999';
-      expect(() => interpretarMontoHablado(frase), throwsFormatException);
-      Object? error;
-      try {
-        Conversacion.nueva(
-          contextoDeAna(),
-        ).decir('$frase de gasolina con efectivo');
-      } catch (e) {
-        error = e;
-      }
-      expect(error, isA<FormatException>());
-      // S2 (spec 7.1): ningún error lleva lo dictado. Este sí lleva la cifra.
-      expect(error.toString(), contains(frase));
+      final r = interpretarMontoHablado(frase)!;
+      expect(r.centavos, isNull);
+      expect(r.rechazo, MotivoDeRechazo.montoFueraDeRango);
+      final t = Conversacion.nueva(
+        contextoDeAna(),
+      ).decir('$frase de gasolina con efectivo');
+      expect(t.avisos, [AvisoDeTurno.montoFueraDeRango]);
+      expect(t.estado.borradores, isEmpty);
+      expect(t.toString(), isNot(contains(frase)));
     });
 
-    test('18 y 19 dígitos: el entero da la vuelta y sale un monto «seguro» chico (rompe el tope)', () {
-      // 184467440737095516 pesos * 100 da la vuelta en 64 bits y queda en 84 centavos.
-      expect(centavos('184467440737095516'), 84);
-      // 4611686018427387909 pesos * 100 da la vuelta y queda en 500 centavos = $5.00.
-      final r = interpretarMontoHablado('4611686018427387909')!;
-      expect(r.centavos, 500);
-      expect(r.confianza, Confianza.segura);
-      expect(r.rechazo, isNull);
+    test('18 y 19 dígitos ya no dan un monto «seguro» chico', () {
+      for (final f in ['184467440737095516', '4611686018427387909']) {
+        final r = interpretarMontoHablado(f)!;
+        expect(r.centavos, isNull, reason: f);
+        expect(r.rechazo, MotivoDeRechazo.montoFueraDeRango, reason: f);
+      }
+    });
+
+    test('con comas, decimales y ceros a la izquierda', () {
+      expect(rechazo('99,999,999,999,999.99'), MotivoDeRechazo.montoFueraDeRango);
+      expect(rechazo('1000000000'), MotivoDeRechazo.montoFueraDeRango);
+      // 9 dígitos: dentro de lo legible, rechazado por el tope como siempre.
+      expect(rechazo('999999999'), MotivoDeRechazo.montoSobreTope);
+      expect(centavos('0000000000150'), 15000, reason: 'ceros no cuentan');
     });
   });
 
-  group('HALLAZGO V-M2 · «mil millones» se lee como «mil» (fija el defecto)', () {
-    test('«mil millones» = \$1,000 segura; «cien mil millones» = \$100,000', () {
-      // Lo dicho es 1,000,000,000 (sobre el tope). La tarjeta muestra $1,000
-      // y se puede guardar; solo sale un aviso aparte de «monto sobre el tope».
-      expect(centavos('mil millones'), 100000);
-      expect(centavos('cien mil millones'), 10000000);
-      expect(centavos('dos mil millones'), 200000);
+  group('V-M2 · «mil millones» y similares se rechazan, nunca se leen como «mil» (corregido)', () {
+    test('«mil millones», «cien mil millones», «dos mil millones», «2 mil millones»', () {
+      for (final f in [
+        'mil millones',
+        'cien mil millones',
+        'dos mil millones',
+        'mil millones de pesos',
+        '2 mil millones',
+      ]) {
+        final r = interpretarMontoHablado(f)!;
+        expect(r.centavos, isNull, reason: f);
+        expect(r.rechazo, MotivoDeRechazo.montoFueraDeRango, reason: f);
+      }
       final t = Conversacion.nueva(
         contextoDeAna(),
       ).decir('mil millones de gasolina con efectivo');
-      expect(t.estado.borradores.single.monto.valor, 100000);
-      expect(
-        t.estado.puedeGuardar,
-        isTrue,
-        reason: 'se puede guardar \$1,000 aunque se dijo mil millones',
-      );
+      expect(t.avisos, [AvisoDeTurno.montoFueraDeRango]);
+      expect(t.estado.borradores, isEmpty, reason: 'no se arma ninguna tarjeta');
+      expect(t.estado.puedeGuardar, isFalse);
     });
 
     test('CONTROL: «dos millones» y «tres millones quinientos mil» sí se rechazan', () {

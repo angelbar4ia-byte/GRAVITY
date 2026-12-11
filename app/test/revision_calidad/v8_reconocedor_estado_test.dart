@@ -16,8 +16,10 @@
 // puente falso que imita esas dos reglas del plugin (lectura del código, no
 // ejecutado en aparato: sección «No verificado» del informe).
 //
-// Se ejecuta con: flutter test --exclude-tags hallazgo  (omitida en el CI)
-@Tags(['hallazgo'])
+// CORREGIDO (11/dic/2026, agente finanzas): el adaptador ahora espera a que el
+// plugin pase a `notListening`/`done` antes de rearmar, y los cierres tardíos
+// de la sesión anterior no cierran la nueva. Ya no lleva la etiqueta
+// `hallazgo`: corre en el CI.
 library;
 
 import 'dart:async';

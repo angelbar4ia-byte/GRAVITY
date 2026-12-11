@@ -258,6 +258,9 @@ enum AvisoDeInterpretacion {
 
   /// Monto desde \$1,000,000 (N17).
   montoSobreTope,
+
+  /// Cifra enorme o magnitud ilegible («mil millones»): «monto fuera de rango».
+  montoFueraDeRango,
 }
 
 /// Lo que el intérprete devuelve de una frase. Su `toString` no lleva datos.

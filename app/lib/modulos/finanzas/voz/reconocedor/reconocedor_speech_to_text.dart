@@ -132,6 +132,8 @@ class ReconocedorSpeechToText implements ReconocedorVoz {
     this.tiempoDeLocales = tiempoMaximoDeLocales,
     this.pausa = const Duration(seconds: 3),
     this.maximo = const Duration(seconds: 30),
+    this.esperaDelPlugin = const Duration(seconds: 5),
+    this.esperaTrasDetener = const Duration(seconds: 1),
   }) : _puente = puente ?? PuenteSpeechToText(),
        _sdk = sdk ?? sdkDeAndroidPorCanal;
 
@@ -140,12 +142,34 @@ class ReconocedorSpeechToText implements ReconocedorVoz {
   final Duration tiempoDeLocales;
   final Duration pausa;
   final Duration maximo;
+
+  /// Cuánto se espera a que el plugin pase a `notListening`/`done` antes de
+  /// rearmar (V-A1). Debe cubrir `pauseFor` (3 s) con margen.
+  final Duration esperaDelPlugin;
+
+  /// Si pasó [esperaDelPlugin] sin liberarse, se le pide `stop()` una sola vez
+  /// y se espera esto más; si sigue ocupado, la escucha termina con error.
+  final Duration esperaTrasDetener;
   final PuenteDictado _puente;
   final LectorDeSdkAndroid _sdk;
 
   bool _iniciado = false;
   bool _salioDelModoLocal = false;
   StreamController<EventoVoz>? _flujo;
+
+  /// Lo que el plugin dice de sí mismo: `listening` hasta que emite
+  /// `notListening`/`done` (en el plugin, `listen()` devuelve `false` en
+  /// silencio mientras siga «escuchando», aunque ya entregó la frase final).
+  bool _pluginEscuchando = false;
+  Completer<void>? _libre;
+
+  /// Tras esperar a que el plugin se libere, los `done`/`notListening` que aún
+  /// lleguen son de la sesión anterior: no cierran la nueva hasta que el
+  /// plugin confirme `listening`.
+  bool _ignorarCierresViejos = false;
+
+  /// Generación de la escucha: una escucha vieja no toca a la nueva.
+  int _generacion = 0;
 
   @override
   Future<ResultadoPuerta> comprobar() async {
@@ -226,7 +250,44 @@ class ReconocedorSpeechToText implements ReconocedorVoz {
   }
 
   void _alEstadoDelPlugin(String estado) {
-    if (estado == 'done' || estado == 'notListening') _cerrar();
+    if (estado == 'listening') {
+      _pluginEscuchando = true;
+      _ignorarCierresViejos = false;
+      return;
+    }
+    if (estado == 'done' || estado == 'notListening') {
+      _pluginEscuchando = false;
+      final l = _libre;
+      if (l != null && !l.isCompleted) l.complete();
+      if (!_ignorarCierresViejos) {
+        final f = _flujo;
+        if (f != null && !f.isClosed) f.close();
+      }
+    }
+  }
+
+  /// Espera (acotada, sin bucle) a que el plugin deje de «escuchar». `true` si
+  /// quedó libre.
+  Future<bool> _esperarPluginLibre() async {
+    if (!_pluginEscuchando) return true;
+    final l = _libre = Completer<void>();
+    try {
+      await l.future.timeout(esperaDelPlugin);
+    } on TimeoutException {
+      // Una sola orden de parar y una espera corta más.
+      try {
+        await _puente.detener();
+      } catch (_) {}
+      if (_pluginEscuchando) {
+        try {
+          await l.future.timeout(esperaTrasDetener);
+        } on TimeoutException {
+          return false;
+        }
+      }
+    }
+    _ignorarCierresViejos = true;
+    return true;
   }
 
   void _cerrarConError(CodigoErrorVoz codigo) {
@@ -239,13 +300,24 @@ class ReconocedorSpeechToText implements ReconocedorVoz {
   void _cerrar() {
     final f = _flujo;
     if (f != null && !f.isClosed) f.close();
+    _cerrarPendiente();
+  }
+
+  /// Una escucha que aún espera al plugin (no tiene micrófono todavía).
+  StreamController<EventoVoz>? _pendiente;
+
+  void _cerrarPendiente() {
+    final p = _pendiente;
+    _pendiente = null;
+    if (p != null && !p.isClosed) p.close();
   }
 
   @override
   Stream<EventoVoz> escuchar() {
     _cerrar();
     final c = StreamController<EventoVoz>();
-    _flujo = c;
+    final gen = ++_generacion;
+    _pendiente = c;
     if (_salioDelModoLocal || !_iniciado) {
       // Sin puerta abierta no se escucha, y **nunca** se reintenta con red.
       c.add(
@@ -260,6 +332,16 @@ class ReconocedorSpeechToText implements ReconocedorVoz {
     }
     () async {
       try {
+        final libre = await _esperarPluginLibre();
+        // Otra escucha (o un detener) llegó mientras se esperaba.
+        if (gen != _generacion || c.isClosed) return;
+        _pendiente = null;
+        if (!libre) {
+          _flujo = c;
+          _cerrarConError(CodigoErrorVoz.desconocido);
+          return;
+        }
+        _flujo = c;
         await _puente.escuchar(
           soloLocal: true, // En cada escucha: 8.4, punto 6.
           localeId: localeExigido,
@@ -277,7 +359,10 @@ class ReconocedorSpeechToText implements ReconocedorVoz {
         );
       } catch (_) {
         // Nunca se interpola el error del plugin.
-        _cerrarConError(CodigoErrorVoz.desconocido);
+        if (gen == _generacion) {
+          _flujo = c;
+          _cerrarConError(CodigoErrorVoz.desconocido);
+        }
       }
     }();
     return c.stream;
@@ -285,6 +370,11 @@ class ReconocedorSpeechToText implements ReconocedorVoz {
 
   @override
   Future<void> detener() async {
+    // Cancela una escucha que aún espera al plugin.
+    if (_pendiente != null) {
+      _generacion++;
+      _cerrarPendiente();
+    }
     try {
       await _puente.detener();
     } catch (_) {}
@@ -292,6 +382,7 @@ class ReconocedorSpeechToText implements ReconocedorVoz {
 
   @override
   Future<void> liberar() async {
+    _generacion++;
     _cerrar();
     try {
       await _puente.cancelar();
