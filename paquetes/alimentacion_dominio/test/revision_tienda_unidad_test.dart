@@ -6,8 +6,7 @@
 // invisibles, que la tienda no salga por voz ni por `toString`, e
 // inmutabilidad de lo comprado. Datos inventados.
 //
-// Las pruebas «HALLAZGO …» FIJAN el defecto de hoy (este paquete no tiene
-// `dart_test.yaml` con la etiqueta `hallazgo`); al corregir, se invierten.
+// Los hallazgos A-B1 y A-B2 ya están corregidos: sus pruebas son de corrección.
 import 'dart:math';
 
 import 'package:alimentacion_dominio/alimentacion_dominio.dart';
@@ -183,20 +182,47 @@ void main() {
     });
 
     test('las marcas invisibles que el servidor rechaza también las rechaza el dominio', () {
-      for (final c in ['​', '‎', '\u202e', '⁠', '﻿', '\u0007', '\u007F']) {
+      for (final c in ['\u200B', '\u200E', '\u202E', '\u2060', '\uFEFF', '\u0007', '\u007F']) {
         expect(() => validarComercio('Tien${c}da'), throwsA(isA<ErrorPresupuestoSimple>()), reason: 'U+${c.runes.first.toRadixString(16)}');
       }
     });
 
-    test('HALLAZGO A-B1 · otras marcas invisibles SÍ pasan (aislamientos de dirección, guion blando, relleno hangul) (fija el defecto)', () {
-      // El servidor (CHECK y ali8s_normalizar_comercio) y el dominio comparten
-      // la misma lista corta: no cubre U+2066 a U+2069, U+00AD, U+3164, U+115F,
-      // U+180E ni los selectores de variante.
-      for (final c in ['\u2066', '\u2067', '\u2068', '\u2069', '­', 'ㅤ', 'ᅟ', '᠎', '️']) {
-        expect(validarComercio('Tienda$c'), 'Tienda$c', reason: 'U+${c.runes.first.toRadixString(16)}');
+    test('A-B1 · aislamientos de dirección, guion blando, rellenos hangul, U+180E y selector de variante se rechazan (igual que la migración 20261178)', () {
+      // Se escriben con escapes: son invisibles y el analizador los marca.
+      // Justificación: un nombre con estos caracteres se ve igual que otro sin
+      // ellos y partiría una tienda en dos claves o dejaría un nombre «vacío».
+      for (final c in ['\u2066', '\u2067', '\u2068', '\u2069', '\u00AD', '\u3164', '\u115F', '\u180E', '\uFE0F']) {
+        expect(() => validarComercio('Tienda$c'), throwsA(isA<ErrorPresupuestoSimple>()), reason: 'U+${c.runes.first.toRadixString(16)}');
+        expect(() => tiendaOpcional('Tien${c}da'), throwsA(isA<ErrorPresupuestoSimple>()));
       }
-      // Una «tienda» que solo es un relleno invisible pasa como válida (1 carácter).
-      expect(validarComercio('ㅤ'), 'ㅤ');
+      // Una «tienda» compuesta solo de invisibles o de espacios no vale.
+      expect(() => validarComercio('\u3164'), throwsA(isA<ErrorPresupuestoSimple>()));
+      expect(() => validarComercio('\u3164\u115F \u00AD'), throwsA(isA<ErrorPresupuestoSimple>()));
+      expect(() => validarComercio('   '), throwsA(isA<ErrorPresupuestoSimple>()));
+      expect(validarComercio('  Bodega   Norte '), 'Bodega Norte');
+    });
+
+    test('A-B1 · el nombre del producto también rechaza invisibles y nombres solo de invisibles', () {
+      for (final c in ['\u2066', '\u00AD', '\u3164', '\u115F', '\u180E', '\uFE0F', '\u200B']) {
+        expect(
+          () => ItemLista(id: 'p', nombre: 'Le${c}che', cantidadMilesimas: 1000, agregadoPorId: _ana, agregadoEn: DateTime(2026, 12, 7, 9)),
+          throwsA(isA<ErrorPresupuestoSimple>()),
+          reason: 'U+${c.runes.first.toRadixString(16)}',
+        );
+      }
+      expect(
+        () => ItemLista(id: 'p', nombre: '\u3164\u3164', cantidadMilesimas: 1000, agregadoPorId: _ana, agregadoEn: DateTime(2026, 12, 7, 9)),
+        throwsA(isA<ErrorPresupuestoSimple>()),
+      );
+    });
+
+    test('A-B2 · «café» en NFC y en NFD (e + U+0301) dan la misma clave; también ñ y ü', () {
+      expect(claveDeNombre('caf\u00E9'), claveDeNombre('cafe\u0301'));
+      expect(claveDeNombre('Caf\u00C9'), claveDeNombre('CAFE\u0301'));
+      expect(claveDeNombre('ni\u00F1o'), claveDeNombre('nin\u0303o'));
+      expect(claveDeNombre('ping\u00FCino'), claveDeNombre('pingu\u0308ino'));
+      expect(claveDeTienda('Bodeg\u00E1'), claveDeTienda('Bodega\u0301'));
+      expect(tiendaCanonica('Bodega\u0301', const ['Bodeg\u00E1']), 'Bodeg\u00E1');
     });
 
     test('la tienda no sale en `pendientesSinDinero` ni en toString de nada', () {

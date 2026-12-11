@@ -177,6 +177,11 @@ class ItemLista {
     if (agregadoPorId.trim().isEmpty) {
       throw const ErrorPresupuestoSimple('Falta quién agregó el producto.');
     }
+    if (tieneInvisibles(nombre)) {
+      throw const ErrorPresupuestoSimple(
+        'El nombre del producto no lleva caracteres de control ni invisibles.',
+      );
+    }
     final limpio = limpiarNombre(nombre);
     if (limpio.isEmpty) {
       throw const ErrorPresupuestoSimple('Escribe el nombre del producto.');
@@ -735,13 +740,28 @@ SimulacionAgregado simularAgregar(
   );
 }
 
+/// Caracteres de control e invisibles que no se admiten en tiendas ni en
+/// nombres de producto (misma lista que la migración 20261178 del servidor).
+final RegExp _invisibles = RegExp(
+  '[\\u0000-\\u0008\\u000E-\\u001F\\u007F-\\u009F\\u00AD\\u115F'
+  '\\u180E\\u200B-\\u200F\\u2028-\\u202E\\u2060-\\u2064'
+  '\\u2066-\\u2069\\u3164\\uFE0F\\uFEFF]',
+);
+
+/// `true` si [texto] trae control o invisibles (se revisa antes de juntar
+/// espacios, como el servidor).
+bool tieneInvisibles(String texto) => _invisibles.hasMatch(texto);
+
 /// Nombre sin mayúsculas, acentos ni espacios de sobra, para detectar un
-/// producto repetido («Leche», «leche » y «LÉCHE» son el mismo).
+/// producto repetido («Leche», «leche » y «LÉCHE» son el mismo). Acentos
+/// precompuestos (NFC) y descompuestos (NFD: letra + marca combinante
+/// U+0300–U+036F) dan la misma clave.
 String claveDeNombre(String nombre) {
   const de = 'áàäâéèëêíìïîóòöôúùüûñÁÀÄÂÉÈËÊÍÌÏÎÓÒÖÔÚÙÜÛÑ';
   const a = 'aaaaeeeeiiiioooouuuunAAAAEEEEIIIIOOOOUUUUN';
   final sb = StringBuffer();
   for (final r in limpiarNombre(nombre).runes) {
+    if (r >= 0x0300 && r <= 0x036F) continue; // marca combinante (NFD)
     final c = String.fromCharCode(r);
     final k = de.indexOf(c);
     sb.write(k >= 0 ? a[k] : c);

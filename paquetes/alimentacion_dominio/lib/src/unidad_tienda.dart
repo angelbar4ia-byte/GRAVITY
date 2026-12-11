@@ -14,7 +14,7 @@ library;
 
 import 'dinero.dart';
 import 'presupuesto_simple.dart'
-    show ErrorPresupuestoSimple, claveDeNombre, limpiarNombre;
+    show ErrorPresupuestoSimple, claveDeNombre, limpiarNombre, tieneInvisibles;
 
 /// Largo máximo de la tienda (igual que `ali_lista_simple.comercio`).
 const int maxComercio = 60;
@@ -88,11 +88,6 @@ enum UnidadCompra {
   }
 }
 
-final RegExp _prohibidos = RegExp(
-  '[\\u0000-\\u0008\\u000E-\\u001F\\u007F-\\u009F\\u200B-\\u200F'
-  '\\u2028-\\u202E\\u2060-\\u2064\\uFEFF]',
-);
-
 /// Valida y limpia una tienda: recorta y junta espacios. `null` se queda
 /// `null`. Un texto vacío o solo espacios **no** es nulo: se rechaza (como el
 /// servidor); quien captura manda `null` si no escribió nada.
@@ -100,7 +95,7 @@ String? validarComercio(String? comercio) {
   if (comercio == null) return null;
   // Control e invisibles se revisan antes de juntar espacios (como el servidor
   // distingue un tabulador entre palabras de una campana o un cero de ancho).
-  if (_prohibidos.hasMatch(comercio)) {
+  if (tieneInvisibles(comercio)) {
     throw const ErrorPresupuestoSimple(
       'La tienda no lleva caracteres de control ni invisibles.',
     );
