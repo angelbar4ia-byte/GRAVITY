@@ -15,7 +15,13 @@ import '../reconocedor/reconocedor_voz.dart';
 /// hasta que la prueba de piso en el A52 lo apruebe. Para la prueba se
 /// sobrescribe a `true` (ver la lista de pasos del reporte). Por omisión,
 /// apagado: la pantalla funciona escribiendo.
-final dictadoAprobadoPorV0Provider = Provider<bool>((ref) => false);
+///
+/// Para la prueba de piso, el APK de DEPURACIÓN del CI se compila con
+/// `--dart-define=GRAVITY_PRUEBA_DICTADO=true` (autorizado por el dueño el
+/// 11/dic/2026). Los APK y .aab FIRMADOS nunca llevan esa definición: el
+/// micrófono sigue apagado en ellos hasta que el dueño apruebe V0.
+const bool _pruebaDeDictado = bool.fromEnvironment('GRAVITY_PRUEBA_DICTADO');
+final dictadoAprobadoPorV0Provider = Provider<bool>((ref) => _pruebaDeDictado);
 
 /// `true` en la **tablet pública de la casa**: sin micrófono ni voz de salida
 /// (respuesta del dueño, 11/dic/2026: «La tablet pública no pero la personal
