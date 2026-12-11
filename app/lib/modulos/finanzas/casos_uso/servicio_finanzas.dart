@@ -1107,7 +1107,221 @@ class ServicioFinanzas {
     if (sobre.montoSemanal < 0) {
       throw const ErrorFinanzas('El monto no puede ser negativo.');
     }
-    await repositorio.guardarSobre(sobre);
+    if (sobre.pisoMinimo > sobre.montoSemanal) {
+      throw const ErrorFinanzas(
+        'El piso mínimo no puede ser mayor que el monto por semana.',
+      );
+    }
+    await _configurar(() => repositorio.guardarSobre(sobre));
+  }
+
+  // ------------------------------------------- editar, pausar y dar de baja
+  //
+  // La configuración se corrige con su propia fila (no es el libro de
+  // movimientos). La baja **cierra la vigencia**: no borra nada. Un pago ya
+  // registrado por error se anula con contraasiento en Movimientos. Los
+  // errores salen siempre en español y sin códigos del servidor.
+
+  static const _mensajeNoSeGuardo =
+      'No se pudo guardar el cambio. No se perdió nada: revisa tu conexión e '
+      'inténtalo de nuevo.';
+
+  /// Ejecuta una escritura de configuración y la traduce a un mensaje claro.
+  Future<T> _configurar<T>(Future<T> Function() accion) async {
+    try {
+      return await accion();
+    } on ErrorFinanzas catch (e) {
+      if (e.sinConexion) rethrow;
+      if (e.codigoServidor == null) rethrow;
+      throw ErrorFinanzas(
+        e.codigoServidor == '42501'
+            ? 'No tienes permiso para cambiar esto en este libro.'
+            : _mensajeNoSeGuardo,
+      );
+    } on ArgumentError catch (e) {
+      throw ErrorFinanzas('${e.message}');
+    }
+  }
+
+  /// Último día en que algo dado de baja hoy todavía cuenta (ver
+  /// [ultimoDiaDeBaja]): con la semana ya activada rige desde la siguiente.
+  Fecha ultimoDiaDeBajaEn(String libroId) => ultimoDiaDeBaja(
+    Semana.de(hoy),
+    semanaActivada: _d.semanaGuardada(libroId, Semana.de(hoy)) != null,
+  );
+
+  Compromiso _compromiso(String id) =>
+      _d.compromisos.where((c) => c.id == id).firstOrNull ??
+      (throw const ErrorFinanzas('Ese compromiso ya no existe.'));
+
+  Ingreso _ingreso(String id) =>
+      _d.ingresos.where((i) => i.id == id).firstOrNull ??
+      (throw const ErrorFinanzas('Ese ingreso ya no existe.'));
+
+  Sobre _sobre(String id) =>
+      _d.sobres.where((s) => s.id == id).firstOrNull ??
+      (throw const ErrorFinanzas('Ese sobre ya no existe.'));
+
+  /// Guarda un compromiso editado (monto, frecuencia, fechas, categoría…).
+  Future<void> editarCompromiso(Compromiso editado) async {
+    _exigirAdministrar(editado.libroId);
+    final actual = _compromiso(editado.id);
+    if (editado.libroId != actual.libroId) {
+      throw const ErrorFinanzas('Ese compromiso es de otro libro.');
+    }
+    if (editado.nombre.trim().isEmpty) {
+      throw const ErrorFinanzas('Escribe un nombre.');
+    }
+    if (editado.monto <= 0) {
+      throw const ErrorFinanzas('Escribe un monto mayor que cero.');
+    }
+    await _configurar(() async {
+      editado.validar();
+      await repositorio.guardarCompromiso(editado);
+    });
+  }
+
+  Future<void> pausarCompromiso(String id) async {
+    final c = _compromiso(id);
+    _exigirAdministrar(c.libroId);
+    await _configurar(
+      () => repositorio.guardarCompromiso(compromisoPausado(c)),
+    );
+  }
+
+  Future<void> reanudarCompromiso(String id) async {
+    final c = _compromiso(id);
+    _exigirAdministrar(c.libroId);
+    await _configurar(
+      () => repositorio.guardarCompromiso(compromisoReanudado(c)),
+    );
+  }
+
+  /// Da de baja un compromiso: cierra su vigencia en [ultimoDiaDeBajaEn].
+  /// Lo ya gastado y los pagos registrados no se tocan.
+  Future<void> darDeBajaCompromiso(String id) async {
+    final c = _compromiso(id);
+    _exigirAdministrar(c.libroId);
+    await _configurar(
+      () => repositorio.guardarCompromiso(
+        compromisoDadoDeBaja(c, ultimoDiaDeBajaEn(c.libroId)),
+      ),
+    );
+  }
+
+  /// Cambia nombre, tipo, certeza, persona o cuenta de un ingreso (el neto y
+  /// las fechas van por [cambiarNeto] o [corregirIngreso]).
+  Future<void> editarIngreso(Ingreso editado) async {
+    _exigirAdministrar(editado.libroId);
+    _ingreso(editado.id);
+    if (editado.nombre.trim().isEmpty) {
+      throw const ErrorFinanzas('Escribe un nombre.');
+    }
+    await _configurar(() => repositorio.guardarIngreso(editado));
+  }
+
+  /// Corrige en su lugar la vigencia abierta (un error de captura). Para un
+  /// cambio real de sueldo usa [cambiarNeto].
+  Future<void> corregirIngreso(
+    String ingresoId, {
+    required int montoNeto,
+    required CalendarioConfig calendario,
+  }) async {
+    final i = _ingreso(ingresoId);
+    _exigirAdministrar(i.libroId);
+    if (montoNeto <= 0) {
+      throw const ErrorFinanzas('El neto debe ser mayor que cero.');
+    }
+    await _configurar(
+      () => repositorio.guardarIngreso(
+        i.conVigenciaCorregida(montoNeto: montoNeto, calendario: calendario),
+      ),
+    );
+  }
+
+  Future<void> pausarIngreso(String id) async {
+    final i = _ingreso(id);
+    _exigirAdministrar(i.libroId);
+    await _configurar(() => repositorio.guardarIngreso(i.copiar(activo: false)));
+  }
+
+  Future<void> reanudarIngreso(String id) async {
+    final i = _ingreso(id);
+    _exigirAdministrar(i.libroId);
+    await _configurar(
+      () => repositorio.guardarIngreso(
+        i.reanudar(vigenciaId: _generarId(), desde: hoy),
+      ),
+    );
+  }
+
+  /// Da de baja un ingreso: cierra su vigencia abierta y conserva el
+  /// historial. Los ingresos ya registrados no se tocan.
+  Future<void> darDeBajaIngreso(String id) async {
+    final i = _ingreso(id);
+    _exigirAdministrar(i.libroId);
+    await _configurar(
+      () => repositorio.guardarIngreso(i.conBaja(ultimoDiaDeBajaEn(i.libroId))),
+    );
+  }
+
+  /// Pausa o da de baja un sobre (no tiene fecha de fin: deja de entrar al
+  /// plan; sus gastos y las semanas ya activadas se conservan) o lo reactiva.
+  Future<void> activarSobre(String id, {required bool activo}) async {
+    final s = _sobre(id);
+    _exigirAdministrar(s.libroId);
+    await _configurar(
+      () => repositorio.guardarSobre(s.copiar(activo: activo)),
+    );
+  }
+
+  /// Aplica los recortes propuestos a los sobres, **todo o nada**: si uno
+  /// falla, los que ya se habían guardado vuelven a como estaban. Devuelve los
+  /// sobres como estaban antes, para [deshacerRecortes].
+  Future<List<Sobre>> aplicarRecortes(
+    String libroId,
+    RecortesAplicables recortes,
+  ) async {
+    _exigirAdministrar(libroId);
+    if (!recortes.hayQueAplicar) return const [];
+    // Con lo más reciente: si alguien cambió el sobre mientras tanto, no se
+    // recorta sobre una cifra vieja.
+    for (final c in recortes.cambios) {
+      final hoyMismo = _sobre(c.antes.id);
+      if (hoyMismo.montoSemanal != c.antes.montoSemanal ||
+          hoyMismo.activo != c.antes.activo) {
+        throw const ErrorFinanzas(
+          'Un sobre cambió mientras revisabas. Vuelve a abrir la revisión '
+          'para ver los recortes al día.',
+        );
+      }
+    }
+    final hechos = <Sobre>[];
+    try {
+      for (final c in recortes.cambios) {
+        await _configurar(() => repositorio.guardarSobre(c.despues));
+        hechos.add(c.antes);
+      }
+    } catch (_) {
+      for (final antes in hechos.reversed) {
+        try {
+          await repositorio.guardarSobre(antes);
+        } catch (_) {
+          // Sin señal: se avisa abajo; la persona puede reintentar o deshacer.
+        }
+      }
+      rethrow;
+    }
+    return List.unmodifiable(hechos);
+  }
+
+  /// Vuelve cada sobre a como estaba antes de [aplicarRecortes].
+  Future<void> deshacerRecortes(List<Sobre> anteriores) async {
+    if (anteriores.isEmpty) return;
+    _exigirAdministrar(anteriores.first.libroId);
+    for (final antes in anteriores.reversed) {
+      await _configurar(() => repositorio.guardarSobre(antes));
+    }
   }
 
   Future<void> guardarDeuda(Deuda deuda) async {

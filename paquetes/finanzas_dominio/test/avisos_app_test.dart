@@ -124,4 +124,75 @@ void main() {
       120,
     );
   });
+
+  group('avisos de partida (80 % y 100 %)', () {
+    test('tipoAvisoDePartida: bordes exactos y disponible en cero', () {
+      expect(tipoAvisoDePartida(0, 1000), isNull);
+      expect(tipoAvisoDePartida(799, 1000), isNull);
+      expect(tipoAvisoDePartida(800, 1000), TipoAlerta.partida80);
+      expect(tipoAvisoDePartida(999, 1000), TipoAlerta.partida80);
+      expect(tipoAvisoDePartida(1000, 1000), TipoAlerta.partida100);
+      expect(tipoAvisoDePartida(1500, 1000), TipoAlerta.partida100);
+      expect(tipoAvisoDePartida(1, 0), TipoAlerta.partida100);
+      expect(tipoAvisoDePartida(0, 0), isNull);
+      // Umbral ámbar editable (70 %).
+      expect(
+        tipoAvisoDePartida(700, 1000, ambarDesde: 7000),
+        TipoAlerta.partida80,
+      );
+    });
+
+    test(
+      'un sobre al 100 % emite partida_100 con clave sin cifras ni nombre',
+      () {
+        final d = hogarEjemplo(
+          movimientos: [
+            gasto('tope', Fecha(2026, 10, 27), 150000, 'g-alimentacion'),
+          ],
+        );
+        final v = vistaSemana(d, casa, semana, hoy: Fecha(2026, 10, 28));
+        final p = avisosPorEmitir(v)
+            .where((a) => a.tipo == TipoAlerta.partida100)
+            .toList();
+        expect(p, hasLength(1));
+        expect(p.single.objetoTipo, 'libro');
+        expect(p.single.objetoId, casa);
+        expect(p.single.clave, startsWith('partida_100:'));
+        expect(p.single.clave, endsWith(':2026-10-26'));
+        expect(p.single.clave, isNot(contains('1500')));
+        expect(p.single.clave, matches(RegExp(r'^[a-z0-9_:.\-]+$')));
+        expect(
+          avisosPorEmitir(v).where((a) => a.tipo == TipoAlerta.partida80),
+          isEmpty,
+          reason: 'solo el aviso más alto por partida',
+        );
+      },
+    );
+
+    test('un sobre al 80 % emite partida_80; por debajo no emite', () {
+      final al80 = hogarEjemplo(
+        movimientos: [
+          gasto('ochenta', Fecha(2026, 10, 27), 120000, 'g-alimentacion'),
+        ],
+      );
+      final v = vistaSemana(al80, casa, semana, hoy: Fecha(2026, 10, 28));
+      expect(
+        avisosPorEmitir(v).where((a) => a.tipo == TipoAlerta.partida80),
+        hasLength(1),
+      );
+      final bajo = hogarEjemplo(
+        movimientos: [
+          gasto('poco', Fecha(2026, 10, 27), 100000, 'g-alimentacion'),
+        ],
+      );
+      final vb = vistaSemana(bajo, casa, semana, hoy: Fecha(2026, 10, 28));
+      expect(
+        avisosPorEmitir(vb).where(
+          (a) =>
+              a.tipo == TipoAlerta.partida80 || a.tipo == TipoAlerta.partida100,
+        ),
+        isEmpty,
+      );
+    });
+  });
 }

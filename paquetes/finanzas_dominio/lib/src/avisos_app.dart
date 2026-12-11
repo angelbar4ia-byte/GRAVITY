@@ -8,7 +8,8 @@
 library;
 
 import 'alertas.dart';
-import 'plan_guardado.dart' show EstadoSemana;
+import 'dinero.dart' show compararProporcion;
+import 'plan_guardado.dart' show EstadoSemana, OrigenPartida;
 import 'seguimiento.dart';
 
 /// Un aviso listo para emitir.
@@ -47,6 +48,12 @@ String claveDeAviso(TipoAlerta tipo, String objetoId, String semanaInicio) {
 /// - `flujo_negativo`: el saldo del peor caso baja de cero algún día;
 /// - `abono_bajo_minimo`: el abono real de una deuda queda debajo de su
 ///   mínimo (uno por deuda).
+/// - `partida_80` y `partida_100`: un sobre semanal (partida variable) llegó
+///   al 80 % (umbral ámbar de los ajustes) o al 100 % de lo disponible. Se
+///   emite **solo el más alto** por partida y semana. Lleva el libro como
+///   objeto y la clave con el id de la partida: el aviso no trae cifras ni el
+///   nombre de la categoría (D3, D20); el texto es el fijo del catálogo.
+///   Los compromisos fijos no avisan (pagarlos completos es lo normal).
 ///
 /// Una semana cerrada no emite nada (ya no hay nada que revisar).
 List<AvisoPorEmitir> avisosPorEmitir(VistaSemana v) {
@@ -73,5 +80,44 @@ List<AvisoPorEmitir> avisosPorEmitir(VistaSemana v) {
       ),
     );
   }
+  final umbrales = v.planSemanal.parametros.umbrales;
+  for (final p in v.real.partidas) {
+    final info = v.plan.partidas[p.partida.id];
+    if (info == null || info.origen != OrigenPartida.sobre) continue;
+    final tipo = tipoAvisoDePartida(
+      p.gastado,
+      p.disponible,
+      ambarDesde: umbrales.partidaAmbarDesde,
+    );
+    if (tipo == null) continue;
+    lista.add(
+      AvisoPorEmitir(
+        tipo: tipo,
+        objetoTipo: 'libro',
+        objetoId: v.libroId,
+        clave: claveDeAviso(tipo, '${v.libroId}-${p.partida.id}', lunes),
+      ),
+    );
+  }
   return lista;
+}
+
+/// El aviso de una partida variable según lo gastado contra lo disponible
+/// (asignado más arrastre): `partida_100` desde el 100 % (incluye gastar con
+/// cero disponible), `partida_80` desde [ambarDesde] puntos base (80 % por
+/// omisión) y nada por debajo. Con cero gastado nunca avisa.
+TipoAlerta? tipoAvisoDePartida(
+  int gastado,
+  int disponible, {
+  int ambarDesde = 8000,
+}) {
+  if (gastado <= 0) return null;
+  if (disponible <= 0) return TipoAlerta.partida100;
+  if (compararProporcion(gastado, disponible, 10000) >= 0) {
+    return TipoAlerta.partida100;
+  }
+  if (compararProporcion(gastado, disponible, ambarDesde) >= 0) {
+    return TipoAlerta.partida80;
+  }
+  return null;
 }

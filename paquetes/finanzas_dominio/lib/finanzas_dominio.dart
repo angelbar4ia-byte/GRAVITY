@@ -56,6 +56,7 @@ export 'src/deuda_calidad.dart';
 export 'src/deudas_detalle.dart';
 export 'src/dispersion.dart';
 export 'src/dinero.dart';
+export 'src/edicion_presupuesto.dart';
 export 'src/emparejar_estado_cuenta.dart';
 export 'src/estado_cuenta_pdf/analizadores.dart';
 export 'src/estado_cuenta_pdf/cuadre_estado_cuenta.dart';
