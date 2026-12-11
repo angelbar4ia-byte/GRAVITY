@@ -651,7 +651,7 @@ class _Error extends ConsumerWidget {
           : 'No se pudo cargar Finanzas.',
       detalle: sinConexion
           ? 'Conéctate una vez para traer tus cuentas y categorías.'
-          : '$error',
+          : mensajeDeError(error),
       textoAccion: 'Reintentar',
       alAccionar: () => ref.read(cargaFinanzasProvider.notifier).recargar(),
     );
@@ -722,10 +722,21 @@ void avisarError(BuildContext context, Object error) {
     avisarLimiteExcedido(context, error);
     return;
   }
-  avisar(
-    context,
-    error is ErrorFinanzas ? error.mensaje : 'No se pudo: $error',
-  );
+  avisar(context, mensajeDeError(error));
+}
+
+/// Texto fijo para un error que no es de Finanzas.
+const mensajeErrorInesperado =
+    'No se pudo completar. No se perdió nada: inténtalo de nuevo.';
+
+/// El texto que ve la persona. Un [ErrorFinanzas] ya trae su mensaje en
+/// español y sin códigos; cualquier otro error (base local, red, formato)
+/// puede traer SQL, montos o cuentas, así que **nunca** se interpola: sale un
+/// texto fijo y al registro técnico va solo el tipo del error, sin cifras.
+String mensajeDeError(Object error) {
+  if (error is ErrorFinanzas) return error.mensaje;
+  debugPrint('Error no previsto en Finanzas (${error.runtimeType}).');
+  return mensajeErrorInesperado;
 }
 
 /// Ejecuta [accion] y avisa del error (sin lanzar).

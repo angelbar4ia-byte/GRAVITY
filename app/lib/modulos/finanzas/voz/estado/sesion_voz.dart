@@ -200,10 +200,15 @@ class EstadoSesionVoz {
     this.fechasConfirmadas = const {},
     this.pedidosDeToqueGuardar = 0,
     this.pedidosDeToqueConfirmar = 0,
+    this.pedidosDeToqueDeshacer = 0,
   });
 
   /// Cuántas veces la voz pidió «toca Confirmar» en una tarjeta de traspaso.
   final int pedidosDeToqueConfirmar;
+
+  /// «Deshacer» dicho: sube cada vez; la pantalla lleva el foco al botón
+  /// «Deshacer» (no anula: el contraasiento exige el toque).
+  final int pedidosDeToqueDeshacer;
 
   /// Cuántas veces la voz pidió «toca Guardar» (la pantalla lleva el foco al
   /// botón). La voz nunca guarda sola.
@@ -287,9 +292,12 @@ class EstadoSesionVoz {
     Map<String, Fecha>? fechasConfirmadas,
     int? pedidosDeToqueGuardar,
     int? pedidosDeToqueConfirmar,
+    int? pedidosDeToqueDeshacer,
   }) => EstadoSesionVoz(
     pedidosDeToqueConfirmar:
         pedidosDeToqueConfirmar ?? this.pedidosDeToqueConfirmar,
+    pedidosDeToqueDeshacer:
+        pedidosDeToqueDeshacer ?? this.pedidosDeToqueDeshacer,
     pedidosDeToqueGuardar: pedidosDeToqueGuardar ?? this.pedidosDeToqueGuardar,
     fechasConfirmadas: fechasConfirmadas ?? this.fechasConfirmadas,
     avisoMostrado: avisoMostrado ?? this.avisoMostrado,
@@ -569,8 +577,12 @@ class SesionVoz extends Notifier<EstadoSesionVoz> {
         );
       case AccionDeTurno.cancelar:
         cancelarTodo();
-      case AccionDeTurno.deshacerLote:
-        deshacer();
+      case AccionDeTurno.enfocarDeshacer:
+        // Igual que «guardar»: la voz no escribe el contraasiento, solo lleva
+        // el foco al botón «Deshacer».
+        state = state.copiar(
+          pedidosDeToqueDeshacer: state.pedidosDeToqueDeshacer + 1,
+        );
       case AccionDeTurno.proponerAnularUltimo:
       case AccionDeTurno.ninguna:
         break;
@@ -1060,8 +1072,3 @@ class SesionVoz extends Notifier<EstadoSesionVoz> {
 
   void dejarLaAnulacion() => state = state.copiar(anulacionPropuesta: null);
 }
-
-/// Texto fijo para un error que no es de Finanzas (nunca se interpola el
-/// error).
-String mensajeDeErrorGuardar(Object error) =>
-    error is ErrorFinanzas ? error.mensaje : 'No se pudo guardar.';

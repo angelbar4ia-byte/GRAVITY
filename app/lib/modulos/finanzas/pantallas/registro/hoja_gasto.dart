@@ -60,7 +60,7 @@ void avisarGuardado(
           const SnackBar(content: Text('Se deshizo (queda anulado).')),
         );
       } catch (e) {
-        mensajero.showSnackBar(SnackBar(content: Text('$e')));
+        mensajero.showSnackBar(SnackBar(content: Text(mensajeDeError(e))));
       }
     },
   );

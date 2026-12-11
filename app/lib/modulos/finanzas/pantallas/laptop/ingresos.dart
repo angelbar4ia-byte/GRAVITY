@@ -135,12 +135,33 @@ class _FichaIngreso extends StatelessWidget {
       titulo: '${i.nombre} · ${c.carga.nombreDe(i.personaId)}',
       icono: Icons.payments_outlined,
       accion: c.puedeAdministrar
-          ? TextButton(
-              onPressed: () => showDialog<void>(
-                context: context,
-                builder: (_) => DialogoCambiarNeto(ingreso: i, hoy: c.hoy),
-              ),
-              child: const Text('Cambiar neto'),
+          ? Wrap(
+              spacing: 4,
+              children: [
+                if (actual != null)
+                  TextButton(
+                    key: ValueKey('ingreso-cambiar-neto-${i.id}'),
+                    style: TextButton.styleFrom(
+                      minimumSize: const Size(48, 48),
+                    ),
+                    onPressed: () => showDialog<void>(
+                      context: context,
+                      builder: (_) =>
+                          DialogoCambiarNeto(ingreso: i, hoy: c.hoy),
+                    ),
+                    child: const Text('Cambiar neto'),
+                  ),
+                TextButton(
+                  key: ValueKey('ingreso-editar-${i.id}'),
+                  style: TextButton.styleFrom(minimumSize: const Size(48, 48)),
+                  onPressed: () => showDialog<void>(
+                    context: context,
+                    builder: (_) =>
+                        DialogoEditarIngreso(contexto: c, ingreso: i),
+                  ),
+                  child: const Text('Editar'),
+                ),
+              ],
             )
           : null,
       child: Column(
@@ -152,7 +173,13 @@ class _FichaIngreso extends StatelessWidget {
           ],
           DatoConMonto('Equivalente semanal', semanal),
           Text(
-            'Certeza: ${nombreCerteza(i.certeza)}${i.activo ? '' : ' · inactivo'}',
+            'Certeza: ${nombreCerteza(i.certeza)}'
+            '${switch (estadoDeIngreso(i, c.hoy)) {
+              EstadoDeConfiguracion.pausado => ' · pausado',
+              EstadoDeConfiguracion.deBaja => ' · de baja',
+              EstadoDeConfiguracion.terminaPronto => ' · con fecha de fin',
+              EstadoDeConfiguracion.vigente => '',
+            }}',
           ),
           if (proximos.isNotEmpty)
             Text(

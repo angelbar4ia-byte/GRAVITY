@@ -271,11 +271,11 @@ void main() {
       );
     });
 
-    test('deshacer pide anular el último lote guardado', () {
+    test('deshacer dicho solo lleva el foco al botón: no anula', () {
       expect(conv().decir('deshacer').accion, AccionDeTurno.ninguna);
       expect(
         conv(guardados: ['m1']).decir('deshacer').accion,
-        AccionDeTurno.deshacerLote,
+        AccionDeTurno.enfocarDeshacer,
       );
     });
 

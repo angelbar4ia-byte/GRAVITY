@@ -264,12 +264,16 @@ class _DialogoForma extends StatelessWidget {
     required this.forma,
     required this.campos,
     required this.alGuardar,
+    this.accionesExtra = const [],
   });
 
   final String titulo;
   final GlobalKey<FormState> forma;
   final List<Widget> campos;
   final Future<void> Function() alGuardar;
+
+  /// Pausar, reanudar o dar de baja (solo al editar algo que ya existe).
+  final List<Widget> accionesExtra;
 
   @override
   Widget build(BuildContext context) => AlertDialog(
@@ -284,6 +288,7 @@ class _DialogoForma extends StatelessWidget {
       ),
     ),
     actions: [
+      ...accionesExtra,
       TextButton(
         onPressed: () => Navigator.pop(context),
         child: const Text('Cancelar'),
@@ -299,6 +304,54 @@ class _DialogoForma extends StatelessWidget {
       ),
     ],
   );
+}
+
+
+/// Pausar / reanudar / dar de baja desde un diálogo de edición. Pide
+/// confirmación solo para la baja; cierra el diálogo si salió bien. Los errores
+/// salen en español y sin códigos (el servicio los traduce).
+List<Widget> accionesDeConfiguracion(
+  BuildContext context, {
+  required String clave,
+  required bool pausado,
+  required bool deBaja,
+  required Future<void> Function() pausarOReanudar,
+  required Future<void> Function() darDeBaja,
+  required String queSeConserva,
+  bool conPausa = true,
+}) {
+  Future<void> ejecutar(Future<void> Function() f) async {
+    final navegador = Navigator.of(context);
+    if (await intentar(context, f)) navegador.pop();
+  }
+
+  return [
+    if (conPausa || deBaja || pausado)
+      TextButton(
+        key: ValueKey('$clave-pausar'),
+        style: TextButton.styleFrom(minimumSize: const Size(48, 48)),
+        onPressed: () => ejecutar(pausarOReanudar),
+        child: Text(pausado || deBaja ? 'Reanudar' : 'Pausar'),
+      ),
+    if (!deBaja)
+      TextButton(
+        key: ValueKey('$clave-baja'),
+        style: TextButton.styleFrom(
+          minimumSize: const Size(48, 48),
+          foregroundColor: Theme.of(context).colorScheme.error,
+        ),
+        onPressed: () async {
+          final ok = await confirmar(
+            context,
+            titulo: 'Dar de baja',
+            mensaje: queSeConserva,
+            textoAccion: 'Dar de baja',
+          );
+          if (ok && context.mounted) await ejecutar(darDeBaja);
+        },
+        child: const Text('Dar de baja'),
+      ),
+  ];
 }
 
 // ------------------------------------------------------------------ ingreso
@@ -505,6 +558,162 @@ class _DialogoIngresoState extends ConsumerState<DialogoIngreso> {
   }
 }
 
+/// Editar un ingreso: nombre, tipo, certeza y la **corrección** del neto y del
+/// calendario de la vigencia abierta (un error de captura). Un cambio real de
+/// sueldo va por «Cambiar neto». También pausa, reanuda o da de baja.
+class DialogoEditarIngreso extends ConsumerStatefulWidget {
+  const DialogoEditarIngreso({
+    super.key,
+    required this.contexto,
+    required this.ingreso,
+  });
+
+  final ContextoFinanzas contexto;
+  final Ingreso ingreso;
+
+  @override
+  ConsumerState<DialogoEditarIngreso> createState() =>
+      _DialogoEditarIngresoState();
+}
+
+class _DialogoEditarIngresoState extends ConsumerState<DialogoEditarIngreso> {
+  final _forma = GlobalKey<FormState>();
+  late final _nombre = TextEditingController(text: widget.ingreso.nombre);
+  late final _monto = TextEditingController(
+    text: widget.ingreso.vigenciaActual == null
+        ? ''
+        : textoDeCentavos(widget.ingreso.vigenciaActual!.montoNeto),
+  );
+  late CalendarioConfig? _calendario = widget.ingreso.vigenciaActual?.calendario;
+  late Certeza _certeza = widget.ingreso.certeza;
+  late TipoIngreso _tipo = widget.ingreso.tipo;
+
+  @override
+  void dispose() {
+    _nombre.dispose();
+    _monto.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final i = widget.ingreso;
+    final c = widget.contexto;
+    final estado = estadoDeIngreso(i, c.hoy);
+    final servicio = ref.read(servicioFinanzasProvider);
+    final abierta = i.vigenciaActual;
+    final sigue =
+        estado == EstadoDeConfiguracion.pausado ||
+        estado == EstadoDeConfiguracion.deBaja;
+    return _DialogoForma(
+      titulo: 'Cambiar ${i.nombre}',
+      forma: _forma,
+      accionesExtra: accionesDeConfiguracion(
+        context,
+        clave: 'ingreso',
+        pausado: estado == EstadoDeConfiguracion.pausado,
+        deBaja: estado == EstadoDeConfiguracion.deBaja,
+        pausarOReanudar: sigue
+            ? () => servicio.reanudarIngreso(i.id)
+            : () => servicio.pausarIngreso(i.id),
+        darDeBaja: () => servicio.darDeBajaIngreso(i.id),
+        queSeConserva:
+            'Deja de contar en el presupuesto: desde esta semana si aún no la '
+            'activas y, si ya está activa, desde la siguiente. Los ingresos '
+            'ya registrados y el historial se quedan como están. Puedes '
+            'reanudarlo.',
+      ),
+      campos: [
+        if (estado == EstadoDeConfiguracion.pausado ||
+            estado == EstadoDeConfiguracion.deBaja)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 8),
+            child: Text(
+              estado == EstadoDeConfiguracion.pausado
+                  ? 'Pausado: no cuenta en el presupuesto hasta que lo '
+                        'reanudes.'
+                  : 'Dado de baja: ya no cuenta en el presupuesto.',
+              key: const ValueKey('ingreso-estado'),
+            ),
+          ),
+        TextFormField(
+          key: const ValueKey('ingreso-editar-nombre'),
+          controller: _nombre,
+          decoration: const InputDecoration(labelText: 'Nombre'),
+          validator: (v) =>
+              (v ?? '').trim().isEmpty ? 'Escribe un nombre' : null,
+        ),
+        DropdownButtonFormField<TipoIngreso>(
+          initialValue: _tipo,
+          decoration: const InputDecoration(labelText: 'Tipo'),
+          items: const [
+            DropdownMenuItem(
+              value: TipoIngreso.salario,
+              child: Text('Salario'),
+            ),
+            DropdownMenuItem(
+              value: TipoIngreso.independiente,
+              child: Text('Independiente'),
+            ),
+            DropdownMenuItem(
+              value: TipoIngreso.prestaciones,
+              child: Text('Prestaciones'),
+            ),
+            DropdownMenuItem(
+              value: TipoIngreso.pension,
+              child: Text('Pensión'),
+            ),
+            DropdownMenuItem(
+              value: TipoIngreso.otro,
+              child: Text('Otro (apoyo, renta…)'),
+            ),
+          ],
+          onChanged: (t) => setState(() => _tipo = t!),
+        ),
+        DropdownButtonFormField<Certeza>(
+          initialValue: _certeza,
+          decoration: const InputDecoration(labelText: 'Certeza'),
+          items: [
+            for (final x in Certeza.values)
+              DropdownMenuItem(value: x, child: Text(nombreCerteza(x))),
+          ],
+          onChanged: (x) => setState(() => _certeza = x!),
+        ),
+        if (abierta != null) ...[
+          CampoMonto(
+            key: const ValueKey('ingreso-editar-monto'),
+            controlador: _monto,
+            etiqueta: 'Neto por pago',
+            ayuda:
+                'Corrige un error de captura. Si el sueldo cambió, usa '
+                '«Cambiar neto» para conservar el historial.',
+          ),
+          EditorCalendario(
+            inicial: abierta.calendario,
+            alCambiar: (cal) => _calendario = cal,
+          ),
+        ],
+      ],
+      alGuardar: () async {
+        var editado = i.copiar(
+          nombre: _nombre.text.trim(),
+          tipo: _tipo,
+          certeza: _certeza,
+        );
+        if (abierta != null) {
+          final cal = _calendario;
+          if (cal == null) throw const ErrorFinanzas('Revisa el calendario');
+          editado = editado.conVigenciaCorregida(
+            montoNeto: centavosDeTexto(_monto.text)!,
+            calendario: cal,
+          );
+        }
+        await servicio.editarIngreso(editado);
+      },
+    );
+  }
+}
+
 /// Cambiar el neto desde una fecha (vigencia nueva).
 class DialogoCambiarNeto extends ConsumerStatefulWidget {
   const DialogoCambiarNeto({
@@ -603,9 +812,12 @@ Widget campoCategoria(
 }
 
 class DialogoCompromiso extends ConsumerStatefulWidget {
-  const DialogoCompromiso({super.key, required this.contexto});
+  const DialogoCompromiso({super.key, required this.contexto, this.compromiso});
 
   final ContextoFinanzas contexto;
+
+  /// Un compromiso existente para editarlo, pausarlo o darlo de baja.
+  final Compromiso? compromiso;
 
   @override
   ConsumerState<DialogoCompromiso> createState() => _DialogoCompromisoState();
@@ -613,14 +825,20 @@ class DialogoCompromiso extends ConsumerStatefulWidget {
 
 class _DialogoCompromisoState extends ConsumerState<DialogoCompromiso> {
   final _forma = GlobalKey<FormState>();
-  final _nombre = TextEditingController();
-  final _monto = TextEditingController();
-  TipoCompromiso _tipo = TipoCompromiso.fija;
-  String? _categoria;
-  CalendarioConfig? _calendario = const CalendarioConfig.mensual([
-    1,
-  ], regla: ReglaDiaInhabil.sinCambio);
-  bool _protegida = false;
+  late final _nombre = TextEditingController(
+    text: widget.compromiso?.nombre ?? '',
+  );
+  late final _monto = TextEditingController(
+    text: widget.compromiso == null
+        ? ''
+        : textoDeCentavos(widget.compromiso!.monto),
+  );
+  late TipoCompromiso _tipo = widget.compromiso?.tipo ?? TipoCompromiso.fija;
+  late String? _categoria = widget.compromiso?.categoriaId;
+  late CalendarioConfig? _calendario =
+      widget.compromiso?.calendario ??
+      const CalendarioConfig.mensual([1], regla: ReglaDiaInhabil.sinCambio);
+  late bool _protegida = widget.compromiso?.protegida ?? false;
 
   @override
   void dispose() {
@@ -632,10 +850,47 @@ class _DialogoCompromisoState extends ConsumerState<DialogoCompromiso> {
   @override
   Widget build(BuildContext context) {
     final c = widget.contexto;
+    final existente = widget.compromiso;
+    final estado = existente == null
+        ? null
+        : estadoDeCompromiso(existente, c.hoy);
+    final servicio = ref.read(servicioFinanzasProvider);
     return _DialogoForma(
-      titulo: 'Nuevo compromiso',
+      titulo: existente == null ? 'Nuevo compromiso' : 'Cambiar compromiso',
       forma: _forma,
+      accionesExtra: existente == null
+          ? const []
+          : accionesDeConfiguracion(
+              context,
+              clave: 'compromiso',
+              pausado: estado == EstadoDeConfiguracion.pausado,
+              deBaja: estado == EstadoDeConfiguracion.deBaja,
+              pausarOReanudar:
+                  estado == EstadoDeConfiguracion.pausado ||
+                      estado == EstadoDeConfiguracion.deBaja
+                  ? () => servicio.reanudarCompromiso(existente.id)
+                  : () => servicio.pausarCompromiso(existente.id),
+              darDeBaja: () => servicio.darDeBajaCompromiso(existente.id),
+              queSeConserva:
+                  'Deja de entrar al presupuesto: desde esta semana si aún no la '
+                  'activas y, si ya está activa, desde la siguiente. Lo ya pagado y el historial se quedan como están. Si fue '
+                  'un error, puedes reanudarlo.',
+            ),
       campos: [
+        if (estado != null && estado != EstadoDeConfiguracion.vigente)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 8),
+            child: Text(
+              switch (estado) {
+                EstadoDeConfiguracion.pausado =>
+                  'Pausado: no entra al presupuesto hasta que lo reanudes.',
+                EstadoDeConfiguracion.deBaja =>
+                  'Dado de baja: ya no entra al presupuesto.',
+                _ => 'Tiene fecha de fin: ${textoFecha(existente!.hasta!)}.',
+              },
+              key: const ValueKey('compromiso-estado'),
+            ),
+          ),
         TextFormField(
           key: const ValueKey('compromiso-nombre'),
           controller: _nombre,
@@ -682,6 +937,13 @@ class _DialogoCompromisoState extends ConsumerState<DialogoCompromiso> {
           onChanged: (x) => setState(() => _protegida = x),
           title: const Text('Protegido (nunca se propone recortarlo)'),
         ),
+        if (existente != null)
+          const Text(
+            'El cambio vale desde la semana que aún no se activa; lo ya '
+            'pagado no se reescribe. Un pago registrado por error se anula '
+            'en Movimientos.',
+            key: ValueKey('compromiso-nota-cambio'),
+          ),
       ],
       alGuardar: () async {
         final cal = _calendario;
@@ -691,24 +953,41 @@ class _DialogoCompromisoState extends ConsumerState<DialogoCompromiso> {
           throw const ErrorFinanzas('La categoría no tiene cuenta de gasto');
         }
         final categoria = c.datos.arbol.porId(_categoria)!;
-        await ref
-            .read(servicioFinanzasProvider)
-            .guardarCompromiso(
-              Compromiso(
-                id: const Uuid().v4(),
-                libroId: c.libroId,
-                nombre: _nombre.text.trim(),
-                tipo: _tipo,
-                cuentaGastoId: cuenta,
-                categoriaId: _categoria,
-                monto: centavosDeTexto(_monto.text)!,
-                frecuencia: cal.frecuencia,
-                calendario: cal,
-                protegida: _protegida,
-                prioridad: categoria.prioridad,
-                desde: Semana.de(c.hoy).inicio,
-              ),
-            );
+        final monto = centavosDeTexto(_monto.text)!;
+        if (existente != null) {
+          await servicio.editarCompromiso(
+            existente.copiar(
+              nombre: _nombre.text.trim(),
+              tipo: _tipo,
+              cuentaGastoId: cuenta,
+              categoriaId: _categoria,
+              monto: monto,
+              frecuencia: cal.frecuencia,
+              calendario: cal,
+              protegida: _protegida,
+              prioridad: _categoria == existente.categoriaId
+                  ? existente.prioridad
+                  : categoria.prioridad,
+            ),
+          );
+          return;
+        }
+        await servicio.guardarCompromiso(
+          Compromiso(
+            id: const Uuid().v4(),
+            libroId: c.libroId,
+            nombre: _nombre.text.trim(),
+            tipo: _tipo,
+            cuentaGastoId: cuenta,
+            categoriaId: _categoria,
+            monto: monto,
+            frecuencia: cal.frecuencia,
+            calendario: cal,
+            protegida: _protegida,
+            prioridad: categoria.prioridad,
+            desde: Semana.de(c.hoy).inicio,
+          ),
+        );
       },
     );
   }
@@ -763,7 +1042,35 @@ class _DialogoSobreState extends ConsumerState<DialogoSobre> {
     return _DialogoForma(
       titulo: widget.sobre == null ? 'Nuevo sobre semanal' : 'Cambiar sobre',
       forma: _forma,
+      accionesExtra: widget.sobre == null
+          ? const []
+          : accionesDeConfiguracion(
+              context,
+              clave: 'sobre',
+              pausado: false,
+              deBaja: !widget.sobre!.activo,
+              conPausa: false,
+              pausarOReanudar: () => ref
+                  .read(servicioFinanzasProvider)
+                  .activarSobre(widget.sobre!.id, activo: true),
+              darDeBaja: () => ref
+                  .read(servicioFinanzasProvider)
+                  .activarSobre(widget.sobre!.id, activo: false),
+              queSeConserva:
+                  'El sobre deja de entrar al presupuesto: desde esta semana si '
+                  'aún no la activas y, si ya está activa, desde la siguiente. '
+                  'Lo ya gastado y las semanas ya activadas se '
+                  'quedan como están. Puedes reactivarlo.',
+            ),
       campos: [
+        if (widget.sobre != null && !widget.sobre!.activo)
+          const Padding(
+            padding: EdgeInsets.only(bottom: 8),
+            child: Text(
+              'Dado de baja: no entra al presupuesto.',
+              key: ValueKey('sobre-estado'),
+            ),
+          ),
         campoCategoria(c.datos, _categoria, (v) {
           setState(() {
             _categoria = v;

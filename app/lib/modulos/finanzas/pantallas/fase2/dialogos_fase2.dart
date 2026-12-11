@@ -985,7 +985,7 @@ class _FichaState extends ConsumerState<DialogoImportarFicha> {
     } catch (e) {
       setState(() {
         _trabajando = false;
-        _error = '$e';
+        _error = mensajeDeError(e);
       });
     }
   }

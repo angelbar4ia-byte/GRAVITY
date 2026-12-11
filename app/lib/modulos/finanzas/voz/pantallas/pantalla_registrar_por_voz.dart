@@ -53,6 +53,7 @@ class _EstadoPantalla extends ConsumerState<PantallaRegistrarPorVoz>
   final _desplazamiento = ScrollController();
   final _focoGuardar = FocusNode(debugLabel: 'voz-guardar-todo');
   final _focoConfirmar = FocusNode(debugLabel: 'voz-confirmar-traspaso');
+  final _focoDeshacer = FocusNode(debugLabel: 'voz-deshacer-lote');
   bool _iniciado = false;
   int _elementos = 0;
 
@@ -69,6 +70,7 @@ class _EstadoPantalla extends ConsumerState<PantallaRegistrarPorVoz>
     _desplazamiento.dispose();
     _focoGuardar.dispose();
     _focoConfirmar.dispose();
+    _focoDeshacer.dispose();
     super.dispose();
   }
 
@@ -152,6 +154,13 @@ class _EstadoPantalla extends ConsumerState<PantallaRegistrarPorVoz>
       ahora,
     ) {
       if (ahora > (antes ?? 0)) _focoConfirmar.requestFocus();
+    });
+    // «Deshacer» dicho: el foco va al botón; el contraasiento exige el toque.
+    ref.listen(sesionVozProvider.select((s) => s.pedidosDeToqueDeshacer), (
+      antes,
+      ahora,
+    ) {
+      if (ahora > (antes ?? 0)) _focoDeshacer.requestFocus();
     });
     ref.listen(sesionVozProvider.select((s) => s.errores), (antes, ahora) {
       final e = ref.read(sesionVozProvider).error;
@@ -283,6 +292,29 @@ class _EstadoPantalla extends ConsumerState<PantallaRegistrarPorVoz>
                         alEditar: (ctx, campo, b) => _editar(c, ctx, campo, b),
                       ),
                     ),
+                    if (s.loteGuardado != null &&
+                        s.items.whereType<ItemGuardado>().lastOrNull?.deshecho ==
+                            false)
+                      Align(
+                        alignment: AlignmentDirectional.centerStart,
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(horizontal: 8),
+                          child: TextButton.icon(
+                            key: const ValueKey('voz-deshacer'),
+                            focusNode: _focoDeshacer,
+                            style: TextButton.styleFrom(
+                              minimumSize: const Size(48, 48),
+                            ),
+                            onPressed: s.ocupado
+                                ? null
+                                : () => ref
+                                      .read(sesionVozProvider.notifier)
+                                      .deshacer(),
+                            icon: const Icon(Icons.undo),
+                            label: const Text('Deshacer lo último'),
+                          ),
+                        ),
+                      ),
                     DockVoz(
                       estado: _textoDeEstado(s, ocultos),
                       conMicrofono: conMicrofono,

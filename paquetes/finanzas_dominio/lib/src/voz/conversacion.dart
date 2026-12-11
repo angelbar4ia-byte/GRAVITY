@@ -45,8 +45,10 @@ enum AccionDeTurno {
   /// Se descartó todo lo no guardado.
   cancelar,
 
-  /// Anular el último lote guardado (contraasiento por movimiento).
-  deshacerLote,
+  /// «Deshacer» dicho: lleva el foco al botón «Deshacer» del último lote
+  /// guardado. **No anula nada**: el contraasiento exige el toque (la voz no
+  /// escribe en el libro, que es solo-agregar).
+  enfocarDeshacer,
 
   /// Mostrar la tarjeta de anulación del último movimiento de esta sesión.
   proponerAnularUltimo,
@@ -706,7 +708,7 @@ class Conversacion {
         estado: this,
         accion: guardados.isEmpty
             ? AccionDeTurno.ninguna
-            : AccionDeTurno.deshacerLote,
+            : AccionDeTurno.enfocarDeshacer,
         avisos: guardados.isEmpty
             ? const [AvisoDeTurno.nadaQueBorrar]
             : const [],
