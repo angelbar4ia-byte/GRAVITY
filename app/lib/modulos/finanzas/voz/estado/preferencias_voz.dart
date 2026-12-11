@@ -9,26 +9,38 @@ library;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../../../../app/sesion_efectiva.dart';
+
+/// Las casillas son **por persona** (varias personas comparten una tablet o un
+/// equipo): cada una ve el aviso completo la primera vez.
 abstract interface class AlmacenPreferenciasVoz {
-  Future<bool> leerVisto();
-  Future<void> guardarVisto(bool valor);
-  Future<bool> leerSiempre();
-  Future<void> guardarSiempre(bool valor);
+  Future<bool> leerVisto(String personaId);
+  Future<void> guardarVisto(String personaId, bool valor);
+  Future<bool> leerSiempre(String personaId);
+  Future<void> guardarSiempre(String personaId, bool valor);
 }
 
 class AlmacenPreferenciasVozMemoria implements AlmacenPreferenciasVoz {
-  AlmacenPreferenciasVozMemoria({this.visto = false, this.siempre = false});
-  bool visto;
-  bool siempre;
+  AlmacenPreferenciasVozMemoria({
+    Set<String> vistoPor = const {},
+    Set<String> siemprePor = const {},
+  }) : vistoPor = {...vistoPor},
+       siemprePor = {...siemprePor};
+  final Set<String> vistoPor;
+  final Set<String> siemprePor;
 
   @override
-  Future<bool> leerVisto() async => visto;
+  Future<bool> leerVisto(String personaId) async =>
+      vistoPor.contains(personaId);
   @override
-  Future<void> guardarVisto(bool valor) async => visto = valor;
+  Future<void> guardarVisto(String personaId, bool valor) async =>
+      valor ? vistoPor.add(personaId) : vistoPor.remove(personaId);
   @override
-  Future<bool> leerSiempre() async => siempre;
+  Future<bool> leerSiempre(String personaId) async =>
+      siemprePor.contains(personaId);
   @override
-  Future<void> guardarSiempre(bool valor) async => siempre = valor;
+  Future<void> guardarSiempre(String personaId, bool valor) async =>
+      valor ? siemprePor.add(personaId) : siemprePor.remove(personaId);
 }
 
 class AlmacenPreferenciasVozPersistente implements AlmacenPreferenciasVoz {
@@ -49,14 +61,19 @@ class AlmacenPreferenciasVozPersistente implements AlmacenPreferenciasVoz {
     } catch (_) {}
   }
 
+  /// `finanzas_voz/aviso_oido_visto/<personaId>`: solo el id de la persona y
+  /// una casilla; nada sensible.
   @override
-  Future<bool> leerVisto() => _leer(llaveVisto);
+  Future<bool> leerVisto(String personaId) => _leer('$llaveVisto/$personaId');
   @override
-  Future<void> guardarVisto(bool valor) => _guardar(llaveVisto, valor);
+  Future<void> guardarVisto(String personaId, bool valor) =>
+      _guardar('$llaveVisto/$personaId', valor);
   @override
-  Future<bool> leerSiempre() => _leer(llaveSiempre);
+  Future<bool> leerSiempre(String personaId) =>
+      _leer('$llaveSiempre/$personaId');
   @override
-  Future<void> guardarSiempre(bool valor) => _guardar(llaveSiempre, valor);
+  Future<void> guardarSiempre(String personaId, bool valor) =>
+      _guardar('$llaveSiempre/$personaId', valor);
 }
 
 final almacenPreferenciasVozProvider = Provider<AlmacenPreferenciasVoz>(
@@ -79,6 +96,10 @@ class PreferenciasVoz {
 }
 
 class PreferenciasVozNotifier extends Notifier<PreferenciasVoz> {
+  PreferenciasVozNotifier(this.personaId);
+
+  final String personaId;
+
   @override
   PreferenciasVoz build() {
     _cargar();
@@ -87,8 +108,8 @@ class PreferenciasVozNotifier extends Notifier<PreferenciasVoz> {
 
   Future<void> _cargar() async {
     final a = ref.read(almacenPreferenciasVozProvider);
-    final visto = await a.leerVisto();
-    final siempre = await a.leerSiempre();
+    final visto = await a.leerVisto(personaId);
+    final siempre = await a.leerSiempre(personaId);
     state = PreferenciasVoz(cargado: true, visto: visto, siempre: siempre);
   }
 
@@ -96,7 +117,7 @@ class PreferenciasVozNotifier extends Notifier<PreferenciasVoz> {
   void marcarVisto() {
     if (!state.cargado || state.visto) return;
     state = PreferenciasVoz(cargado: true, visto: true, siempre: state.siempre);
-    ref.read(almacenPreferenciasVozProvider).guardarVisto(true);
+    ref.read(almacenPreferenciasVozProvider).guardarVisto(personaId, true);
   }
 
   void fijarSiempre(bool valor) {
@@ -105,11 +126,23 @@ class PreferenciasVozNotifier extends Notifier<PreferenciasVoz> {
       visto: state.visto,
       siempre: valor,
     );
-    ref.read(almacenPreferenciasVozProvider).guardarSiempre(valor);
+    ref.read(almacenPreferenciasVozProvider).guardarSiempre(personaId, valor);
   }
 }
 
+/// Por persona (el id de la persona de la sesión).
 final preferenciasVozProvider =
-    NotifierProvider<PreferenciasVozNotifier, PreferenciasVoz>(
+    NotifierProvider.family<PreferenciasVozNotifier, PreferenciasVoz, String>(
       PreferenciasVozNotifier.new,
     );
+
+/// La persona de la sesión efectiva (en la tablet, la que entró con su PIN).
+/// Sin sesión no hay aviso que recordar: la llave queda vacía.
+final personaDeLaVozProvider = Provider<String>(
+  (ref) => ref.watch(sesionEfectivaProvider)?.persona.id ?? '',
+);
+
+/// Preferencias de la persona de la sesión.
+final preferenciasDeLaPersonaProvider = Provider<PreferenciasVoz>(
+  (ref) => ref.watch(preferenciasVozProvider(ref.watch(personaDeLaVozProvider))),
+);

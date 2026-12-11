@@ -14,9 +14,15 @@ const ejemploDeEscribir = 'Escribe: cien de gasolina y ochenta de tortillas';
 const avisoOidoCercano = 'Lo que digas aquí lo puede oír quien esté cerca.';
 const textoRevisandoMicrofono = 'Revisando el micrófono…';
 const textoSemanaCerrada =
-    'Esa fecha cae en una semana ya cerrada. El libro guarda el gasto en su '
-    'fecha, pero el cierre de esa semana no cambia (se puede reabrir en la '
-    'laptop).';
+    'Esa fecha cae en una semana ya cerrada y el cierre de esa semana no '
+    'cambia. Elige una opción para poder guardar.';
+const textoCrearLibro = '¿Quieres crear ese libro?';
+const textoCrearLibroNoDisponible =
+    'Todavía no puedo crear libros desde aquí: tu libro personal ya existe '
+    '(es uno por persona) y uno compartido se crea en Ajustes de Finanzas, '
+    'en la laptop, eligiendo a 2 o más personas. No se creó nada.';
+const textoCrearLibroSoloLectura =
+    'Esta cuenta solo consulta: no puede crear libros. No se creó nada.';
 const textoSinLibro = 'No tienes un libro donde registrar.';
 const textoSinPermiso = 'No tengo permiso para usar el micrófono.';
 const pasosSinPermiso =

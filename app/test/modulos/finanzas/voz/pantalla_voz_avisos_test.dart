@@ -4,6 +4,7 @@ import 'package:finanzas_dominio/finanzas_dominio.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:gravity/app/app_gravity.dart';
 import 'package:gravity/diseno/diseno.dart' as dis;
 import 'package:gravity/modulos/finanzas/datos/demostracion.dart';
@@ -13,6 +14,7 @@ import 'package:gravity/modulos/finanzas/estado/proveedores.dart';
 import 'package:gravity/modulos/finanzas/voz/estado/avisos_app_voz.dart';
 import 'package:gravity/modulos/finanzas/voz/estado/preferencias_voz.dart';
 import 'package:gravity/modulos/finanzas/voz/estado/proveedores_voz.dart';
+import 'package:gravity/modulos/finanzas/voz/estado/sesion_voz.dart';
 import 'package:gravity/modulos/finanzas/voz/reconocedor/reconocedor_falso.dart';
 import 'package:gravity/modulos/finanzas/voz/reconocedor/reconocedor_voz.dart';
 import 'package:gravity/nucleo/contratos/dispositivo.dart';
@@ -73,12 +75,13 @@ Future<void> _montar(
   RepositorioFinanzasEnMemoria repo, {
   AlmacenPreferenciasVoz? almacen,
   ReconocedorFalso? falso,
+  Rol rol = Rol.dueno,
 }) async {
   addTearDown(repo.cerrar);
   await montarApp(
     tester,
     dispositivo: TipoDispositivo.telefono,
-    sesion: ServicioSesionDemostracion(inicial: sesionDe(Rol.dueno)),
+    sesion: ServicioSesionDemostracion(inicial: sesionDe(rol)),
     extras: [
       repositorioFinanzasProvider.overrideWithValue(repo),
       reconocedorVozProvider.overrideWith(
@@ -89,11 +92,14 @@ Future<void> _montar(
             ),
       ),
       almacenPreferenciasVozProvider.overrideWithValue(
-        almacen ?? AlmacenPreferenciasVozMemoria(visto: true),
+        almacen ??
+            AlmacenPreferenciasVozMemoria(
+              vistoPor: {sesionDe(Rol.dueno).persona.id},
+            ),
       ),
     ],
   );
-  tester.view.physicalSize = const Size(411, 850);
+  tester.view.physicalSize = const Size(411, 1800);
   _c(tester).read(dis.montosVisiblesProvider.notifier).fijar(true);
   await tester.pump();
   await abrirRegistroDelTelefono(tester, 'Registrar por voz');
@@ -200,6 +206,27 @@ void main() {
       expect(find.textContaining('El pago fijo no se vinculó'), findsOneWidget);
     });
 
+    test('monto parecido: el borde del 20 % es inclusivo', () {
+      expect(margenMontoPagoFijoPorCiento, 20);
+      expect(montoParecidoAlPagoFijo(120000, 100000), isTrue);
+      expect(montoParecidoAlPagoFijo(120001, 100000), isFalse);
+      expect(montoParecidoAlPagoFijo(80000, 100000), isTrue);
+      expect(montoParecidoAlPagoFijo(79999, 100000), isFalse);
+      expect(montoParecidoAlPagoFijo(100000, 100000), isTrue);
+      expect(montoParecidoAlPagoFijo(0, 100000), isFalse);
+      expect(montoParecidoAlPagoFijo(100, 0), isFalse);
+    });
+
+    testWidgets('misma categoría pero monto muy distinto: no se ofrece', (
+      tester,
+    ) async {
+      final repo = repositorioDe(dueno);
+      await _conPagoFijo(repo);
+      await _montar(tester, repo);
+      await _escribir(tester, 'cien de luz con mi efectivo');
+      expect(_clave('pago-fijo-'), findsNothing);
+    });
+
     test('un vencimiento ya cumplido no se vuelve a ofrecer', () async {
       final repo = repositorioDe(dueno);
       await _conPagoFijo(repo);
@@ -207,7 +234,7 @@ void main() {
       final b = BorradorMovimiento(
         id: 'b1',
         tipo: TipoBorrador.gasto,
-        monto: const CampoVoz<int>(valor: 100),
+        monto: const CampoVoz<int>(valor: 120000),
         libro: const CampoVoz<String>(valor: libroDueno),
         categoria: CampoVoz<String>(valor: c.categoriaId),
         fecha: CampoVoz<Fecha>(valor: hoyDePrueba),
@@ -223,7 +250,8 @@ void main() {
     });
   });
 
-  group('semana cerrada (avisar y ofrecer registrar en esta semana)', () {
+  group('semana cerrada: la persona confirma la fecha, sin elegir por omisión',
+      () {
     Future<RepositorioFinanzasEnMemoria> cerrada() async {
       final repo = repositorioDe(dueno);
       final s = servicioDe(repo, dueno);
@@ -233,13 +261,40 @@ void main() {
       return repo;
     }
 
-    testWidgets('el aviso dice la regla del libro y guarda en su fecha si no '
-        'se toca nada', (tester) async {
+    const frase = 'cien de gasolina antier con mi efectivo';
+
+    bool guardarHabilitado(WidgetTester t) {
+      final b = t.widget<ButtonStyleButton>(
+        find.byKey(const ValueKey('voz-guardar-todo')),
+      );
+      return b.onPressed != null;
+    }
+
+    testWidgets('pendiente: dos opciones, nada elegido, no se puede guardar '
+        '(ni con la voz)', (tester) async {
       final repo = await cerrada();
       await _montar(tester, repo);
-      await _escribir(tester, 'cien de gasolina antier con mi efectivo');
+      await _escribir(tester, frase);
+      expect(_clave('semana-cerrada-dicha-'), findsOneWidget);
       expect(_clave('semana-cerrada-aqui-'), findsOneWidget);
-      expect(find.textContaining('semana ya cerrada'), findsOneWidget);
+      expect(find.textContaining('Falta confirmar la fecha'), findsOneWidget);
+      expect(guardarHabilitado(tester), isFalse);
+      // «guardar» dicho en voz tampoco salta la confirmación.
+      await _escribir(tester, 'guardar');
+      expect(
+        repo.datos.movimientos.where((m) => m.via == ViaCaptura.voz),
+        isEmpty,
+      );
+      expect(_clave('semana-cerrada-dicha-'), findsOneWidget);
+    });
+
+    testWidgets('«Guardar con la fecha dicha»: queda en su fecha, sin nota',
+        (tester) async {
+      final repo = await cerrada();
+      await _montar(tester, repo);
+      await _escribir(tester, frase);
+      await _tocar(tester, _clave('semana-cerrada-dicha-'));
+      expect(guardarHabilitado(tester), isTrue);
       await _guardar(tester);
       final m = repo.datos.movimientos.firstWhere(
         (x) => x.via == ViaCaptura.voz,
@@ -248,15 +303,16 @@ void main() {
       expect(m.nota ?? '', isNot(contains('Fecha dicha')));
     });
 
-    testWidgets('«Registrar en esta semana»: fecha de hoy y nota con la '
-        'fecha dicha; se puede volver atrás', (tester) async {
+    testWidgets('«Registrar con fecha de hoy»: fecha de hoy y la dicha en la '
+        'nota; «Cambiar» vuelve a pedir y bloquea', (tester) async {
       final repo = await cerrada();
       await _montar(tester, repo);
-      await _escribir(tester, 'cien de gasolina antier con mi efectivo');
+      await _escribir(tester, frase);
       await _tocar(tester, _clave('semana-cerrada-aqui-'));
-      expect(find.textContaining('Fecha dicha: 18 oct 2026'), findsOneWidget);
-      await _tocar(tester, _clave('semana-cerrada-volver-'));
-      expect(_clave('semana-cerrada-aqui-'), findsOneWidget);
+      expect(guardarHabilitado(tester), isTrue);
+      await _tocar(tester, _clave('semana-cerrada-cambiar-'));
+      expect(guardarHabilitado(tester), isFalse);
+      expect(_clave('semana-cerrada-dicha-'), findsOneWidget);
       await _tocar(tester, _clave('semana-cerrada-aqui-'));
       await _guardar(tester);
       final m = repo.datos.movimientos.firstWhere(
@@ -266,38 +322,125 @@ void main() {
       expect(m.nota, contains('Fecha dicha: 18 oct 2026'));
     });
 
-    testWidgets('en una semana abierta no sale el aviso', (tester) async {
+    testWidgets('los botones miden al menos 48 dp', (tester) async {
+      final repo = await cerrada();
+      await _montar(tester, repo);
+      await _escribir(tester, frase);
+      for (final k in ['semana-cerrada-dicha-', 'semana-cerrada-aqui-']) {
+        await tester.ensureVisible(_clave(k));
+        final t = tester.getSize(_clave(k));
+        expect(t.height, greaterThanOrEqualTo(48), reason: k);
+      }
+    });
+
+    testWidgets('en una semana abierta no sale el aviso y se guarda normal',
+        (tester) async {
       final repo = repositorioDe(dueno);
       await _montar(tester, repo);
-      await _escribir(tester, 'cien de gasolina antier con mi efectivo');
+      await _escribir(tester, frase);
       expect(_clave('semana-cerrada-'), findsNothing);
+      expect(guardarHabilitado(tester), isTrue);
     });
   });
 
-  group('aviso de que lo dicho lo puede oír quien esté cerca', () {
-    testWidgets('la primera vez completo; después solo el icono; el ajuste '
-        'lo vuelve a mostrar', (tester) async {
+  group('aviso de que lo dicho lo puede oír quien esté cerca (por persona)', () {
+    const aviso = 'Lo que digas aquí lo puede oír quien esté cerca.';
+
+    testWidgets('la primera vez completo; después solo el icono; el ajuste lo '
+        'vuelve a mostrar', (tester) async {
       final almacen = AlmacenPreferenciasVozMemoria();
       final repo = repositorioDe(dueno);
       await _montar(tester, repo, almacen: almacen, falso: ReconocedorFalso());
       await _p(tester);
-      expect(find.text('Lo que digas aquí lo puede oír quien esté cerca.'),
-          findsOneWidget);
-      expect(almacen.visto, isTrue, reason: 'se recuerda');
+      expect(find.text(aviso), findsOneWidget);
+      expect(almacen.vistoPor, {dueno.persona.id}, reason: 'se recuerda');
       await tester.pumpWidget(const SizedBox());
-      // Segunda vez: icono y sin el texto completo.
       final repo2 = repositorioDe(dueno);
       await _montar(tester, repo2, almacen: almacen, falso: ReconocedorFalso());
       await _p(tester);
       expect(find.byKey(const ValueKey('voz-oido-icono')), findsOneWidget);
-      expect(find.text('Lo que digas aquí lo puede oír quien esté cerca.'),
-          findsNothing);
-      // El ajuste «Voz».
+      expect(find.text(aviso), findsNothing);
       await tester.tap(find.byKey(const ValueKey('voz-ajustes')));
       await _p(tester);
       await tester.tap(find.byKey(const ValueKey('voz-ajuste-aviso-siempre')));
       await _p(tester);
-      expect(almacen.siempre, isTrue);
+      expect(almacen.siemprePor, {dueno.persona.id});
+    });
+
+    testWidgets('cambio de persona en el mismo equipo: la otra persona lo ve '
+        'completo la primera vez', (tester) async {
+      final pareja = sesionDe(Rol.coadministrador);
+      final almacen = AlmacenPreferenciasVozMemoria(
+        vistoPor: {dueno.persona.id},
+      );
+      await _montar(
+        tester,
+        repositorioDe(pareja),
+        almacen: almacen,
+        falso: ReconocedorFalso(),
+        rol: Rol.coadministrador,
+      );
+      await _p(tester);
+      expect(find.text(aviso), findsOneWidget, reason: 'es su primera vez');
+      expect(almacen.vistoPor, {dueno.persona.id, pareja.persona.id});
+    });
+
+    test('la llave de shared_preferences lleva el id de la persona y nada '
+        'más', () async {
+      SharedPreferences.setMockInitialValues({});
+      final a = AlmacenPreferenciasVozPersistente();
+      await a.guardarVisto('persona-1', true);
+      expect(await a.leerVisto('persona-1'), isTrue);
+      expect(await a.leerVisto('persona-2'), isFalse);
+      final prefs = await SharedPreferences.getInstance();
+      expect(prefs.getKeys(), {'finanzas_voz/aviso_oido_visto/persona-1'});
+      await a.guardarSiempre('persona-2', true);
+      expect(await a.leerSiempre('persona-1'), isFalse);
+      expect(await a.leerSiempre('persona-2'), isTrue);
+    });
+  });
+
+  group('libro que no existe: «¿Quieres crear ese libro?»', () {
+    testWidgets('pregunta en texto, «Crear» desactivado con la razón, «No» la '
+        'quita y no se crea nada', (tester) async {
+      final repo = repositorioDe(dueno);
+      final libros = repo.datos.libros.length;
+      await _montar(tester, repo);
+      await _escribir(
+        tester,
+        'cien de gasolina con mi efectivo en el libro de las vacaciones',
+      );
+      expect(find.text('¿Quieres crear ese libro?'), findsOneWidget);
+      expect(find.textContaining('No se creó nada'), findsOneWidget);
+      final crear = tester.widget<ButtonStyleButton>(
+        find.byKey(const ValueKey('voz-crear-libro-crear')),
+      );
+      expect(crear.onPressed, isNull);
+      expect(
+        tester.getSize(find.byKey(const ValueKey('voz-crear-libro-no'))).height,
+        greaterThanOrEqualTo(48),
+      );
+      expect(repo.datos.libros.length, libros);
+      await _tocar(tester, find.byKey(const ValueKey('voz-crear-libro-no')));
+      expect(find.byKey(const ValueKey('voz-crear-libro')), findsNothing);
+      expect(repo.datos.libros.length, libros);
+    });
+
+    testWidgets('un libro que existe no pregunta; el nombre dicho no queda en '
+        'el estado', (tester) async {
+      final repo = repositorioDe(dueno);
+      await _montar(tester, repo);
+      await _escribir(tester, 'cien de gasolina con mi efectivo');
+      expect(find.byKey(const ValueKey('voz-crear-libro')), findsNothing);
+      await _escribir(
+        tester,
+        'cien de tacos en el libro de centinela con mi efectivo',
+      );
+      expect(find.byKey(const ValueKey('voz-crear-libro')), findsOneWidget);
+      expect(
+        _c(tester).read(sesionVozProvider).toString().contains('centinela'),
+        isFalse,
+      );
     });
   });
 

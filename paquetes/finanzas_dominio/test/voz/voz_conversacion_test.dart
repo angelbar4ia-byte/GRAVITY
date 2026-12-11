@@ -294,4 +294,40 @@ void main() {
       expect(t.estado.borradores.single.cuenta.valor, isNot(ctaPapa));
     });
   });
+
+  group('libro que no existe (el nombre no se guarda; no se crea nada)', () {
+    test('«en el libro de las vacaciones» marca libroInexistente', () {
+      final t = conv().decir('cien de gasolina en el libro de las vacaciones');
+      expect(t.libroInexistente, isTrue);
+      expect(t.estado.borradores, hasLength(1));
+    });
+
+    test('un libro que sí existe no marca nada', () {
+      final nombre = librosVoz.firstWhere((l) => l.activo).nombre;
+      final t = conv().decir('cien de gasolina en el libro de $nombre');
+      expect(t.libroInexistente, isFalse);
+    });
+
+    test('«en mi libro» sin nombre, o sin la palabra libro, no marca', () {
+      expect(conv().decir('cien de gasolina en mi libro').libroInexistente,
+          isFalse);
+      expect(conv().decir('cien de gasolina').libroInexistente, isFalse);
+      expect(conv().decir('compre un libro de cien pesos').libroInexistente,
+          isFalse);
+    });
+
+    test('el libro de papá no existe para la voz: tampoco se ofrece crearlo',
+        () {
+      expect(
+        conv().decir('cien de pan en el libro de papa').libroInexistente,
+        isFalse,
+      );
+    });
+
+    test('privacidad: el resultado no lleva el nombre dicho', () {
+      final t = conv().decir('cien de gasolina en el libro de centinela');
+      expect(t.libroInexistente, isTrue);
+      expect('$t ${t.estado} ${t.avisos}'.contains('centinela'), isFalse);
+    });
+  });
 }

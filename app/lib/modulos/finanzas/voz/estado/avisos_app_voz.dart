@@ -6,6 +6,20 @@ library;
 
 import 'package:finanzas_dominio/finanzas_dominio.dart';
 
+/// Qué tan parecido debe ser el monto del gasto al del pago fijo para
+/// proponer vincularlos: dentro de este porcentaje del monto del compromiso
+/// (respuesta del dueño, 11/dic/2026: categoría **y** monto parecido). El
+/// borde es inclusivo: justo 20 % sí; un centavo más, no.
+const margenMontoPagoFijoPorCiento = 20;
+
+/// ¿[monto] es parecido a [esperado] (mismo orden de magnitud, sin
+/// comparar con cero)? Cálculo entero, sin decimales.
+bool montoParecidoAlPagoFijo(int monto, int esperado) {
+  if (esperado <= 0 || monto <= 0) return false;
+  final diferencia = (monto - esperado).abs();
+  return diferencia * 100 <= esperado * margenMontoPagoFijoPorCiento;
+}
+
 /// Un pago fijo que coincide con un gasto de la tarjeta [borradorId].
 class PagoFijoCoincide {
   const PagoFijoCoincide({
@@ -28,7 +42,8 @@ class PagoFijoCoincide {
 Fecha fechaDelBorrador(BorradorMovimiento b, Fecha hoy) =>
     b.fecha.valor ?? hoy;
 
-/// Pagos fijos activos del libro del gasto, de la **misma categoría**, con un
+/// Pagos fijos activos del libro del gasto, de la **misma categoría** y de
+/// **monto parecido** ([montoParecidoAlPagoFijo]), con un
 /// vencimiento en la semana de la fecha del gasto que aún no esté cumplido ni
 /// vinculado. Solo gastos con libro y categoría ya elegidos.
 List<PagoFijoCoincide> pagosFijosQueCoinciden(
@@ -50,6 +65,10 @@ List<PagoFijoCoincide> pagosFijosQueCoinciden(
       final c = d.compromisosDe(libroId).where((c) => c.id == v.origenId);
       if (c.isEmpty || !c.first.activo) continue;
       if (c.first.categoriaId != categoriaId) continue;
+      final monto = b.monto.valor;
+      if (monto == null || !montoParecidoAlPagoFijo(monto, c.first.monto)) {
+        continue;
+      }
       final hecha = d.ocurrencias.any(
         (o) =>
             o.libroId == libroId &&
@@ -86,4 +105,33 @@ String notaFechaDicha(Fecha f) {
     'jul', 'ago', 'sep', 'oct', 'nov', 'dic',
   ];
   return 'Fecha dicha: ${f.dia} ${meses[f.mes - 1]} ${f.anio}';
+}
+
+
+/// Tarjetas cuya fecha cae en una semana cerrada y la persona **aún no
+/// confirmó** qué hacer (respuesta del dueño: «solicitar confirmación de
+/// fecha»). Sin una elección explícita no se puede guardar. Una elección vale
+/// solo para la fecha en que se hizo: si la fecha cambia, se vuelve a pedir.
+///
+/// - [confirmadas]: id -> fecha con la que se eligió «Guardar con la fecha
+///   dicha».
+/// - [pasadasAHoy]: ids que se eligió registrar con la fecha de hoy.
+List<String> borradoresConFechaPorConfirmar(
+  DatosFinanzas d,
+  List<BorradorMovimiento> borradores,
+  Fecha hoy, {
+  required Map<String, Fecha> confirmadas,
+  required Set<String> pasadasAHoy,
+}) {
+  final pendientes = <String>[];
+  for (final b in borradores) {
+    final libroId = b.libro.valor;
+    if (libroId == null) continue;
+    final fecha = fechaDelBorrador(b, hoy);
+    if (!semanaCerradaDe(d, libroId, fecha)) continue;
+    if (pasadasAHoy.contains(b.id)) continue;
+    if (confirmadas[b.id] == fecha) continue;
+    pendientes.add(b.id);
+  }
+  return pendientes;
 }

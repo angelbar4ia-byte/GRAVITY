@@ -60,6 +60,14 @@ class ItemAviso extends ItemLinea {
   String toString() => 'ItemAviso(${aviso.name})';
 }
 
+/// «¿Quieres crear ese libro?»: la frase nombró un libro que no existe. Solo
+/// el hecho; el nombre dicho no se guarda. No crea nada.
+class ItemCrearLibro extends ItemLinea {
+  const ItemCrearLibro();
+  @override
+  String toString() => 'ItemCrearLibro';
+}
+
 /// Un error del reconocedor, solo como código (7.3).
 class ItemErrorVoz extends ItemLinea {
   const ItemErrorVoz(this.codigo);
@@ -139,6 +147,7 @@ class EstadoSesionVoz {
     this.fechasDichas = const {},
     this.vinculados = const [],
     this.avisoMostrado = false,
+    this.fechasConfirmadas = const {},
   });
 
   final FaseVoz fase;
@@ -149,6 +158,10 @@ class EstadoSesionVoz {
   /// Tarjetas (id) que se registrarán en esta semana, con la fecha dictada
   /// (va en la nota). Confirmado por la persona.
   final Map<String, Fecha> fechasDichas;
+
+  /// Tarjetas (id) con una fecha en semana cerrada que la persona confirmó
+  /// con «Guardar con la fecha dicha» (vale solo para esa fecha).
+  final Map<String, Fecha> fechasConfirmadas;
 
   /// El aviso de «lo puede oír quien esté cerca» ya se mostró completo en esta
   /// sesión (se queda completo hasta que se cierre la pantalla).
@@ -212,7 +225,9 @@ class EstadoSesionVoz {
     Map<String, Fecha>? fechasDichas,
     List<VinculoHecho>? vinculados,
     bool? avisoMostrado,
+    Map<String, Fecha>? fechasConfirmadas,
   }) => EstadoSesionVoz(
+    fechasConfirmadas: fechasConfirmadas ?? this.fechasConfirmadas,
     avisoMostrado: avisoMostrado ?? this.avisoMostrado,
     vincular: vincular ?? this.vincular,
     fechasDichas: fechasDichas ?? this.fechasDichas,
@@ -443,6 +458,7 @@ class SesionVoz extends Notifier<EstadoSesionVoz> {
     for (final a in r.avisos) {
       items.add(ItemAviso(a));
     }
+    if (r.libroInexistente) items.add(const ItemCrearLibro());
     final fallo =
         nuevos.isEmpty &&
         r.accion == AccionDeTurno.ninguna &&
@@ -497,6 +513,17 @@ class SesionVoz extends Notifier<EstadoSesionVoz> {
       conversacion: _revisar(conv.quitar(borradorId)),
       vincular: {...state.vincular}..remove(borradorId),
       fechasDichas: {...state.fechasDichas}..remove(borradorId),
+      fechasConfirmadas: {...state.fechasConfirmadas}..remove(borradorId),
+    );
+  }
+
+  /// «No» a «¿Quieres crear ese libro?»: se quita la pregunta.
+  void descartarPreguntaDeLibro() {
+    state = state.copiar(
+      items: [
+        for (final i in state.items)
+          if (i is! ItemCrearLibro) i,
+      ],
     );
   }
 
@@ -510,6 +537,46 @@ class SesionVoz extends Notifier<EstadoSesionVoz> {
     final nuevo = {...state.vincular};
     if (!nuevo.add(borradorId)) nuevo.remove(borradorId);
     state = state.copiar(vincular: nuevo);
+  }
+
+  /// «Guardar con la fecha dicha»: la persona confirma la fecha que cae en
+  /// una semana cerrada. Nunca se elige sola.
+  void confirmarFechaDicha(String borradorId) {
+    final conv = state.conversacion;
+    final c = _contexto;
+    if (conv == null || c == null) return;
+    final b = conv.borradores.where((x) => x.id == borradorId).firstOrNull;
+    if (b == null) return;
+    state = state.copiar(
+      fechasConfirmadas: {
+        ...state.fechasConfirmadas,
+        borradorId: fechaDelBorrador(b, c.hoy),
+      },
+    );
+  }
+
+  /// Retira la elección de fecha para decidir otra vez.
+  void cambiarEleccionDeFecha(String borradorId) {
+    if (state.fechasDichas.containsKey(borradorId)) {
+      volverALaFechaDicha(borradorId);
+    }
+    state = state.copiar(
+      fechasConfirmadas: {...state.fechasConfirmadas}..remove(borradorId),
+    );
+  }
+
+  /// Tarjetas con fecha en semana cerrada sin confirmar (no se puede guardar).
+  List<String> fechasPorConfirmar() {
+    final conv = state.conversacion;
+    final c = _contexto;
+    if (conv == null || c == null) return const [];
+    return borradoresConFechaPorConfirmar(
+      c.datos,
+      conv.borradores,
+      c.hoy,
+      confirmadas: state.fechasConfirmadas,
+      pasadasAHoy: state.fechasDichas.keys.toSet(),
+    );
   }
 
   /// «Registrar en esta semana»: la tarjeta pasa a la fecha de hoy y la fecha
@@ -565,6 +632,7 @@ class SesionVoz extends Notifier<EstadoSesionVoz> {
       anulacionPropuesta: null,
       vincular: const {},
       fechasDichas: const {},
+      fechasConfirmadas: const {},
     );
   }
 
@@ -597,6 +665,9 @@ class SesionVoz extends Notifier<EstadoSesionVoz> {
     if (conv == null || !conv.puedeGuardar || state.fase == FaseVoz.guardando) {
       return;
     }
+    // Una fecha en semana cerrada pide confirmación explícita (ni la voz ni un
+    // doble toque la saltan).
+    if (fechasPorConfirmar().isNotEmpty) return;
     final estabaEscuchando = state.fase == FaseVoz.escuchando;
     state = state.copiar(fase: FaseVoz.guardando, error: null);
     try {
@@ -665,6 +736,7 @@ class SesionVoz extends Notifier<EstadoSesionVoz> {
         ],
         vincular: const {},
         fechasDichas: const {},
+        fechasConfirmadas: const {},
         vinculados: hechos,
         fallosSeguidos: 0,
       );

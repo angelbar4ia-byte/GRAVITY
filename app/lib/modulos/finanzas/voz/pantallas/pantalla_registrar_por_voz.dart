@@ -131,7 +131,7 @@ class _EstadoPantalla extends ConsumerState<PantallaRegistrarPorVoz>
       if (e != null && ahora > (antes ?? 0)) avisarError(context, e);
     });
     final s = ref.watch(sesionVozProvider);
-    final prefs = ref.watch(preferenciasVozProvider);
+    final prefs = ref.watch(preferenciasDeLaPersonaProvider);
     final ocultos = ref.watch(montosOcultosProvider);
     // Sigue el final de la lista mientras la persona no la mueva.
     if (s.items.length + (s.parcial.isEmpty ? 0 : 1) != _elementos) {
@@ -150,7 +150,17 @@ class _EstadoPantalla extends ConsumerState<PantallaRegistrarPorVoz>
     final conMicrofono =
         s.puerta?.ofreceMicrofono == true && !s.sinLibro && c != null;
     final tarjetas = conv?.tarjetas ?? const [];
-    final puedeGuardar = conv?.puedeGuardar == true && !s.ocupado;
+    final fechasPendientes = conv == null || c == null
+        ? const <String>[]
+        : borradoresConFechaPorConfirmar(
+            c.datos,
+            conv.borradores,
+            c.hoy,
+            confirmadas: s.fechasConfirmadas,
+            pasadasAHoy: s.fechasDichas.keys.toSet(),
+          );
+    final puedeGuardar =
+        conv?.puedeGuardar == true && !s.ocupado && fechasPendientes.isEmpty;
     return TemaModulo(
       modulo: Modulo.finanzas,
       child: Builder(
@@ -408,34 +418,35 @@ class _Linea extends ConsumerWidget {
                 }
                 final primera = t.first;
                 final libroId = primera.libro.valor;
+                final fechaDeLaTarjeta = fechaDelBorrador(primera, c.hoy);
                 final dicha = s.fechasDichas[primera.id];
-                if (dicha != null) {
+                final cerrada =
+                    libroId != null &&
+                    semanaCerradaDe(c.datos, libroId, fechaDeLaTarjeta);
+                if (dicha != null || cerrada) {
+                  final estado = dicha != null
+                      ? EleccionDeFecha.conFechaDeHoy
+                      : (s.fechasConfirmadas[primera.id] == fechaDeLaTarjeta
+                            ? EleccionDeFecha.conFechaDicha
+                            : EleccionDeFecha.pendiente);
                   hijos.add(
                     _RenglonSemana(
                       id: primera.id,
-                      fechaDicha: dicha,
-                      yaEnEstaSemana: true,
-                      alCambiar: () {
+                      fechaDicha: dicha ?? fechaDeLaTarjeta,
+                      estado: estado,
+                      alGuardarConLaDicha: () {
                         for (final l in t) {
-                          sesion.volverALaFechaDicha(l.id);
+                          sesion.confirmarFechaDicha(l.id);
                         }
                       },
-                    ),
-                  );
-                } else if (libroId != null &&
-                    semanaCerradaDe(
-                      c.datos,
-                      libroId,
-                      fechaDelBorrador(primera, c.hoy),
-                    )) {
-                  hijos.add(
-                    _RenglonSemana(
-                      id: primera.id,
-                      fechaDicha: fechaDelBorrador(primera, c.hoy),
-                      yaEnEstaSemana: false,
-                      alCambiar: () {
+                      alRegistrarHoy: () {
                         for (final l in t) {
                           sesion.registrarEnEstaSemana(l.id);
+                        }
+                      },
+                      alCambiar: () {
+                        for (final l in t) {
+                          sesion.cambiarEleccionDeFecha(l.id);
                         }
                       },
                     ),
@@ -443,6 +454,13 @@ class _Linea extends ConsumerWidget {
                 }
               }
             }
+          case ItemCrearLibro():
+            hijos.add(
+              _PreguntaCrearLibro(
+                puedeCrear: c.permiso.comoMaestra != true,
+                alNo: sesion.descartarPreguntaDeLibro,
+              ),
+            );
           case ItemGuardado(
             :final cantidad,
             :final enCola,
@@ -637,14 +655,18 @@ class _Encabezado extends ConsumerWidget {
     }
     if (s.items.isEmpty && !s.sinLibro) {
       final conMic = puerta?.ofreceMicrofono == true;
-      final prefs = ref.watch(preferenciasVozProvider);
+      final prefs = ref.watch(preferenciasDeLaPersonaProvider);
       final completo = prefs.cargado && (prefs.avisoCompleto || s.avisoMostrado);
       if (conMic && completo && !s.avisoMostrado) {
         // Se queda completo en esta sesión; la próxima vez solo el icono.
         WidgetsBinding.instance.addPostFrameCallback((_) {
           if (!context.mounted) return;
           ref.read(sesionVozProvider.notifier).marcarAvisoMostrado();
-          ref.read(preferenciasVozProvider.notifier).marcarVisto();
+          ref
+              .read(
+                preferenciasVozProvider(ref.read(personaDeLaVozProvider)).notifier,
+              )
+              .marcarVisto();
         });
       }
       bloques.add(
@@ -1078,33 +1100,142 @@ class _RenglonPagoFijo extends StatelessWidget {
   }
 }
 
-/// La fecha cae en una semana cerrada: el libro la deja guardar en su fecha y
-/// no recalcula el cierre; la persona puede pasarla a esta semana (con la
-/// fecha dicha en la nota).
+enum EleccionDeFecha { pendiente, conFechaDicha, conFechaDeHoy }
+
+/// La fecha cae en una semana cerrada: la app **pide confirmar la fecha**
+/// (respuesta del dueño) y no deja guardar hasta que la persona elige:
+/// «Guardar con la fecha dicha» o «Registrar con fecha de hoy» (con la fecha
+/// dicha en la nota). Nada se elige por omisión.
 class _RenglonSemana extends StatelessWidget {
   const _RenglonSemana({
     required this.id,
     required this.fechaDicha,
-    required this.yaEnEstaSemana,
+    required this.estado,
+    required this.alGuardarConLaDicha,
+    required this.alRegistrarHoy,
     required this.alCambiar,
   });
   final String id;
   final Fecha fechaDicha;
-  final bool yaEnEstaSemana;
+  final EleccionDeFecha estado;
+  final VoidCallback alGuardarConLaDicha;
+  final VoidCallback alRegistrarHoy;
   final VoidCallback alCambiar;
 
   @override
   Widget build(BuildContext context) {
     final v = ValoresDiseno.de(context);
-    final texto = yaEnEstaSemana
-        ? 'Se registrará en esta semana. En la nota quedará: '
-              '${notaFechaDicha(fechaDicha)}.'
-        : textoSemanaCerrada;
+    final texto = switch (estado) {
+      EleccionDeFecha.pendiente => textoSemanaCerrada,
+      EleccionDeFecha.conFechaDicha =>
+        'Se guardará con la fecha dicha, en la semana ya cerrada.',
+      EleccionDeFecha.conFechaDeHoy =>
+        'Se registrará con la fecha de hoy. En la nota quedará: '
+            '${notaFechaDicha(fechaDicha)}.',
+    };
+    final estilo = FilledButton.styleFrom(
+      minimumSize: const Size(zonaTactilMinima, zonaTactilMinima),
+    );
     return Semantics(
       container: true,
       label: 'Aviso. $texto',
       child: DecoratedBox(
         key: ValueKey('semana-cerrada-$id'),
+        decoration: BoxDecoration(
+          color: v.panel,
+          border: Border.all(
+            color: estado == EleccionDeFecha.pendiente ? v.peligro : v.alerta,
+            width: 2,
+          ),
+          borderRadius: BorderRadius.circular(v.radioMediano),
+        ),
+        child: Padding(
+          padding: const EdgeInsets.all(12),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Row(
+                children: [
+                  Icon(
+                    Icons.lock_clock,
+                    color: estado == EleccionDeFecha.pendiente
+                        ? v.peligro
+                        : v.alerta,
+                  ),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Text(
+                      estado == EleccionDeFecha.pendiente
+                          ? 'Falta confirmar la fecha. $texto'
+                          : texto,
+                      style: v.lectura(
+                        tamano: 15,
+                        peso: FontWeight.w700,
+                        color: v.textoFuerte,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 8),
+              if (estado == EleccionDeFecha.pendiente)
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 8,
+                  children: [
+                    FilledButton(
+                      key: ValueKey('semana-cerrada-dicha-$id'),
+                      style: estilo,
+                      onPressed: alGuardarConLaDicha,
+                      child: const Text('Guardar con la fecha dicha'),
+                    ),
+                    FilledButton.tonal(
+                      key: ValueKey('semana-cerrada-aqui-$id'),
+                      style: estilo,
+                      onPressed: alRegistrarHoy,
+                      child: Text(
+                        'Registrar con fecha de hoy (nota: '
+                        '${notaFechaDicha(fechaDicha)})',
+                      ),
+                    ),
+                  ],
+                )
+              else
+                Align(
+                  alignment: Alignment.centerLeft,
+                  child: TextButton(
+                    key: ValueKey('semana-cerrada-cambiar-$id'),
+                    style: _estiloBoton(),
+                    onPressed: alCambiar,
+                    child: const Text('Cambiar la fecha elegida'),
+                  ),
+                ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// «¿Quieres crear ese libro?»: la frase nombró un libro que no existe. Hoy
+/// **no hay forma de crearlo desde aquí**: el libro personal lo crea el
+/// servidor (uno por persona) y uno compartido necesita elegir a 2 o más
+/// adultos. Por eso «Crear» está desactivado y se dice con honestidad. No se
+/// guarda el nombre dicho y no se crea nada.
+class _PreguntaCrearLibro extends StatelessWidget {
+  const _PreguntaCrearLibro({required this.puedeCrear, required this.alNo});
+  final bool puedeCrear;
+  final VoidCallback alNo;
+
+  @override
+  Widget build(BuildContext context) {
+    final v = ValoresDiseno.de(context);
+    return Semantics(
+      container: true,
+      label: 'Pregunta. $textoCrearLibro. $textoCrearLibroNoDisponible',
+      child: DecoratedBox(
+        key: const ValueKey('voz-crear-libro'),
         decoration: BoxDecoration(
           color: v.panel,
           border: Border.all(color: v.alerta, width: 2),
@@ -1117,11 +1248,11 @@ class _RenglonSemana extends StatelessWidget {
             children: [
               Row(
                 children: [
-                  Icon(Icons.lock_clock, color: v.alerta),
+                  Icon(Icons.menu_book_outlined, color: v.alerta),
                   const SizedBox(width: 8),
                   Expanded(
                     child: Text(
-                      texto,
+                      textoCrearLibro,
                       style: v.lectura(
                         tamano: 15,
                         peso: FontWeight.w700,
@@ -1131,27 +1262,38 @@ class _RenglonSemana extends StatelessWidget {
                   ),
                 ],
               ),
+              const SizedBox(height: 4),
+              Text(
+                puedeCrear
+                    ? textoCrearLibroNoDisponible
+                    : textoCrearLibroSoloLectura,
+                key: const ValueKey('voz-crear-libro-explicacion'),
+                style: v.lectura(tamano: 14, color: v.texto),
+              ),
               const SizedBox(height: 8),
-              Align(
-                alignment: Alignment.centerLeft,
-                child: yaEnEstaSemana
-                    ? TextButton(
-                        key: ValueKey('semana-cerrada-volver-$id'),
-                        style: _estiloBoton(),
-                        onPressed: alCambiar,
-                        child: const Text('Volver a la fecha dicha'),
-                      )
-                    : FilledButton(
-                        key: ValueKey('semana-cerrada-aqui-$id'),
-                        style: FilledButton.styleFrom(
-                          minimumSize: const Size(
-                            zonaTactilMinima,
-                            zonaTactilMinima,
-                          ),
+              Wrap(
+                spacing: 8,
+                children: [
+                  if (puedeCrear)
+                    FilledButton(
+                      key: ValueKey('voz-crear-libro-crear'),
+                      onPressed: () {},
+                      style: ButtonStyle(
+                        minimumSize: WidgetStatePropertyAll(
+                          Size(zonaTactilMinima, zonaTactilMinima),
                         ),
-                        onPressed: alCambiar,
-                        child: const Text('Registrar en esta semana'),
                       ),
+                      child: Text('Crear'),
+                    ),
+                  OutlinedButton(
+                    key: const ValueKey('voz-crear-libro-no'),
+                    style: OutlinedButton.styleFrom(
+                      minimumSize: const Size(zonaTactilMinima, zonaTactilMinima),
+                    ),
+                    onPressed: alNo,
+                    child: const Text('No'),
+                  ),
+                ],
               ),
             ],
           ),
@@ -1161,7 +1303,6 @@ class _RenglonSemana extends StatelessWidget {
   }
 }
 
-
 /// Ajuste «Voz» de Finanzas: volver a ver siempre el aviso completo de que lo
 /// dicho lo puede oír quien esté cerca. Se guarda en este equipo.
 class AjusteVozFinanzas extends ConsumerWidget {
@@ -1169,7 +1310,8 @@ class AjusteVozFinanzas extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final prefs = ref.watch(preferenciasVozProvider);
+    final persona = ref.watch(personaDeLaVozProvider);
+    final prefs = ref.watch(preferenciasDeLaPersonaProvider);
     return SwitchListTile(
       key: const ValueKey('voz-ajuste-aviso-siempre'),
       contentPadding: EdgeInsets.zero,
@@ -1179,7 +1321,7 @@ class AjusteVozFinanzas extends ConsumerWidget {
         'solo en este equipo.',
       ),
       value: prefs.siempre,
-      onChanged: ref.read(preferenciasVozProvider.notifier).fijarSiempre,
+      onChanged: ref.read(preferenciasVozProvider(persona).notifier).fijarSiempre,
     );
   }
 }

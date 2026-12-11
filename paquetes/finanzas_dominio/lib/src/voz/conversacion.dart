@@ -12,6 +12,7 @@
 library;
 
 import '../fecha.dart';
+import '../estado_cuenta_pdf/normalizar_texto.dart';
 import '../motivo.dart';
 import 'contexto_de_voz.dart';
 import 'fechas_habladas.dart';
@@ -66,6 +67,7 @@ class ResultadoDeTurno {
     this.frase,
     this.montoNoSoportado,
     this.movimientoAAnular,
+    this.libroInexistente = false,
   });
 
   final Conversacion estado;
@@ -80,6 +82,25 @@ class ResultadoDeTurno {
 
   /// Con [AccionDeTurno.proponerAnularUltimo]: el movimiento a anular.
   final String? movimientoAAnular;
+
+  /// La frase dijo «en el libro de …» y ese libro no existe (ni es el de
+  /// Papá, que no existe para la voz). Solo el hecho: **el nombre dicho no se
+  /// guarda ni sale del dominio**; la pantalla pregunta «¿Quieres crear ese
+  /// libro?» y no crea nada sin confirmación.
+  final bool libroInexistente;
+
+  ResultadoDeTurno _marcado(bool nombraLibroInexistente) =>
+      !nombraLibroInexistente
+      ? this
+      : ResultadoDeTurno(
+          estado: estado,
+          accion: accion,
+          avisos: avisos,
+          frase: frase,
+          montoNoSoportado: montoNoSoportado,
+          movimientoAAnular: movimientoAAnular,
+          libroInexistente: true,
+        );
 
   @override
   String toString() => 'ResultadoDeTurno(${accion.name})';
@@ -363,9 +384,11 @@ class Conversacion {
           frase: FraseFija.noEntendi,
         );
       }
-      return _conInterpretacion(nuevo);
+      return _conInterpretacion(nuevo)._marcado(nombraLibroInexistente(t, ctx));
     }
-    return _conInterpretacion(InterpreteDeVoz(ctx).interpretar(texto));
+    return _conInterpretacion(
+      InterpreteDeVoz(ctx).interpretar(texto),
+    )._marcado(nombraLibroInexistente(t, ctx));
   }
 
   bool _soloMontos(List<String> t) {
@@ -661,4 +684,47 @@ class Conversacion {
   @override
   String toString() =>
       'Conversacion(${borradores.length} borradores, ${guardados.length} guardados)';
+}
+
+
+const _palabrasQueCortanElNombre = {
+  'con', 'por', 'para', 'ayer', 'antier', 'anteayer', 'hoy', 'en', 'y', ',',
+  'pague', 'pago', 'tarjeta', 'efectivo',
+};
+
+/// ¿La frase dice «en el libro (de) X» y ningún libro del contexto se llama
+/// así? Solo con «en el libro», «en mi libro» o «al libro»; «en mi libro»
+/// sin nombre es el propio. El libro de Papá no existe para la voz: «libro de
+/// papá» no cuenta. Devuelve solo un booleano (el nombre no sale de aquí).
+bool nombraLibroInexistente(List<String> t, ContextoDeVoz ctx) {
+  for (var i = 0; i < t.length; i++) {
+    int? despues;
+    if (i + 2 < t.length &&
+        t[i] == 'en' &&
+        (t[i + 1] == 'el' || t[i + 1] == 'mi') &&
+        t[i + 2] == 'libro') {
+      despues = i + 3;
+    } else if (i + 1 < t.length && t[i] == 'al' && t[i + 1] == 'libro') {
+      despues = i + 2;
+    }
+    if (despues == null) continue;
+    var j = despues;
+    if (j < t.length && (t[j] == 'de' || t[j] == 'del')) j++;
+    final nombre = <String>[];
+    while (j < t.length &&
+        nombre.length < 3 &&
+        !_palabrasQueCortanElNombre.contains(t[j]) &&
+        encontrarMontos([t[j]]).isEmpty) {
+      nombre.add(t[j]);
+      j++;
+    }
+    if (nombre.isEmpty) continue;
+    if (nombre.any((w) => w == 'papa' || w == 'papas')) continue;
+    final existe = ctx.libros.any((l) {
+      final n = normalizarTexto(l.nombre).split(' ');
+      return nombre.any((w) => w.length >= 3 && n.contains(w));
+    });
+    if (!existe) return true;
+  }
+  return false;
 }
