@@ -2211,16 +2211,16 @@ void main() {
       );
     });
 
-    test('la versión de la especificación es la 0.18.0 y lo dice', () {
+    test('la versión de la especificación es la 0.19.0 y lo dice', () {
       expect(
         yaml,
         startsWith(
-          'openapi: 3.1.0\ninfo:\n  title: GRAVITY · APIs del sistema\n  version: 0.18.0\n',
+          'openapi: 3.1.0\ninfo:\n  title: GRAVITY · APIs del sistema\n  version: 0.19.0\n',
         ),
       );
-      expect(versionEspecificacion, '0.18.0');
+      expect(versionEspecificacion, '0.19.0');
       final texto = _plano(yaml);
-      // La historia de la 0.12.0 a la 0.17.0 se conserva y la 0.18.0 la sigue.
+      // La historia de la 0.12.0 a la 0.18.0 se conserva y la 0.19.0 la sigue.
       expect(
         texto,
         contains(
@@ -2266,6 +2266,18 @@ void main() {
       );
       // La 0.18.0 (migración 20261176) suma tres unidades al conjunto cerrado.
       expect(texto, contains('docena, manojo, bolsa, rollo'));
+      // La 0.19.0 (migraciones 20261177 y 20261178): el límite de la tarjeta revisa
+      // también retiros y transferencias, y la tienda rechaza más invisibles.
+      expect(
+        texto,
+        contains(
+          'Fase 8 (límite de tarjeta en retiros y transferencias, y tienda '
+          'sin invisibles; versión 0.19.0)',
+        ),
+      );
+      expect(texto, contains('`20261177` (decisión del dueño, 11/dic/2026)'));
+      expect(texto, contains('`20261178` (hallazgo A-B1'));
+      expect(texto, contains('U+2066 a U+2069, U+00AD, U+3164, U+115F'));
     });
   });
 

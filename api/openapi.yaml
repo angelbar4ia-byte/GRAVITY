@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: GRAVITY · APIs del sistema
-  version: 0.18.0
+  version: 0.19.0
   summary: Herramientas de GRAVITY, base de datos, funciones del servidor y puente de casa (D16).
   description: |
     Especificación de las APIs de GRAVITY (decisión D16). Se consulta en la laptop, en
@@ -137,6 +137,22 @@ info:
     libro guardado y no hay un único compartido activo» (cero o varios: se elige con `ali_fijar_libro_casa` y se reintenta con
     el mismo `p_movimiento_id`). El código HTTP de `AL007` no está verificado contra un Supabase real. Todo es solo local
     (D3, D6).
+
+    Fase 8 (límite de tarjeta en retiros y transferencias, y tienda sin invisibles; versión 0.19.0): dos migraciones sin
+    operaciones ni firmas nuevas. **(1)** `20261177` (decisión del dueño, 11/dic/2026): el disparador del límite de la tarjeta
+    (`FN001`, D35 y D36) revisa también los movimientos de tipo `transferencia` (el retiro de efectivo y la transferencia entre
+    cuentas propias) cuyo **origen** es una tarjeta de crédito con límite, con la misma fórmula (límite − saldo − pendientes −
+    saldo restante de los MSI), el mismo candado por tarjeta, el mismo mensaje fijo `limite_tarjeta_excedido` sin cifras y la
+    misma cola con reintento de 24 horas. Solo cuenta el origen (una transferencia **hacia** una tarjeta no se revisa); las
+    excepciones del gasto (cargo del banco, vía `importacion` vinculada al PDF) **no** se heredan a la transferencia; las
+    anulaciones y los contraasientos, los abonos y los demás tipos pasan como antes. Hoy `fin_a_validar` exige que una
+    transferencia vaya de un activo a un activo, así que el servidor ya rechaza con `22023` un retiro desde una tarjeta antes
+    de llegar al límite: el disparador es la segunda capa para cuando el libro admita la disposición de efectivo. **(2)**
+    `20261178` (hallazgo A-B1 de la revisión de calidad): `comercio` de la lista de compras simple (el `CHECK`
+    `ali_lista_simple_comercio_valido` y la función interna `ali8s_normalizar_comercio`) rechaza además U+2066 a U+2069, U+00AD,
+    U+3164, U+115F, U+180E y U+FE0F, y rechaza una tienda compuesta solo de espacios (incluidos U+00A0 y U+3000) con el mismo
+    `22023` de una tienda vacía; lo ya guardado se limpia (se quitan esos invisibles y queda nulo lo que quede en blanco). Todo
+    es solo local (D3, D6).
 
     Las llaves (Supabase, Home Assistant) entran por `--dart-define` o archivos ignorados
     por git; nunca se escriben aquí.
@@ -6620,7 +6636,13 @@ paths:
         se trata como una compra común: se rechaza con `FN001` (`limite_tarjeta_excedido`, sin cifras) si no cabe y
         pasa si cabe; los cargos del banco (destino de gasto financiero o categoría de comisión, interés o anualidad)
         siguen exentos como antes. No hay error nuevo y los movimientos ya guardados no se tocan. El servidor no puede
-        saber si el estado `pdf` salió de un PDF real. GRAVITY nunca llama esta operación por su cuenta: la persona
+        saber si el estado `pdf` salió de un PDF real. **Retiros y transferencias desde una tarjeta (migración `20261177`,
+        versión 0.19.0):** el límite también revisa un movimiento de tipo `transferencia` (retiro de efectivo o transferencia
+        entre cuentas propias) cuyo **origen** es una tarjeta de crédito con límite: mismo `FN001` (`limite_tarjeta_excedido`, sin
+        cifras), misma fórmula y mismo candado que un gasto. Solo cuenta el origen: una transferencia hacia una tarjeta no se
+        revisa. No hereda las excepciones del gasto (una categoría de comisión o la vía `importacion` no la eximen). Las anulaciones
+        (contraasientos), los abonos y los demás tipos siguen sin revisarse. Hoy la regla de clases de `fin_a_validar` (activo a
+        activo) ya rechaza con `22023` una transferencia que sale de una tarjeta, antes de que corra el límite. GRAVITY nunca llama esta operación por su cuenta: la persona
         confirma en la hoja de registro (D3).
       x-roles: [dueno, coadministrador]
       x-escribe: true
@@ -16169,7 +16191,7 @@ paths:
 
         **Tienda y unidad (migración `20261175`, versión 0.17.0):** `p_comercio` y `p_unidad` son opcionales y van al final; una llamada sin ellos (la de la cola vieja) sigue valiendo y
         deja ambos nulos. La tienda se recorta y se juntan sus espacios. **Un texto vacío o solo espacios no es nulo: 22023** (manda nulo u omite el campo). También 22023: tienda de más de 60
-        caracteres, con caracteres de control (como la campana o ESC) o invisibles (ceros de ancho, marcas de dirección), o una unidad fuera de `kg`, `g`, `l`, `ml`, `pieza`, `paquete`, `caja`,
+        caracteres, con caracteres de control (como la campana o ESC) o invisibles (ceros de ancho, marcas de dirección y de aislamiento U+2066 a U+2069, guion suave U+00AD, rellenos hangul U+3164 y U+115F, U+180E y U+FE0F; migración `20261178`, versión 0.19.0), una tienda compuesta solo de espacios (también U+00A0 o U+3000), o una unidad fuera de `kg`, `g`, `l`, `ml`, `pieza`, `paquete`, `caja`,
         `botella`, `lata`, `docena`, `manojo`, `bolsa` y `rollo` (se acepta en mayúsculas o con espacios alrededor y se guarda en minúsculas). El reintento con el mismo `p_id` devuelve el renglón tal como estaba: no lo pisa
         con otra tienda o unidad.
       x-roles: [dueno, coadministrador, familiar]
@@ -16217,7 +16239,7 @@ paths:
                   type: [string, 'null']
                   minLength: 1
                   maxLength: 60
-                  description: Tienda o comercio (opcional, de 1 a 60 caracteres sin control ni invisibles). Nulo u omitido = sin tienda. Vacío o solo espacios, 22023.
+                  description: Tienda o comercio (opcional, de 1 a 60 caracteres sin control ni invisibles, incluidos U+2066 a U+2069, U+00AD, U+3164, U+115F, U+180E y U+FE0F). Nulo u omitido = sin tienda. Vacío o solo espacios (también U+00A0 o U+3000), 22023.
                 p_unidad:
                   type: [string, 'null']
                   enum: [kg, g, l, ml, pieza, paquete, caja, botella, lata, docena, manojo, bolsa, rollo, null]
@@ -16308,7 +16330,7 @@ paths:
                   type: [string, 'null']
                   minLength: 1
                   maxLength: 60
-                  description: Tienda nueva (1 a 60 caracteres, sin control ni invisibles). Nulo u omitido = la misma. Vacío o solo espacios, 22023.
+                  description: Tienda nueva (1 a 60 caracteres, sin control ni invisibles, incluidos U+2066 a U+2069, U+00AD, U+3164, U+115F, U+180E y U+FE0F). Nulo u omitido = la misma. Vacío o solo espacios (también U+00A0 o U+3000), 22023.
                 p_unidad:
                   type: [string, 'null']
                   enum: [kg, g, l, ml, pieza, paquete, caja, botella, lata, docena, manojo, bolsa, rollo, null]
@@ -16446,7 +16468,7 @@ paths:
                   type: [string, 'null']
                   minLength: 1
                   maxLength: 60
-                  description: Tienda donde se compró (1 a 60 caracteres, sin control ni invisibles). Nulo u omitido = la que ya tenía el renglón. Vacío o solo espacios, 22023.
+                  description: Tienda donde se compró (1 a 60 caracteres, sin control ni invisibles, incluidos U+2066 a U+2069, U+00AD, U+3164, U+115F, U+180E y U+FE0F). Nulo u omitido = la que ya tenía el renglón. Vacío o solo espacios (también U+00A0 o U+3000), 22023.
                 p_unidad:
                   type: [string, 'null']
                   enum: [kg, g, l, ml, pieza, paquete, caja, botella, lata, docena, manojo, bolsa, rollo, null]
@@ -21629,7 +21651,7 @@ components:
         comprado: {type: boolean}
         comprado_en: {type: [string, 'null'], format: date-time}
         comprado_por: {type: [string, 'null'], format: uuid}
-        comercio: {type: [string, 'null'], minLength: 1, maxLength: 60, description: 'Tienda o comercio donde se compró o se piensa comprar (migración `20261175`). Opcional; nulo en las filas anteriores. Sin caracteres de control ni invisibles. Solo sirve para comparar precios del mismo producto: nunca va a Finanzas, a avisos, a la IA ni a las bocinas (D3, D6).'}
+        comercio: {type: [string, 'null'], minLength: 1, maxLength: 60, description: 'Tienda o comercio donde se compró o se piensa comprar (migración `20261175`). Opcional; nulo en las filas anteriores. Sin caracteres de control ni invisibles (desde la migración `20261178`, también U+2066 a U+2069, U+00AD, U+3164, U+115F, U+180E y U+FE0F) y no compuesta solo de espacios. Solo sirve para comparar precios del mismo producto: nunca va a Finanzas, a avisos, a la IA ni a las bocinas (D3, D6).'}
         unidad: {type: [string, 'null'], enum: [kg, g, l, ml, pieza, paquete, caja, botella, lata, docena, manojo, bolsa, rollo, null], description: 'Unidad del precio y de la cantidad del renglón (migración `20261175`; `manojo`, `bolsa` y `rollo` desde la `20261176`), para comparar por kilo, litro o pieza. Opcional; nulo en las filas anteriores. Conjunto cerrado, en minúsculas.'}
         movimiento_id: {type: [string, 'null'], format: uuid, readOnly: true, description: 'Gasto del libro de la casa en Finanzas que registró esta compra. Solo lo pone `aliVincularLoteSimple`. Puede quedar nulo con `comprado` verdadero: si ese movimiento se anula en Finanzas, el servidor lo suelta solo (20261170) y la compra se puede cerrar otra vez con otro movimiento.'}
         actualizado_por: {type: [string, 'null'], format: uuid, readOnly: true}
