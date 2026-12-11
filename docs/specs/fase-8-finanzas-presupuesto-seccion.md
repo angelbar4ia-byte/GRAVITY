@@ -12,7 +12,7 @@
 |---|---|---|
 | 1 | Sección **«Presupuesto»** en el menú de la laptop, después de Semana, con los pasos en orden; el Asistente de arranque queda dentro como «Primera vez» | Sección 5 |
 | 2 | **Sobres de pagos grandes** con las tablas del diseño 5.6 ter: `fin_gastos_previsibles` y `fin_sobres_prevision` | Secciones 3.2, 3.3, 4.2 y 8 |
-| 3 | **Grupo** propio en el compromiso (vivienda y servicios, suscripciones, seguros, otro) | Secciones 3.1 y 4.1 |
+| 3 | **Grupo** propio en el compromiso (**cinco** grupos: vivienda, servicios, suscripciones, seguros, otro; decisión del dueño, 12/dic/2026) | Secciones 3.1 y 4.1 |
 | 4 | **Presupuesto del mes real** por calendario; la app conoce **hoy** y muestra plan del mes, de la semana y del día | Secciones 4.5, 4.6 y 5.3 |
 | 5 | **50/30/20 y base cero: fuera de alcance** | Sección 2.2 |
 | 6 | **Imprevistos**: partida propia dentro de las variables | Secciones 3.4 y 4.4 |
@@ -53,7 +53,7 @@ Convenciones de la Fase 0: dinero en **centavos** (`bigint`), semana en **lunes*
 | Aspecto | Propuesta |
 |---|---|
 | Nombre | `grupo` |
-| Tipo | dominio nuevo `public.fin_grupo_compromiso` = `text` con `check (value in ('vivienda_servicios', 'suscripcion', 'seguro', 'otro'))` (igual estilo que `fin_prioridad` y `fin_frecuencia`; agregar un valor después es un `alter domain` sin reescribir la tabla) |
+| Tipo | dominio nuevo `public.fin_grupo_compromiso` = `text` con `check (value in ('vivienda', 'servicios', 'suscripcion', 'seguro', 'otro'))` (**cinco** grupos, decisión del dueño del 12/dic/2026; el dominio los nombra `GrupoCompromiso`) (igual estilo que `fin_prioridad` y `fin_frecuencia`; agregar un valor después es un `alter domain` sin reescribir la tabla) |
 | Nulabilidad y omisión | `not null default 'otro'` |
 | Compromisos que ya existen | Quedan en **`otro`** por la propia omisión. **No se adivina** por nombre ni por categoría al migrar (regla de oro). La app **sugiere** (no aplica sola) un grupo cuando la categoría sembrada coincide (por ejemplo la hoja «Streaming y suscripciones» sugiere `suscripcion`) y pide confirmación en un aviso en pantalla «Revisa N compromisos en Otro» |
 | Quién lo cambia | Quien administra el libro (misma política `UPDATE` de `fin_compromisos`). El privilegio por columna se amplía con `grupo` en `insert` y `update`; no es columna fija |
@@ -61,7 +61,7 @@ Convenciones de la Fase 0: dinero en **centavos** (`bigint`), semana en **lunes*
 | Importar datos | La hoja «Compromisos» acepta una columna opcional «Grupo»; vacía = `otro` (agente que mantiene el importador; ver sección 14) |
 | Por qué una columna y no la categoría | La categoría describe el gasto y puede cambiar por reportes; el grupo es una vista del presupuesto. Dos compromisos de la misma categoría pueden estar en grupos distintos y una categoría de nivel 1 no obliga a agrupar |
 
-**Cómo se muestra el total por grupo** (paso 2 de Armar y, en lectura, Semana). Una fila por grupo, ordenada vivienda y servicios, suscripciones, seguros, otro; grupo vacío no se dibuja. Columnas:
+**Cómo se muestra el total por grupo** (paso 2 de Armar y, en lectura, Semana). Una fila por grupo, ordenada vivienda, servicios, suscripciones, seguros, otro; grupo vacío no se dibuja. Columnas:
 
 | Columna | Qué es |
 |---|---|
@@ -69,7 +69,7 @@ Convenciones de la Fase 0: dinero en **centavos** (`bigint`), semana en **lunes*
 | **Al mes (promedio)** | Σ del **equivalente mensual de cada compromiso** = `monto × pagos al año ÷ 12`, redondeado por compromiso (por ejemplo bimestral: ÷ 2). Se calcula del monto original, no de «semanal × 52 ÷ 12», para que un compromiso mensual no se vea un centavo menos |
 | **En {mes}** | Lo que **cae de verdad** en el mes que se está viendo (ocurrencias con su día y regla de fin de semana, 4.5). Un bimestral puede dar $0.00 un mes y el doble el otro |
 
-Ejemplo, **grupo «Vivienda y servicios» del ejemplo del diseño** (5.6 bis, punto 5): renta $1,846.15 + luz $103.85 + agua $69.23 + internet $92.31 + celular $80.77 = **$2,192.31 por semana**; al mes (promedio): 8,000 + 450 + 300 + 400 + 350 = **$9,500.00**. Con «semanal × 52 ÷ 12» daría $9,500.01: la diferencia de un centavo es redondeo y la prueba tolera un centavo (sección 10). Un compromiso **(inventado)** «Streaming» de $199.00 mensual en `suscripcion`: **$45.92 por semana** y **$199.00 al mes**.
+Ejemplo, **grupos «Vivienda» y «Servicios» del ejemplo del diseño** (5.6 bis, punto 5): vivienda = renta **$1,846.15 por semana** y $8,000.00 al mes; servicios = luz $103.85 + agua $69.23 + internet $92.31 + celular $80.77 = **$346.16 por semana** y 450 + 300 + 400 + 350 = **$1,500.00 al mes** (promedio). Juntos (lo que antes era un solo grupo): **$2,192.31 por semana** y **$9,500.00 al mes**. Con «semanal × 52 ÷ 12» daría $9,500.01: la diferencia de un centavo es redondeo y la prueba tolera un centavo (sección 10). Un compromiso **(inventado)** «Streaming» de $199.00 mensual en `suscripcion`: **$45.92 por semana** y **$199.00 al mes**.
 
 Móvil de 360 dp con letra al 200 %: la tabla se vuelve lista de tarjetas (grupo, y debajo sus tres cifras con etiqueta), nunca columnas que recorten.
 
@@ -134,11 +134,11 @@ La partida «Imprevistos» es un **sobre variable normal** con un rol: no hay ta
 | Un solo sobre de imprevistos por libro | `create unique index fin_sobres_imprevistos_uno on fin_sobres (libro_id) where rol = 'imprevistos' and activo` |
 | Arrastre | `modo_arrastre = 'al_remanente'` obligatorio para el rol (5.6 ter punto 4: lo no gastado **vuelve al remanente**; con deuda, a deuda). Un `check ((rol = 'normal') or (modo_arrastre = 'al_remanente'))` |
 | Categoría | Nivel 1 «Imprevistos» (la ligadura de un sobre es a nivel 1). **No existe hoy** en el árbol sembrado; la app la **crea con confirmación** al activar Imprevistos (no se siembra en la migración, para no tocar hogares existentes) |
-| Monto inicial | **2 % del ingreso semanal** (5.6 ter punto 4), redondeado al centavo, y editable. A las 8 semanas con datos, la app **propone** el promedio real de las últimas 8 semanas (no lo aplica sola) |
+| Monto inicial | **5 % del ingreso semanal** (decisión del dueño, 12/dic/2026; el diseño 5.6 ter punto 4 decía 2 %), redondeado al centavo, y editable. A las 8 semanas con datos, la app **propone** el promedio real de las últimas 8 semanas (no lo aplica sola) |
 | Recortes | Se **excluye** de `recortesAplicables` y de «Sugerir hasta el techo» (es el colchón; recortarlo contradice su razón de ser). Sigue siendo editable a mano |
 | Grants | `rol` entra a `insert` y `update` de `fin_sobres` (quien administra) |
 
-Ejemplo con el ingreso del diseño: 2 % de $7,384.62 = **$147.69 por semana** (derivado). Ver efecto en el techo en 4.4.
+Ejemplo con el ingreso del diseño: 5 % de $7,384.62 = **$369.23 por semana** (derivado). Ver efecto en el techo en 4.4.
 
 ## 4. Reglas de cálculo y ejemplos
 
@@ -192,13 +192,13 @@ Se usa `ajustarADiaHabil` con la `regla_inhabil` del gasto. **Ejemplo (fechas in
 
 ### 4.4 Imprevistos (clase C)
 
-- **Monto inicial** = `redondear(ingreso_semanal × 2 %)`.
+- **Monto inicial** = `redondear(ingreso_semanal × 5 %)` (decisión del dueño; el valor por omisión es `imprevistosPorOmisionPuntosBase = 500`).
 - **Absorción** (5.6 ter punto 4 y 5.6 bis 6): primero la partida Imprevistos, luego el remanente, luego el abono planeado, al final el déficit. El mecanismo ya existe en el cierre; Imprevistos entra como un sobre variable más.
 - **Lo no gastado** al cierre vuelve al remanente (`modo_arrastre = 'al_remanente'`) y, con deuda, el remanente se propone como abono extra (P9).
 - **Imprevisto grande** (P8): un gasto de la categoría Imprevistos cuyo monto es **mayor que 4 veces** la partida (4 es el valor por defecto del diseño, editable en Ajustes de Finanzas). **Sin deuda** con costo, la app **propone** tomar el monto del fondo de emergencia con el diálogo existente de «Retiro de emergencia» (que pide motivo) y recalcula la reposición con la función ya construida de `ahorro.dart`. **Con deuda** no hay fondo de emergencia todavía (5.6 ter), así que se absorbe por la cascada. Nunca mueve dinero sola (5.6 bis, regla 6).
 - **Sugerencia de volverlo previsible** (P7): si un gasto **no programado** (sin compromiso ni sobre de previsión ligado) se repite en el **mismo mes del año siguiente**, misma categoría y monto parecido (±20 % **(inventado)**, pregunta 10), la app sugiere crear un gasto previsible con esos datos. Se muestra como una tarjeta en el paso 3 de Armar; descartarla se recuerda por libro en el almacén local de preferencias (no es un dato financiero).
 
-**Ejemplo (derivado).** Partida: $147.69; el umbral de «grande» es 4 × 147.69 = $590.76; un imprevisto de $590.76 **no** es grande y uno de $590.77 sí. Con el plan de 5.6 bis, agregar Imprevistos de $147.69 lleva el presupuesto a 5,472.31 + 147.69 = **$5,620.00**, que pasa del techo ($5,515.39) por **$104.61** y deja el remanente en **$1,372.31** (18.58 %); si la semana no hay imprevistos, el sobrante de $147.69 vuelve y el remanente real es **$1,520.00** (20.58 %), el del diseño.
+**Ejemplo (derivado, con el 5 %).** Partida: $369.23; el umbral de «grande» es 4 × 369.23 = $1,476.92; un imprevisto de $1,476.92 **no** es grande y uno de $1,476.93 sí. Con el plan de 5.6 bis, agregar Imprevistos de $369.23 lleva el presupuesto a 5,472.31 + 369.23 = **$5,841.54**, que pasa del techo ($5,515.39) por **$326.15** y deja el remanente en **$1,150.77** (15.58 %); si la semana no hay imprevistos, el sobrante de $369.23 vuelve y el remanente real es **$1,520.00** (20.58 %), el del diseño (este último número no depende del porcentaje).
 
 ### 4.5 Presupuesto del mes real
 
@@ -307,7 +307,7 @@ Servidor (RLS, D5): `fin_gastos_previsibles` y `fin_sobres_prevision` con **leer
 | `sobre_no_alcanza` | «Revisa tus pagos grandes» | «Un pago grande necesita más ahorro cada semana.» | `sobre_no_alcanza:<libro>-<sobre>:<lunes>` |
 | `sobre_vence` | «Se acerca un pago grande» | «Un pago grande vence pronto. Revisa si el sobre alcanza.» | `sobre_vence:<libro>-<sobre>:<fecha del aviso>` |
 
-Destinatarios: quienes **administran** el libro. Anticipación del vencimiento: **4 semanas y 1 semana** antes **(inventado, pregunta 5)**, dentro del tope de D20 (3 avisos no críticos al día; sin molestar de 22:00 a 07:00). Ninguno es crítico. La captura de pantalla sigue bloqueada en toda `/finanzas/*` mientras el interruptor de Ajustes › Privacidad esté activo; la sección no agrega excepciones. Los botones «ocultar montos» (`BotonMontos`) cubren las cifras nuevas.
+Destinatarios: **todos los que escriben en el libro** (decisión del dueño, 12/dic/2026; antes decía «quienes administran»), con el mismo cálculo que los avisos de conciliación; con el libro de Papá desconectado no hay destinatarios y nunca existe un aviso «para papá». Anticipación del vencimiento: **4 semanas y 1 semana** antes (decisión del dueño), dentro del tope de D20 (3 avisos no críticos al día; sin molestar de 22:00 a 07:00). Ninguno es crítico. La captura de pantalla sigue bloqueada en toda `/finanzas/*` mientras el interruptor de Ajustes › Privacidad esté activo; la sección no agrega excepciones. Los botones «ocultar montos» (`BotonMontos`) cubren las cifras nuevas.
 
 ## 7. Accesibilidad
 
@@ -393,12 +393,12 @@ Convención: todo número sale del diseño o de las cuentas de este documento; l
 | **P5** | Predial con vencimiento el sábado 27/mar/2027 (semana 1 = lunes 4/ene/2027) | Se mueve al lunes 29/mar (semana 13) y la aportación es **$120.00** (156,000 ÷ 13); con un día inhábil agregado al calendario del hogar se mueve al siguiente día hábil |
 | **P6** | El seguro sube $600 a 10 semanas del vencimiento (apartado 20 × 208 = $4,160) | Aviso «no alcanza» con la nueva aportación **$268.00** (de $208.00; **+$60.00**), calculada como (6,840 − 4,160) ÷ 10 |
 | **P7** | Gasto no programado repetido en el mismo mes del año siguiente, misma categoría y monto dentro de la tolerancia | Sugiere convertirlo en previsible; sin repetición, o con un compromiso o sobre ya ligado, no sugiere |
-| **P8** | Imprevisto grande sin deuda con partida de $147.69 | $590.76 no es grande; **$590.77** sí; se propone tomarlo del fondo de emergencia y la reposición es la de la función existente de `ahorro.dart`; **con deuda** no hay propuesta de fondo y se absorbe por la cascada |
-| **P9** | Semana sin gastar Imprevistos ($147.69) | Lo no gastado vuelve al remanente: con el plan de 5.6 bis más Imprevistos, el remanente real es **$1,520.00**; con deuda, se propone como abono extra |
-| Techo | Presupuesto de 5.6 bis más Imprevistos de $147.69 | Presupuesto $5,620.00; **pasa del techo ($5,515.39) por $104.61**; remanente planeado $1,372.31 |
+| **P8** | Imprevisto grande sin deuda con partida de $369.23 (5 %, derivado) | $1,476.92 no es grande; **$1,476.93** sí; se propone tomarlo del fondo de emergencia y la reposición es la de la función existente de `ahorro.dart`; **con deuda** no hay propuesta de fondo y se absorbe por la cascada |
+| **P9** | Semana sin gastar Imprevistos ($369.23) | Lo no gastado vuelve al remanente: con el plan de 5.6 bis más Imprevistos, el remanente real es **$1,520.00**; con deuda, se propone como abono extra |
+| Techo | Presupuesto de 5.6 bis más Imprevistos de $369.23 (5 %, derivado) | Presupuesto $5,841.54; **pasa del techo ($5,515.39) por $326.15**; remanente planeado $1,150.77 (15.58 %) |
 | Combinado | 5.6 bis sin la reserva de $30.00 y con los cuatro sobres | Presupuesto $5,942.81 (semanas 1 a 8) y $5,632.31 (régimen); remanente de régimen **$1,360.00** |
 | Motor | Ejemplo de 5.6 bis intacto (regresión) | Ingreso $7,384.62; presupuesto $5,472.31; deuda $392.31; remanente $1,520.00; techo $5,515.39 |
-| Grupos | Vivienda y servicios del ejemplo | $2,192.31 por semana; $9,500.00 al mes (promedio); la suma por grupo es igual al total de compromisos del plan; un compromiso «Streaming» **(inventado)** de $199.00 mensual da $45.92 por semana y $199.00 al mes; grupo con bimestral: «En {mes}» da $0.00 en un mes y $900 en el otro |
+| Grupos | Vivienda y servicios del ejemplo (dos grupos) | Vivienda $1,846.15 y servicios $346.16 por semana (juntos $2,192.31); $9,500.00 al mes (promedio) entre los dos; la suma por grupo es igual al total de compromisos del plan; un compromiso «Streaming» **(inventado)** de $199.00 mensual da $45.92 por semana y $199.00 al mes; grupo con bimestral: «En {mes}» da $0.00 en un mes y $900 en el otro |
 | Mes | Ingresos de 5.6 bis en 2026 | Octubre **$9,000.00**; noviembre **$55,000.00**; diciembre **$32,000.00**; el pago del sábado 31/oct. cae el lunes 2/nov. |
 | Cruce de mes | Semana lun 26/oct–dom 1/nov con Alimentación $1,500.00 | Octubre $1,285.71 y noviembre $214.29; suman **exactamente** $1,500.00; invariante: para cualquier monto, cualquier semana y cualquier mes, la suma de las dos partes es el monto semanal |
 | Hoy | Alimentación $620 de $1,500 y Transporte $510 de $700, jueves | Ritmo $220.00 y $47.50; en domingo con restante, ritmo = restante; con `restante` negativo el ritmo es $0.00 |
@@ -412,7 +412,7 @@ Convención: todo número sale del diseño o de las cuentas de este documento; l
 - Libro vacío: «Lo que falta» lista los pasos en orden y no hay ceros engañosos.
 - Editar un compromiso cambia su equivalente semanal, el total de su grupo y la cascada; cambiar de grupo mueve el total sin cambiar el presupuesto; dar de baja lo saca del plan **desde esa semana** (lo ya gastado no se reescribe).
 - Paso 3: P1 a P3 visibles (el resumen dice $500.50, luego $190.00 y $9,880); pagar desde el sobre no cambia el presupuesto de la semana; editar el monto muestra el aviso con $268.00 (P6); un vencimiento en sábado muestra el lunes.
-- Paso 4: semáforo 80/100 con icono y texto; Imprevistos primero, fuera de «Sugerir hasta el techo» y de los recortes; «pasa del techo por $104.61» cuando corresponde.
+- Paso 4: semáforo 80/100 con icono y texto; Imprevistos primero, fuera de «Sugerir hasta el techo» y de los recortes; «pasa del techo por $326.15» cuando corresponde (con Imprevistos al 5 % sobre el plan de 5.6 bis).
 - Mes: octubre, noviembre y diciembre muestran $9,000.00, $55,000.00 y $32,000.00 contra el promedio $32,000.00; la nota de semana que cruza de mes.
 - Hoy: con un reloj de prueba (nunca la hora real) se ven día, semana y mes; al cruzar la medianoche cambia; semana sin activar ofrece «Activar semana» solo a quien administra.
 - Calendario: 13 filas, la de hoy resaltada, renglones con la nota de «pasó del sábado al lunes».
@@ -458,10 +458,10 @@ Cada una trae mi recomendación; si no responde, se construye con ella.
 1. **Semana que cruza dos meses:** ¿se reparte **por días** (recomendado; es lo más cercano al gasto real, que se cuenta por fecha) o se asigna entera al mes de su lunes o al de su domingo?
 2. **Sobrante de un sobre al pagarlo** (por ejemplo si el pago salió menor): ¿pasa **al ciclo siguiente** (recomendado: sigue apartado para el mismo gasto) o al **remanente** (paga deuda)? ¿Se puede elegir por gasto?
 3. **Compromisos `reserva` que ya existen** (como «placas y predial»): ¿se convierten **uno por uno, con tu confirmación** (recomendado) o los dejamos como están y los sobres son solo para los nuevos? Si conviven el compromiso y el sobre del mismo gasto, se cuenta doble: la pantalla lo avisa.
-4. **Imprevistos:** ¿2 % del ingreso semanal por omisión (el diseño), con la categoría «Imprevistos» creada por la app con tu confirmación, y **sin** proponer recortarla (recomendado)?
+4. **Imprevistos:** ¿**5 %** del ingreso semanal por omisión (respuesta del dueño; el diseño decía 2 %), con la categoría «Imprevistos» creada por la app con tu confirmación, y **sin** proponer recortarla (recomendado)?
 5. **Avisos de pagos grandes:** ¿4 semanas y 1 semana antes del vencimiento, y que **no** sean críticos? ¿Llegan solo a quien administra el libro?
 6. **Teléfono:** ¿una tarjeta «Hoy» solo lectura en la Semana del teléfono, y el resumen de solo lectura para la pareja que D4 ya promete (recomendado), o nada de presupuesto en el teléfono por ahora?
-7. **Grupos:** ¿bastan los cuatro (vivienda y servicios, suscripciones, seguros, otro) o quieres separar «Vivienda» de «Servicios»? ¿Los existentes quedan en «Otro» con la sugerencia por categoría y tu confirmación (recomendado)?
+7. **Grupos:** respuesta del dueño: **cinco** (vivienda, servicios, suscripciones, seguros, otro). ¿Los existentes quedan en «Otro» con la sugerencia por categoría y tu confirmación (recomendado)?
 8. **Dos diferencias con el diseño 5.6 ter, punto 8:** (a) el **saldo apartado y la aportación no se guardan**, se calculan del libro y de las semanas cerradas; (b) la **ocurrencia** `prevision` es **solo el vencimiento**, no una por cada aportación semanal. ¿Las aceptas?
 9. **Saldo apartado:** ¿cuenta la semana en curso solo cuando se **cierra** (recomendado) o desde que se activa? Y al crear un sobre, ¿quieres poder declarar **cuánto ya tienes guardado** para ese pago (opcional, con confirmación)?
 10. **Sugerencia P7 («esto se repitió»):** ¿«monto parecido» = ±20 % (valor mío, **inventado**) y misma categoría en el mismo mes del año siguiente?
