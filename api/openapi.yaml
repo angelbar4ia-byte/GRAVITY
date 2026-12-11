@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: GRAVITY · APIs del sistema
-  version: 0.19.0
+  version: 0.20.0
   summary: Herramientas de GRAVITY, base de datos, funciones del servidor y puente de casa (D16).
   description: |
     Especificación de las APIs de GRAVITY (decisión D16). Se consulta en la laptop, en
@@ -153,6 +153,30 @@ info:
     U+3164, U+115F, U+180E y U+FE0F, y rechaza una tienda compuesta solo de espacios (incluidos U+00A0 y U+3000) con el mismo
     `22023` de una tienda vacía; lo ya guardado se limpia (se quitan esos invisibles y queda nulo lo que quede en blanco). Todo
     es solo local (D3, D6).
+
+    Fase 8, sección «Presupuesto» del servidor (etapa 2; versión 0.20.0): seis migraciones (`20261180` a `20261185`), seis
+    operaciones nuevas y dos tablas nuevas. Decisiones del dueño del 12/dic/2026 sobre el texto de la especificación: **(a)** el
+    `grupo` del compromiso (`vivienda`, `servicios`, `suscripcion`, `seguro`, `otro`; los que ya existían quedan en `otro`;
+    `20261180`). **(b)** los **gastos previsibles** (`fin_gastos_previsibles`) y sus **sobres de pagos grandes**
+    (`fin_sobres_prevision`; `20261181`): predial, seguro, tenencia, vacaciones. Solo se crean y se cambian con las RPC
+    `finPrevisionCrear`, `finPrevisionAjustar`, `finPrevisionVincularPago`, `finPrevisionDeshacerPago` y
+    `finPrevisionDarDeBaja` (la escritura directa de las dos tablas es más estrecha que en `fin_compromisos`: no hay `insert`,
+    ni se cambian `estado`, `pago_movimiento_id`, `pagado_el`, `ciclo`, `activo`, `ciclo_meses` ni `primer_vencimiento`); la
+    lectura y los permisos son los de `fin_compromisos` (quien lee el libro, con la consulta de la maestra). **(c)** El saldo
+    apartado **no se guarda: se calcula** (`finPrevisionApartado`: apartado inicial + lo asignado a ese sobre en semanas
+    **cerradas**); el sobre de pagos grandes tiene una sola ocurrencia, su vencimiento. `fin_partidas_semana.origen` y
+    `fin_ocurrencias.origen` admiten `prevision` (`20261182`; la partida de previsión es siempre una `reserva`). **(d)** el
+    sobrante de un ciclo pasa al siguiente (`apartado_inicial_centavos` del ciclo nuevo, sin pasar del monto estimado) cuando
+    `sobrante_a = siguiente_ciclo`. **(e)** el sobre de **imprevistos** es un sobre variable con `rol = imprevistos`
+    (`20261184`): uno activo por libro (`23505`), siempre `al_remanente` (`23514`); el 5 % del ingreso semanal por omisión lo
+    calcula la app, no el servidor. **(f)** Cambio sobre D4: el **teléfono también** crea conceptos de pago y presupuesto y edita
+    montos; ni la RLS ni los privilegios por columna ni las RPC distinguen el dispositivo, solo el rol en el libro (la tablet
+    pública de la casa y la cuidadora siguen sin poder). **(g)** Avisos (`20261185`): `sobre_vence` (lo genera el servidor
+    cada hora, 4 semanas y 1 semana antes del vencimiento ajustado a día hábil) y `sobre_no_alcanza` (lo emite la app con
+    `finEmitirAviso`), importantes, a **todos** los que escriben en el libro, sin cifras ni nombres; Papá desconectado no
+    recibe nada. La bitácora de las dos tablas nuevas no guarda montos. Las RPC son `security definer` con `search_path` vacío
+    y se conceden solo a `authenticated`. Nada se verificó contra un Supabase real; los códigos HTTP de las RPC nuevas
+    (`42501`, `22023`, `23505`, `55000`) tampoco. Todo es solo local (D3, D6).
 
     Las llaves (Supabase, Home Assistant) entran por `--dart-define` o archivos ignorados
     por git; nunca se escriben aquí.
@@ -7504,6 +7528,408 @@ paths:
           $ref: '#/components/responses/ConflictoFinanzas'
         '500':
           $ref: '#/components/responses/EstadoFinanzas'
+  /rest/v1/fin_gastos_previsibles:
+    get:
+      tags: [Base de datos · Finanzas]
+      operationId: leerGastosPrevisibles
+      summary: Leer los gastos previsibles (pagos grandes)
+      description: >-
+        Predial, seguro, tenencia, vacaciones: pagos grandes que se juntan poco a poco. Quien lee el libro los ve (misma regla de
+        `fin_compromisos`); la cuenta maestra ve vacío el libro de otra persona sin consulta vigente. La familiar, la cuidadora y
+        la tablet pública de la casa no ven nada. Se crean y se cambian con las RPC `finPrevision*`; aquí solo se leen y se
+        editan unas columnas.
+      x-roles: [dueno, coadministrador]
+      x-escribe: false
+      x-solo-local: true
+      x-fase: 8
+      parameters:
+        - $ref: '#/components/parameters/select'
+        - $ref: '#/components/parameters/filtroId'
+        - $ref: '#/components/parameters/filtroHogar'
+        - $ref: '#/components/parameters/filtroLibro'
+      responses:
+        '200':
+          description: Gastos previsibles visibles.
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/FinGastoPrevisible'
+        '401':
+          $ref: '#/components/responses/SinSesion'
+    patch:
+      tags: [Base de datos · Finanzas]
+      operationId: cambiarGastoPrevisible
+      summary: Cambiar un gasto previsible
+      description: >-
+        Solo quien administra el libro, desde cualquier dispositivo (el teléfono también, decisión del dueño del 12/dic/2026).
+        Se pueden cambiar `nombre`, `cuenta_gasto_id`, `categoria_id`, `monto_estimado_centavos`, `regla_inhabil`, `prioridad`,
+        `protegida`, `sobrante_a` y `bien_id`. **No** se cambian `activo` (se da de baja con `finPrevisionDarDeBaja`),
+        `ciclo_meses`, `primer_vencimiento`, `libro_id`, `hogar_id` ni `creado_por`: `42501`. Nombre de 1 a 80 caracteres sin
+        control ni invisibles (`23514`); monto entre 1 y 99,999,999,999 (`23514`); bien de otro libro `23503`; cuenta que no es
+        de gasto `22023`; un gasto dado de baja no cambia (`55000`). Con el cambio de monto, el sobre abierto no se ajusta solo:
+        eso lo hace `finPrevisionAjustar`.
+      x-roles: [dueno, coadministrador]
+      x-escribe: true
+      x-solo-local: true
+      x-fase: 8
+      parameters:
+        - $ref: '#/components/parameters/filtroIdObligatorio'
+        - $ref: '#/components/parameters/preferir'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: '#/components/schemas/FinGastoPrevisible'
+                - minProperties: 1
+            example:
+              prioridad: deseable
+      responses:
+        '200':
+          $ref: '#/components/responses/Actualizado'
+        '204':
+          description: Actualizado (sin cuerpo).
+        '400':
+          $ref: '#/components/responses/ReglaFinanzas'
+        '403':
+          $ref: '#/components/responses/Prohibido'
+        '409':
+          $ref: '#/components/responses/ConflictoFinanzas'
+  /rest/v1/fin_sobres_prevision:
+    get:
+      tags: [Base de datos · Finanzas]
+      operationId: leerSobresPrevision
+      summary: Leer los sobres de pagos grandes (un ciclo por fila)
+      description: >-
+        Un sobre por ciclo de cada gasto previsible: `apartando`, `pagado` o `cancelado`. El saldo apartado **no** es una
+        columna: se calcula con `finPrevisionApartado`. Misma visibilidad que `leerGastosPrevisibles`.
+      x-roles: [dueno, coadministrador]
+      x-escribe: false
+      x-solo-local: true
+      x-fase: 8
+      parameters:
+        - $ref: '#/components/parameters/select'
+        - $ref: '#/components/parameters/filtroId'
+        - $ref: '#/components/parameters/filtroHogar'
+        - $ref: '#/components/parameters/filtroLibro'
+      responses:
+        '200':
+          description: Sobres visibles.
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/FinSobrePrevision'
+        '401':
+          $ref: '#/components/responses/SinSesion'
+    patch:
+      tags: [Base de datos · Finanzas]
+      operationId: cambiarSobrePrevision
+      summary: Cambiar un sobre de pagos grandes abierto
+      description: >-
+        Solo quien administra el libro, y solo `objetivo_centavos`, `vencimiento`, `apartado_inicial_centavos` y
+        `cuenta_destino_id` de un sobre **abierto** (`apartando`): uno pagado o cancelado no cambia (`55000`). Nunca `estado`,
+        `pago_movimiento_id`, `pagado_el`, `ciclo` ni `gasto_id` (`42501`; los escriben solo las RPC). El objetivo no baja del
+        apartado inicial (`23514`); la cuenta destino es una cuenta de dinero activa del mismo libro (`22023`). Normalmente se
+        usa `finPrevisionAjustar`.
+      x-roles: [dueno, coadministrador]
+      x-escribe: true
+      x-solo-local: true
+      x-fase: 8
+      parameters:
+        - $ref: '#/components/parameters/filtroIdObligatorio'
+        - $ref: '#/components/parameters/preferir'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: '#/components/schemas/FinSobrePrevision'
+                - minProperties: 1
+            example:
+              vencimiento: '2027-03-30'
+      responses:
+        '200':
+          $ref: '#/components/responses/Actualizado'
+        '204':
+          description: Actualizado (sin cuerpo).
+        '400':
+          $ref: '#/components/responses/ReglaFinanzas'
+        '403':
+          $ref: '#/components/responses/Prohibido'
+        '409':
+          $ref: '#/components/responses/ConflictoFinanzas'
+  /rest/v1/rpc/fin_prevision_crear:
+    post:
+      tags: [Base de datos · Finanzas]
+      operationId: finPrevisionCrear
+      summary: Crear un gasto previsible y el sobre de su primer ciclo
+      description: >-
+        Crea el gasto previsible y el sobre del ciclo 1 en una sola transacción (vencimiento = `p_primer_vencimiento`, objetivo = `p_monto`).
+        Responde el id del sobre del ciclo 1 (`md5('sobre_prevision:<p_id>:1')` como uuid). **Idempotente por `p_id`** (la cola sin conexión
+        del teléfono la puede reenviar): el mismo id con el mismo contenido y la misma persona devuelve el mismo sobre sin duplicar nada; con otro
+        contenido, `23505`. Solo quien administra el libro (`42501` a todos los demás, también si el libro no existe, y a la maestra, la familiar,
+        la cuidadora y la tablet pública de la casa); el dispositivo no cuenta (el teléfono puede, D4 cambió el 12/dic/2026). `22023` con mensajes
+        fijos y sin cifras ni nombres: nombre vacío, de más de 80 caracteres, con caracteres de control o invisibles, solo de espacios; monto fuera
+        de 1 a 99,999,999,999; ciclo distinto de 2, 3, 6 o 12 meses (nulo = pago único); fecha fuera de 2000 a 2100; regla o prioridad fuera del
+        catálogo; apartado inicial fuera de 0 a `p_monto`; cuenta de gasto que no es de gasto; categoría, bien o cuenta destino que no son del hogar
+        o del libro; la cuenta destino es una cuenta de dinero activa del mismo libro. `23505` si ya hay un gasto activo con ese nombre en el libro
+        (sin importar mayúsculas).
+      x-roles: [dueno, coadministrador]
+      x-escribe: true
+      x-solo-local: true
+      x-fase: 8
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [p_id, p_libro, p_nombre, p_cuenta_gasto, p_monto, p_primer_vencimiento]
+              properties:
+                p_id: {$ref: '#/components/schemas/Uuid'}
+                p_libro: {$ref: '#/components/schemas/Uuid'}
+                p_nombre: {type: string, minLength: 1, maxLength: 80}
+                p_cuenta_gasto: {$ref: '#/components/schemas/Uuid'}
+                p_monto: {$ref: '#/components/schemas/CentavosPositivos'}
+                p_primer_vencimiento: {type: string, format: date}
+                p_categoria: {$ref: '#/components/schemas/UuidONulo'}
+                p_ciclo_meses: {type: [integer, 'null'], enum: [2, 3, 6, 12, null], description: Nulo = pago único.}
+                p_regla: {$ref: '#/components/schemas/FinReglaInhabil', default: siguiente_dia_habil}
+                p_bien: {$ref: '#/components/schemas/UuidONulo'}
+                p_apartado_inicial: {$ref: '#/components/schemas/CentavosNoNegativos', default: 0}
+                p_cuenta_destino: {$ref: '#/components/schemas/UuidONulo', description: Cuenta de dinero del libro donde se aparta.}
+                p_prioridad: {$ref: '#/components/schemas/FinPrioridad', default: necesario}
+                p_protegida: {type: boolean, default: false}
+            example:
+              p_id: a1800000-0000-4000-8000-000000000001
+              p_libro: f1000000-0000-4000-8000-000000000001
+              p_nombre: Predial (ejemplo)
+              p_cuenta_gasto: c2000000-0000-4000-8000-000000000010
+              p_monto: 156000
+              p_primer_vencimiento: '2027-03-27'
+              p_categoria: c1000000-0000-4000-8000-000000000019
+              p_ciclo_meses: 12
+      responses:
+        '200':
+          description: Id del sobre del ciclo 1.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Uuid'
+              example: 6f1c2a3b-4d5e-4f60-8a71-92b3c4d5e6f7
+        '400':
+          $ref: '#/components/responses/ReglaFinanzas'
+        '401':
+          $ref: '#/components/responses/SinSesion'
+        '403':
+          $ref: '#/components/responses/Prohibido'
+        '409':
+          $ref: '#/components/responses/ConflictoFinanzas'
+  /rest/v1/rpc/fin_prevision_ajustar:
+    post:
+      tags: [Base de datos · Finanzas]
+      operationId: finPrevisionAjustar
+      summary: Ajustar el objetivo o el vencimiento de un sobre abierto
+      description: >-
+        Cambia el objetivo y/o el vencimiento de un sobre `apartando` (nulo = no cambia). Con `p_alcance = este_y_siguientes` cambia también el
+        `monto_estimado_centavos` del gasto (los ciclos siguientes) y entonces `p_objetivo` es obligatorio (`22023`). Idempotente. Solo quien administra
+        el libro: `42501` a los demás y a un sobre que no existe o es de otro libro (la respuesta es la misma). `55000` si el sobre ya está pagado o
+        cancelado; `22023` si el objetivo es menor a 1, mayor al tope o menor que el apartado inicial del sobre, si la fecha cae fuera de 2000 a 2100 o
+        si el alcance no existe.
+      x-roles: [dueno, coadministrador]
+      x-escribe: true
+      x-solo-local: true
+      x-fase: 8
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [p_sobre]
+              properties:
+                p_sobre: {$ref: '#/components/schemas/Uuid'}
+                p_objetivo: {$ref: '#/components/schemas/CentavosPositivos', description: Nulo o ausente = no cambia.}
+                p_vencimiento: {type: [string, 'null'], format: date}
+                p_alcance: {type: string, enum: [solo_este, este_y_siguientes], default: solo_este}
+            example:
+              p_sobre: 6f1c2a3b-4d5e-4f60-8a71-92b3c4d5e6f7
+              p_objetivo: 160000
+              p_alcance: este_y_siguientes
+      responses:
+        '204':
+          description: Hecho (sin cuerpo).
+        '400':
+          $ref: '#/components/responses/ReglaFinanzas'
+        '401':
+          $ref: '#/components/responses/SinSesion'
+        '403':
+          $ref: '#/components/responses/Prohibido'
+        '409':
+          $ref: '#/components/responses/ConflictoFinanzas'
+  /rest/v1/rpc/fin_prevision_vincular_pago:
+    post:
+      tags: [Base de datos · Finanzas]
+      operationId: finPrevisionVincularPago
+      summary: Liquidar un sobre con el gasto que lo pagó
+      description: >-
+        Marca el sobre `pagado` (con el movimiento y la fecha del movimiento) y abre el del ciclo siguiente si el gasto se repite y sigue activo
+        (vencimiento = primer vencimiento + k ciclos; objetivo = monto estimado; apartado inicial = el sobrante de este ciclo, `min(max(apartado − pagado,
+        0), monto estimado)`, si `sobrante_a = siguiente_ciclo`). Responde el id del ciclo siguiente o nulo (pago único, o sin ciclo siguiente).
+        **Idempotente**: la misma pareja devuelve el mismo ciclo siguiente sin duplicar. Quien **escribe** en el libro (no solo quien administra): `42501`
+        a los demás y a un sobre inexistente o de otro libro. El movimiento debe ser un gasto confirmado, vigente (sin anulación), del libro del sobre y
+        de la categoría del gasto o de una hija (hasta dos niveles); si no, un solo `22023` genérico, sin revelar nada de otros libros. `23505` si ese
+        movimiento ya pagó otro sobre; `55000` si el sobre está cancelado o ya pagado con otro movimiento. Concurrencia: dos pagos simultáneos del mismo
+        sobre se serializan (gana uno; el otro `55000`).
+      x-roles: [dueno, coadministrador]
+      x-escribe: true
+      x-solo-local: true
+      x-fase: 8
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [p_sobre, p_movimiento]
+              properties:
+                p_sobre: {$ref: '#/components/schemas/Uuid'}
+                p_movimiento: {$ref: '#/components/schemas/Uuid'}
+            example:
+              p_sobre: 6f1c2a3b-4d5e-4f60-8a71-92b3c4d5e6f7
+              p_movimiento: d1000000-0000-4000-8000-000000000012
+      responses:
+        '200':
+          description: Id del sobre del ciclo siguiente, o nulo.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UuidONulo'
+              example: 7a2d3b4c-5e6f-4a71-9b82-a3c4d5e6f708
+        '400':
+          $ref: '#/components/responses/ReglaFinanzas'
+        '401':
+          $ref: '#/components/responses/SinSesion'
+        '403':
+          $ref: '#/components/responses/Prohibido'
+        '409':
+          $ref: '#/components/responses/ConflictoFinanzas'
+  /rest/v1/rpc/fin_prevision_deshacer_pago:
+    post:
+      tags: [Base de datos · Finanzas]
+      operationId: finPrevisionDeshacerPago
+      summary: Reabrir un sobre cuyo pago se anuló
+      description: >-
+        Reabre un sobre `pagado` cuyo movimiento ya se anuló (`55000` si el pago sigue vigente) y cancela el sobre del ciclo siguiente solo si aún no
+        tiene historia (ni pagado ni aportaciones en semanas cerradas; si la tiene, `55000`). `55000` también si el gasto está dado de baja o el sobre está
+        cancelado. **Idempotente**: un sobre ya abierto no cambia. Solo quien administra el libro: `42501` a los demás y a un sobre inexistente. Las
+        partidas de semanas abiertas del sobre cancelado las rehace la app al recalcular el plan.
+      x-roles: [dueno, coadministrador]
+      x-escribe: true
+      x-solo-local: true
+      x-fase: 8
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [p_sobre]
+              properties:
+                p_sobre: {$ref: '#/components/schemas/Uuid'}
+            example:
+              p_sobre: 6f1c2a3b-4d5e-4f60-8a71-92b3c4d5e6f7
+      responses:
+        '204':
+          description: Hecho (sin cuerpo).
+        '400':
+          $ref: '#/components/responses/ReglaFinanzas'
+        '401':
+          $ref: '#/components/responses/SinSesion'
+        '403':
+          $ref: '#/components/responses/Prohibido'
+        '409':
+          $ref: '#/components/responses/ConflictoFinanzas'
+  /rest/v1/rpc/fin_prevision_dar_de_baja:
+    post:
+      tags: [Base de datos · Finanzas]
+      operationId: finPrevisionDarDeBaja
+      summary: Dar de baja un gasto previsible
+      description: >-
+        Deja el gasto inactivo y cancela su sobre abierto; las semanas ya cerradas y sus aportaciones no se tocan. **Idempotente**. Solo quien
+        administra el libro: `42501` a los demás y a un gasto inexistente. Tras la baja, su nombre queda libre para un gasto nuevo.
+      x-roles: [dueno, coadministrador]
+      x-escribe: true
+      x-solo-local: true
+      x-fase: 8
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [p_gasto]
+              properties:
+                p_gasto: {$ref: '#/components/schemas/Uuid'}
+            example:
+              p_gasto: a1800000-0000-4000-8000-000000000001
+      responses:
+        '204':
+          description: Hecho (sin cuerpo).
+        '400':
+          $ref: '#/components/responses/ReglaFinanzas'
+        '401':
+          $ref: '#/components/responses/SinSesion'
+        '403':
+          $ref: '#/components/responses/Prohibido'
+        '409':
+          $ref: '#/components/responses/ConflictoFinanzas'
+  /rest/v1/rpc/fin_prevision_apartado:
+    post:
+      tags: [Base de datos · Finanzas]
+      operationId: finPrevisionApartado
+      summary: Saldo apartado de un sobre (calculado)
+      description: >-
+        El saldo apartado **no se guarda**: se calcula como `apartado_inicial_centavos` más la suma de lo asignado en las partidas `prevision` de ese
+        sobre en semanas **cerradas** (la semana en curso suma al cerrarse; decisión del dueño del 12/dic/2026). Contrato con el dominio (paquete de
+        Finanzas). De lectura (`security invoker`): respeta la RLS de quien llama, así que quien no lee el libro, un sobre inexistente o de otro hogar
+        reciben nulo, sin error. `anon` no la ejecuta.
+      x-roles: [dueno, coadministrador]
+      x-escribe: false
+      x-solo-local: true
+      x-fase: 8
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [p_sobre]
+              properties:
+                p_sobre: {$ref: '#/components/schemas/Uuid'}
+            example:
+              p_sobre: 6f1c2a3b-4d5e-4f60-8a71-92b3c4d5e6f7
+      responses:
+        '200':
+          description: Centavos apartados, o nulo si no se puede leer el sobre.
+          content:
+            application/json:
+              schema:
+                type: [integer, 'null']
+                format: int64
+              example: 6000
+        '400':
+          $ref: '#/components/responses/ReglaFinanzas'
+        '401':
+          $ref: '#/components/responses/SinSesion'
+        '403':
+          $ref: '#/components/responses/Prohibido'
   /rest/v1/fin_partidas_semana:
     get:
       tags: [Base de datos · Finanzas]
@@ -18606,6 +19032,104 @@ components:
         hasta:
           type: [string, 'null']
           format: date
+    FinGrupoCompromiso:
+      type: string
+      enum: [vivienda, servicios, suscripcion, seguro, otro]
+      default: otro
+      description: Grupo del compromiso para la sección Presupuesto (decisión del dueño, 12/dic/2026). Los compromisos anteriores quedan en `otro`.
+    FinGastoPrevisible:
+      type: object
+      description: Pago grande que se junta poco a poco (predial, seguro, tenencia, vacaciones). Se crea con `finPrevisionCrear`.
+      properties:
+        id:
+          $ref: '#/components/schemas/Uuid'
+        hogar_id:
+          $ref: '#/components/schemas/Uuid'
+        libro_id:
+          $ref: '#/components/schemas/Uuid'
+        nombre:
+          $ref: '#/components/schemas/FinNombre'
+        cuenta_gasto_id:
+          $ref: '#/components/schemas/Uuid'
+        categoria_id:
+          $ref: '#/components/schemas/UuidONulo'
+        monto_estimado_centavos:
+          $ref: '#/components/schemas/CentavosPositivos'
+          maximum: 99999999999
+        ciclo_meses:
+          type: [integer, 'null']
+          enum: [2, 3, 6, 12, null]
+          readOnly: true
+          description: Nulo = pago único.
+        primer_vencimiento:
+          type: string
+          format: date
+          readOnly: true
+        regla_inhabil:
+          $ref: '#/components/schemas/FinReglaInhabil'
+          default: siguiente_dia_habil
+        prioridad:
+          $ref: '#/components/schemas/FinPrioridad'
+        protegida:
+          type: boolean
+        sobrante_a:
+          type: string
+          enum: [siguiente_ciclo, remanente]
+          default: siguiente_ciclo
+        bien_id:
+          $ref: '#/components/schemas/UuidONulo'
+        activo:
+          type: boolean
+          readOnly: true
+          description: Solo cambia con `finPrevisionDarDeBaja`.
+        creado_por:
+          $ref: '#/components/schemas/Uuid'
+          readOnly: true
+        creado_en:
+          type: string
+          format: date-time
+          readOnly: true
+    FinSobrePrevision:
+      type: object
+      description: El sobre de un ciclo de un gasto previsible. Sin saldo guardado (se calcula con `finPrevisionApartado`).
+      properties:
+        id:
+          $ref: '#/components/schemas/Uuid'
+        hogar_id:
+          $ref: '#/components/schemas/Uuid'
+        libro_id:
+          $ref: '#/components/schemas/Uuid'
+        gasto_id:
+          $ref: '#/components/schemas/Uuid'
+        ciclo:
+          type: integer
+          minimum: 1
+          readOnly: true
+        vencimiento:
+          type: string
+          format: date
+        objetivo_centavos:
+          $ref: '#/components/schemas/CentavosPositivos'
+        apartado_inicial_centavos:
+          $ref: '#/components/schemas/CentavosNoNegativos'
+          description: Lo ya apartado al crear el gasto, o el sobrante del ciclo anterior. No pasa del objetivo.
+        cuenta_destino_id:
+          $ref: '#/components/schemas/UuidONulo'
+        estado:
+          type: string
+          enum: [apartando, pagado, cancelado]
+          readOnly: true
+        pago_movimiento_id:
+          $ref: '#/components/schemas/UuidONulo'
+          readOnly: true
+        pagado_el:
+          type: [string, 'null']
+          format: date
+          readOnly: true
+        creado_en:
+          type: string
+          format: date-time
+          readOnly: true
     FinCompromiso:
       type: object
       description: Gasto fijo o reserva de un libro (renta, servicios, placas, predial).
@@ -18658,6 +19182,8 @@ components:
         hasta:
           type: [string, 'null']
           format: date
+        grupo:
+          $ref: '#/components/schemas/FinGrupoCompromiso'
         activo:
           type: boolean
           default: true
@@ -18686,6 +19212,13 @@ components:
           description: Entre 0 y el monto semanal.
         modo_arrastre:
           $ref: '#/components/schemas/FinModoArrastre'
+        rol:
+          type: string
+          enum: [normal, imprevistos]
+          default: normal
+          description: >-
+            `imprevistos` es el colchón del libro: uno activo por libro (`23505`) y siempre `al_remanente` (`23514`). El 5 % del ingreso
+            semanal por omisión lo calcula la app.
         activo:
           type: boolean
           default: true
@@ -18869,7 +19402,8 @@ components:
           $ref: '#/components/schemas/Uuid'
         origen:
           type: string
-          enum: [compromiso, sobre]
+          enum: [compromiso, sobre, prevision]
+          description: '`prevision` es la aportación semanal de un sobre de pagos grandes; siempre `tipo = reserva` y el sobre es del mismo libro (`23503`).'
         origen_id:
           $ref: '#/components/schemas/Uuid'
         cuenta_gasto_id:
@@ -19020,7 +19554,8 @@ components:
           $ref: '#/components/schemas/Uuid'
         origen:
           type: string
-          enum: [ingreso, compromiso, deuda]
+          enum: [ingreso, compromiso, deuda, prevision]
+          description: '`prevision`: una sola ocurrencia por sobre de pagos grandes, en su vencimiento.'
         origen_id:
           $ref: '#/components/schemas/Uuid'
         fecha_programada:
@@ -19181,20 +19716,23 @@ components:
         `retiro_bolsa_compartida`, `resumen_lunes`, `recordatorio_cierre`. Fase 8, fugas y reparto de
         ingresos (migraciones `20261146`, `20261147` y `20261151`): críticas, `deuda_se_volvio_mala`;
         importantes, `fuga_por_reconocer` y `deuda_en_vigilancia`; informativas, `fuga_revision_mensual`,
-        `ingreso_por_repartir` e `ingreso_anulado_con_reparto`. Ninguno lleva cifras, nombres ni texto
+        `ingreso_por_repartir` e `ingreso_anulado_con_reparto`. Pagos grandes (migración `20261185`, versión 0.20.0): importantes,
+        `sobre_vence` (lo genera el servidor 4 y 1 semanas antes del vencimiento) y `sobre_no_alcanza` (lo emite la app). Ninguno lleva cifras, nombres ni texto
         libre (D3, D20): el título genérico vive en el catálogo de la app. (Otros tipos del catálogo
         cerrado, como `transferencia_pendiente`, no están en esta lista.)
       enum: [pago_proximo, limite_tarjeta, pago_vencido, protegido_riesgo, flujo_negativo, abono_bajo_minimo,
              partida_100, partida_80, ingreso_retrasado, fondo_bajo, uso_limite, aportacion_pendiente,
              conciliacion_pendiente, salida_libro_representado, retiro_bolsa_compartida, resumen_lunes,
              recordatorio_cierre, base_80, base_90, fuga_por_reconocer, fuga_revision_mensual,
-             deuda_en_vigilancia, deuda_se_volvio_mala, ingreso_por_repartir, ingreso_anulado_con_reparto]
+             deuda_en_vigilancia, deuda_se_volvio_mala, ingreso_por_repartir, ingreso_anulado_con_reparto,
+             sobre_no_alcanza, sobre_vence]
     TipoAvisoEmitible:
       type: string
       description: Los que la app puede emitir con `finEmitirAviso` (los que solo el motor sabe calcular).
       enum: [protegido_riesgo, flujo_negativo, abono_bajo_minimo, partida_100, partida_80, fondo_bajo, uso_limite,
              aportacion_pendiente, conciliacion_pendiente, fuga_por_reconocer, fuga_revision_mensual,
-             deuda_en_vigilancia, deuda_se_volvio_mala, ingreso_por_repartir, ingreso_anulado_con_reparto]
+             deuda_en_vigilancia, deuda_se_volvio_mala, ingreso_por_repartir, ingreso_anulado_con_reparto,
+             sobre_no_alcanza]
     AvisoPersona:
       type: object
       description: Un aviso dirigido a una persona. Sin montos, nombres ni texto libre (D3, D20).

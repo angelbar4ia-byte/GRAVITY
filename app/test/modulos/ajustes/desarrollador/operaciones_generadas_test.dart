@@ -2211,16 +2211,16 @@ void main() {
       );
     });
 
-    test('la versión de la especificación es la 0.19.0 y lo dice', () {
+    test('la versión de la especificación es la 0.20.0 y lo dice', () {
       expect(
         yaml,
         startsWith(
-          'openapi: 3.1.0\ninfo:\n  title: GRAVITY · APIs del sistema\n  version: 0.19.0\n',
+          'openapi: 3.1.0\ninfo:\n  title: GRAVITY · APIs del sistema\n  version: 0.20.0\n',
         ),
       );
-      expect(versionEspecificacion, '0.19.0');
+      expect(versionEspecificacion, '0.20.0');
       final texto = _plano(yaml);
-      // La historia de la 0.12.0 a la 0.18.0 se conserva y la 0.19.0 la sigue.
+      // La historia de la 0.12.0 a la 0.19.0 se conserva y la 0.20.0 la sigue.
       expect(
         texto,
         contains(
@@ -2278,6 +2278,31 @@ void main() {
       expect(texto, contains('`20261177` (decisión del dueño, 11/dic/2026)'));
       expect(texto, contains('`20261178` (hallazgo A-B1'));
       expect(texto, contains('U+2066 a U+2069, U+00AD, U+3164, U+115F'));
+      // La 0.20.0 (migraciones 20261180 a 20261185): la sección Presupuesto del
+      // servidor, con los pagos grandes, los imprevistos y sus avisos.
+      expect(
+        texto,
+        contains(
+          'Fase 8, sección «Presupuesto» del servidor (etapa 2; versión 0.20.0)',
+        ),
+      );
+      expect(texto, contains('`finPrevisionCrear`'));
+      expect(texto, contains('`finPrevisionApartado`'));
+      expect(texto, contains('**no se guarda: se calcula**'));
+      expect(texto, contains('el **teléfono también** crea conceptos de pago'));
+      for (final op in [
+        'finPrevisionCrear',
+        'finPrevisionAjustar',
+        'finPrevisionVincularPago',
+        'finPrevisionDeshacerPago',
+        'finPrevisionDarDeBaja',
+        'finPrevisionApartado',
+      ]) {
+        expect(yaml, contains('operationId: $op\n'), reason: op);
+      }
+      for (final t in ['fin_gastos_previsibles', 'fin_sobres_prevision']) {
+        expect(yaml, contains('/rest/v1/$t:'), reason: t);
+      }
     });
   });
 
