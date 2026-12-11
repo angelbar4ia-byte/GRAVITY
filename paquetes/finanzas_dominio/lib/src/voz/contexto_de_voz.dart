@@ -10,6 +10,11 @@ import '../libro.dart';
 import '../libros.dart';
 import 'alias.dart';
 
+/// Quién es la persona que dicta frente a las tres rutas de transferencia entre
+/// personas (`pareja → dueño`, `dueño → casa`, `pareja → casa`). Papá no tiene
+/// ruta (D32): ni siquiera aparece.
+enum ParteEnTransferencias { dueno, pareja, otra }
+
 /// Una persona del hogar (para «pagó Alex», «para Mateo»).
 class PersonaDelHogar {
   const PersonaDelHogar({
@@ -96,6 +101,8 @@ class ContextoDeVoz {
     this.diccionario = const DiccionarioDelHogar.vacio(),
     Set<String> librosDesconectados = const {},
     String Function()? generadorDeIds,
+    this.parteEnTransferencias = ParteEnTransferencias.otra,
+    this.duenoId,
   }) : libros = List.unmodifiable([
          for (final l in libros)
            if (_sirveParaVoz(l, librosDesconectados)) l,
@@ -158,6 +165,13 @@ class ContextoDeVoz {
   final List<PersonaDelHogar> personas;
   final String? ultimaCuentaId;
 
+  /// Qué parte es quien dicta frente a las rutas de transferencia entre
+  /// personas (la app la saca del rol). Por omisión, ninguna: no puede proponer.
+  final ParteEnTransferencias parteEnTransferencias;
+
+  /// La persona dueña del hogar (para «le mandé mil a [dueño]» de la pareja).
+  final String? duenoId;
+
   /// Categorías sugeridas para los botones (hasta 5; `SugerenciasGasto`).
   final List<String> categoriasSugeridas;
   final List<ComercioVisto> comerciosVistos;
@@ -219,6 +233,8 @@ class ContextoDeVoz {
     List<ComercioVisto>? comerciosVistos,
     DiccionarioDelHogar diccionario = const DiccionarioDelHogar.vacio(),
     String Function()? generadorDeIds,
+    ParteEnTransferencias parteEnTransferencias = ParteEnTransferencias.otra,
+    String? duenoId,
   }) => ContextoDeVoz(
     hoy: hoy,
     personaId: personaId,
@@ -244,6 +260,8 @@ class ContextoDeVoz {
     diccionario: diccionario,
     librosDesconectados: librosDesconectados,
     generadorDeIds: generadorDeIds,
+    parteEnTransferencias: parteEnTransferencias,
+    duenoId: duenoId,
   );
 
   @override

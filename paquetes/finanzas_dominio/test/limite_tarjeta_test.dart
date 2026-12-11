@@ -352,6 +352,112 @@ void main() {
     });
   });
 
+  group('Retiros y transferencias que salen de una tarjeta (D35, 11/dic/2026)', () {
+    Movimiento retiro(int monto, {ViaCaptura via = ViaCaptura.manual,
+        String? categoriaId}) =>
+        mov(TipoMovimiento.transferencia, tarjeta, banco, monto,
+            via: via, categoriaId: categoriaId);
+
+    test('esDisposicionConTarjeta: solo la transferencia con ORIGEN en tarjeta', () {
+      final d = datos(saldo: 3000000);
+      expect(esDisposicionConTarjeta(d, retiro(1000)), isTrue);
+      expect(esCompraConTarjeta(d, retiro(1000)), isTrue);
+      // El destino en una tarjeta no gasta límite.
+      expect(
+        esDisposicionConTarjeta(
+          d,
+          mov(TipoMovimiento.transferencia, banco, tarjeta, 1000),
+        ),
+        isFalse,
+      );
+      // Un pago de deuda sigue sin revisarse.
+      expect(
+        esDisposicionConTarjeta(
+          d,
+          mov(TipoMovimiento.pagoDeuda, tarjeta, banco, 1000),
+        ),
+        isFalse,
+      );
+    });
+
+    test('igual al disponible cabe; un centavo más se bloquea (mismo mensaje que el gasto)', () {
+      final d = datos(saldo: 2990000); // disponible \$100.00
+      expect(excesoDeCompras(d, [retiro(10000)]), isNull);
+      final e = excesoDeCompras(d, [retiro(10001)])!;
+      expect(e.disponible, 10000);
+      expect(e.solicitado, 10001);
+      expect(e.mensaje, ExcesoDeLimite.texto);
+      expect(e.mensaje, isNot(contains(RegExp(r'[\d\$]'))));
+      expect(excesoDeCompras(d, [compra(10001)])!.mensaje, e.mensaje);
+    });
+
+    test('sobregiro: todo retiro se bloquea', () {
+      final d = datos(saldo: 3100000);
+      expect(excesoDeCompras(d, [retiro(1)])!.sobreLimite, 100000);
+    });
+
+    test('sin límite capturado no se bloquea', () {
+      final d = datos(limite: null, saldo: 3000000);
+      expect(excesoDeCompras(d, [retiro(900000)]), isNull);
+    });
+
+    test('un retiro y una compra del mismo lote suman contra la misma tarjeta', () {
+      final d = datos(saldo: 2990000); // disponible \$100.00
+      expect(excesoDeCompras(d, [retiro(6000), compra(4000)]), isNull);
+      expect(excesoDeCompras(d, [retiro(6000), compra(4001)]), isNotNull);
+    });
+
+    test('un abono del mismo lote suma a favor del retiro', () {
+      final d = datos(saldo: 2990000);
+      final abono = mov(TipoMovimiento.pagoDeuda, banco, tarjeta, 5000);
+      expect(excesoDeCompras(d, [abono, retiro(15000)]), isNull);
+      expect(excesoDeCompras(d, [abono, retiro(15001)]), isNotNull);
+    });
+
+    test('NO hereda las excepciones del gasto: categoría de comisión o vía importación', () {
+      final d = datos(
+        saldo: 2990000,
+        categorias: [
+          Categoria(id: 'cat-comision', nivel: 1, nombre: 'Comisiones'),
+        ],
+      );
+      expect(
+        excesoDeCompras(d, [retiro(20000, categoriaId: 'cat-comision')]),
+        isNotNull,
+      );
+      expect(
+        excesoDeCompras(d, [retiro(20000, via: ViaCaptura.importacion)]),
+        isNotNull,
+      );
+    });
+
+    test('una anulación del retiro no se revisa y libera lo disponible', () {
+      final r = retiro(10000);
+      final d = datos(saldo: 2990000, extra: [r]);
+      final anul = mov(
+        TipoMovimiento.anulacion,
+        banco,
+        tarjeta,
+        10000,
+        anulaA: r.id,
+        motivo: 'Se deshizo',
+      );
+      expect(excesoDeCompras(d, [anul]), isNull);
+    });
+
+    test('un retiro pendiente de confirmar ya ocupa límite', () {
+      final d = datos(
+        saldo: 2990000,
+        extra: [
+          mov(TipoMovimiento.transferencia, tarjeta, banco, 8000,
+              estado: EstadoMovimiento.pendiente),
+        ],
+      );
+      expect(excesoDeCompras(d, [retiro(2001)]), isNotNull);
+      expect(excesoDeCompras(d, [retiro(2000)]), isNull);
+    });
+  });
+
   group('Qué no es compra (A9)', () {
     test(
       'apertura, pago, transferencia, reembolso y anulación no son compra',

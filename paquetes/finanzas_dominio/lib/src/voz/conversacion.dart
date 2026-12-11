@@ -18,6 +18,7 @@ import 'contexto_de_voz.dart';
 import 'fechas_habladas.dart';
 import 'frases_fijas.dart';
 import 'interprete.dart';
+import 'traspasos_voz.dart';
 import 'lexico.dart';
 import 'modelos_voz.dart';
 import 'numeros_hablados.dart';
@@ -36,6 +37,10 @@ enum AccionDeTurno {
   /// 11/dic/2026; D8). Lleva el foco al botón «Guardar todo» y pide el toque.
   /// Solo se emite cuando ya se puede guardar.
   enfocarGuardar,
+
+  /// «Guardar» dicho con solo traspasos: lleva el foco al botón «Confirmar» (o
+  /// «Proponer») de la primera tarjeta lista. Tampoco confirma.
+  enfocarConfirmar,
 
   /// Se descartó todo lo no guardado.
   cancelar,
@@ -62,6 +67,34 @@ enum AvisoDeTurno {
 
   /// «Guardar» dicho en voz: se pide el toque en el botón.
   tocaGuardar,
+
+  /// «Guardar» dicho con solo una tarjeta de traspaso: se pide el toque en
+  /// «Confirmar» (o «Proponer»).
+  tocaConfirmar,
+
+  // Depósitos, retiros, transferencias y pagos de tarjeta (voz total, 7).
+  /// Una frase con más de un traspaso: uno por frase.
+  unTraspasoPorFrase,
+
+  /// Retiro o transferencia desde una tarjeta de crédito: hoy el libro no la
+  /// admite y D35 la revisaría igual; no se ofrece por voz.
+  retiroDeTarjeta,
+
+  /// El origen de un pago de tarjeta no puede ser una tarjeta.
+  pagoConTarjeta,
+
+  /// Una transferencia entre cuentas con una tarjeta de destino: se paga con
+  /// «pagué … a la tarjeta».
+  destinoTarjeta,
+
+  /// Ahorro (bolsas y retiros de ahorro) exige señal: no es de la voz.
+  ahorroNoPorVoz,
+
+  /// No hay ruta de transferencia entre personas (por ejemplo dueño → pareja).
+  sinRutaEntrePersonas,
+
+  /// Los traspasos por voz se registran con la fecha de hoy.
+  traspasoSoloHoy,
 }
 
 /// El resultado de un turno de la conversación.
@@ -134,7 +167,11 @@ class Conversacion {
     required List<AvisoDeLote> avisos,
     required Set<String> reconocidos,
     required List<String> guardados,
+    List<BorradorTraspaso> traspasos = const [],
+    List<AvisoDeLote> avisosTraspaso = const [],
   }) : borradores = List.unmodifiable(borradores),
+       traspasos = List.unmodifiable(traspasos),
+       avisosTraspaso = List.unmodifiable(avisosTraspaso),
        avisos = List.unmodifiable(avisos),
        _reconocidos = Set.unmodifiable(reconocidos),
        guardados = List.unmodifiable(guardados);
@@ -163,17 +200,28 @@ class Conversacion {
   /// Ids de lo guardado en esta sesión, en orden.
   final List<String> guardados;
 
+  /// Las tarjetas de traspaso (depósito, retiro, transferencia, pago de tarjeta
+  /// o propuesta entre personas). Cada una se confirma **sola, con un toque**.
+  final List<BorradorTraspaso> traspasos;
+
+  /// Los avisos de [revisarTraspasos] (el límite de la tarjeta, segundo toque).
+  final List<AvisoDeLote> avisosTraspaso;
+
   Conversacion _copiar({
     List<BorradorMovimiento>? borradores,
     List<AvisoDeLote>? avisos,
     Set<String>? reconocidos,
     List<String>? guardados,
+    List<BorradorTraspaso>? traspasos,
+    List<AvisoDeLote>? avisosTraspaso,
   }) => Conversacion._(
     ctx: ctx,
     borradores: borradores ?? this.borradores,
     avisos: avisos ?? this.avisos,
     reconocidos: reconocidos ?? _reconocidos,
     guardados: guardados ?? this.guardados,
+    traspasos: traspasos ?? this.traspasos,
+    avisosTraspaso: avisosTraspaso ?? this.avisosTraspaso,
   );
 
   static String _clave(AvisoDeLote a) => '${a.borradorId}|${a.tipo.name}';
@@ -228,7 +276,10 @@ class Conversacion {
   /// Reemplaza los avisos de la revisión del lote. Se conserva solo lo que la
   /// persona ya aceptó y que sigue vigente.
   Conversacion conAvisos(List<AvisoDeLote> nuevos) {
-    final vigentes = {for (final a in nuevos) _clave(a)};
+    final vigentes = {
+      for (final a in nuevos) _clave(a),
+      for (final a in avisosTraspaso) _clave(a),
+    };
     return _copiar(
       avisos: nuevos,
       reconocidos: {
@@ -241,10 +292,106 @@ class Conversacion {
   /// La persona pulsó «Es correcto» o «Es otro»: solo vale para los avisos que
   /// piden segundo toque (el del límite no se puede aceptar).
   Conversacion reconocer(String borradorId, TipoAviso tipo) {
-    final a = avisos.where((x) => x.borradorId == borradorId && x.tipo == tipo);
+    final a = [
+      ...avisos,
+      ...avisosTraspaso,
+    ].where((x) => x.borradorId == borradorId && x.tipo == tipo);
     if (a.isEmpty || !a.first.pideSegundoToque) return this;
     return _copiar(reconocidos: {..._reconocidos, _clave(a.first)});
   }
+
+  // ---- Traspasos (depósito, retiro, transferencia, pago de tarjeta) ----------
+
+  /// Reemplaza los avisos de [revisarTraspasos] (se conserva lo ya aceptado).
+  Conversacion conAvisosTraspaso(List<AvisoDeLote> nuevos) {
+    final vigentes = {
+      for (final a in nuevos) _clave(a),
+      for (final a in avisos) _clave(a),
+    };
+    return _copiar(
+      avisosTraspaso: nuevos,
+      reconocidos: {
+        for (final c in _reconocidos)
+          if (vigentes.contains(c)) c,
+      },
+    );
+  }
+
+  /// Los avisos de [traspasoId] que impiden confirmar: el límite de la tarjeta
+  /// (no se acepta con ningún toque) y los que piden un segundo toque que
+  /// todavía no se dio.
+  List<AvisoDeLote> avisosPendientesDeTraspaso(String traspasoId) => [
+    for (final a in avisosTraspaso)
+      if (a.borradorId == traspasoId &&
+          (a.bloquea ||
+              (a.pideSegundoToque && !_reconocidos.contains(_clave(a)))))
+        a,
+  ];
+
+  /// El traspaso [id] se puede confirmar con un toque: nada pendiente ni
+  /// avisos sin atender. **La voz nunca lo confirma** (D8).
+  bool puedeConfirmarTraspaso(String id) {
+    final b = traspasos.where((x) => x.id == id).firstOrNull;
+    return b != null && b.completo && avisosPendientesDeTraspaso(id).isEmpty;
+  }
+
+  /// La pregunta pendiente de un traspaso (la primera tarjeta con duda).
+  PreguntaDeTraspasoConOpciones? get siguientePreguntaDeTraspaso {
+    for (final b in traspasos) {
+      final p = preguntaDeTraspaso(ctx, b);
+      if (p != null) return p;
+    }
+    return null;
+  }
+
+  /// La persona tocó un botón de [pregunta] de un traspaso. «Me lo
+  /// depositaron» lo convierte en un **ingreso extra** (flujo existente).
+  Conversacion elegirTraspaso(
+    String traspasoId,
+    PreguntaDeTraspaso pregunta,
+    String opcionId,
+  ) {
+    final b = traspasos.where((x) => x.id == traspasoId).firstOrNull;
+    if (b == null) return this;
+    if (pregunta == PreguntaDeTraspaso.sujetoDelDeposito &&
+        opcionId == respuestaMeLoDepositaron) {
+      return _copiar(
+        traspasos: [
+          for (final x in traspasos)
+            if (x.id != traspasoId) x,
+        ],
+        avisosTraspaso: [
+          for (final a in avisosTraspaso)
+            if (a.borradorId != traspasoId) a,
+        ],
+        borradores: [...borradores, ingresoDeDepositoAjeno(ctx, b)],
+      );
+    }
+    final nuevo = aplicarRespuestaDeTraspaso(ctx, b, pregunta, opcionId);
+    if (nuevo == null) return this;
+    return _copiar(
+      traspasos: [
+        for (final x in traspasos)
+          if (x.id == traspasoId) nuevo else x,
+      ],
+    );
+  }
+
+  /// Quita la tarjeta de traspaso [id] (la persona la descartó o ya se guardó).
+  Conversacion quitarTraspaso(String id) => _copiar(
+    traspasos: [
+      for (final x in traspasos)
+        if (x.id != id) x,
+    ],
+    avisosTraspaso: [
+      for (final a in avisosTraspaso)
+        if (a.borradorId != id) a,
+    ],
+  );
+
+  /// Tras confirmar un traspaso: la tarjeta sale y queda en lo guardado.
+  Conversacion traspasoConfirmado(String id) =>
+      quitarTraspaso(id)._copiar(guardados: [...guardados, id]);
 
   /// Quita una tarjeta (y todas las líneas de su ticket).
   Conversacion quitar(String borradorId) {
@@ -377,6 +524,31 @@ class Conversacion {
     final comando = _comando(t);
     if (comando != null) return comando;
 
+    // Depósito, retiro, transferencia o pago de tarjeta: una tarjeta propia
+    // que se confirma sola, con un toque.
+    final traspaso = interpretarTraspaso(ctx, tokens);
+    if (traspaso != null) return _conTraspaso(traspaso);
+    final dePregunta = siguientePreguntaDeTraspaso;
+    if (dePregunta != null) {
+      final b = traspasos.firstWhere((x) => x.id == dePregunta.traspasoId);
+      final r = responderTraspasoHablado(ctx, b, tokens);
+      if (r != null) {
+        final e = _copiar(
+          traspasos: [
+            for (final x in traspasos)
+              if (x.id == b.id) r else x,
+          ],
+        );
+        final sig = e.siguientePreguntaDeTraspaso;
+        return ResultadoDeTurno(
+          estado: e,
+          frase: sig == null
+              ? FraseFija.traspasoListo
+              : fraseDePreguntaDeTraspaso(sig.tipo),
+        );
+      }
+    }
+
     final pregunta = siguientePregunta;
     if (pregunta != null) {
       final r = _responder(texto, tokens, pregunta);
@@ -412,6 +584,26 @@ class Conversacion {
     return _conInterpretacion(
       InterpreteDeVoz(ctx).interpretar(texto),
     )._marcado(nombreDeLibroInexistente(tokens, ctx));
+  }
+
+  ResultadoDeTurno _conTraspaso(ResultadoTraspaso r) {
+    final b = r.borrador;
+    if (b == null) {
+      return ResultadoDeTurno(
+        estado: this,
+        avisos: r.avisos,
+        frase: FraseFija.esoNoPorVoz,
+        montoNoSoportado: r.montoNoSoportado,
+      );
+    }
+    final nuevo = _copiar(traspasos: [...traspasos, b]);
+    final sig = preguntaDeTraspaso(ctx, b);
+    return ResultadoDeTurno(
+      estado: nuevo,
+      frase: sig == null
+          ? FraseFija.traspasoListo
+          : fraseDePreguntaDeTraspaso(sig.tipo),
+    );
   }
 
   bool _soloMontos(List<String> t) {
@@ -496,6 +688,8 @@ class Conversacion {
           borradores: const [],
           avisos: const [],
           reconocidos: const {},
+          traspasos: const [],
+          avisosTraspaso: const [],
         ),
         accion: AccionDeTurno.cancelar,
       );
@@ -584,6 +778,18 @@ class Conversacion {
   }
 
   ResultadoDeTurno _guardarPorVoz() {
+    if (borradores.isEmpty && traspasos.isNotEmpty) {
+      // La voz no confirma un traspaso: pide el toque en su botón.
+      final algunoListo = traspasos.any((b) => puedeConfirmarTraspaso(b.id));
+      return ResultadoDeTurno(
+        estado: this,
+        accion: algunoListo
+            ? AccionDeTurno.enfocarConfirmar
+            : AccionDeTurno.ninguna,
+        avisos: const [AvisoDeTurno.tocaConfirmar],
+        frase: FraseFija.tocaConfirmar,
+      );
+    }
     if (borradores.isEmpty) {
       return ResultadoDeTurno(
         estado: this,

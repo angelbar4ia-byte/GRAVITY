@@ -106,3 +106,4 @@ export 'src/voz/resolutor.dart';
 export 'src/voz/revision_de_lote.dart';
 export 'src/voz/segmentador.dart';
 export 'src/voz/tokens_voz.dart';
+export 'src/voz/traspasos_voz.dart';

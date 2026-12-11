@@ -154,6 +154,20 @@ _CoincidenciaDeCuenta? _buscarCuenta(
   return null;
 }
 
+/// Una cuenta dicha en la frase (para depósitos, retiros, transferencias y
+/// pagos de tarjeta): busca desde [inicio] entre [candidatas] con la expresión
+/// más larga posible. `null` si no hay. Mismo criterio que el gasto: apodo,
+/// nombre exacto y nombre que contiene lo dicho.
+({List<String> ids, int fin, Confianza confianza})? buscarCuentaDicha(
+  List<String> t,
+  int inicio,
+  List<Cuenta> candidatas,
+  ContextoDeVoz ctx,
+) {
+  final c = _buscarCuenta(t, inicio, candidatas, ctx);
+  return c == null ? null : (ids: c.ids, fin: c.fin, confianza: c.confianza);
+}
+
 /// Las cuentas que valen según el tipo de movimiento: un ingreso extra no entra
 /// a una tarjeta de crédito.
 List<Cuenta> cuentasElegibles(ContextoDeVoz ctx, TipoBorrador tipo) => [
