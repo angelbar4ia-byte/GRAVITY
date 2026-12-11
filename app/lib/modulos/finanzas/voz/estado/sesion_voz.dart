@@ -23,6 +23,7 @@ import '../../casos_uso/servicio_finanzas.dart';
 import '../../datos/repositorio.dart' show ErrorFinanzas;
 import '../../estado/proveedores.dart';
 import '../casos_uso/registrar_lote_voz.dart';
+import 'avisos_app_voz.dart';
 import '../reconocedor/reconocedor_voz.dart';
 import 'contexto_voz.dart';
 import 'proveedores_voz.dart';
@@ -84,12 +85,34 @@ class ItemTarjetas extends ItemLinea {
 
 /// Lo guardado, plegado en una línea.
 class ItemGuardado extends ItemLinea {
-  const ItemGuardado(this.cantidad, {required this.enCola, this.deshecho = false});
+  const ItemGuardado(
+    this.cantidad, {
+    required this.enCola,
+    this.deshecho = false,
+    this.vinculados = 0,
+    this.sinVincular = 0,
+  });
   final int cantidad;
   final bool enCola;
   final bool deshecho;
+
+  /// Pagos fijos marcados como cumplidos junto con este guardado.
+  final int vinculados;
+
+  /// Pagos fijos que la persona pidió vincular y no se pudieron (en cola, o
+  /// falló): el gasto sí quedó guardado.
+  final int sinVincular;
   @override
   String toString() => 'ItemGuardado($cantidad)';
+}
+
+/// Un pago fijo que se marcó cumplido al guardar (para poder deshacerlo).
+class VinculoHecho {
+  const VinculoHecho(this.libroId, this.vencimiento);
+  final String libroId;
+  final Vencimiento vencimiento;
+  @override
+  String toString() => 'VinculoHecho';
 }
 
 const _noSet = Object();
@@ -112,9 +135,27 @@ class EstadoSesionVoz {
     this.error,
     this.errores = 0,
     this.codigoDeError,
+    this.vincular = const {},
+    this.fechasDichas = const {},
+    this.vinculados = const [],
+    this.avisoMostrado = false,
   });
 
   final FaseVoz fase;
+
+  /// Tarjetas (ids) cuyo pago fijo la persona **confirmó** vincular.
+  final Set<String> vincular;
+
+  /// Tarjetas (id) que se registrarán en esta semana, con la fecha dictada
+  /// (va en la nota). Confirmado por la persona.
+  final Map<String, Fecha> fechasDichas;
+
+  /// El aviso de «lo puede oír quien esté cerca» ya se mostró completo en esta
+  /// sesión (se queda completo hasta que se cierre la pantalla).
+  final bool avisoMostrado;
+
+  /// Pagos fijos vinculados en el último guardado.
+  final List<VinculoHecho> vinculados;
   final ResultadoPuerta? puerta;
   final Conversacion? conversacion;
   final List<ItemLinea> items;
@@ -167,7 +208,15 @@ class EstadoSesionVoz {
     Object? error = _noSet,
     int? errores,
     Object? codigoDeError = _noSet,
+    Set<String>? vincular,
+    Map<String, Fecha>? fechasDichas,
+    List<VinculoHecho>? vinculados,
+    bool? avisoMostrado,
   }) => EstadoSesionVoz(
+    avisoMostrado: avisoMostrado ?? this.avisoMostrado,
+    vincular: vincular ?? this.vincular,
+    fechasDichas: fechasDichas ?? this.fechasDichas,
+    vinculados: vinculados ?? this.vinculados,
     fase: fase ?? this.fase,
     puerta: puerta ?? this.puerta,
     conversacion: conversacion ?? this.conversacion,
@@ -444,7 +493,59 @@ class SesionVoz extends Notifier<EstadoSesionVoz> {
   void quitar(String borradorId) {
     final conv = state.conversacion;
     if (conv == null) return;
-    state = state.copiar(conversacion: _revisar(conv.quitar(borradorId)));
+    state = state.copiar(
+      conversacion: _revisar(conv.quitar(borradorId)),
+      vincular: {...state.vincular}..remove(borradorId),
+      fechasDichas: {...state.fechasDichas}..remove(borradorId),
+    );
+  }
+
+  void marcarAvisoMostrado() {
+    if (!state.avisoMostrado) state = state.copiar(avisoMostrado: true);
+  }
+
+  /// La persona confirma (o retira) vincular el gasto con su pago fijo. Nunca
+  /// se vincula sin este toque.
+  void alternarVincular(String borradorId) {
+    final nuevo = {...state.vincular};
+    if (!nuevo.add(borradorId)) nuevo.remove(borradorId);
+    state = state.copiar(vincular: nuevo);
+  }
+
+  /// «Registrar en esta semana»: la tarjeta pasa a la fecha de hoy y la fecha
+  /// dictada queda en la nota. Lo pide la persona con un botón.
+  void registrarEnEstaSemana(String borradorId) {
+    final conv = state.conversacion;
+    final c = _contexto;
+    if (conv == null || c == null) return;
+    final b = conv.borradores.where((x) => x.id == borradorId).firstOrNull;
+    if (b == null) return;
+    final dicha = fechaDelBorrador(b, c.hoy);
+    state = state.copiar(
+      conversacion: _revisar(
+        conv.editar(
+          borradorId,
+          (x) => x.copiar(fecha: CampoVoz<Fecha>(valor: c.hoy)),
+        ),
+      ),
+      fechasDichas: {...state.fechasDichas, borradorId: dicha},
+    );
+  }
+
+  /// Vuelve a la fecha dictada (se queda en la semana cerrada).
+  void volverALaFechaDicha(String borradorId) {
+    final conv = state.conversacion;
+    final dicha = state.fechasDichas[borradorId];
+    if (conv == null || dicha == null) return;
+    state = state.copiar(
+      conversacion: _revisar(
+        conv.editar(
+          borradorId,
+          (x) => x.copiar(fecha: CampoVoz<Fecha>(valor: dicha)),
+        ),
+      ),
+      fechasDichas: {...state.fechasDichas}..remove(borradorId),
+    );
   }
 
   /// «Es correcto» / «Es otro».
@@ -462,6 +563,8 @@ class SesionVoz extends Notifier<EstadoSesionVoz> {
         Conversacion.nueva(conv.ctx, guardadosDeLaSesion: conv.guardados),
       ),
       anulacionPropuesta: null,
+      vincular: const {},
+      fechasDichas: const {},
     );
   }
 
@@ -497,11 +600,54 @@ class SesionVoz extends Notifier<EstadoSesionVoz> {
     final estabaEscuchando = state.fase == FaseVoz.escuchando;
     state = state.copiar(fase: FaseVoz.guardando, error: null);
     try {
+      final servicio = ref.read(servicioFinanzasProvider);
+      final c = _contexto;
+      final pedidos = {...state.vincular};
+      // Los pagos fijos se resuelven con los datos de ANTES de guardar.
+      final aVincular = c == null || pedidos.isEmpty
+          ? <PagoFijoCoincide>[]
+          : [
+              for (final p in pagosFijosQueCoinciden(
+                c.datos,
+                conv.borradores,
+                c.hoy,
+              ))
+                if (pedidos.contains(p.borradorId)) p,
+            ];
       final r = await registrarLoteVoz(
-        ref.read(servicioFinanzasProvider),
+        servicio,
         conv.ctx,
         conv.borradores,
+        notasExtra: {
+          for (final e in state.fechasDichas.entries)
+            e.key: notaFechaDicha(e.value),
+        },
       );
+      // Vincular solo cuando el gasto ya está en el servidor: la ocurrencia lo
+      // referencia. En cola, se avisa y se deja para después.
+      final hechos = <VinculoHecho>[];
+      var sinVincular = 0;
+      for (final p in aVincular) {
+        if (r.enCola) {
+          sinVincular++;
+          continue;
+        }
+        final libroId = conv.borradores
+            .firstWhere((b) => b.id == p.borradorId)
+            .libro
+            .valor!;
+        try {
+          await servicio.vincularPagoFijo(
+            libroId,
+            p.vencimiento,
+            movimientoId: p.borradorId,
+          );
+          hechos.add(VinculoHecho(libroId, p.vencimiento));
+        } catch (_) {
+          // El gasto ya quedó guardado; el aviso lo dice sin detalles.
+          sinVincular++;
+        }
+      }
       final despues = _revisar(conv.alGuardar());
       state = state.copiar(
         fase: estabaEscuchando ? FaseVoz.escuchando : FaseVoz.reposo,
@@ -510,8 +656,16 @@ class SesionVoz extends Notifier<EstadoSesionVoz> {
         guardados: state.guardados + 1,
         items: [
           ...state.items,
-          ItemGuardado(r.movimientos.length, enCola: r.enCola),
+          ItemGuardado(
+            r.movimientos.length,
+            enCola: r.enCola,
+            vinculados: hechos.length,
+            sinVincular: sinVincular,
+          ),
         ],
+        vincular: const {},
+        fechasDichas: const {},
+        vinculados: hechos,
         fallosSeguidos: 0,
       );
     } catch (e) {
@@ -528,8 +682,16 @@ class SesionVoz extends Notifier<EstadoSesionVoz> {
     final lote = state.loteGuardado;
     if (lote == null) return;
     try {
-      await ref.read(servicioFinanzasProvider).deshacer(lote);
+      final servicio = ref.read(servicioFinanzasProvider);
+      await servicio.deshacer(lote);
+      // El pago fijo vinculado vuelve a quedar pendiente.
+      for (final v in state.vinculados) {
+        try {
+          await servicio.desvincularPagoFijo(v.libroId, v.vencimiento);
+        } catch (_) {}
+      }
       state = state.copiar(
+        vinculados: const [],
         items: [
           ...state.items,
           ItemGuardado(lote.movimientos.length, enCola: false, deshecho: true),

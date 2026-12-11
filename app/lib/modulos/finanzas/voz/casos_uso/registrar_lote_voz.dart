@@ -34,14 +34,22 @@ String? notaParaQuien(String? nombre) {
       : nota.substring(0, largoMaximoNotaParaQuien).trimRight();
 }
 
+/// Une la nota «Para: …» con otra nota fija (por ejemplo «Fecha dicha: …»).
+String? juntarNotas(String? a, String? b) {
+  if (a == null) return b;
+  if (b == null) return a;
+  return '$a · $b';
+}
+
 /// Guarda [borradores] (todos completos) como un solo lote. Devuelve lo
 /// registrado, listo para «Guardado · Deshacer» (`ServicioFinanzas.deshacer`
 /// anula todo el lote con contraasiento).
 Future<ResultadoRegistro> registrarLoteVoz(
   ServicioFinanzas servicio,
   ContextoDeVoz ctx,
-  List<BorradorMovimiento> borradores,
-) async {
+  List<BorradorMovimiento> borradores, {
+  Map<String, String> notasExtra = const {},
+}) async {
   if (borradores.isEmpty) {
     throw const ErrorFinanzas('No hay nada que guardar.');
   }
@@ -54,7 +62,10 @@ Future<ResultadoRegistro> registrarLoteVoz(
     final cuentaId = b.cuenta.valor!;
     final fecha = b.fecha.valor;
     final nombreParaQuien = ctx.persona(b.paraQuien.valor)?.nombre;
-    final nota = notaParaQuien(nombreParaQuien);
+    final nota = juntarNotas(
+      notaParaQuien(nombreParaQuien),
+      notasExtra[b.id],
+    );
     final motivo = b.motivo.valor;
     switch (b.tipo) {
       case TipoBorrador.gasto:

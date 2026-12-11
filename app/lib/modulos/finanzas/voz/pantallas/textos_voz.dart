@@ -13,6 +13,10 @@ const ejemploDeVoz = 'Di: cien de gasolina y ochenta de tortillas';
 const ejemploDeEscribir = 'Escribe: cien de gasolina y ochenta de tortillas';
 const avisoOidoCercano = 'Lo que digas aquí lo puede oír quien esté cerca.';
 const textoRevisandoMicrofono = 'Revisando el micrófono…';
+const textoSemanaCerrada =
+    'Esa fecha cae en una semana ya cerrada. El libro guarda el gasto en su '
+    'fecha, pero el cierre de esa semana no cambia (se puede reabrir en la '
+    'laptop).';
 const textoSinLibro = 'No tienes un libro donde registrar.';
 const textoSinPermiso = 'No tengo permiso para usar el micrófono.';
 const pasosSinPermiso =

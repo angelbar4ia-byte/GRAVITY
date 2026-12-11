@@ -27,6 +27,7 @@ import '../../../../nucleo/papa/modo_papa.dart';
 import '../../datos/repositorio.dart';
 import '../../estado/proveedores.dart';
 import '../comunes.dart';
+import '../../voz/pantallas/pantalla_registrar_por_voz.dart' show AjusteVozFinanzas;
 import 'dialogos_libros.dart';
 import 'libro_casa_alimentacion.dart';
 import '../transferencias/aportacion_casa.dart';
@@ -81,6 +82,7 @@ class _AjustesState extends ConsumerState<_Ajustes> {
         if (c.rol == Rol.dueno || c.rol == Rol.coadministrador)
           TarjetaLibroCasaAlimentacion(contexto: c),
         _Libros(contexto: c),
+        const _AjusteVoz(),
         _Privacidad(contexto: c),
       ],
     );
@@ -910,4 +912,16 @@ class _Privacidad extends StatelessWidget {
       ),
     );
   }
+}
+
+
+/// Ajuste «Voz» (aviso de que lo dicho lo puede oír quien esté cerca).
+class _AjusteVoz extends StatelessWidget {
+  const _AjusteVoz();
+
+  @override
+  Widget build(BuildContext context) => const Padding(
+    padding: EdgeInsets.symmetric(vertical: 8),
+    child: AjusteVozFinanzas(),
+  );
 }

@@ -28,8 +28,10 @@ import '../../../../nucleo/contratos/roles.dart';
 import '../../estado/proveedores.dart';
 import '../../pantallas/comunes.dart' show avisarError;
 import '../../pantallas/registro/hoja_gasto.dart'
-    show HojaRegistrarGasto, avisarGuardado;
+    show HojaRegistrarGasto, mensajeGuardado;
 import '../estado/proveedores_voz.dart' show esTabletPublicaProvider;
+import '../estado/avisos_app_voz.dart';
+import '../estado/preferencias_voz.dart';
 import '../estado/sesion_voz.dart';
 import '../reconocedor/reconocedor_voz.dart';
 import 'dock_voz.dart';
@@ -113,7 +115,15 @@ class _EstadoPantalla extends ConsumerState<PantallaRegistrarPorVoz>
     ref.listen(sesionVozProvider.select((s) => s.guardados), (antes, ahora) {
       final lote = ref.read(sesionVozProvider).loteGuardado;
       if (lote != null && ahora > (antes ?? 0)) {
-        avisarGuardado(context, lote, ref.read(servicioFinanzasProvider));
+        // Deshacer pasa por la sesión: además de anular, deja pendiente el pago
+        // fijo que se hubiera vinculado.
+        mostrarAvisoDeshacer(
+          context,
+          mensaje: mensajeGuardado(lote),
+          alDeshacer: () async {
+            await ref.read(sesionVozProvider.notifier).deshacer();
+          },
+        );
       }
     });
     ref.listen(sesionVozProvider.select((s) => s.errores), (antes, ahora) {
@@ -121,6 +131,7 @@ class _EstadoPantalla extends ConsumerState<PantallaRegistrarPorVoz>
       if (e != null && ahora > (antes ?? 0)) avisarError(context, e);
     });
     final s = ref.watch(sesionVozProvider);
+    final prefs = ref.watch(preferenciasVozProvider);
     final ocultos = ref.watch(montosOcultosProvider);
     // Sigue el final de la lista mientras la persona no la mueva.
     if (s.items.length + (s.parcial.isEmpty ? 0 : 1) != _elementos) {
@@ -162,6 +173,42 @@ class _EstadoPantalla extends ConsumerState<PantallaRegistrarPorVoz>
                   ),
                   onPressed: ref.read(sesionVozProvider.notifier).alternarEscribir,
                 ),
+              if (conMicrofono &&
+                  prefs.cargado &&
+                  !(prefs.avisoCompleto || s.avisoMostrado))
+                IconButton(
+                  key: const ValueKey('voz-oido-icono'),
+                  tooltip: avisoOidoCercano,
+                  constraints: const BoxConstraints(
+                    minWidth: zonaTactilMinima,
+                    minHeight: zonaTactilMinima,
+                  ),
+                  icon: const Icon(Icons.hearing_outlined),
+                  onPressed: () => ScaffoldMessenger.of(contexto)
+                    ..hideCurrentSnackBar()
+                    ..showSnackBar(
+                      const SnackBar(content: Text(avisoOidoCercano)),
+                    ),
+                ),
+              IconButton(
+                key: const ValueKey('voz-ajustes'),
+                tooltip: 'Ajustes de voz',
+                constraints: const BoxConstraints(
+                  minWidth: zonaTactilMinima,
+                  minHeight: zonaTactilMinima,
+                ),
+                icon: const Icon(Icons.tune),
+                onPressed: () => showModalBottomSheet<void>(
+                  context: contexto,
+                  showDragHandle: true,
+                  builder: (_) => const SafeArea(
+                    child: Padding(
+                      padding: EdgeInsets.fromLTRB(16, 0, 16, 16),
+                      child: AjusteVozFinanzas(),
+                    ),
+                  ),
+                ),
+              ),
               IconButton(
                 key: const ValueKey('voz-registro-manual'),
                 tooltip: 'Registro manual',
@@ -348,13 +395,68 @@ class _Linea extends ConsumerWidget {
                   ),
                 ),
               );
+              {
+                final pagos = pagosFijosQueCoinciden(c.datos, t, c.hoy);
+                for (final p in pagos) {
+                  hijos.add(
+                    _RenglonPagoFijo(
+                      pago: p,
+                      vinculado: s.vincular.contains(p.borradorId),
+                      alAlternar: () => sesion.alternarVincular(p.borradorId),
+                    ),
+                  );
+                }
+                final primera = t.first;
+                final libroId = primera.libro.valor;
+                final dicha = s.fechasDichas[primera.id];
+                if (dicha != null) {
+                  hijos.add(
+                    _RenglonSemana(
+                      id: primera.id,
+                      fechaDicha: dicha,
+                      yaEnEstaSemana: true,
+                      alCambiar: () {
+                        for (final l in t) {
+                          sesion.volverALaFechaDicha(l.id);
+                        }
+                      },
+                    ),
+                  );
+                } else if (libroId != null &&
+                    semanaCerradaDe(
+                      c.datos,
+                      libroId,
+                      fechaDelBorrador(primera, c.hoy),
+                    )) {
+                  hijos.add(
+                    _RenglonSemana(
+                      id: primera.id,
+                      fechaDicha: fechaDelBorrador(primera, c.hoy),
+                      yaEnEstaSemana: false,
+                      alCambiar: () {
+                        for (final l in t) {
+                          sesion.registrarEnEstaSemana(l.id);
+                        }
+                      },
+                    ),
+                  );
+                }
+              }
             }
-          case ItemGuardado(:final cantidad, :final enCola, :final deshecho):
+          case ItemGuardado(
+            :final cantidad,
+            :final enCola,
+            :final deshecho,
+            :final vinculados,
+            :final sinVincular,
+          ):
             hijos.add(
               _LineaGuardado(
                 cantidad: cantidad,
                 enCola: enCola,
                 deshecho: deshecho,
+                vinculados: vinculados,
+                sinVincular: sinVincular,
               ),
             );
         }
@@ -535,12 +637,22 @@ class _Encabezado extends ConsumerWidget {
     }
     if (s.items.isEmpty && !s.sinLibro) {
       final conMic = puerta?.ofreceMicrofono == true;
+      final prefs = ref.watch(preferenciasVozProvider);
+      final completo = prefs.cargado && (prefs.avisoCompleto || s.avisoMostrado);
+      if (conMic && completo && !s.avisoMostrado) {
+        // Se queda completo en esta sesión; la próxima vez solo el icono.
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (!context.mounted) return;
+          ref.read(sesionVozProvider.notifier).marcarAvisoMostrado();
+          ref.read(preferenciasVozProvider.notifier).marcarVisto();
+        });
+      }
       bloques.add(
         _Bloque(
           llave: 'voz-bienvenida',
           icono: Icons.record_voice_over_outlined,
           titulo: conMic ? ejemploDeVoz : ejemploDeEscribir,
-          detalle: conMic ? avisoOidoCercano : null,
+          detalle: conMic && completo ? avisoOidoCercano : null,
         ),
       );
     }
@@ -760,10 +872,14 @@ class _LineaGuardado extends StatelessWidget {
     required this.cantidad,
     required this.enCola,
     required this.deshecho,
+    this.vinculados = 0,
+    this.sinVincular = 0,
   });
   final int cantidad;
   final bool enCola;
   final bool deshecho;
+  final int vinculados;
+  final int sinVincular;
 
   @override
   Widget build(BuildContext context) {
@@ -773,6 +889,15 @@ class _LineaGuardado extends StatelessWidget {
         : enCola
         ? 'Guardado en el teléfono ($cantidad); se sube al volver la señal.'
         : 'Guardado ($cantidad).';
+    final extra = deshecho
+        ? ''
+        : [
+            if (vinculados > 0) ' Pago fijo marcado como cumplido.',
+            if (sinVincular > 0)
+              enCola
+                  ? ' El pago fijo no se vinculó: hazlo cuando se suba.'
+                  : ' No se pudo vincular el pago fijo; el gasto sí se guardó.',
+          ].join();
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 6),
       child: Row(
@@ -785,7 +910,7 @@ class _LineaGuardado extends StatelessWidget {
           const SizedBox(width: 8),
           Expanded(
             child: Text(
-              texto,
+              '$texto$extra',
               key: const ValueKey('voz-linea-guardado'),
               style: v.lectura(tamano: 14, color: v.texto),
             ),
@@ -870,6 +995,191 @@ class _TarjetaAnular extends StatelessWidget {
           ],
         ),
       ),
+    );
+  }
+}
+
+
+/// «Es tu pago fijo de …, ¿vincular?»: solo con un toque de la persona.
+class _RenglonPagoFijo extends StatelessWidget {
+  const _RenglonPagoFijo({
+    required this.pago,
+    required this.vinculado,
+    required this.alAlternar,
+  });
+  final PagoFijoCoincide pago;
+  final bool vinculado;
+  final VoidCallback alAlternar;
+
+  @override
+  Widget build(BuildContext context) {
+    final v = ValoresDiseno.de(context);
+    final texto = vinculado
+        ? 'Se marcará como cumplido tu pago fijo de ${pago.nombre}.'
+        : 'Es tu pago fijo de ${pago.nombre}, ¿vincular?';
+    return Semantics(
+      container: true,
+      label: 'Aviso. $texto',
+      child: DecoratedBox(
+        key: ValueKey('pago-fijo-${pago.borradorId}'),
+        decoration: BoxDecoration(
+          color: v.panel,
+          border: Border.all(color: v.alerta, width: 2),
+          borderRadius: BorderRadius.circular(v.radioMediano),
+        ),
+        child: Padding(
+          padding: const EdgeInsets.all(12),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Row(
+                children: [
+                  Icon(Icons.event_repeat, color: v.alerta),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Text(
+                      texto,
+                      style: v.lectura(
+                        tamano: 15,
+                        peso: FontWeight.w700,
+                        color: v.textoFuerte,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 8),
+              Align(
+                alignment: Alignment.centerLeft,
+                child: vinculado
+                    ? TextButton(
+                        key: ValueKey('pago-fijo-no-${pago.borradorId}'),
+                        style: _estiloBoton(),
+                        onPressed: alAlternar,
+                        child: const Text('No vincular'),
+                      )
+                    : FilledButton(
+                        key: ValueKey('pago-fijo-vincular-${pago.borradorId}'),
+                        style: FilledButton.styleFrom(
+                          minimumSize: const Size(
+                            zonaTactilMinima,
+                            zonaTactilMinima,
+                          ),
+                        ),
+                        onPressed: alAlternar,
+                        child: const Text('Vincular'),
+                      ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// La fecha cae en una semana cerrada: el libro la deja guardar en su fecha y
+/// no recalcula el cierre; la persona puede pasarla a esta semana (con la
+/// fecha dicha en la nota).
+class _RenglonSemana extends StatelessWidget {
+  const _RenglonSemana({
+    required this.id,
+    required this.fechaDicha,
+    required this.yaEnEstaSemana,
+    required this.alCambiar,
+  });
+  final String id;
+  final Fecha fechaDicha;
+  final bool yaEnEstaSemana;
+  final VoidCallback alCambiar;
+
+  @override
+  Widget build(BuildContext context) {
+    final v = ValoresDiseno.de(context);
+    final texto = yaEnEstaSemana
+        ? 'Se registrará en esta semana. En la nota quedará: '
+              '${notaFechaDicha(fechaDicha)}.'
+        : textoSemanaCerrada;
+    return Semantics(
+      container: true,
+      label: 'Aviso. $texto',
+      child: DecoratedBox(
+        key: ValueKey('semana-cerrada-$id'),
+        decoration: BoxDecoration(
+          color: v.panel,
+          border: Border.all(color: v.alerta, width: 2),
+          borderRadius: BorderRadius.circular(v.radioMediano),
+        ),
+        child: Padding(
+          padding: const EdgeInsets.all(12),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Row(
+                children: [
+                  Icon(Icons.lock_clock, color: v.alerta),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Text(
+                      texto,
+                      style: v.lectura(
+                        tamano: 15,
+                        peso: FontWeight.w700,
+                        color: v.textoFuerte,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 8),
+              Align(
+                alignment: Alignment.centerLeft,
+                child: yaEnEstaSemana
+                    ? TextButton(
+                        key: ValueKey('semana-cerrada-volver-$id'),
+                        style: _estiloBoton(),
+                        onPressed: alCambiar,
+                        child: const Text('Volver a la fecha dicha'),
+                      )
+                    : FilledButton(
+                        key: ValueKey('semana-cerrada-aqui-$id'),
+                        style: FilledButton.styleFrom(
+                          minimumSize: const Size(
+                            zonaTactilMinima,
+                            zonaTactilMinima,
+                          ),
+                        ),
+                        onPressed: alCambiar,
+                        child: const Text('Registrar en esta semana'),
+                      ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+
+/// Ajuste «Voz» de Finanzas: volver a ver siempre el aviso completo de que lo
+/// dicho lo puede oír quien esté cerca. Se guarda en este equipo.
+class AjusteVozFinanzas extends ConsumerWidget {
+  const AjusteVozFinanzas({super.key});
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final prefs = ref.watch(preferenciasVozProvider);
+    return SwitchListTile(
+      key: const ValueKey('voz-ajuste-aviso-siempre'),
+      contentPadding: EdgeInsets.zero,
+      title: const Text('Voz: mostrar siempre el aviso completo'),
+      subtitle: const Text(
+        'Recuerda que lo que digas puede oírlo quien esté cerca. Se guarda '
+        'solo en este equipo.',
+      ),
+      value: prefs.siempre,
+      onChanged: ref.read(preferenciasVozProvider.notifier).fijarSiempre,
     );
   }
 }

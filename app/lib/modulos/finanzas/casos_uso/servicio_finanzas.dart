@@ -1538,8 +1538,10 @@ class ServicioFinanzas {
   Future<void> marcarIngreso(
     String libroId,
     Vencimiento v,
-    EstadoOcurrencia estado,
-  ) async {
+    EstadoOcurrencia estado, {
+    String? movimientoId,
+    bool limpiarMovimiento = false,
+  }) async {
     _exigirEscribir(libroId);
     // Si dos pagos del mismo ingreso caen el mismo día (30 y último en
     // febrero; M4), la ocurrencia (única por fecha programada) vale los dos.
@@ -1566,8 +1568,23 @@ class ServicioFinanzas {
               o.fechaProgramada == v.fecha.programada,
         )
         .firstOrNull;
+    final nuevoMovimiento = limpiarMovimiento
+        ? null
+        : (movimientoId ?? existente?.movimientoId);
     await repositorio.guardarOcurrencia(
-      existente?.conEstado(estado) ??
+      (existente == null
+              ? null
+              : Ocurrencia(
+                  id: existente.id,
+                  libroId: existente.libroId,
+                  origen: existente.origen,
+                  origenId: existente.origenId,
+                  fechaProgramada: existente.fechaProgramada,
+                  fechaAjustada: existente.fechaAjustada,
+                  montoEsperado: existente.montoEsperado,
+                  estado: estado,
+                  movimientoId: nuevoMovimiento,
+                )) ??
           Ocurrencia(
             id: idEstable(
               ClavesId.ocurrencia(
@@ -1584,7 +1601,38 @@ class ServicioFinanzas {
             fechaAjustada: v.fecha.ajustada,
             montoEsperado: montoEsperado,
             estado: estado,
+            movimientoId: nuevoMovimiento,
           ),
     );
   }
+
+  /// Vincula un gasto ya guardado con un pago fijo (Compromiso) de la semana:
+  /// la ocurrencia queda **cumplida** con el id del movimiento. No toca el
+  /// libro de movimientos (solo agregar): la ocurrencia es el estado del
+  /// vencimiento, el mismo que marca hoy la revisión semanal de la laptop. El
+  /// movimiento debe existir ya en el servidor (la ocurrencia lo referencia).
+  Future<void> vincularPagoFijo(
+    String libroId,
+    Vencimiento v, {
+    required String movimientoId,
+  }) async {
+    if (v.origen != OrigenOcurrencia.compromiso) {
+      throw const ErrorFinanzas('Solo se vincula un pago fijo.');
+    }
+    await marcarIngreso(
+      libroId,
+      v,
+      EstadoOcurrencia.cumplida,
+      movimientoId: movimientoId,
+    );
+  }
+
+  /// Deshace [vincularPagoFijo]: el vencimiento vuelve a «esperada».
+  Future<void> desvincularPagoFijo(String libroId, Vencimiento v) =>
+      marcarIngreso(
+        libroId,
+        v,
+        EstadoOcurrencia.esperada,
+        limpiarMovimiento: true,
+      );
 }
