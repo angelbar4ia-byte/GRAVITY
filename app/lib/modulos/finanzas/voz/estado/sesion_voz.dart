@@ -63,9 +63,25 @@ class ItemAviso extends ItemLinea {
 /// «¿Quieres crear ese libro?»: la frase nombró un libro que no existe. Solo
 /// el hecho; el nombre dicho no se guarda. No crea nada.
 class ItemCrearLibro extends ItemLinea {
-  const ItemCrearLibro();
+  const ItemCrearLibro(this.nombre);
+
+  /// El nombre limpio que dictó la persona (solo para la pregunta).
+  final String nombre;
   @override
   String toString() => 'ItemCrearLibro';
+}
+
+enum ResultadoLibroNuevo { creado, sinConexion, fallo }
+
+/// Lo que pasó al confirmar «Crear»: se creó, no había señal o no se pudo.
+/// Sin detalles del servidor.
+class ItemLibroNuevo extends ItemLinea {
+  const ItemLibroNuevo(this.resultado, this.nombre, this.parejaNombre);
+  final ResultadoLibroNuevo resultado;
+  final String nombre;
+  final String? parejaNombre;
+  @override
+  String toString() => 'ItemLibroNuevo(${resultado.name})';
 }
 
 /// Un error del reconocedor, solo como código (7.3).
@@ -458,7 +474,8 @@ class SesionVoz extends Notifier<EstadoSesionVoz> {
     for (final a in r.avisos) {
       items.add(ItemAviso(a));
     }
-    if (r.libroInexistente) items.add(const ItemCrearLibro());
+    final nombreLibro = r.libroNuevo;
+    if (nombreLibro != null) items.add(ItemCrearLibro(nombreLibro));
     final fallo =
         nuevos.isEmpty &&
         r.accion == AccionDeTurno.ninguna &&
@@ -523,6 +540,44 @@ class SesionVoz extends Notifier<EstadoSesionVoz> {
       items: [
         for (final i in state.items)
           if (i is! ItemCrearLibro) i,
+      ],
+    );
+  }
+
+  bool _creandoLibro = false;
+
+  /// «Crear»: la persona confirmó crear el libro compartido con su pareja.
+  /// Una sola llamada a `crearLibroCompartido`; sin señal no se crea y se
+  /// avisa (no se encola). Nada de lo dictado se guarda con esto.
+  Future<void> crearLibroNuevo(ItemCrearLibro item) async {
+    final c = _contexto;
+    if (c == null || _creandoLibro) return;
+    final propuesta = propuestaDeLibroNuevo(c, item.nombre);
+    if (!propuesta.sePuedeCrear) return;
+    _creandoLibro = true;
+    ResultadoLibroNuevo resultado;
+    try {
+      await ref.read(servicioFinanzasProvider).crearLibroCompartido(
+        propuesta.nombre,
+        [propuesta.parejaId!],
+      );
+      resultado = ResultadoLibroNuevo.creado;
+    } on ErrorFinanzas catch (e) {
+      resultado = e.sinConexion
+          ? ResultadoLibroNuevo.sinConexion
+          : ResultadoLibroNuevo.fallo;
+    } catch (_) {
+      resultado = ResultadoLibroNuevo.fallo;
+    } finally {
+      _creandoLibro = false;
+    }
+    state = state.copiar(
+      items: [
+        for (final i in state.items)
+          if (identical(i, item))
+            ItemLibroNuevo(resultado, item.nombre, propuesta.parejaNombre)
+          else
+            i,
       ],
     );
   }

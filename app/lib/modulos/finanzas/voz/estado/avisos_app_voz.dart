@@ -6,6 +6,8 @@ library;
 
 import 'package:finanzas_dominio/finanzas_dominio.dart';
 
+import '../../estado/proveedores.dart' show ContextoFinanzas;
+
 /// Qué tan parecido debe ser el monto del gasto al del pago fijo para
 /// proponer vincularlos: dentro de este porcentaje del monto del compromiso
 /// (respuesta del dueño, 11/dic/2026: categoría **y** monto parecido). El
@@ -134,4 +136,84 @@ List<String> borradoresConFechaPorConfirmar(
     pendientes.add(b.id);
   }
   return pendientes;
+}
+
+
+/// Por qué no se puede crear el libro nuevo (el botón «Crear» queda apagado).
+enum BloqueoLibroNuevo { soloLectura, sinPareja, variasPersonas, yaExiste }
+
+/// Lo que se le propone a la persona al nombrar un libro que no existe: un
+/// libro **compartido con su pareja** (respuesta del dueño, 11/dic/2026).
+class PropuestaLibroNuevo {
+  const PropuestaLibroNuevo({
+    required this.nombre,
+    this.parejaId,
+    this.parejaNombre,
+    this.bloqueo,
+  });
+
+  final String nombre;
+  final String? parejaId;
+  final String? parejaNombre;
+  final BloqueoLibroNuevo? bloqueo;
+
+  bool get sePuedeCrear => bloqueo == null && parejaId != null;
+
+  @override
+  String toString() => 'PropuestaLibroNuevo';
+}
+
+String _claveDeNombre(String n) =>
+    n.toLowerCase().replaceAll(RegExp(r'\s+'), ' ').trim();
+
+/// Evalúa si [nombre] se puede crear como libro compartido con la pareja. Lo
+/// que exige hoy el servicio: que no sea la cuenta maestra (solo lectura),
+/// 2 o más adultos con Finanzas y que no exista ya un compartido con ese
+/// nombre. La «pareja» es la **única** otra persona adulta con Finanzas del
+/// hogar (sin la cuenta maestra); si hay más de una o ninguna, no se elige
+/// por la persona.
+PropuestaLibroNuevo propuestaDeLibroNuevo(
+  ContextoFinanzas c,
+  String nombre,
+) {
+  if (c.soloLecturaTotal) {
+    return PropuestaLibroNuevo(
+      nombre: nombre,
+      bloqueo: BloqueoLibroNuevo.soloLectura,
+    );
+  }
+  final clave = _claveDeNombre(nombre);
+  final existe = c.datos.libros.any(
+    (l) => l.tipo == TipoLibro.compartido && _claveDeNombre(l.nombre) == clave,
+  );
+  if (existe) {
+    return PropuestaLibroNuevo(
+      nombre: nombre,
+      bloqueo: BloqueoLibroNuevo.yaExiste,
+    );
+  }
+  final maestra = c.carga.cuentaMaestra;
+  final otros = [
+    for (final p in c.carga.adultosConFinanzas)
+      if (p != c.personaId &&
+          (maestra == null || c.carga.personas[p] != maestra))
+        p,
+  ];
+  if (otros.isEmpty) {
+    return PropuestaLibroNuevo(
+      nombre: nombre,
+      bloqueo: BloqueoLibroNuevo.sinPareja,
+    );
+  }
+  if (otros.length > 1) {
+    return PropuestaLibroNuevo(
+      nombre: nombre,
+      bloqueo: BloqueoLibroNuevo.variasPersonas,
+    );
+  }
+  return PropuestaLibroNuevo(
+    nombre: nombre,
+    parejaId: otros.single,
+    parejaNombre: c.carga.personas[otros.single] ?? 'tu pareja',
+  );
 }

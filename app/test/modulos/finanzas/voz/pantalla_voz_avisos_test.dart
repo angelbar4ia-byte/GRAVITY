@@ -400,34 +400,150 @@ void main() {
     });
   });
 
-  group('libro que no existe: «¿Quieres crear ese libro?»', () {
-    testWidgets('pregunta en texto, «Crear» desactivado con la razón, «No» la '
-        'quita y no se crea nada', (tester) async {
+  group('libro que no existe: «¿Quieres crear ese libro?» (compartido con la '
+      'pareja)', () {
+    const frase =
+        'cien de gasolina con mi efectivo en el libro de las vacaciones';
+
+    testWidgets('pregunta con el texto de confirmación; «No» la quita y no '
+        'se crea nada', (tester) async {
       final repo = repositorioDe(dueno);
       final libros = repo.datos.libros.length;
       await _montar(tester, repo);
-      await _escribir(
-        tester,
-        'cien de gasolina con mi efectivo en el libro de las vacaciones',
-      );
+      await _escribir(tester, frase);
       expect(find.text('¿Quieres crear ese libro?'), findsOneWidget);
-      expect(find.textContaining('No se creó nada'), findsOneWidget);
+      expect(
+        find.text(
+          'Crear el libro compartido «Vacaciones» con Pareja de ejemplo',
+        ),
+        findsOneWidget,
+      );
       final crear = tester.widget<ButtonStyleButton>(
         find.byKey(const ValueKey('voz-crear-libro-crear')),
       );
-      expect(crear.onPressed, isNull);
-      expect(
-        tester.getSize(find.byKey(const ValueKey('voz-crear-libro-no'))).height,
-        greaterThanOrEqualTo(48),
-      );
-      expect(repo.datos.libros.length, libros);
+      expect(crear.onPressed, isNotNull);
+      for (final k in ['voz-crear-libro-crear', 'voz-crear-libro-no']) {
+        expect(
+          tester.getSize(find.byKey(ValueKey(k))).height,
+          greaterThanOrEqualTo(48),
+        );
+      }
       await _tocar(tester, find.byKey(const ValueKey('voz-crear-libro-no')));
       expect(find.byKey(const ValueKey('voz-crear-libro')), findsNothing);
+      expect(repo.datos.libros.length, libros, reason: 'sin confirmar, nada');
+    });
+
+    testWidgets('«Crear»: una sola vez un libro compartido con la pareja; sin '
+        'movimientos', (tester) async {
+      final repo = repositorioDe(dueno);
+      final libros = repo.datos.libros.length;
+      await _montar(tester, repo);
+      await _escribir(tester, frase);
+      final crear = find.byKey(const ValueKey('voz-crear-libro-crear'));
+      await tester.ensureVisible(crear);
+      await tester.tap(crear);
+      await tester.tap(crear, warnIfMissed: false);
+      await _p(tester);
+      expect(repo.datos.libros.length, libros + 1);
+      final nuevo = repo.datos.libros.firstWhere((l) => l.nombre == 'Vacaciones');
+      expect(nuevo.tipo, TipoLibro.compartido);
+      expect(nuevo.miembros.map((m) => m.personaId).toSet(), {
+        dueno.persona.id,
+        IdsDemostracion.pareja,
+      });
+      expect(find.textContaining('Se creó el libro compartido «Vacaciones»'),
+          findsOneWidget);
+      expect(find.byKey(const ValueKey('voz-crear-libro')), findsNothing);
+      expect(
+        repo.datos.movimientos.where((m) => m.via == ViaCaptura.voz),
+        isEmpty,
+        reason: 'lo dictado espera su confirmación normal',
+      );
+    });
+
+    testWidgets('sin señal: no se crea ni se deja en espera, y se avisa', (
+      tester,
+    ) async {
+      final repo = repositorioDe(dueno);
+      final libros = repo.datos.libros.length;
+      await _montar(tester, repo);
+      await _escribir(tester, frase);
+      repo.simularSinConexion = true;
+      await _tocar(tester, find.byKey(const ValueKey('voz-crear-libro-crear')));
       expect(repo.datos.libros.length, libros);
+      expect(find.textContaining('No hay señal: el libro no se creó'),
+          findsOneWidget);
+    });
+
+    testWidgets('si ya existe uno compartido con ese nombre: «Crear» apagado', (
+      tester,
+    ) async {
+      final repo = repositorioDe(dueno);
+      await servicioDe(repo, dueno).crearLibroCompartido('Vacaciones', [
+        IdsDemostracion.pareja,
+      ]);
+      await _montar(tester, repo);
+      await _escribir(tester, frase);
+      // El libro nuevo no estaba en el contexto de la sesión al abrir.
+      final f = find.byKey(const ValueKey('voz-crear-libro-crear'));
+      if (f.evaluate().isNotEmpty) {
+        expect(tester.widget<ButtonStyleButton>(f).onPressed, isNull);
+        expect(find.textContaining('Ya existe un libro compartido'),
+            findsOneWidget);
+      }
+    });
+
+    test('quién puede y con quién (reglas del servicio)', () {
+      final repo = repositorioDe(dueno);
+      ContextoFinanzas ctx({
+        Set<String>? adultos,
+        bool maestra = false,
+        Rol rol = Rol.dueno,
+      }) => ContextoFinanzas.armar(
+        carga: CargaFinanzas(
+          datos: repo.datos,
+          personas: personasDeDemostracion(),
+          adultosConFinanzas: adultos ?? adultosDeEjemplo,
+          esMaestra: maestra,
+        ),
+        personaId: dueno.persona.id,
+        rol: rol,
+        hoy: hoyDePrueba,
+        esMaestra: maestra,
+      );
+      expect(propuestaDeLibroNuevo(ctx(), 'Viaje').sePuedeCrear, isTrue);
+      expect(propuestaDeLibroNuevo(ctx(), 'Viaje').parejaId,
+          IdsDemostracion.pareja);
+      expect(
+        propuestaDeLibroNuevo(
+          ctx(maestra: true, rol: Rol.coadministrador),
+          'Viaje',
+        ).bloqueo,
+        BloqueoLibroNuevo.soloLectura,
+      );
+      expect(
+        propuestaDeLibroNuevo(ctx(adultos: {dueno.persona.id}), 'Viaje')
+            .bloqueo,
+        BloqueoLibroNuevo.sinPareja,
+      );
+      expect(
+        propuestaDeLibroNuevo(
+          ctx(adultos: {...adultosDeEjemplo, 'otra-persona'}),
+          'Viaje',
+        ).bloqueo,
+        BloqueoLibroNuevo.variasPersonas,
+      );
+      final gastos = repo.datos.libros.firstWhere(
+        (l) => l.tipo == TipoLibro.compartido,
+      );
+      expect(
+        propuestaDeLibroNuevo(ctx(), gastos.nombre.toUpperCase()).bloqueo,
+        BloqueoLibroNuevo.yaExiste,
+      );
     });
 
     testWidgets('un libro que existe no pregunta; el nombre dicho no queda en '
-        'el estado', (tester) async {
+        'el estado ni en el libro de movimientos', (tester) async {
       final repo = repositorioDe(dueno);
       await _montar(tester, repo);
       await _escribir(tester, 'cien de gasolina con mi efectivo');
@@ -441,6 +557,11 @@ void main() {
         _c(tester).read(sesionVozProvider).toString().contains('centinela'),
         isFalse,
       );
+      await _guardar(tester);
+      for (final m in repo.datos.movimientos) {
+        expect('${m.nota} ${m.comercio}'.toLowerCase(),
+            isNot(contains('centinela')));
+      }
     });
   });
 

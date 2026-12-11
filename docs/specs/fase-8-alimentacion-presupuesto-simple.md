@@ -465,14 +465,14 @@ Lo demás de las secciones 17 y 18 no cambia (roles, cierre de compra, libro de 
 ### 19.2 Reglas de los campos (las mismas del servidor)
 
 - **Tienda (`comercio`):** opcional; 1 a 60 caracteres tras recortar y juntar espacios (un tabulador o salto entre palabras cuenta como espacio); sin caracteres de control ni invisibles (ceros de ancho, marcas de dirección, `U+FEFF`). **Texto vacío o solo espacios no es nulo**: la app manda `null` (o no manda el parámetro) cuando la persona no escribió nada, **nunca `''`**; si lo manda, el servidor responde `22023`. El dominio rechaza lo inválido con el mismo mensaje antes de encolar nada.
-- **Unidad (`unidad`):** opcional; conjunto cerrado de diez: `kg`, `g`, `l`, `ml`, `pieza`, `paquete`, `caja`, `botella`, `lata`, `docena` (en la app: «Kilo (kg)», «Gramo (g)», «Litro (l)», «Mililitro (ml)», «Pieza», «Paquete», «Caja», «Botella», «Lata», «Docena»; la primera opción del selector es «Sin unidad»). Significa «unidad del precio y de la cantidad» (2.5 kg a $38/kg).
+- **Unidad (`unidad`):** opcional; conjunto cerrado de diez *(reemplazado por trece en la sección 20)*: `kg`, `g`, `l`, `ml`, `pieza`, `paquete`, `caja`, `botella`, `lata`, `docena` (en la app: «Kilo (kg)», «Gramo (g)», «Litro (l)», «Mililitro (ml)», «Pieza», «Paquete», «Caja», «Botella», «Lata», «Docena»; la primera opción del selector es «Sin unidad»). Significa «unidad del precio y de la cantidad» (2.5 kg a $38/kg).
 - **Conservar, cambiar, quitar:** `null` conserva lo que había; un valor lo reemplaza; para vaciar un campo ya guardado la app manda `p_quitar_comercio` / `p_quitar_unidad = true` (la hoja lo hace sola cuando la persona deja vacío un campo que tenía). Poner y quitar el mismo campo a la vez es `22023` (el dominio lo rechaza antes de encolar).
 - **Un comprado no cambia de tienda ni de unidad** (como no cambia de precio): se regresa a pendiente primero (regresar las conserva). Volver a marcar con **los mismos** datos es idempotente (`ya_estaba`); con otra tienda u otra unidad el servidor da `22023 «El producto ya está comprado»`.
 - **Mayúsculas:** el servidor distingue «Bodega» de «bodega». La app lo resuelve de dos maneras: (1) **al capturar**, si lo escrito es la misma tienda que una ya usada (sin importar mayúsculas, acentos ni espacios) se manda con **la escritura ya usada** (`tiendaCanonica`), así una tienda no se parte en dos; (2) **al comparar**, la clave es `claveDeTienda` (sin mayúsculas, acentos ni espacios de sobra), de modo que aun lo ya guardado como «Bodega» y «bodega» se junta.
 
 ### 19.3 Dominio (`paquetes/alimentacion_dominio`)
 
-- `UnidadCompra` (diez valores): `codigo`, `nombre`, `singular`, `plural`, `familia` (`masa`, `volumen`, `otra`) y `factorABase`; `UnidadCompra.deCodigo` (minúsculas, recortada; lo desconocido es `null`); `etiquetaCantidad` («2.5 kg», «1 pieza», «3 piezas»).
+- `UnidadCompra` (diez valores; **trece desde la sección 20**): `codigo`, `nombre`, `singular`, `plural`, `familia` (`masa`, `volumen`, `otra`) y `factorABase`; `UnidadCompra.deCodigo` (minúsculas, recortada; lo desconocido es `null`); `etiquetaCantidad` («2.5 kg», «1 pieza», «3 piezas»).
 - `validarComercio`, `tiendaOpcional`, `claveDeTienda`, `tiendaCanonica`, `tiendasUsadas(items)` (las tiendas ya usadas, la de uso más reciente primero, sin repetir) y `maxComercio = 60`.
 - `ItemLista` lleva `comercio` y `unidad`; `editar` y `marcarComprado` aceptan `comercio`, `unidad`, `quitarComercio` y `quitarUnidad`.
 - **Comparación (`historial_producto.dart`):** `CompraDeProducto` lleva `comercio` y `unidad`; `HistorialProducto.grupos` parte las compras de un producto en `GrupoDePrecios`:
@@ -482,11 +482,11 @@ Lo demás de las secciones 17 y 18 no cambia (roles, cierre de compra, libro de 
   - Dentro de cada grupo: último precio, cambio contra la compra anterior, mínimo, máximo y promedio (R1) **comparables**; y `tiendas`: una fila por tienda (`PrecioEnTienda`) con mínimo, máximo, promedio, último y número de compras, de la más barata a la más cara por promedio (empate: último precio más bajo, luego nombre).
   - **`tiendaMasBarata`** solo existe si hay **al menos dos tiendas** con datos y no promedian lo mismo; `diferenciaEntreTiendasCentavos` es lo que la más cara promedia de más. Las compras del grupo sin tienda **no entran** a la comparación (se cuentan: `sinTienda`). No se inventa nada: una tienda sola nunca es «la más barata», una compra sin precio nunca entra.
   - `HistorialProducto.tieneTiendaOUnidad` dice si hay que mostrar por grupos; si es `false` la pantalla se ve **exactamente como en la sección 18**.
-- «Más barata» se decide por el **promedio** de la tienda (no por el último precio) para que una oferta de un día no la corone; el último precio de cada tienda se muestra al lado. *(Propuesta; ver 19.8.)*
+- «Más barata» se decidía por el **promedio** de la tienda. **Reemplazado en la sección 20: ahora es por el último precio comparable.**
 
 ### 19.4 App
 
-- **Campos opcionales** (`CamposTiendaUnidad`, `pantallas/campos_tienda_unidad.dart`): «Tienda (opcional)» con **sugerencias** (hasta cinco chips de las tiendas ya usadas, filtradas por lo que se escribe, sin repetir «Bodega» y «bodega»; tocar una la pone) y «Unidad (opcional)» con selector de las diez. Salen en **«Agregar a la lista»** / «Editar producto» y, sobre todo, en **«Marcar comprado»**, junto a la cantidad y el precio reales del ticket, ya puestas con lo planeado si el producto lo traía. Dejarlas vacías es lo normal y no estorba.
+- **Campos opcionales** (`CamposTiendaUnidad`, `pantallas/campos_tienda_unidad.dart`): «Tienda (opcional)» con **sugerencias** (hasta cinco chips de las tiendas ya usadas, filtradas por lo que se escribe, sin repetir «Bodega» y «bodega»; tocar una la pone) y «Unidad (opcional)» con selector de las diez *(trece desde la sección 20)*. Salen en **«Agregar a la lista»** / «Editar producto» y, sobre todo, en **«Marcar comprado»**, junto a la cantidad y el precio reales del ticket, ya puestas con lo planeado si el producto lo traía. Dejarlas vacías es lo normal y no estorba.
 - **Servicio y repositorios:** `ServicioPresupuestoSimple.agregar/editar/marcarComprado` aceptan `comercio` y `unidad` (y `quitar*` en editar y marcar); `tiendasUsadas()` para las sugerencias (exige poder ver la lista). El repositorio del servidor manda `p_comercio` y `p_unidad` solo cuando hay valor, y `p_quitar_*` solo cuando se vacía; el repositorio en memoria aplica las mismas reglas del dominio. Lee `comercio` y `unidad` de `ali_lista_simple`; una unidad desconocida se ignora sin tirar el renglón.
 - **Lista del presupuesto:** un renglón con unidad muestra «2.5 kg × $38.00 = $95.00» y, con tienda, una línea «Tienda: Bodega»; sin ellas, igual que antes.
 - **«Precios de lo que compras»:** si el producto no tiene tienda ni unidad, **se ve como hoy**. Si las tiene: el subtítulo dice «Última: $40.00 por kilo en Mercado · Bajó $1.00»; al abrirlo hay un bloque por grupo comparable («Por kilo», «Por litro», «Por pieza (no se convierte a otras unidades)», «Sin unidad (precio como lo escribiste)») con más barato / promedio / más caro, «Por tienda» (la más barata marcada y cuánto ahorra frente a la más cara), el aviso «N compras sin tienda no entran a la comparación» y cada compra con su fecha, precio por unidad, cantidad con unidad, tienda y, si se pesó en gramos o mililitros, su equivalente («= $40.00 por kilo»). Con los montos ocultos no se ve una cifra; la tienda sí, porque no es dinero.
@@ -513,7 +513,54 @@ La tienda y la unidad **no tienen permisos propios**: las ve y las escribe quien
 ### 19.8 Qué no se verificó y decisiones para el dueño
 
 - **No se verificó** contra un Supabase real ni en aparato (teléfono, tablet, laptop): solo contra el emulador, que replica la migración leyendo sus firmas y sus mensajes. La migración **no está aplicada a ninguna nube**. No se probó el teclado real con las sugerencias ni el selector con lector de pantalla.
-- **Decisión 19-A:** «la tienda más barata» se calcula por **promedio** de la tienda dentro del grupo comparable. Alternativa: por **último precio** (lo que costaría hoy). ¿Cuál prefieres?
+- **Decisión 19-A (RESUELTA el 11/dic/2026: por último precio; sección 20):** «la tienda más barata» se calculaba por **promedio** de la tienda dentro del grupo comparable. Alternativa: por **último precio** (lo que costaría hoy). ¿Cuál prefieres?
 - **Decisión 19-B:** las sugerencias salen de **todas** las tiendas ya usadas (hasta cinco). Si la lista crece, se puede limitar a las de los últimos 90 días.
 - **Decisión 19-C:** al marcar comprado, la unidad y la tienda **planeadas** salen puestas; se pueden cambiar o quitar con un toque. Si prefieres que el ticket siempre empiece vacío, es un cambio de dos líneas.
 - **Pregunta abierta de backend (no implementada):** poner la tienda en la nota del gasto de Finanzas sacaría un dato de comercio hacia el libro (D3): hoy **no**.
+
+## 20. Trece unidades y «la más barata» por último precio, con todas las tiendas a la vista (agente alimentacion, 11/dic/2026)
+
+> **Decisiones del dueño (11/dic/2026):** (a) la unidad pasa de diez a **trece**: se suman `manojo`, `bolsa` y `rollo`; (b) la tienda más barata de un producto se decide por el **último precio comparable** (ya no por promedio) y la pantalla muestra **todas** las tiendas con compras comparables. Servidor ya hecho y verificado: migración `20261176000000_alimentacion_unidades_manojo_bolsa_rollo.sql` (CHECK de la tabla y `ali8s_normalizar_unidad`), API 0.18.0, `operaciones.g.dart` regenerado. **Sin paquetes, permisos ni migraciones nuevas.** Datos de prueba inventados.
+
+### 20.1 Qué reemplaza esta sección
+
+| Dónde | Decía | Ahora |
+|---|---|---|
+| 19.2, 19.3 y 19.4 (conjunto de unidades) | Diez: kg, g, l, ml, pieza, paquete, caja, botella, lata, docena | **Trece:** se suman `manojo`, `bolsa`, `rollo` (en la app: «Manojo», «Bolsa», «Rollo») |
+| 19.3 (comparación) | Más barata por **promedio** de la tienda (desempate: último precio) | Más barata por **último precio comparable** de cada tienda |
+| 19.4 (pantalla de precios) | Una línea por tienda con «promedio … · última …» | **Un bloque por tienda**, todas, de menor a mayor último precio: último precio y fecha, y mínimo y máximo vistos |
+| 19.8, decisión 19-A | Pregunta abierta (promedio o último) | Resuelta: último |
+
+### 20.2 Unidades
+
+- Mensaje fijo del servidor para unidad inválida (código `22023`, sin cambio): «La unidad debe ser kg, g, l, ml, pieza, paquete, caja, botella, lata, docena, manojo, bolsa o rollo.» La app lo traduce a un motivo en español que lista las trece; nunca muestra lo escrito ni el texto del servidor.
+- Normalización igual a la del servidor: minúsculas y sin espacios alrededor (`' MANOJO '` es `manojo`); «manojos», «bolsas», «Rollo!» y cualquier otra variante fuera del conjunto es inválida (`UnidadCompra.deCodigo` da `null`; el servidor da `22023`).
+- **Sin conversión nueva:** `manojo`, `bolsa` y `rollo` no se convierten entre sí ni a otra unidad: cada una es su propio grupo, como `pieza` o `caja` (`FamiliaUnidad.otra`, `factorABase` 1). Solo `kg`↔`g` y `l`↔`ml` siguen convirtiéndose.
+- Cantidad: «1 manojo», «2.5 manojos», «1 bolsa», «3 rollos».
+
+### 20.3 La más barata es por último precio
+
+- Para cada tienda de un grupo comparable, su **último precio comparable** es el de su compra más reciente en ese grupo. `GrupoDePrecios.tiendas` ordena de **menor a mayor último precio** (empate: menor promedio; luego por nombre) y trae **todas** las tiendas con al menos una compra comparable de ese grupo (la misma tienda con otra mayúscula es una sola). No se muestran ni se inventan tiendas sin compras comparables; las compras sin tienda no entran (se cuentan).
+- `PrecioEnTienda` expone `ultimoCentavos`, `ultimaFecha`, `minimoCentavos`, `maximoCentavos`, `promedioCentavos` y las compras. El mínimo y el máximo sirven para notar una **oferta temporal**: una tienda que hoy cuesta \$8.00 pero se vio a \$3.00 lo muestra con «Visto de \$3.00 a \$8.00».
+- `tiendaMasBarata` es la de menor último precio; `null` si hay menos de dos tiendas **o si las dos de menor precio empatan** (no hay una única más barata; **criterio de esta tanda, ver 20.6**). `diferenciaEntreTiendasCentavos` es el último precio de la más cara menos el de la más barata.
+- La línea del producto cerrado («Última: … por kilo en Tienda») no cambia.
+
+### 20.4 Pantalla «Precios de lo que compras»
+
+- Cada tienda es un bloque de tres líneas: «**Tienda** (la más barata)», «Último \$39.00 por kilo · 05/12/2026» y «Visto de \$39.00 a \$42.00 por kilo · 2 compras» (o «1 compra»). El texto baja de renglón con letra grande.
+- Debajo: «Por su último precio, comprar en X cuesta \$N por kilo menos que en la tienda más cara. Revisa el mínimo y el máximo: una oferta de un día puede no repetirse.» Si las dos más baratas empatan: «Las dos tiendas más baratas costaron lo mismo la última vez: no hay una sola más barata.»
+- **Accesibilidad:** cada tienda se lee como **un solo elemento** («Sol. Último \$8.00 por manojo · 08/12/2026. Visto de \$3.00 a \$8.00 por manojo · 2 compras.»); con los montos ocultos no se ve ni se lee una cifra (se lee «monto oculto»; la tienda sí, porque no es dinero). La cabecera de cada producto y los campos de tienda y unidad miden 48 dp o más.
+- Sin tienda ni unidad la pantalla se ve exactamente como en la sección 18.
+
+### 20.5 Pruebas
+
+- Dominio (`paquetes/alimentacion_dominio/test/tienda_unidad_test.dart`): trece unidades, último contra promedio (la tienda con promedio más alto pero último más bajo gana), oferta vieja que no corona, varias tiendas ordenadas con empate, `manojo`/`bolsa`/`rollo` aparte, etiquetas y `deCodigo`.
+- Cola (`cola_tienda_unidad_test.dart`): las trece valen; el conjunto del CHECK de la migración `20261176` es el del dominio; normalización de mayúsculas y espacios; «manojos», «bolsas» y «Rollo!» dan `22023`; el emulador da el mismo mensaje fijo que la migración (leída del archivo). El emulador (`servidor_presupuesto_simulado.dart`) acepta las trece y usa el mensaje nuevo.
+- Widgets (`presupuesto_tienda_unidad_test.dart`): el selector ofrece las trece y guarda «Manojo»; precios con tres tiendas en orden, fechas, mínimo y máximo, y con la más barata por último precio; semántica de cada tienda; montos ocultos; **360 dp con letra 2.0 en Futurista, Glass, Bento y Sport, de día y de noche**, con un producto de tres tiendas (una de nombre larguísimo), sin desbordes y con objetivos de 48 dp.
+- `test/modulos/ajustes/desarrollador` comprueba la huella de `operaciones.g.dart`.
+
+### 20.6 Qué no se verificó y preguntas para el dueño
+
+- **No se verificó** contra un Supabase real ni en aparato; la migración `20261176` no está aplicada a ninguna nube. No se probó el selector con lector de pantalla real.
+- **Pregunta 20-A (criterio propio de esta tanda):** si dos tiendas empatan en el último precio más bajo, la app **no** corona ninguna (antes se desempataba por promedio y luego por nombre). ¿Prefieres que se marquen ambas como «las más baratas» o que se desempate?
+- **Pregunta 20-B:** con «último precio», una tienda que compraste hace meses puede aparecer como la más barata aunque hoy haya cambiado. ¿Quieres un aviso cuando su última compra tenga más de, digamos, 60 días? Hoy se muestra la fecha de cada tienda para que se note.

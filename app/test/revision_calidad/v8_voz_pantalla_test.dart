@@ -99,7 +99,7 @@ List<String> _todoLoVisibleYLeible(WidgetTester tester) {
     });
   }
 
-  final raiz = tester.binding.pipelineOwner.semanticsOwner?.rootSemanticsNode;
+  final raiz = tester.binding.rootPipelineOwner.semanticsOwner?.rootSemanticsNode;
   if (raiz != null) recorrer(raiz);
   return salida;
 }
@@ -110,11 +110,11 @@ void main() {
       tester,
     ) async {
       final semantica = tester.ensureSemantics();
-      addTearDown(semantica.dispose);
       await _montar(tester);
       await _escribir(tester, '$centinelaMonto de gasolina con mi efectivo');
       expect(find.byKey(const ValueKey('voz-guardar-todo')), findsOneWidget);
       final todo = _todoLoVisibleYLeible(tester);
+      semantica.dispose();
       final malos = [
         for (final t in todo)
           if (RegExp(r'550|quinientos|cincuenta', caseSensitive: false).hasMatch(t)) t,
@@ -126,7 +126,6 @@ void main() {
       tester,
     ) async {
       final semantica = tester.ensureSemantics();
-      addTearDown(semantica.dispose);
       final f = ReconocedorFalso();
       await _montar(tester, falso: f);
       await tester.tap(find.byKey(const ValueKey('voz-microfono')));
@@ -134,6 +133,7 @@ void main() {
       f.emitirParcial('$centinelaMonto pesos de soriana');
       await _p(tester);
       final todo = _todoLoVisibleYLeible(tester);
+      semantica.dispose();
       final malos = [
         for (final t in todo)
           if (RegExp(r'quinientos|soriana', caseSensitive: false).hasMatch(t)) t,

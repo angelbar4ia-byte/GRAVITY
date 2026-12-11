@@ -17,10 +17,18 @@ const textoSemanaCerrada =
     'Esa fecha cae en una semana ya cerrada y el cierre de esa semana no '
     'cambia. Elige una opción para poder guardar.';
 const textoCrearLibro = '¿Quieres crear ese libro?';
-const textoCrearLibroNoDisponible =
-    'Todavía no puedo crear libros desde aquí: tu libro personal ya existe '
-    '(es uno por persona) y uno compartido se crea en Ajustes de Finanzas, '
-    'en la laptop, eligiendo a 2 o más personas. No se creó nada.';
+const textoCrearLibroSinPareja =
+    'Un libro compartido necesita a otra persona adulta con Finanzas y no '
+    'hay otra en el hogar. No se creó nada.';
+const textoCrearLibroVariasPersonas =
+    'Hay más de una persona con quien compartirlo: créalo en Ajustes de '
+    'Finanzas, en la laptop, eligiendo con quién. No se creó nada.';
+const textoCrearLibroYaExiste =
+    'Ya existe un libro compartido con ese nombre. No se creó nada.';
+const textoLibroSinCuentas =
+    'Todavía no tiene cuentas para pagar: agrégalas en el registro manual o '
+    'en Ajustes. Lo que dictaste sigue en el libro de la tarjeta; revísalo '
+    'antes de guardar.';
 const textoCrearLibroSoloLectura =
     'Esta cuenta solo consulta: no puede crear libros. No se creó nada.';
 const textoSinLibro = 'No tienes un libro donde registrar.';

@@ -457,8 +457,21 @@ class _Linea extends ConsumerWidget {
           case ItemCrearLibro():
             hijos.add(
               _PreguntaCrearLibro(
-                puedeCrear: c.permiso.comoMaestra != true,
+                propuesta: propuestaDeLibroNuevo(c, item.nombre),
+                alCrear: () => sesion.crearLibroNuevo(item),
                 alNo: sesion.descartarPreguntaDeLibro,
+              ),
+            );
+          case ItemLibroNuevo(
+            :final resultado,
+            :final nombre,
+            :final parejaNombre,
+          ):
+            hijos.add(
+              _LineaLibroNuevo(
+                resultado: resultado,
+                nombre: nombre,
+                parejaNombre: parejaNombre,
               ),
             );
           case ItemGuardado(
@@ -1218,22 +1231,37 @@ class _RenglonSemana extends StatelessWidget {
   }
 }
 
-/// «¿Quieres crear ese libro?»: la frase nombró un libro que no existe. Hoy
-/// **no hay forma de crearlo desde aquí**: el libro personal lo crea el
-/// servidor (uno por persona) y uno compartido necesita elegir a 2 o más
-/// adultos. Por eso «Crear» está desactivado y se dice con honestidad. No se
-/// guarda el nombre dicho y no se crea nada.
+/// «¿Quieres crear ese libro?»: la frase nombró un libro que no existe. Se
+/// propone un libro **compartido con la pareja** y solo se crea con el toque
+/// de «Crear». No se guarda la frase; el nombre sale de lo dictado, limpio.
 class _PreguntaCrearLibro extends StatelessWidget {
-  const _PreguntaCrearLibro({required this.puedeCrear, required this.alNo});
-  final bool puedeCrear;
+  const _PreguntaCrearLibro({
+    required this.propuesta,
+    required this.alCrear,
+    required this.alNo,
+  });
+  final PropuestaLibroNuevo propuesta;
+  final VoidCallback alCrear;
   final VoidCallback alNo;
 
   @override
   Widget build(BuildContext context) {
     final v = ValoresDiseno.de(context);
+    final bloqueo = propuesta.bloqueo;
+    final confirmacion = propuesta.sePuedeCrear
+        ? 'Crear el libro compartido «${propuesta.nombre}» con '
+              '${propuesta.parejaNombre}'
+        : null;
+    final explicacion = switch (bloqueo) {
+      BloqueoLibroNuevo.soloLectura => textoCrearLibroSoloLectura,
+      BloqueoLibroNuevo.sinPareja => textoCrearLibroSinPareja,
+      BloqueoLibroNuevo.variasPersonas => textoCrearLibroVariasPersonas,
+      BloqueoLibroNuevo.yaExiste => textoCrearLibroYaExiste,
+      null => confirmacion!,
+    };
     return Semantics(
       container: true,
-      label: 'Pregunta. $textoCrearLibro. $textoCrearLibroNoDisponible',
+      label: 'Pregunta. $textoCrearLibro. $explicacion',
       child: DecoratedBox(
         key: const ValueKey('voz-crear-libro'),
         decoration: BoxDecoration(
@@ -1264,9 +1292,7 @@ class _PreguntaCrearLibro extends StatelessWidget {
               ),
               const SizedBox(height: 4),
               Text(
-                puedeCrear
-                    ? textoCrearLibroNoDisponible
-                    : textoCrearLibroSoloLectura,
+                explicacion,
                 key: const ValueKey('voz-crear-libro-explicacion'),
                 style: v.lectura(tamano: 14, color: v.texto),
               ),
@@ -1274,21 +1300,25 @@ class _PreguntaCrearLibro extends StatelessWidget {
               Wrap(
                 spacing: 8,
                 children: [
-                  if (puedeCrear)
-                    const FilledButton(
-                      key: ValueKey('voz-crear-libro-crear'),
-                      onPressed: null,
-                      style: ButtonStyle(
-                        minimumSize: WidgetStatePropertyAll(
-                          Size(zonaTactilMinima, zonaTactilMinima),
+                  if (bloqueo != BloqueoLibroNuevo.soloLectura)
+                    FilledButton(
+                      key: const ValueKey('voz-crear-libro-crear'),
+                      style: FilledButton.styleFrom(
+                        minimumSize: const Size(
+                          zonaTactilMinima,
+                          zonaTactilMinima,
                         ),
                       ),
-                      child: Text('Crear'),
+                      onPressed: propuesta.sePuedeCrear ? alCrear : null,
+                      child: const Text('Crear'),
                     ),
                   OutlinedButton(
                     key: const ValueKey('voz-crear-libro-no'),
                     style: OutlinedButton.styleFrom(
-                      minimumSize: const Size(zonaTactilMinima, zonaTactilMinima),
+                      minimumSize: const Size(
+                        zonaTactilMinima,
+                        zonaTactilMinima,
+                      ),
                     ),
                     onPressed: alNo,
                     child: const Text('No'),
@@ -1297,6 +1327,58 @@ class _PreguntaCrearLibro extends StatelessWidget {
               ),
             ],
           ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Resultado de «Crear»: se creó, no había señal o no se pudo (sin detalles).
+class _LineaLibroNuevo extends StatelessWidget {
+  const _LineaLibroNuevo({
+    required this.resultado,
+    required this.nombre,
+    required this.parejaNombre,
+  });
+  final ResultadoLibroNuevo resultado;
+  final String nombre;
+  final String? parejaNombre;
+
+  @override
+  Widget build(BuildContext context) {
+    final v = ValoresDiseno.de(context);
+    final ok = resultado == ResultadoLibroNuevo.creado;
+    final texto = switch (resultado) {
+      ResultadoLibroNuevo.creado =>
+        'Se creó el libro compartido «$nombre» con $parejaNombre. $textoLibroSinCuentas',
+      ResultadoLibroNuevo.sinConexion =>
+        'No hay señal: el libro no se creó (no se deja en espera). Inténtalo '
+            'cuando vuelva.',
+      ResultadoLibroNuevo.fallo =>
+        'No se pudo crear el libro. No se creó nada.',
+    };
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 6),
+      child: Semantics(
+        container: true,
+        label: texto,
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Icon(
+              ok ? Icons.check_circle_outline : Icons.error_outline,
+              color: ok ? v.exito : v.peligro,
+              size: 20,
+            ),
+            const SizedBox(width: 8),
+            Expanded(
+              child: Text(
+                texto,
+                key: const ValueKey('voz-libro-nuevo-resultado'),
+                style: v.lectura(tamano: 14, color: v.texto),
+              ),
+            ),
+          ],
         ),
       ),
     );

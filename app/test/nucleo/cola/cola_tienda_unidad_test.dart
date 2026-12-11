@@ -223,6 +223,31 @@ void main() {
       }
     });
 
+    test('el emulador da el mismo mensaje fijo que la migración 20261176',
+        () async {
+      final sql = migracion(archivoDeUnidadesNuevas);
+      final mensaje = RegExp(r"message = '(La unidad debe ser[^']*)'")
+          .firstMatch(sql)!
+          .group(1)!;
+      expect(
+        mensaje,
+        'La unidad debe ser kg, g, l, ml, pieza, paquete, caja, botella, lata, '
+        'docena, manojo, bolsa o rollo.',
+      );
+      Object? error;
+      try {
+        await cliente.rpc(
+          'ali_agregar_item_simple',
+          params: agregar('msg', extra: {'p_unidad': 'libra'}),
+        );
+      } on PostgrestException catch (e) {
+        error = e;
+        expect(e.code, '22023');
+        expect(e.message, mensaje);
+      }
+      expect(error, isNotNull);
+    });
+
     test('manojo, bolsa y rollo: mayúsculas y espacios se normalizan; '
         'plurales y signos no', () async {
       await subirAgregar('n1', {'p_unidad': '  MANOJO '});

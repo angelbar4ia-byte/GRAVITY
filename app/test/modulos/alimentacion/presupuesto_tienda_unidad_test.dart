@@ -464,9 +464,9 @@ void main() {
       // «Bodega» y «bodega» son una sola tienda.
       expect(find.byKey(const ValueKey('tienda-frijol-porKilo--bodega')), findsOneWidget);
       expect(find.byKey(const ValueKey('tienda-frijol-porKilo--mercado')), findsOneWidget);
-      // La más barata es la de menor ÚLTIMO precio: «bodega» $39.00 (5/dic)
+      // La más barata es la de menor ÚLTIMO precio: Bodega $39.00 (5/dic)
       // frente a Mercado $40.00 (1/dic), aunque Bodega promedia más alto.
-      expect(find.textContaining('bodega (la más barata)'), findsOneWidget);
+      expect(find.textContaining('Bodega (la más barata)'), findsOneWidget);
       expect(find.textContaining('Mercado (la más barata)'), findsNothing);
       expect(find.textContaining('Último \$39.00 por kilo · 05/12/2026'), findsOneWidget);
       expect(find.textContaining('Visto de \$39.00 a \$42.00 por kilo · 2 compras'), findsOneWidget);
@@ -481,7 +481,7 @@ void main() {
         ),
       );
       expect(
-        find.textContaining('comprar en bodega cuesta \$1.00 por kilo menos'),
+        find.textContaining('comprar en Bodega cuesta \$1.00 por kilo menos'),
         findsOneWidget,
       );
       // La compra en gramos se ve con su equivalente por kilo.
@@ -815,7 +815,7 @@ void main() {
               );
               await tester.pumpAndSettle();
               if (home is PantallaPreciosProductos) {
-                for (final k in ['frijol', 'huevo', 'pan', 'cilantro']) {
+                for (final k in ['cilantro', 'frijol', 'huevo', 'pan']) {
                   final f = find.byKey(ValueKey('precios-$k'));
                   if (f.evaluate().isEmpty) {
                     await tester.scrollUntilVisible(
@@ -825,6 +825,12 @@ void main() {
                     );
                   }
                   await tester.ensureVisible(f);
+                  final cabecera = find
+                      .descendant(of: f, matching: find.byType(ListTile))
+                      .first;
+                  expect(tester.getSize(cabecera).height,
+                      greaterThanOrEqualTo(48),
+                      reason: 'objetivo táctil de $k');
                   await tester.tap(f);
                   await tester.pumpAndSettle();
                 }
@@ -842,6 +848,14 @@ void main() {
                 await tester.pumpAndSettle();
                 await tester.ensureVisible(find.byKey(const ValueKey('marcar-unidad')));
                 await tester.pumpAndSettle();
+                expect(
+                  tester.getSize(find.byKey(const ValueKey('marcar-unidad'))).height,
+                  greaterThanOrEqualTo(48),
+                );
+                expect(
+                  tester.getSize(find.byKey(const ValueKey('marcar-tienda'))).height,
+                  greaterThanOrEqualTo(48),
+                );
                 tester.state<NavigatorState>(find.byType(Navigator).first).pop();
                 await tester.pumpAndSettle();
                 // Agregar con sugerencias de tienda a la vista.
