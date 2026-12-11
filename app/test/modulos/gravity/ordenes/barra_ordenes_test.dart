@@ -71,14 +71,14 @@ void main() {
     expect(barra.rol, Rol.dueno);
   });
 
-  testWidgets('"abre presupuesto" + Enter abre Finanzas y limpia la barra', (
+  testWidgets('"abre presupuesto" + Enter abre Presupuesto y limpia la barra', (
     tester,
   ) async {
     final rutas = <String>[];
     await tester.pumpWidget(_app(Rol.dueno, rutas));
     await _escribir(tester, 'abre presupuesto');
     await _enviar(tester);
-    expect(rutas, [Rutas.finanzas]);
+    expect(rutas, [RutasDeHerramientas.presupuestoFinanzas]);
     expect(_textoDelCampo(tester), isEmpty);
   });
 
@@ -86,17 +86,17 @@ void main() {
     final rutas = <String>[];
     await tester.pumpWidget(_app(Rol.dueno, rutas));
     await _escribir(tester, 'abre pre');
-    expect(find.text('Abrir Finanzas'), findsOneWidget);
-    expect(find.text('«presupuesto» → Finanzas'), findsOneWidget);
+    expect(find.text('Abrir Presupuesto'), findsOneWidget);
+    expect(find.text('«presupuesto» → Presupuesto'), findsOneWidget);
     // El panel se abre hacia arriba: la barra está abajo.
     expect(
-      tester.getTopLeft(find.text('Abrir Finanzas')).dy,
+      tester.getTopLeft(find.text('Abrir Presupuesto')).dy,
       lessThan(tester.getTopLeft(find.byType(TextField)).dy),
     );
-    await tester.tap(find.text('Abrir Finanzas'));
+    await tester.tap(find.text('Abrir Presupuesto'));
     await tester.pump();
-    expect(rutas, [Rutas.finanzas]);
-    expect(find.text('Abrir Finanzas'), findsNothing);
+    expect(rutas, [RutasDeHerramientas.presupuestoFinanzas]);
+    expect(find.text('Abrir Presupuesto'), findsNothing);
   });
 
   testWidgets('"¿Quisiste decir…?" con un error de dedo', (tester) async {
@@ -106,9 +106,9 @@ void main() {
     await _enviar(tester);
     expect(rutas, isEmpty);
     expect(find.text('¿Quisiste decir…?'), findsOneWidget);
-    await tester.tap(find.text('Abrir Finanzas'));
+    await tester.tap(find.text('Abrir Presupuesto'));
     await tester.pump();
-    expect(rutas, [Rutas.finanzas]);
+    expect(rutas, [RutasDeHerramientas.presupuestoFinanzas]);
   });
 
   testWidgets('si no entiende, ofrece lo que el rol puede abrir', (
@@ -191,10 +191,10 @@ void main() {
   testWidgets('Esc cierra y limpia', (tester) async {
     await tester.pumpWidget(_app(Rol.dueno, []));
     await _escribir(tester, 'abre pre');
-    expect(find.text('Abrir Finanzas'), findsOneWidget);
+    expect(find.text('Abrir Presupuesto'), findsOneWidget);
     await tester.sendKeyEvent(LogicalKeyboardKey.escape);
     await tester.pump();
-    expect(find.text('Abrir Finanzas'), findsNothing);
+    expect(find.text('Abrir Presupuesto'), findsNothing);
     expect(_textoDelCampo(tester), isEmpty);
   });
 
@@ -345,7 +345,10 @@ void main() {
       expect(rutas, [RutasDeHerramientas.semanaFinanzas]);
       await _escribir(tester, 'abre presupuesto');
       await _enviar(tester);
-      expect(rutas, [RutasDeHerramientas.semanaFinanzas, Rutas.finanzas]);
+      expect(rutas, [
+        RutasDeHerramientas.semanaFinanzas,
+        RutasDeHerramientas.presupuestoFinanzas,
+      ]);
       expect(hojas, isEmpty);
     });
 
@@ -371,7 +374,7 @@ void main() {
       // Lo suyo sigue igual.
       await _escribir(tester, 'abre presupuesto');
       await _enviar(tester);
-      expect(rutas, [Rutas.finanzas]);
+      expect(rutas, [RutasDeHerramientas.presupuestoFinanzas]);
     });
 
     testWidgets('la marca del widget manda sobre la de la sesión', (

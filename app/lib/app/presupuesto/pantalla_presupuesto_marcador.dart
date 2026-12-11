@@ -24,7 +24,7 @@ class PantallaPresupuestoMarcador extends StatelessWidget {
     final primeraVez = pestana == RutasDeHerramientas.pestanaPrimeraVez;
     return MarcoFinanzasLaptop(
       seccion: SeccionFinanzas.presupuesto,
-      builder: (context, c) => Padding(
+      builder: (context, c) => SingleChildScrollView(
         padding: const EdgeInsets.all(24),
         child: Align(
           alignment: Alignment.topLeft,
@@ -42,6 +42,17 @@ class PantallaPresupuestoMarcador extends StatelessWidget {
                   'Primera vez: en construcción',
                   key: ValueKey('presupuesto-primera-vez'),
                 ),
+                const SizedBox(height: 8),
+                // Mientras llega «Primera vez», el asistente de la Fase 1
+                // sigue a mano (solo quien administra el libro).
+                if (c.puedeAdministrar)
+                  OutlinedButton(
+                    key: const ValueKey('presupuesto-asistente-actual'),
+                    onPressed: () => context.go(
+                      RutasDeHerramientas.asistenteActualFinanzas,
+                    ),
+                    child: const Text('Abrir el asistente actual'),
+                  ),
               ],
             ],
           ),

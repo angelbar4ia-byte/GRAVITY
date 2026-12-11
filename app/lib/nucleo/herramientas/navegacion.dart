@@ -34,6 +34,10 @@ abstract final class RutasDeHerramientas {
   static const primeraVezFinanzas =
       '$presupuestoFinanzas?pestana=$pestanaPrimeraVez';
 
+  /// El asistente de arranque de la Fase 1, que sigue funcionando bajo
+  /// Presupuesto hasta que la etapa 4 construya «Primera vez» y lo retire.
+  static const asistenteActualFinanzas = '$presupuestoFinanzas/asistente';
+
   /// Valor de `pestana` de «Primera vez».
   static const pestanaPrimeraVez = 'primera-vez';
 
@@ -478,7 +482,9 @@ final herramientaAbrirPresupuestoFinanzas = HerramientaNavegacion(
     'abre el presupuesto',
     'mi presupuesto',
   ],
-  dispositivos: const {TipoDispositivo.laptop},
+  // En todos los dispositivos: «abre presupuesto» ya abría Finanzas en el
+  // teléfono. La ruta decide: solo la laptop tiene la sección (el teléfono
+  // vuelve al inicio de Finanzas hasta la etapa 4).
   descripcion:
       'Abre la sección Presupuesto de Finanzas. Solo navega: los montos se '
       'ven en la pantalla, nunca van a la IA ni a la voz.',
@@ -623,9 +629,9 @@ final List<HerramientaNavegacion> navegacionFase0 = List.unmodifiable([
 /// Navegación de la Fase 1: Finanzas y la bandeja de la cuidadora.
 final List<HerramientaNavegacion> navegacionFase1 = List.unmodifiable([
   herramientaRegistrarGasto,
-  herramientaAbrirSemanaFinanzas,
   herramientaAbrirPresupuestoFinanzas,
   herramientaAbrirArranqueFinanzas,
+  herramientaAbrirSemanaFinanzas,
   herramientaResumenSemana,
   herramientaProximosPagos,
   herramientaAhorroAvance,
@@ -649,9 +655,9 @@ final List<HerramientaNavegacion> herramientasNavegacion = List.unmodifiable([
   herramientaAbrirInicio,
   herramientaAbrirFinanzas,
   herramientaRegistrarGasto,
-  herramientaAbrirSemanaFinanzas,
   herramientaAbrirPresupuestoFinanzas,
   herramientaAbrirArranqueFinanzas,
+  herramientaAbrirSemanaFinanzas,
   herramientaResumenSemana,
   herramientaProximosPagos,
   herramientaAhorroAvance,

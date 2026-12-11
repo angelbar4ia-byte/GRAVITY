@@ -77,7 +77,14 @@ void main() {
 
   group('Órdenes que entiende', () {
     test('las del ejemplo', () {
-      expect(rutaDe('abre presupuesto'), Rutas.finanzas);
+      expect(
+        rutaDe('abre presupuesto'),
+        RutasDeHerramientas.presupuestoFinanzas,
+      );
+      expect(
+        rutaDe('abre arranque'),
+        RutasDeHerramientas.primeraVezFinanzas,
+      );
       expect(rutaDe('abrir finanzas'), Rutas.finanzas);
       expect(rutaDe('ir a hábitos'), Rutas.habitos);
       expect(rutaDe('ajustes'), Rutas.ajustes);
@@ -85,10 +92,16 @@ void main() {
     });
 
     test('sin importar acentos ni mayúsculas', () {
-      expect(rutaDe('ABRE PRESUPUESTO'), Rutas.finanzas);
+      expect(
+        rutaDe('ABRE PRESUPUESTO'),
+        RutasDeHerramientas.presupuestoFinanzas,
+      );
       expect(rutaDe('ir a habitos'), Rutas.habitos);
       expect(rutaDe('Ir A HÁBITOS'), Rutas.habitos);
-      expect(rutaDe('  ¡Ábreme el presupuesto, por favor!  '), Rutas.finanzas);
+      expect(
+        rutaDe('  ¡Ábreme el presupuesto, por favor!  '),
+        RutasDeHerramientas.presupuestoFinanzas,
+      );
       expect(rutaDe('Gravity, abre finanzas'), Rutas.finanzas);
     });
 
@@ -127,7 +140,7 @@ void main() {
       final interprete = InterpreteOrdenes(rol: Rol.dueno);
       final r = interprete.interpretar('abre presupusto');
       expect(r, isA<OrdenParecida>());
-      expect(opcionesDe(r).first, Rutas.finanzas);
+      expect(opcionesDe(r).first, RutasDeHerramientas.presupuestoFinanzas);
 
       expect(opcionesDe(interprete.interpretar('abitos')).first, Rutas.habitos);
       expect(
@@ -145,7 +158,7 @@ void main() {
       expect(r, isA<OrdenParecida>());
       // "presupuesto" y "presupuesto de la semana": primero Finanzas.
       expect(opcionesDe(r), [
-        Rutas.finanzas,
+        RutasDeHerramientas.presupuestoFinanzas,
         RutasDeHerramientas.semanaFinanzas,
       ]);
     });
@@ -338,12 +351,10 @@ void main() {
   });
 
   group('Finanzas (Fase 1)', () {
-    test('"abre presupuesto" y "abre finanzas" abren Finanzas', () {
+    test('"abre finanzas" abre Finanzas', () {
       for (final rol in [Rol.dueno, Rol.coadministrador]) {
         for (final orden in [
-          'abre presupuesto',
           'abre finanzas',
-          'Abre el presupuesto',
           'ir a finanzas',
           'mi dinero',
         ]) {
@@ -519,7 +530,7 @@ void main() {
       );
       expect(
         destino('abre presupuesto', rol: Rol.dueno)?.nombre,
-        'finanzas.abrir',
+        'finanzas.abrir_presupuesto',
       );
     });
 
@@ -614,7 +625,7 @@ void main() {
         esMaestra: true,
       );
       for (final (orden, nombre) in [
-        ('abre presupuesto', 'finanzas.abrir'),
+        ('abre presupuesto', 'finanzas.abrir_presupuesto'),
         ('abre finanzas', 'finanzas.abrir'),
         ('mi semana', 'finanzas.abrir_semana'),
       ]) {
@@ -668,7 +679,7 @@ void main() {
         esMaestra: true,
       );
       for (final (orden, nombre) in [
-        ('abre presupuesto', 'finanzas.abrir'),
+        ('abre presupuesto', 'finanzas.abrir_presupuesto'),
         ('registrar gasto', 'finanzas.registrar_gasto'),
         ('mi semana', 'finanzas.abrir_semana'),
       ]) {
@@ -738,7 +749,7 @@ void main() {
 
     test('por prefijo, con la palabra que coincidió', () {
       final s = InterpreteOrdenes(rol: Rol.dueno).sugerir('abre pre');
-      expect(s.first.destino.ruta, Rutas.finanzas);
+      expect(s.first.destino.ruta, RutasDeHerramientas.presupuestoFinanzas);
       expect(s.first.palabra, 'presupuesto');
       expect(rutas('fin').first, Rutas.finanzas);
       expect(rutas('ir a háb').first, Rutas.habitos);
@@ -758,7 +769,7 @@ void main() {
     });
 
     test('con errores de dedo', () {
-      expect(rutas('presup').first, Rutas.finanzas);
+      expect(rutas('presup').first, RutasDeHerramientas.presupuestoFinanzas);
       expect(rutas('finanz').first, Rutas.finanzas);
       expect(rutas('fimanzas').first, Rutas.finanzas);
       expect(rutas('abre recteas ').first, Rutas.alimentacion);

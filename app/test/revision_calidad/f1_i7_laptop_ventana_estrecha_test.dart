@@ -13,6 +13,8 @@
 // grande (diseno, pantalla_principal.dart).
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:gravity/nucleo/herramientas/navegacion.dart'
+    show RutasDeHerramientas;
 import 'package:gravity/modulos/finanzas/finanzas.dart';
 import 'package:gravity/nucleo/contratos/dispositivo.dart';
 
@@ -52,7 +54,7 @@ void main() {
         tamano: const Size(1100, 900),
       );
       final errores = await recolectar(
-        () => irA(tester, SeccionFinanzas.arranque.ruta),
+        () => irA(tester, RutasDeHerramientas.asistenteActualFinanzas),
       );
       expect(
         errores.desbordes,

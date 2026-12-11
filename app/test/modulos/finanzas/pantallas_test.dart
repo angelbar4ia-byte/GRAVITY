@@ -33,6 +33,8 @@ import 'package:gravity/modulos/finanzas/pantallas/laptop/importar.dart';
 import 'package:gravity/nucleo/contratos/dispositivo.dart';
 import 'package:gravity/nucleo/contratos/roles.dart';
 import 'package:gravity/nucleo/contratos/rutas.dart';
+import 'package:gravity/nucleo/herramientas/navegacion.dart'
+    show RutasDeHerramientas;
 import 'package:gravity/nucleo/permisos/permisos.dart';
 import 'package:gravity/nucleo/sesion/servicio_sesion_demostracion.dart';
 import 'package:gravity/nucleo/sesion/sesion.dart';
@@ -121,7 +123,14 @@ void main() {
       await _montar(tester, dispositivo: TipoDispositivo.laptop, sesion: dueno);
       for (final s in SeccionFinanzas.values) {
         await _ir(tester, s.ruta);
-        expect(_ubicacion(tester), s.ruta, reason: s.segmento);
+        // El asistente de arranque redirige a Presupuesto › Primera vez.
+        expect(
+          _ubicacion(tester),
+          s == SeccionFinanzas.arranque
+              ? SeccionFinanzas.presupuesto.ruta
+              : s.ruta,
+          reason: s.segmento,
+        );
         expect(find.text('No encontramos esa pantalla.'), findsNothing);
         expect(tester.takeException(), isNull, reason: s.segmento);
       }
@@ -141,6 +150,7 @@ void main() {
       );
       for (final s in [
         SeccionFinanzas.cuentas,
+        SeccionFinanzas.presupuesto,
         SeccionFinanzas.arranque,
         SeccionFinanzas.ajustes,
       ]) {
@@ -159,7 +169,12 @@ void main() {
         sesion: pareja,
       );
       await _ir(tester, SeccionFinanzas.arranque.ruta);
-      expect(_ubicacion(tester), SeccionFinanzas.arranque.ruta);
+      expect(_ubicacion(tester), SeccionFinanzas.presupuesto.ruta);
+      await _ir(tester, RutasDeHerramientas.asistenteActualFinanzas);
+      expect(
+        _ubicacion(tester),
+        RutasDeHerramientas.asistenteActualFinanzas,
+      );
       expect(find.byKey(const ValueKey('arranque-pasos')), findsOneWidget);
     });
   });
@@ -534,7 +549,7 @@ void main() {
       tester,
     ) async {
       await _montar(tester, dispositivo: TipoDispositivo.laptop, sesion: dueno);
-      await _ir(tester, SeccionFinanzas.arranque.ruta);
+      await _ir(tester, RutasDeHerramientas.asistenteActualFinanzas);
       for (final paso in [
         '1. Libro y cuentas',
         '2. Ingresos',
@@ -557,7 +572,7 @@ void main() {
           dispositivo: TipoDispositivo.laptop,
           sesion: dueno,
         );
-        await _ir(tester, SeccionFinanzas.arranque.ruta);
+        await _ir(tester, RutasDeHerramientas.asistenteActualFinanzas);
         _contenedor(tester)
             .read(libroElegidoProvider.notifier)
             .elegir(IdsDemostracion.libroPapa);
@@ -658,7 +673,7 @@ void main() {
         sesion: dueno,
       );
       _alto(tester);
-      await _ir(tester, SeccionFinanzas.arranque.ruta);
+      await _ir(tester, RutasDeHerramientas.asistenteActualFinanzas);
       final libroId = _contenedor(tester)
           .read(contextoFinanzasProvider)
           .value!

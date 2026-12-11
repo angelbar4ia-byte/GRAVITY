@@ -242,9 +242,18 @@ List<RouteBase> rutasFinanzas() => [
   ),
   // Fase 8: Presupuesto (marcador hasta la etapa 4). Solo laptop; el teléfono
   // lo tendrá cuando `presupuestoEnTelefonoListo` pase a `true`.
-  _soloLaptop(
-    SeccionFinanzas.presupuesto,
-    (_) => const PantallaPresupuestoMarcador(),
+  GoRoute(
+    path: SeccionFinanzas.presupuesto.segmento,
+    redirect: _soloEnLaptop,
+    pageBuilder: _pagina((_) => const PantallaPresupuestoMarcador()),
+    routes: [
+      // El asistente de la Fase 1 sigue usable hasta la etapa 4.
+      GoRoute(
+        path: 'asistente',
+        metadata: exigeAccion(Accion.administrar),
+        pageBuilder: _pagina((_) => const PantallaArranque()),
+      ),
+    ],
   ),
   // El asistente de arranque ahora es Presupuesto › Primera vez.
   GoRoute(
@@ -273,6 +282,15 @@ Page<void> Function(BuildContext, GoRouterState) _pagina(
 ) =>
     (context, estado) =>
         NoTransitionPage<void>(key: estado.pageKey, child: pantalla(context));
+
+/// Redirección de las secciones que solo existen en la laptop.
+String? _soloEnLaptop(BuildContext context, GoRouterState estado) {
+  final dispositivo = ProviderScope.containerOf(
+    context,
+    listen: false,
+  ).read(tipoDispositivoProvider);
+  return esFinanzasCompleto(dispositivo) ? null : Rutas.finanzas;
+}
 
 /// Sección que solo existe en la laptop (D4). En el teléfono y la tablet
 /// regresa al inicio del módulo. Las de configuración exigen administrar.
