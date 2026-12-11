@@ -17,8 +17,8 @@ insert into t_ids values
 -- ---------------------------------------------------------------- 1: instalación
 select pruebas.como_postgres();
 select pruebas.igual((select count(*)::int from pg_trigger g
-    where not g.tgisinternal and g.tgname in ('fin_realtime_ins', 'fin_realtime_upd', 'fin_realtime_del')), 54,
-  '1: 18 tablas de Finanzas con tres disparadores por sentencia (alta, cambio, baja)');
+    where not g.tgisinternal and g.tgname in ('fin_realtime_ins', 'fin_realtime_upd', 'fin_realtime_del')), 60,
+  '1: 20 tablas de Finanzas con tres disparadores por sentencia (alta, cambio, baja)');
 select pruebas.igual((select count(*)::int from pg_trigger g
     where g.tgname like 'fin_realtime_%' and g.tgtype & 1 = 1), 0,
   '1: ninguno es por fila (no inunda el canal en importaciones masivas)');
