@@ -316,3 +316,178 @@ Destinatarios: quienes **administran** el libro. Anticipación del vencimiento: 
 - Los **cuatro estilos** (Futurista, Glass, Bento y Sport): contraste verificado con las pruebas de tema existentes; el semáforo y los estados llevan **icono y texto**, nunca solo color; el esmerilado no se usa bajo cifras.
 - Orden de foco = orden de los pasos; las etiquetas de lector de pantalla dicen «Paso 3 de 6, Sobres de pagos grandes, Revisa»; las barras de avance exponen «apartado X de Y» como texto semántico.
 - Fechas escritas completas («lunes 2 de noviembre») y moneda en pesos; ninguna decisión depende solo de un gráfico.
+
+## 8. Servidor: migraciones y RPC (propuestas; no se escriben en esta tanda)
+
+### 8.1 Lista de migraciones propuestas
+
+La última migración del repositorio es `20261179000000_finanzas_proponer_transferencia_idempotente.sql`. Numeración propuesta a partir de `20261180` (backend la confirma al integrar, porque otras áreas pueden tomar números en paralelo):
+
+| Migración | Contenido | Pruebas SQL |
+|---|---|---|
+| `20261180000000_finanzas_compromisos_grupo.sql` | Dominio `fin_grupo_compromiso`; columna `fin_compromisos.grupo not null default 'otro'`; `grant insert (grupo), update (grupo)` por columna | `165_finanzas_compromisos_grupo.sql` |
+| `20261181000000_finanzas_gastos_previsibles.sql` | `fin_gastos_previsibles` y `fin_sobres_prevision` (3.2 y 3.3), índices, triggers (`fin_a_una_vez`, `fin_a_columnas_fijas`, `fin_b_validar`, `fin_z_bitacora`), RLS, privilegios por columna, publicación en tiempo real | `166_finanzas_previsibles_rls.sql` |
+| `20261182000000_finanzas_prevision_en_plan.sql` | Origen `'prevision'` en `fin_partidas_semana` (con `tipo = 'reserva'`) y en `fin_ocurrencias`; `fin_plan_de_semana_validar` y `fin_ocurrencias_validar` comprueban que el sobre exista en el libro | `167_finanzas_prevision_plan.sql` |
+| `20261183000000_finanzas_prevision_rpc.sql` | RPC de 8.3 | `168_finanzas_prevision_rpc.sql` y `concurrencia_prevision_pago.sh` |
+| `20261184000000_finanzas_sobre_imprevistos.sql` | `fin_sobres.rol`, índice único y `check` de arrastre (3.4) | `169_finanzas_imprevistos.sql` |
+| `20261185000000_finanzas_avisos_prevision.sql` | Tipos `sobre_no_alcanza` y `sobre_vence` en el catálogo cerrado del servidor, si este lo valida (D20); si no, no hace falta | dentro de `168` |
+
+La API generada (`operaciones.g.dart`) sube de versión (propuesta 0.20.0) con las RPC nuevas; lo hace backend.
+
+### 8.2 Detalles de las tablas
+
+- **RLS** activada en ambas. Políticas, con el mismo patrón del bloque que ya cubre `fin_compromisos`: `*_leer` `for select using (fin_puede(libro_id, 'leer'))`; `*_agregar` `for insert with check (fin_puede(libro_id, 'administrar'))`; `*_editar` `for update using (...) with check (fin_puede(libro_id, 'administrar'))`. **Sin política `DELETE`.**
+- **Privilegios por columna** (`revoke all ... from public, anon, authenticated, service_role`, luego `grant select` y los de columna): en `fin_gastos_previsibles`, `insert` y `update` de `id, hogar_id, libro_id, nombre, cuenta_gasto_id, categoria_id, monto_estimado_centavos, ciclo_meses, primer_vencimiento, regla_inhabil, prioridad, protegida, sobrante_a, bien_id, activo` (no `creado_por` ni `creado_en`). En `fin_sobres_prevision`, **sin `insert` ni `update` directo de `estado`, `pago_movimiento_id` ni `pagado_el`** (los pone solo una RPC); `update` directo solo de `objetivo_centavos, vencimiento, apartado_inicial_centavos, cuenta_destino_id`.
+- **Columnas fijas** (`fin_columnas_fijas`): en gastos, `id, hogar_id, libro_id`; en sobres, `id, hogar_id, libro_id, gasto_id, ciclo`.
+- **Validación** (`fin_b_validar`): el nombre sin invisibles; la cuenta de gasto es del hogar y de tipo gasto; la categoría y la cuenta de destino son del hogar; el `bien_id` es del mismo libro; un sobre `pagado` o `cancelado` **no cambia** (`55000`); `apartado_inicial <= objetivo` (`23514`).
+- **Bitácora:** `fin_z_bitacora` igual que en `fin_compromisos`. **Pendiente de backend:** confirmar que el detalle no guarda montos en claro para estas tablas; el modelo preferido es el de `fin_bienes` (bitácora sin cifras).
+- **Tiempo real:** ambas tablas con `array['libro_id']` en la lista de la migración `20261148` (para que la laptop y el teléfono vean el mismo sobre).
+- **Índices:** los de 3.2 y 3.3, más `fin_partidas_semana (libro_id, origen, origen_id)` si el plan no lo tiene ya, para sumar el apartado sin recorrer el libro.
+- **Papá (D32):** el servidor no genera avisos del libro de Papá mientras esté desconectado; los avisos nuevos usan esa misma bandera.
+
+### 8.3 RPC propuestas
+
+Todas con `set search_path = ''`, `revoke all ... from public, anon` y `grant execute ... to authenticated`. Errores con `errcode` y mensaje en español sin cifras.
+
+| RPC | Seguridad y rol | Qué hace | Errores |
+|---|---|---|---|
+| `fin_prevision_crear(p_libro uuid, p_nombre text, p_cuenta_gasto uuid, p_categoria uuid, p_monto bigint, p_ciclo_meses smallint, p_primer_vencimiento date, p_regla fin_regla_inhabil, p_bien uuid, p_apartado_inicial bigint, p_cuenta_destino uuid) returns uuid` | `security invoker`; `administrar` | Crea el gasto y su sobre del ciclo 1 (`vencimiento = primer_vencimiento`, `objetivo = monto`) en una transacción; devuelve el id del sobre | `42501`; `22023` (datos no válidos, bien o cuenta de otro libro); `23505` (nombre repetido activo) |
+| `fin_prevision_ajustar(p_sobre uuid, p_objetivo bigint, p_vencimiento date, p_alcance text) returns void` | `security invoker`; `administrar` | Cambia el objetivo y/o el vencimiento del sobre abierto; con `p_alcance = 'este_y_siguientes'` cambia también `monto_estimado_centavos` del gasto | `42501`; `55000` (sobre pagado o cancelado); `22023` (objetivo menor que el apartado inicial) |
+| `fin_prevision_vincular_pago(p_sobre uuid, p_movimiento uuid) returns uuid` | `security definer`; **`escribir`** con comprobación explícita al inicio (`fin_puede(libro, 'escribir')`) | Marca el sobre `pagado` con el movimiento y la fecha del movimiento; crea el sobre del **ciclo siguiente** (`objetivo = monto_estimado`; `apartado_inicial` = 0 o el sobrante según `sobrante_a`) si el gasto tiene ciclo y sigue activo; devuelve su id (o nulo). **Idempotente:** repetir la misma pareja devuelve el mismo sobre sin crear otro | `42501`; `22023` (el movimiento no es un gasto vigente de ese libro, o su categoría no es la del gasto); `23505` (el movimiento ya liquida otro sobre); `55000` (el sobre ya está pagado con otro movimiento o cancelado) |
+| `fin_prevision_deshacer_pago(p_sobre uuid) returns void` | `security invoker`; `administrar` | Reabre un sobre `pagado` cuyo movimiento se anuló, y cancela el sobre del ciclo siguiente **solo si** todavía no tiene aportaciones en semanas cerradas | `42501`; `55000` (el ciclo siguiente ya tiene historia, o el movimiento sigue vigente) |
+| `fin_prevision_dar_de_baja(p_gasto uuid) returns void` | `security invoker`; `administrar` | `activo = false` en el gasto y `cancelado` en su sobre abierto; las semanas ya cerradas y su historial no se tocan | `42501` |
+
+El **sobrante** del ciclo que se paga lo calcula el servidor con la misma suma que el dominio (`apartado_inicial` + Σ `asignado` de las partidas `'prevision'` de semanas cerradas); una prueba de contrato compara ambos con los mismos datos. La conversión de un compromiso `reserva` en sobre es del cliente: crea el gasto y luego da de baja el compromiso con las funciones ya construidas, con compensación si falla (todo o nada, como `aplicarRecortes`); no se agrega RPC por ahora.
+
+## 9. Dominio y app: qué se agrega (mapa de archivos)
+
+Sin escribir código aquí; solo dónde vive cada cosa.
+
+| Área | Archivo (propuesto) | Contenido |
+|---|---|---|
+| Dominio | `paquetes/finanzas_dominio/lib/src/grupos_compromiso.dart` | `GrupoCompromiso`, totales por grupo, equivalente mensual por compromiso |
+| Dominio | `.../prevision.dart` | `GastoPrevisible`, `SobrePrevision`, semanas restantes, saldo apartado, aportación, proyección de aportaciones, estado derivado, aviso «no alcanza», pago desde el sobre (devengado), imprevisto grande, sugerencia P7 |
+| Dominio | `.../presupuesto_mes.dart` | Mes real, reparto de una semana entre dos meses, ritmo del día |
+| Dominio | `.../calendario_compromisos.dart` | Calendario de 13 semanas |
+| Dominio | `.../edicion_presupuesto.dart`, `avisos_app.dart` | Se amplían: Imprevistos fuera de recortes; avisos `sobre_no_alcanza` y `sobre_vence` en `avisosPorEmitir` |
+| App | `app/lib/modulos/finanzas/pantallas/laptop/presupuesto.dart` (y partes por pestaña) | La sección |
+| App | `.../marco_laptop.dart` | Entrada de menú; se quita `arranque` del menú y se redirige su ruta |
+| App | `.../compromisos.dart`, `dialogos_config.dart` | Selector de grupo en el compromiso |
+| App | `ServicioFinanzas` | `crearGastoPrevisible`, `ajustarSobrePrevision`, `vincularPagoPrevision`, `deshacerPagoPrevision`, `darDeBajaGastoPrevisible`, `cambiarGrupo`; los errores del servidor se traducen a español |
+| App | `nucleo/avisos/catalogo_avisos.dart` | Los dos tipos de aviso y sus frases fijas |
+
+## 10. Pruebas
+
+Convención: todo número sale del diseño o de las cuentas de este documento; las fechas de calendario son **inventadas**. Tolerancia de **un centavo** donde el diseño la declara. Ninguna prueba lleva datos reales.
+
+### 10.1 Dominio (`dart test` en `paquetes/finanzas_dominio`)
+
+| # | Qué prueba | Resultado esperado |
+|---|---|---|
+| **P1** | Los cuatro gastos (predial $1,560 en la semana 12, agua $780 en la 8, refrendo $1,300 en la 20, seguro $6,240 en la 30), semana 1, nada apartado | Aportación total **$500.50** en las semanas 1 a 8; cada gasto 130.00, 97.50, 65.00 y 208.00 |
+| **P1b** | La tabla completa de 5.6 ter | Semanas 9 a 12 **$418.00**; 13 a 20 $318.00; 21 a 30 $278.00 |
+| **P2** | Se paga el agua en la semana 8 | Desde la semana 9 la aportación baja a **$418.00**; el sobre del agua queda `pagado` y nace el siguiente con 78,000 ÷ 52 = $15.00 |
+| **P3** | Régimen estable (todos en ciclo de 52 semanas) | **$190.00** por semana y **$9,880** al año (Σ de montos = 156,000 + 78,000 + 130,000 + 624,000) |
+| **P3b** | El mismo régimen con fechas de calendario (ciclos de 52 o 53 semanas) | Cada semana entre `monto ÷ 53` y `monto ÷ 52`, y el total del ciclo es **exactamente** el objetivo (sin pasarse un centavo; la última semana cierra el residuo) |
+| **P4** | Pagar el predial desde su sobre | El gasto se registra, el sobre baja a 0 y **no se resta otra vez**: `gastoDevengado` de la semana = asignado + (pagado − apartado) = asignado cuando se pagó lo apartado; el flujo sí muestra el pago completo en su semana; un pago mayor deja la diferencia como sobregasto absorbido por remanente primero y nunca por gastos protegidos |
+| **P5** | Predial con vencimiento el sábado 27/mar/2027 (semana 1 = lunes 4/ene/2027) | Se mueve al lunes 29/mar (semana 13) y la aportación es **$120.00** (156,000 ÷ 13); con un día inhábil agregado al calendario del hogar se mueve al siguiente día hábil |
+| **P6** | El seguro sube $600 a 10 semanas del vencimiento (apartado 20 × 208 = $4,160) | Aviso «no alcanza» con la nueva aportación **$268.00** (de $208.00; **+$60.00**), calculada como (6,840 − 4,160) ÷ 10 |
+| **P7** | Gasto no programado repetido en el mismo mes del año siguiente, misma categoría y monto dentro de la tolerancia | Sugiere convertirlo en previsible; sin repetición, o con un compromiso o sobre ya ligado, no sugiere |
+| **P8** | Imprevisto grande sin deuda con partida de $147.69 | $590.76 no es grande; **$590.77** sí; se propone tomarlo del fondo de emergencia y la reposición es la de la función existente de `ahorro.dart`; **con deuda** no hay propuesta de fondo y se absorbe por la cascada |
+| **P9** | Semana sin gastar Imprevistos ($147.69) | Lo no gastado vuelve al remanente: con el plan de 5.6 bis más Imprevistos, el remanente real es **$1,520.00**; con deuda, se propone como abono extra |
+| Techo | Presupuesto de 5.6 bis más Imprevistos de $147.69 | Presupuesto $5,620.00; **pasa del techo ($5,515.39) por $104.61**; remanente planeado $1,372.31 |
+| Combinado | 5.6 bis sin la reserva de $30.00 y con los cuatro sobres | Presupuesto $5,942.81 (semanas 1 a 8) y $5,632.31 (régimen); remanente de régimen **$1,360.00** |
+| Motor | Ejemplo de 5.6 bis intacto (regresión) | Ingreso $7,384.62; presupuesto $5,472.31; deuda $392.31; remanente $1,520.00; techo $5,515.39 |
+| Grupos | Vivienda y servicios del ejemplo | $2,192.31 por semana; $9,500.00 al mes (promedio); la suma por grupo es igual al total de compromisos del plan; un compromiso «Streaming» **(inventado)** de $199.00 mensual da $45.92 por semana y $199.00 al mes; grupo con bimestral: «En {mes}» da $0.00 en un mes y $900 en el otro |
+| Mes | Ingresos de 5.6 bis en 2026 | Octubre **$9,000.00**; noviembre **$55,000.00**; diciembre **$32,000.00**; el pago del sábado 31/oct. cae el lunes 2/nov. |
+| Cruce de mes | Semana lun 26/oct–dom 1/nov con Alimentación $1,500.00 | Octubre $1,285.71 y noviembre $214.29; suman **exactamente** $1,500.00; invariante: para cualquier monto, cualquier semana y cualquier mes, la suma de las dos partes es el monto semanal |
+| Hoy | Alimentación $620 de $1,500 y Transporte $510 de $700, jueves | Ritmo $220.00 y $47.50; en domingo con restante, ritmo = restante; con `restante` negativo el ritmo es $0.00 |
+| Calendario | 13 semanas con los ingresos y la renta de 5.6 bis | La semana del 26/oct. entra $0 y sale $8,000; la del 2/nov. entra $23,000; el sobre «vence en X semanas» coincide con `semanas restantes` |
+| Bordes | Monto 0 o negativo, ciclo no permitido, objetivo menor que el apartado, `n = 1`, apartado mayor que el objetivo, vencimiento en el pasado, año bisiesto y vencimiento 29/feb, máximo de `bigint` | Se rechaza o se acota con mensaje claro; nunca desborda ni redondea de más |
+
+### 10.2 Pantallas (widgets, `app/test/modulos/finanzas/presupuesto_seccion_test.dart`)
+
+- La sección aparece en el menú **solo con permiso de lectura**, entre Semana y Movimientos; `arranque` ya no está en el menú y su ruta redirige con `?primera=1`.
+- Quien solo lee ve todo y **ningún** botón de edición; quien administra los ve; quien solo escribe no ve editar pero sí «Vincular pago».
+- Libro vacío: «Lo que falta» lista los pasos en orden y no hay ceros engañosos.
+- Editar un compromiso cambia su equivalente semanal, el total de su grupo y la cascada; cambiar de grupo mueve el total sin cambiar el presupuesto; dar de baja lo saca del plan **desde esa semana** (lo ya gastado no se reescribe).
+- Paso 3: P1 a P3 visibles (el resumen dice $500.50, luego $190.00 y $9,880); pagar desde el sobre no cambia el presupuesto de la semana; editar el monto muestra el aviso con $268.00 (P6); un vencimiento en sábado muestra el lunes.
+- Paso 4: semáforo 80/100 con icono y texto; Imprevistos primero, fuera de «Sugerir hasta el techo» y de los recortes; «pasa del techo por $104.61» cuando corresponde.
+- Mes: octubre, noviembre y diciembre muestran $9,000.00, $55,000.00 y $32,000.00 contra el promedio $32,000.00; la nota de semana que cruza de mes.
+- Hoy: con un reloj de prueba (nunca la hora real) se ven día, semana y mes; al cruzar la medianoche cambia; semana sin activar ofrece «Activar semana» solo a quien administra.
+- Calendario: 13 filas, la de hoy resaltada, renglones con la nota de «pasó del sábado al lunes».
+- **Privacidad:** ningún aviso, título ni clave contiene dígitos, «$» ni nombres; la clave solo trae ids y fecha.
+- **Accesibilidad:** todos los objetivos de 48 dp; **360 dp con letra al 200 %** sin desbordes en cada pestaña y en cada diálogo, con *Guardar* arriba de *Cancelar*; los **cuatro estilos** pasan el contraste; el foco sigue el orden de los pasos.
+- Estados: cargando (esqueletos), error con **Reintentar** sin reintento automático, sin conexión en solo lectura, semana cerrada sin acciones.
+- Rendimiento: la sección abre en menos de 2 segundos con un año de datos de prueba (5.6 bis, prueba 11).
+
+### 10.3 SQL con ataques (`supabase/tests/165` a `169`, más un guion de concurrencia)
+
+| Archivo | Casos |
+|---|---|
+| `165_finanzas_compromisos_grupo` | Los compromisos existentes quedan en `otro`; un valor fuera de la lista da `23514`; un lector no cambia el grupo (`42501`); no se puede cambiar el grupo de un compromiso de otro libro ni de otro hogar (RLS); `anon` no ve ni escribe |
+| `166_finanzas_previsibles_rls` | Un lector ve y no escribe (`42501`); quien solo escribe no agrega ni edita directamente; un extraño al libro no ve **ni una fila**; insertar con `libro_id` de otro hogar o con `hogar_id` falsificado falla por la llave compuesta (`23503`); mover un sobre a otro gasto o libro falla por `fin_columnas_fijas`; poner `estado = 'pagado'`, `pago_movimiento_id` o `pagado_el` directo da `42501` (privilegio por columna); monto 0, negativo o mayor al tope da `23514`; nombre vacío, de solo espacios o con **caracteres invisibles** se rechaza; ciclo fuera de (2, 3, 6, 12) y `sobrante_a` inválido dan `23514`; `bien_id` de otro libro falla; un segundo sobre abierto del mismo gasto da `23505`; un sobre `pagado` no se puede editar (`55000`); no existe `DELETE` (`42501`); la publicación en tiempo real no entrega filas a quien no lee |
+| `167_finanzas_prevision_plan` | Una partida `'prevision'` con un sobre de otro libro falla (`23503`); en semana cerrada la partida y la ocurrencia no cambian (`55000`); `tipo = 'reserva'` es obligatorio para el origen `'prevision'`; las partidas y ocurrencias de compromisos siguen funcionando igual |
+| `168_finanzas_prevision_rpc` | **Vincular pago:** quien solo lee recibe `42501`; quien escribe puede; un movimiento de otro libro, de ingreso, de transferencia, **anulado**, un contraasiento, o de otra categoría da `22023`; el mismo movimiento en dos sobres da `23505`; repetir la misma pareja devuelve el mismo ciclo siguiente (idempotencia); un sobre cancelado o ya pagado con otro movimiento da `55000`; el ciclo siguiente nace con `apartado_inicial` correcto (0 o el sobrante) según `sobrante_a`; **secuestro de `search_path`:** una función homónima creada por el llamante en su esquema no se ejecuta; la función `definer` no revela filas de otros libros por ningún mensaje de error. **Crear, ajustar, dar de baja y deshacer:** todo o nada ante un fallo a la mitad; ajustar bajo el apartado inicial da `22023`; deshacer con ciclo siguiente ya con historia da `55000`; ningún error trae cifras |
+| `concurrencia_prevision_pago.sh` | Dos sesiones vinculan **el mismo** pago al mismo sobre a la vez: queda uno solo y un único ciclo siguiente; dos sesiones vinculan **dos movimientos distintos** al mismo sobre: gana uno, el otro recibe `55000` |
+| `169_finanzas_imprevistos` | Un segundo sobre de imprevistos activo en el libro da `23505`; `rol = 'imprevistos'` con arrastre distinto de `al_remanente` da `23514`; solo quien administra cambia el rol; dar de baja el sobre de imprevistos permite crear otro; los sobres existentes quedan `normal` |
+
+Además, una prueba de contrato compara el sobrante que calcula el servidor con el del dominio con los mismos datos, y el catálogo de avisos nuevos sin dígitos ni «$».
+
+## 11. Etapas de construcción
+
+El orden respeta «especificación antes que código; pruebas en verde antes de entregar». Las etapas 1 y 2 pueden correr **en paralelo** porque el dominio no depende del servidor.
+
+| Etapa | Qué | Agente | Tamaño | Depende de |
+|---|---|---|---|---|
+| **0** | Aprobación del dueño de esta especificación y respuestas a la sección 12 | dueño | — | — |
+| **1** | Dominio: grupos, sobres de pagos grandes con P1 a P9, imprevistos, mes real, hoy, calendario de 13 semanas | finanzas | Medio | 0 |
+| **2** | Servidor A: migración 180 (grupo) y prueba 165; luego migraciones 181 a 185, pruebas 166 a 169, guion de concurrencia y API | backend | Medio (180: chico; 181 a 185: grande) | 0 |
+| **3** | Menú y rutas: entrada `presupuesto`, redirección de `arranque`, proveedor único de `hoy` (`Reloj`) si no existe, catálogo de avisos nuevos y su texto | plataforma | Chico | 0 |
+| **4** | App A: sección con Hoy, Armar (pasos 1, 2, 4, 5, 6 y resumen), «Primera vez», Mes y grupo en el compromiso | finanzas | Medio | 1, 2 (solo 180), 3 |
+| **5** | App B: sobres de pagos grandes (paso 3), pagar desde el sobre, convertir una reserva, Imprevistos, Calendario y avisos `sobre_no_alcanza` y `sobre_vence` | finanzas | Grande | 1, 2 (181 a 185), 3, 4 |
+| **6** | Opcional: tarjeta «Hoy» solo lectura en la Semana del teléfono | finanzas | Chico | 4 y pregunta 6 |
+| **7** | Cierre: accesibilidad (48 dp, 360 dp con letra al 200 %, cuatro estilos), rendimiento, revisión de calidad, actualización de `ROADMAP.md` y `DECISIONES.md` por el arquitecto | calidad y arquitecto | Chico | 4, 5 |
+
+Hecho cuando: `dart test` en verde en `paquetes/finanzas_dominio`, `flutter analyze && flutter test` en `app`, las pruebas SQL en verde con `supabase/tests/correr.sh`, y la sección probada por el dueño en su laptop (nada se probó en aparato real: la medición y la captura de pantalla de Windows siguen pendientes, ver riesgos).
+
+## 12. Preguntas abiertas para el dueño
+
+Cada una trae mi recomendación; si no responde, se construye con ella.
+
+1. **Semana que cruza dos meses:** ¿se reparte **por días** (recomendado; es lo más cercano al gasto real, que se cuenta por fecha) o se asigna entera al mes de su lunes o al de su domingo?
+2. **Sobrante de un sobre al pagarlo** (por ejemplo si el pago salió menor): ¿pasa **al ciclo siguiente** (recomendado: sigue apartado para el mismo gasto) o al **remanente** (paga deuda)? ¿Se puede elegir por gasto?
+3. **Compromisos `reserva` que ya existen** (como «placas y predial»): ¿se convierten **uno por uno, con tu confirmación** (recomendado) o los dejamos como están y los sobres son solo para los nuevos? Si conviven el compromiso y el sobre del mismo gasto, se cuenta doble: la pantalla lo avisa.
+4. **Imprevistos:** ¿2 % del ingreso semanal por omisión (el diseño), con la categoría «Imprevistos» creada por la app con tu confirmación, y **sin** proponer recortarla (recomendado)?
+5. **Avisos de pagos grandes:** ¿4 semanas y 1 semana antes del vencimiento, y que **no** sean críticos? ¿Llegan solo a quien administra el libro?
+6. **Teléfono:** ¿una tarjeta «Hoy» solo lectura en la Semana del teléfono, y el resumen de solo lectura para la pareja que D4 ya promete (recomendado), o nada de presupuesto en el teléfono por ahora?
+7. **Grupos:** ¿bastan los cuatro (vivienda y servicios, suscripciones, seguros, otro) o quieres separar «Vivienda» de «Servicios»? ¿Los existentes quedan en «Otro» con la sugerencia por categoría y tu confirmación (recomendado)?
+8. **Dos diferencias con el diseño 5.6 ter, punto 8:** (a) el **saldo apartado y la aportación no se guardan**, se calculan del libro y de las semanas cerradas; (b) la **ocurrencia** `prevision` es **solo el vencimiento**, no una por cada aportación semanal. ¿Las aceptas?
+9. **Saldo apartado:** ¿cuenta la semana en curso solo cuando se **cierra** (recomendado) o desde que se activa? Y al crear un sobre, ¿quieres poder declarar **cuánto ya tienes guardado** para ese pago (opcional, con confirmación)?
+10. **Sugerencia P7 («esto se repitió»):** ¿«monto parecido» = ±20 % (valor mío, **inventado**) y misma categoría en el mismo mes del año siguiente?
+11. **Voz y enlaces:** «abre presupuesto» hoy abre el Tablero; ¿pasa a abrir esta sección (recomendado)? ¿Y «abre arranque» abre «Primera vez»?
+12. **Pagar desde el sobre:** ¿lo puede vincular **cualquiera que registre gastos** en el libro (recomendado; la RPC solo cambia ese vínculo) o solo quien administra?
+13. **Disponible real:** ¿quieres ver «saldo / apartado / disponible real» también en la pantalla Cuentas (propuesta posterior), o basta en el paso 3?
+14. **Métodos 50/30/20 y base cero:** quedan fuera (recomendado). ¿Confirmas que no se agrega ningún selector de método?
+
+## 13. Riesgos
+
+1. **Doble conteo** si coexisten un compromiso `reserva` y un sobre del mismo gasto: el plan suma ambos. Mitigación: aviso en pantalla y conversión guiada (pregunta 3).
+2. **El plan semanal es una foto** y el mes lo recalcula con otras reglas (ocurrencias reales): dos cifras «mensuales» pueden confundir. Mitigación: nombres distintos, «Mes (promedio)» en Semana y una línea explicativa en la pestaña Mes.
+3. **Semanas que nunca se activaron** no aportan al apartado (4.2): el aviso «no alcanza» puede aparecer tras unas vacaciones sin abrir la app. Es intencional (no inventar ahorro), pero hay que explicarlo en el aviso en pantalla.
+4. **52 contra 53 semanas** en ciclos anuales: el régimen exacto de $190.00 del diseño es por índice de semana; con calendario real la aportación puede ser un poco menor en un ciclo de 53. Cubierto por P3b.
+5. **Cálculo duplicado** (sobrante en servidor y apartado en dominio): puede divergir. Mitigación: prueba de contrato (10.3).
+6. **Pago vinculado y luego anulado:** el sobre queda en un estado raro si nadie lo revisa. Mitigación: `fin_prevision_deshacer_pago` y una fila en «Lo que falta» cuando se detecta el movimiento anulado.
+7. **Fecha de hoy y huso horario:** pruebas con el reloj real serían inestables, y el cambio de medianoche con la app abierta puede dejar «hoy» viejo. Mitigación: proveedor único de reloj, refresco al reanudar y a medianoche.
+8. **`fin_ocurrencias`:** no se confirmó cuánto se puebla hoy ni su horizonte; el calendario se calcula del dominio para no depender de ello. Backend debe confirmar antes de la etapa 5.
+9. **Numeración de migraciones** puede chocar con otras áreas en paralelo: backend la ajusta al integrar.
+10. **Tamaño del cambio en `marco_laptop.dart`** (menú largo, ya de 20 entradas): se agrega una y se quita otra; plataforma revisa que la barra lateral con letra grande siga usable.
+11. **Captura de pantalla en Windows** y `FLAG_SECURE`: siguen sin probarse en aparato real (pendiente del roadmap); esta sección hereda ese estado.
+12. **Sin datos reales:** las pruebas usan los números del diseño; la primera vez con datos del dueño puede destapar casos de fechas no previstos (por ejemplo vencimientos el 29 de febrero).
+
+## 14. Dependencias y pedidos a otras áreas
+
+- **backend:** migraciones 180 a 185, pruebas 165 a 169, guion de concurrencia, versión de la API, confirmación de bitácora sin cifras, de `fin_ocurrencias` y de si el catálogo de avisos del servidor es cerrado.
+- **plataforma:** entrada de menú y redirección de `arranque`, proveedor único de «hoy», catálogo de avisos (títulos de 40 caracteres o menos, sin dígitos), confirmación de la copia local en lectura sin conexión.
+- **finanzas (importador de datos):** columna opcional «Grupo» en la hoja de compromisos (pregunta aparte si el dueño la quiere).
+- **arquitecto:** integrar, hacer commit, y registrar en `DECISIONES.md` las decisiones nuevas de esta especificación una vez aprobada (cada punto de la sección 12 que el dueño responda). Esta especificación **no edita** `DECISIONES.md` ni `ROADMAP.md`.
