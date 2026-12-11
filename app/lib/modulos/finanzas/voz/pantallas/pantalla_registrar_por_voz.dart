@@ -36,6 +36,7 @@ import '../estado/sesion_voz.dart';
 import '../reconocedor/reconocedor_voz.dart';
 import 'dock_voz.dart';
 import 'editar_campo_voz.dart';
+import 'tarjeta_traspaso_voz.dart';
 import 'tarjeta_voz.dart';
 import 'textos_voz.dart';
 
@@ -51,6 +52,7 @@ class _EstadoPantalla extends ConsumerState<PantallaRegistrarPorVoz>
   final _campo = TextEditingController();
   final _desplazamiento = ScrollController();
   final _focoGuardar = FocusNode(debugLabel: 'voz-guardar-todo');
+  final _focoConfirmar = FocusNode(debugLabel: 'voz-confirmar-traspaso');
   bool _iniciado = false;
   int _elementos = 0;
 
@@ -66,6 +68,7 @@ class _EstadoPantalla extends ConsumerState<PantallaRegistrarPorVoz>
     _campo.dispose();
     _desplazamiento.dispose();
     _focoGuardar.dispose();
+    _focoConfirmar.dispose();
     super.dispose();
   }
 
@@ -143,6 +146,12 @@ class _EstadoPantalla extends ConsumerState<PantallaRegistrarPorVoz>
       ahora,
     ) {
       if (ahora > (antes ?? 0)) _focoGuardar.requestFocus();
+    });
+    ref.listen(sesionVozProvider.select((s) => s.pedidosDeToqueConfirmar), (
+      antes,
+      ahora,
+    ) {
+      if (ahora > (antes ?? 0)) _focoConfirmar.requestFocus();
     });
     ref.listen(sesionVozProvider.select((s) => s.errores), (antes, ahora) {
       final e = ref.read(sesionVozProvider).error;
@@ -270,6 +279,7 @@ class _EstadoPantalla extends ConsumerState<PantallaRegistrarPorVoz>
                         ocultos: ocultos,
                         tarjetas: tarjetas,
                         controlador: _desplazamiento,
+                        focoConfirmar: _focoConfirmar,
                         alEditar: (ctx, campo, b) => _editar(c, ctx, campo, b),
                       ),
                     ),
@@ -339,8 +349,10 @@ class _Linea extends ConsumerWidget {
     required this.tarjetas,
     required this.controlador,
     required this.alEditar,
+    this.focoConfirmar,
   });
 
+  final FocusNode? focoConfirmar;
   final EstadoSesionVoz s;
   final ContextoFinanzas c;
   final bool ocultos;
@@ -359,6 +371,10 @@ class _Linea extends ConsumerWidget {
     hijos.add(_Encabezado(s: s));
     if (conv != null) {
       final nombres = NombresVoz(conv.ctx);
+      final primeroListo = conv.traspasos
+          .where((t) => conv.puedeConfirmarTraspaso(t.id))
+          .firstOrNull
+          ?.id;
       for (var i = 0; i < s.items.length; i++) {
         final item = s.items[i];
         final ultimo = i == s.items.length - 1;
@@ -473,6 +489,29 @@ class _Linea extends ConsumerWidget {
                 }
               }
             }
+          case ItemTarjetasTraspaso(:final ids):
+            for (final t in conv.traspasos) {
+              if (!ids.contains(t.id)) continue;
+              hijos.add(
+                Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 6),
+                  child: TarjetaTraspasoVoz(
+                    borrador: t,
+                    conv: conv,
+                    ocultos: ocultos,
+                    focoConfirmar: t.id == primeroListo ? focoConfirmar : null,
+                    alElegir: (p, o) => sesion.elegirTraspaso(t.id, p, o),
+                    alConfirmar: () => sesion.confirmarTraspaso(t.id),
+                    alQuitar: () => sesion.quitarTraspaso(t.id),
+                    alReconocer: (tipo) => sesion.reconocer(t.id, tipo),
+                  ),
+                ),
+              );
+            }
+          case ItemPropuestaEnviada():
+            hijos.add(
+              const _Burbuja(texto: textoPropuestaEnviada, esMia: false),
+            );
           case ItemCrearLibro():
             hijos.add(
               _PreguntaCrearLibro(

@@ -19,8 +19,12 @@ import 'package:finanzas_dominio/finanzas_dominio.dart'
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../../diseno/proveedores.dart' show relojProvider;
+import '../../../../nucleo/conectividad/conectividad.dart' show hayRedProvider;
 import '../../casos_uso/servicio_finanzas.dart';
 import '../../datos/repositorio.dart' show ErrorFinanzas;
+import '../../datos/transferencias.dart' show RutaTransferencia;
+import '../../estado/proveedores_transferencias.dart'
+    show repositorioTransferenciasProvider;
 import '../../estado/proveedores.dart';
 import '../casos_uso/registrar_lote_voz.dart';
 import 'avisos_app_voz.dart';
@@ -107,6 +111,23 @@ class ItemTarjetas extends ItemLinea {
   String toString() => 'ItemTarjetas(${ids.length})';
 }
 
+/// Las tarjetas de traspaso (depósito, retiro, transferencia, pago de tarjeta,
+/// propuesta) que salieron de una frase (por id).
+class ItemTarjetasTraspaso extends ItemLinea {
+  const ItemTarjetasTraspaso(this.ids);
+  final List<String> ids;
+  @override
+  String toString() => 'ItemTarjetasTraspaso(${ids.length})';
+}
+
+/// Una propuesta de transferencia ya enviada: la persona que la recibe la
+/// confirma. Solo el hecho, sin cifras.
+class ItemPropuestaEnviada extends ItemLinea {
+  const ItemPropuestaEnviada();
+  @override
+  String toString() => 'ItemPropuestaEnviada';
+}
+
 /// Lo guardado, plegado en una línea.
 class ItemGuardado extends ItemLinea {
   const ItemGuardado(
@@ -165,7 +186,11 @@ class EstadoSesionVoz {
     this.avisoMostrado = false,
     this.fechasConfirmadas = const {},
     this.pedidosDeToqueGuardar = 0,
+    this.pedidosDeToqueConfirmar = 0,
   });
+
+  /// Cuántas veces la voz pidió «toca Confirmar» en una tarjeta de traspaso.
+  final int pedidosDeToqueConfirmar;
 
   /// Cuántas veces la voz pidió «toca Guardar» (la pantalla lleva el foco al
   /// botón). La voz nunca guarda sola.
@@ -248,7 +273,10 @@ class EstadoSesionVoz {
     bool? avisoMostrado,
     Map<String, Fecha>? fechasConfirmadas,
     int? pedidosDeToqueGuardar,
+    int? pedidosDeToqueConfirmar,
   }) => EstadoSesionVoz(
+    pedidosDeToqueConfirmar:
+        pedidosDeToqueConfirmar ?? this.pedidosDeToqueConfirmar,
     pedidosDeToqueGuardar: pedidosDeToqueGuardar ?? this.pedidosDeToqueGuardar,
     fechasConfirmadas: fechasConfirmadas ?? this.fechasConfirmadas,
     avisoMostrado: avisoMostrado ?? this.avisoMostrado,
@@ -480,6 +508,7 @@ class SesionVoz extends Notifier<EstadoSesionVoz> {
     final conv = state.conversacion;
     if (conv == null || state.fase == FaseVoz.guardando) return;
     final antes = {for (final b in conv.borradores) b.id};
+    final antesTraspasos = {for (final b in conv.traspasos) b.id};
     final r = conv.decir(texto);
     var nueva = _revisar(r.estado);
     final items = [...state.items, ItemTu(texto)];
@@ -488,6 +517,13 @@ class SesionVoz extends Notifier<EstadoSesionVoz> {
         if (!antes.contains(b.id)) b.id,
     ];
     if (nuevos.isNotEmpty) items.add(ItemTarjetas(nuevos));
+    final nuevosTraspasos = [
+      for (final b in nueva.traspasos)
+        if (!antesTraspasos.contains(b.id)) b.id,
+    ];
+    if (nuevosTraspasos.isNotEmpty) {
+      items.add(ItemTarjetasTraspaso(nuevosTraspasos));
+    }
     for (final a in r.avisos) {
       items.add(ItemAviso(a));
     }
@@ -495,6 +531,7 @@ class SesionVoz extends Notifier<EstadoSesionVoz> {
     if (nombreLibro != null) items.add(ItemCrearLibro(nombreLibro));
     final fallo =
         nuevos.isEmpty &&
+        nuevosTraspasos.isEmpty &&
         r.accion == AccionDeTurno.ninguna &&
         (r.avisos.contains(AvisoDeTurno.noEntendi) ||
             r.avisos.contains(AvisoDeTurno.respuestaNoEntendida));
@@ -511,6 +548,12 @@ class SesionVoz extends Notifier<EstadoSesionVoz> {
       case AccionDeTurno.enfocarGuardar:
         // «Guardar» dicho no guarda: el foco va al botón y se espera el toque.
         state = state.copiar(pedidosDeToqueGuardar: state.pedidosDeToqueGuardar + 1);
+      case AccionDeTurno.enfocarConfirmar:
+        // Igual que «guardar»: la voz no confirma un traspaso, solo lleva el
+        // foco al botón «Confirmar».
+        state = state.copiar(
+          pedidosDeToqueConfirmar: state.pedidosDeToqueConfirmar + 1,
+        );
       case AccionDeTurno.cancelar:
         cancelarTodo();
       case AccionDeTurno.deshacerLote:
@@ -529,6 +572,102 @@ class SesionVoz extends Notifier<EstadoSesionVoz> {
       conversacion: _revisar(conv.elegir(pregunta, opcionId)),
       fallosSeguidos: 0,
     );
+  }
+
+  /// Contesta con un botón la pregunta de una tarjeta de traspaso. «Me lo
+  /// depositaron» la convierte en un ingreso extra (flujo existente).
+  void elegirTraspaso(
+    String traspasoId,
+    PreguntaDeTraspaso pregunta,
+    String opcionId,
+  ) {
+    final conv = state.conversacion;
+    if (conv == null) return;
+    final antes = {for (final b in conv.borradores) b.id};
+    final nueva = _revisar(conv.elegirTraspaso(traspasoId, pregunta, opcionId));
+    final nuevos = [
+      for (final b in nueva.borradores)
+        if (!antes.contains(b.id)) b.id,
+    ];
+    state = state.copiar(
+      conversacion: nueva,
+      fallosSeguidos: 0,
+      items: nuevos.isEmpty
+          ? null
+          : [...state.items, ItemTarjetas(nuevos)],
+    );
+  }
+
+  /// Descarta una tarjeta de traspaso.
+  void quitarTraspaso(String id) {
+    final conv = state.conversacion;
+    if (conv == null) return;
+    state = state.copiar(conversacion: _revisar(conv.quitarTraspaso(id)));
+  }
+
+  /// **Un toque**: confirma el traspaso [id]. Nada lo confirma por voz (D8).
+  ///
+  /// - Depósito, retiro, entre cuentas y pago de tarjeta: un movimiento del
+  ///   libro con `via = voz`. El límite de la tarjeta (D35) lo revisa el
+  ///   repositorio igual que en el registro manual.
+  /// - Entre personas: **solo propone** (`fin_proponer_transferencia`); quien
+  ///   la recibe la confirma. Pide señal (no se encola) y no mueve dinero.
+  Future<void> confirmarTraspaso(String id) async {
+    final conv = state.conversacion;
+    if (conv == null || state.fase == FaseVoz.guardando) return;
+    if (!conv.puedeConfirmarTraspaso(id)) return;
+    final b = conv.traspasos.firstWhere((x) => x.id == id);
+    final estabaEscuchando = state.fase == FaseVoz.escuchando;
+    state = state.copiar(fase: FaseVoz.guardando, error: null);
+    try {
+      ResultadoRegistro? r;
+      if (b.esPropuesta) {
+        if (!ref.read(hayRedProvider)) throw ErrorFinanzas.necesitaConexion;
+        final ruta = RutaTransferencia.desdeCodigo(b.ruta!.codigo)!;
+        await ref
+            .read(repositorioTransferenciasProvider)
+            .proponer(
+              ruta: ruta,
+              montoCentavos: b.monto.valor!,
+              subcuentaId: b.subcuentaId,
+            );
+      } else {
+        r = await ref
+            .read(servicioFinanzasProvider)
+            .registrarMovimiento(
+              tipo: b.tipoDeMovimiento!,
+              cuentaOrigenId: b.origen.valor!,
+              cuentaDestinoId: b.destino.valor!,
+              monto: b.monto.valor!,
+              fecha: b.fecha,
+              via: ViaCaptura.voz,
+              id: b.id,
+            );
+      }
+      if (!ref.mounted) return;
+      final actual = state.conversacion ?? conv;
+      state = state.copiar(
+        fase: estabaEscuchando ? FaseVoz.escuchando : FaseVoz.reposo,
+        conversacion: _revisar(actual.traspasoConfirmado(id)),
+        loteGuardado: r,
+        guardados: r == null ? null : state.guardados + 1,
+        items: [
+          ...state.items,
+          if (r == null)
+            const ItemPropuestaEnviada()
+          else
+            ItemGuardado(1, enCola: r.enCola),
+        ],
+        fallosSeguidos: 0,
+      );
+    } catch (e) {
+      if (!ref.mounted) return;
+      state = state.copiar(
+        fase: estabaEscuchando ? FaseVoz.escuchando : FaseVoz.reposo,
+        error: e,
+        errores: state.errores + 1,
+      );
+    }
   }
 
   /// Cambia un campo con un selector (un toque, 3.3 punto 6).
@@ -726,17 +865,28 @@ class SesionVoz extends Notifier<EstadoSesionVoz> {
     final c = _contexto;
     if (c == null) return conv;
     final ahora = ref.read(relojProvider).ahora();
-    return conv.conAvisos(
-      revisarLote(
-        datos: c.datos,
-        borradores: conv.borradores,
-        hoy: c.hoy,
-        ahora: ahora,
-        personaId: c.personaId,
-        historial: historialPorCategoria(c.datos, c.hoy),
-        recientes: recientesDe(c.datos, c.personaId, ahora),
-      ),
-    );
+    return conv
+        .conAvisos(
+          revisarLote(
+            datos: c.datos,
+            borradores: conv.borradores,
+            hoy: c.hoy,
+            ahora: ahora,
+            personaId: c.personaId,
+            historial: historialPorCategoria(c.datos, c.hoy),
+            recientes: recientesDe(c.datos, c.personaId, ahora),
+          ),
+        )
+        .conAvisosTraspaso(
+          revisarTraspasos(
+            datos: c.datos,
+            borradores: conv.traspasos,
+            ahora: ahora,
+            personaId: c.personaId,
+            historial: historialDeTraspasos(c.datos, c.hoy),
+            recientes: traspasosRecientesDe(c.datos, c.personaId, ahora),
+          ),
+        );
   }
 
   // --------------------------------------------------------------- guardar

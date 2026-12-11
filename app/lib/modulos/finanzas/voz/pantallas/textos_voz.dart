@@ -4,7 +4,13 @@
 library;
 
 import 'package:finanzas_dominio/finanzas_dominio.dart'
-    show AvisoDeTurno, CodigoErrorVoz, TipoAviso, TipoPreguntaVoz;
+    show
+        AvisoDeTurno,
+        CodigoErrorVoz,
+        PreguntaDeTraspaso,
+        TipoAviso,
+        TipoPreguntaVoz,
+        TipoTraspaso;
 
 import '../reconocedor/reconocedor_voz.dart';
 
@@ -86,6 +92,21 @@ String textoDeAviso(AvisoDeTurno a) => switch (a) {
   AvisoDeTurno.montoNoValido => 'Ese monto no es válido.',
   AvisoDeTurno.tocaGuardar => 'Revisa y toca «Guardar todo» para guardar.',
   AvisoDeTurno.montoFueraDeRango => 'Monto fuera de rango.',
+  AvisoDeTurno.tocaConfirmar => 'Revisa y toca «Confirmar» para registrarlo.',
+  AvisoDeTurno.unTraspasoPorFrase =>
+    'Dime un traspaso a la vez: depósito, retiro, transferencia o pago.',
+  AvisoDeTurno.retiroDeTarjeta =>
+    'No se puede sacar efectivo de una tarjeta de crédito por voz.',
+  AvisoDeTurno.pagoConTarjeta =>
+    'Una tarjeta de crédito no paga otra tarjeta: paga con efectivo o banco.',
+  AvisoDeTurno.destinoTarjeta =>
+    'Para pagar una tarjeta di «pagué la tarjeta» con el monto.',
+  AvisoDeTurno.ahorroNoPorVoz =>
+    'Los movimientos de ahorro no se registran por voz: usa Ahorro.',
+  AvisoDeTurno.sinRutaEntrePersonas =>
+    'Esa transferencia no existe entre esas personas. Revísala en Transferencias.',
+  AvisoDeTurno.traspasoSoloHoy =>
+    'Los traspasos por voz se registran con la fecha de hoy.',
   AvisoDeTurno.montoSobreTope =>
     'Ese monto es demasiado grande para registrarlo por voz.',
 };
@@ -123,3 +144,26 @@ String detalleDeAvisoDeLote(TipoAviso t) => switch (t) {
 String botonDeAvisoDeLote(TipoAviso t) => t == TipoAviso.posibleDuplicado
     ? 'Sí, es otro'
     : 'Es correcto';
+
+String tituloDeTraspaso(TipoTraspaso t) => switch (t) {
+  TipoTraspaso.deposito => 'Depósito',
+  TipoTraspaso.retiro => 'Retiro',
+  TipoTraspaso.entreCuentas => 'Transferencia entre tus cuentas',
+  TipoTraspaso.pagoTarjeta => 'Pago de tarjeta',
+  TipoTraspaso.entrePersonas => 'Proponer una transferencia',
+};
+
+String textoDePreguntaDeTraspaso(PreguntaDeTraspaso p) => switch (p) {
+  PreguntaDeTraspaso.sujetoDelDeposito => '¿Lo depositaste tú o te lo depositaron?',
+  PreguntaDeTraspaso.monto => '¿De cuánto fue?',
+  PreguntaDeTraspaso.origen => '¿De qué cuenta sale?',
+  PreguntaDeTraspaso.destino => '¿A qué cuenta entra?',
+  PreguntaDeTraspaso.subcuenta => '¿Para qué subcuenta de la casa?',
+};
+
+const textoPropuestaEnviada =
+    'Propuesta enviada. No se movió dinero: quien la recibe la confirma.';
+const textoPropuestaSinSenal =
+    'Proponer una transferencia necesita señal. No se envió nada.';
+const textoPropuestaAviso =
+    'Solo propones: el dinero no se mueve hasta que la otra persona confirme.';

@@ -525,6 +525,8 @@ class ServicioFinanzas {
     String? categoriaId,
     String? nota,
     String? motivo,
+    ViaCaptura via = ViaCaptura.manual,
+    String? id,
   }) async {
     if (monto <= 0) {
       throw const ErrorFinanzas('Escribe un monto mayor que cero.');
@@ -559,7 +561,7 @@ class ServicioFinanzas {
         ? (realizadoPor: personaId, enNombreDe: null)
         : _quien(representado.id, motivo);
     final m = Movimiento(
-      id: _generarId(),
+      id: id ?? _generarId(),
       tipo: tipo,
       fecha: fecha ?? hoy,
       registradoEn: _ahora,
@@ -572,6 +574,7 @@ class ServicioFinanzas {
       nota: _limpio(nota),
       motivo: _limpio(motivo),
       enNombreDe: quien.enNombreDe,
+      via: via,
     );
     final r = await repositorio.agregarMovimientos([m]);
     _cambio(libros.cast<String>());

@@ -16,6 +16,7 @@ import 'package:finanzas_dominio/finanzas_dominio.dart'
         puntosBaseEnCien;
 import 'package:finanzas_dominio/finanzas_dominio.dart' as dom show TipoLibro;
 
+import '../../../../nucleo/contratos/roles.dart';
 import '../../casos_uso/sugerencias.dart';
 import '../../estado/proveedores.dart';
 import '../../pantallas/registro/hoja_gasto.dart' show librosParaRegistrar;
@@ -84,8 +85,61 @@ ContextoDeVoz contextoDeVozDesde(
     comerciosVistos: comerciosVistosDeMovimientos(c.datos.movimientos),
     diccionario: diccionario,
     generadorDeIds: generadorDeIds,
+    parteEnTransferencias: switch (c.rol) {
+      Rol.dueno => ParteEnTransferencias.dueno,
+      Rol.coadministrador => ParteEnTransferencias.pareja,
+      _ => ParteEnTransferencias.otra,
+    },
+    duenoId: switch (c.rol) {
+      Rol.dueno => c.personaId,
+      // Para la pareja, el único otro adulto con Finanzas es el dueño.
+      Rol.coadministrador => () {
+        final otros = {
+          ...c.carga.adultosConFinanzas,
+        }..remove(c.personaId);
+        return otros.length == 1 ? otros.first : null;
+      }(),
+      _ => null,
+    },
   );
 }
+
+/// Montos de las transferencias de los últimos 90 días por par de cuentas
+/// (monto atípico de un traspaso).
+Map<String, List<int>> historialDeTraspasos(DatosFinanzas datos, Fecha hoy) {
+  final desde = hoy.sumarDias(-90);
+  final salida = <String, List<int>>{};
+  for (final m in datos.movimientos) {
+    if (m.tipo != TipoMovimiento.transferencia &&
+        m.tipo != TipoMovimiento.pagoDeuda) {
+      continue;
+    }
+    if (m.fecha.antesDe(desde)) continue;
+    salida
+        .putIfAbsent(parDeCuentas(m.cuentaOrigenId, m.cuentaDestinoId), () => [])
+        .add(m.monto);
+  }
+  return salida;
+}
+
+/// Los traspasos que esta persona guardó hace poco (posible duplicado).
+List<TraspasoReciente> traspasosRecientesDe(
+  DatosFinanzas datos,
+  String personaId,
+  DateTime ahora,
+) => [
+  for (final m in datos.movimientos)
+    if ((m.tipo == TipoMovimiento.transferencia ||
+            m.tipo == TipoMovimiento.pagoDeuda) &&
+        m.registradoPor == personaId &&
+        ahora.difference(m.registradoEn).abs() <= ventanaDeDuplicado * 3)
+      TraspasoReciente(
+        origenId: m.cuentaOrigenId,
+        destinoId: m.cuentaDestinoId,
+        monto: m.monto,
+        registradoEn: m.registradoEn,
+      ),
+];
 
 /// Montos de gasto de los últimos 90 días por categoría (monto atípico, 3.4).
 Map<String, List<int>> historialPorCategoria(DatosFinanzas datos, Fecha hoy) {
