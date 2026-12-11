@@ -4,8 +4,15 @@
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:gravity/modulos/finanzas/voz/estado/sesion_voz.dart';
 
 void main() {
+  test('toString de la línea y del estado no lleva la frase dictada', () {
+    const frase = 'centinela quinientos pesos soriana';
+    expect(const ItemTu(frase).toString().contains('centinela'), isFalse);
+    expect(const EstadoSesionVoz().toString().contains('centinela'), isFalse);
+  });
+
   final archivos = Directory('lib/modulos/finanzas/voz')
       .listSync(recursive: true)
       .whereType<File>()

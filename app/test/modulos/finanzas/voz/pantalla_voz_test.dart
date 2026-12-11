@@ -1,7 +1,6 @@
 // V2: pantalla «Registrar por voz» (fase 8, secciones 3, 9 y 10). Todo con el
 // reconocedor falso; nada de esto prueba el micrófono real.
 import 'package:finanzas_dominio/finanzas_dominio.dart';
-import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
