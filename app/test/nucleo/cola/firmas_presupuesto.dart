@@ -55,6 +55,12 @@ const archivoDeFijarLibroCasa =
 const archivoDeComercioUnidad =
     '20261175000000_alimentacion_lista_comercio_unidad.sql';
 
+/// Tres unidades más (`manojo`, `bolsa`, `rollo`): el CHECK de la tabla y el
+/// texto fijo del error de `ali8s_normalizar_unidad`. No se suma a
+/// [archivosDelPresupuesto] porque no cambia ninguna firma pública.
+const archivoDeUnidadesNuevas =
+    '20261176000000_alimentacion_unidades_manojo_bolsa_rollo.sql';
+
 Directory carpetaDeMigraciones() => [
   Directory('../supabase/migrations'),
   Directory('supabase/migrations'),

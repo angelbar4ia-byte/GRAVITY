@@ -324,6 +324,17 @@ void main() {
       );
     });
 
+    test('el nombre sale limpio: sin artículo, con mayúscula y acotado', () {
+      final t = conv().decir('cien de gasolina en el libro de las vacaciones');
+      expect(t.libroNuevo, 'Vacaciones');
+      final largo = conv().decir(
+        'cien de gasolina en el libro de abcdefghijklmnopqrstuvwxyzabcdefghijklmnopqrstuvwxyz',
+      );
+      expect(largo.libroNuevo!.length, lessThanOrEqualTo(40));
+      final raro = conv().decir('cien de gasolina en el libro de viaje@2027!');
+      expect(raro.libroNuevo, anyOf(isNull, isNot(contains('@'))));
+    });
+
     test('privacidad: el resultado no lleva el nombre dicho', () {
       final t = conv().decir('cien de gasolina en el libro de centinela');
       expect(t.libroInexistente, isTrue);

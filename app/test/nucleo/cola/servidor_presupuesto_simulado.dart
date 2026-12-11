@@ -529,6 +529,9 @@ class ServidorPresupuestoSimulado {
     'botella',
     'lata',
     'docena',
+    'manojo',
+    'bolsa',
+    'rollo',
   };
 
   /// `ali8s_normalizar_unidad` (20261175): conjunto cerrado; minúsculas y
@@ -539,7 +542,7 @@ class ServidorPresupuestoSimulado {
     if (!_unidades.contains(u)) {
       _rechazar(
         '22023',
-        'La unidad debe ser kg, g, l, ml, pieza, paquete, caja, botella, lata o docena.',
+        'La unidad debe ser kg, g, l, ml, pieza, paquete, caja, botella, lata, docena, manojo, bolsa o rollo.',
       );
     }
     return u;

@@ -164,11 +164,35 @@ Future<EntornoPresupuesto> _conFrijol({
   return e;
 }
 
+/// Agrega y marca comprado un producto con su tienda y unidad.
+Future<void> _comprar(
+  EntornoPresupuesto e,
+  String nombre,
+  int precio,
+  DateTime cuando,
+  String? tienda,
+  dom.UnidadCompra? unidad, {
+  int milesimas = 1000,
+}) async {
+  final s = e.servicio();
+  e.ahora = cuando;
+  final i = await s.agregar(
+    nombre: nombre,
+    cantidadMilesimas: milesimas,
+    precioUnitarioCentavos: precio,
+  );
+  await s.marcarComprado(
+    i.id,
+    comercio: tienda,
+    unidad: unidad,
+    cantidadMilesimas: milesimas,
+  );
+}
+
 /// Compras de frijol en dos tiendas, una pesada en gramos: 4 centavos el gramo
 /// son \$40.00 el kilo.
 Future<EntornoPresupuesto> _conComparacion() async {
   final e = EntornoPresupuesto();
-  final s = e.servicio();
   Future<void> comprar(
     String nombre,
     int precio,
@@ -176,20 +200,7 @@ Future<EntornoPresupuesto> _conComparacion() async {
     String? tienda,
     dom.UnidadCompra? unidad, {
     int milesimas = 1000,
-  }) async {
-    e.ahora = cuando;
-    final i = await s.agregar(
-      nombre: nombre,
-      cantidadMilesimas: milesimas,
-      precioUnitarioCentavos: precio,
-    );
-    await s.marcarComprado(
-      i.id,
-      comercio: tienda,
-      unidad: unidad,
-      cantidadMilesimas: milesimas,
-    );
-  }
+  }) => _comprar(e, nombre, precio, cuando, tienda, unidad, milesimas: milesimas);
 
   await comprar('Frijol', 4200, DateTime(2026, 11, 20, 10), 'Bodega', dom.UnidadCompra.kg);
   await comprar('frijol', 4, DateTime(2026, 12, 1, 10), 'Mercado', dom.UnidadCompra.g,
@@ -198,6 +209,23 @@ Future<EntornoPresupuesto> _conComparacion() async {
   await comprar('Huevo', 300, DateTime(2026, 12, 2, 10), null, dom.UnidadCompra.pieza);
   await comprar('Huevo', 4200, DateTime(2026, 12, 3, 10), null, dom.UnidadCompra.docena);
   await comprar('Pan', 1500, DateTime(2026, 12, 4, 10), null, null);
+  e.ahora = DateTime(2026, 12, 9, 10);
+  return e;
+}
+
+/// Cilantro «por manojo» en tres tiendas (Sol con una oferta vieja), y bolsa y
+/// rollo aparte. Datos inventados.
+Future<EntornoPresupuesto> _conVariasTiendas() async {
+  final e = EntornoPresupuesto();
+  const m = dom.UnidadCompra.manojo;
+  await _comprar(e, 'Cilantro', 300, DateTime(2026, 11, 20, 10), 'Sol', m);
+  await _comprar(e, 'Cilantro', 800, DateTime(2026, 12, 8, 10), 'Sol', m);
+  await _comprar(e, 'Cilantro', 600, DateTime(2026, 12, 3, 10), 'Luna', m);
+  await _comprar(e, 'Cilantro', 900, DateTime(2026, 12, 4, 10), 'Mar', m);
+  await _comprar(e, 'Cilantro', 1500, DateTime(2026, 12, 5, 10), 'Sol',
+      dom.UnidadCompra.bolsa);
+  await _comprar(e, 'Cilantro', 2500, DateTime(2026, 12, 6, 10), 'Sol',
+      dom.UnidadCompra.rollo);
   e.ahora = DateTime(2026, 12, 9, 10);
   return e;
 }
@@ -227,6 +255,31 @@ void main() {
       expect(i.unidad, dom.UnidadCompra.kg);
       expect(i.precioUnitarioCentavos, 4000);
       expect(e.repo.movimientos, isEmpty);
+    });
+
+    testWidgets('el selector ofrece las trece unidades y manojo, bolsa y rollo '
+        'se guardan', (tester) async {
+      final e = await _conFrijol();
+      await _montar(tester, const PantallaPresupuesto(), e);
+      final id = (await e.repo.items()).single.id;
+      await tester.tap(find.byKey(ValueKey('renglon-$id')));
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(find.byKey(const ValueKey('marcar-unidad')));
+      await tester.tap(find.byKey(const ValueKey('marcar-unidad')));
+      await tester.pumpAndSettle();
+      for (final u in dom.UnidadCompra.values) {
+        expect(find.text(u.nombre), findsWidgets, reason: u.codigo);
+      }
+      expect(dom.UnidadCompra.values, hasLength(13));
+      expect(find.text('Manojo'), findsWidgets);
+      expect(find.text('Bolsa'), findsWidgets);
+      expect(find.text('Rollo'), findsWidgets);
+      await tester.tap(find.text('Manojo').last);
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(find.byKey(const ValueKey('confirmar-comprado')));
+      await tester.tap(find.byKey(const ValueKey('confirmar-comprado')));
+      await tester.pumpAndSettle();
+      expect((await e.repo.items()).single.unidad, dom.UnidadCompra.manojo);
     });
 
     testWidgets('sin llenar nada: se manda null (nunca vacío)', (tester) async {
@@ -411,21 +464,106 @@ void main() {
       // «Bodega» y «bodega» son una sola tienda.
       expect(find.byKey(const ValueKey('tienda-frijol-porKilo--bodega')), findsOneWidget);
       expect(find.byKey(const ValueKey('tienda-frijol-porKilo--mercado')), findsOneWidget);
+      // La más barata es la de menor ÚLTIMO precio: «bodega» $39.00 (5/dic)
+      // frente a Mercado $40.00 (1/dic), aunque Bodega promedia más alto.
+      expect(find.textContaining('bodega (la más barata)'), findsOneWidget);
+      expect(find.textContaining('Mercado (la más barata)'), findsNothing);
+      expect(find.textContaining('Último \$39.00 por kilo · 05/12/2026'), findsOneWidget);
+      expect(find.textContaining('Visto de \$39.00 a \$42.00 por kilo · 2 compras'), findsOneWidget);
+      expect(find.textContaining('Último \$40.00 por kilo · 01/12/2026'), findsOneWidget);
+      expect(find.text('1 compra'), findsOneWidget);
+      expect(find.textContaining('promedio \$40.50'), findsNothing);
+      // Se ordenan de menor a mayor último precio.
       expect(
-        find.textContaining('Mercado (la más barata) · promedio \$40.00 por kilo'),
-        findsOneWidget,
+        tester.getTopLeft(find.byKey(const ValueKey('tienda-frijol-porKilo--bodega'))).dy,
+        lessThan(
+          tester.getTopLeft(find.byKey(const ValueKey('tienda-frijol-porKilo--mercado'))).dy,
+        ),
       );
       expect(
-        find.textContaining('Bodega · promedio \$40.50 por kilo'),
-        findsOneWidget,
-      );
-      expect(
-        find.textContaining('Comprar en Mercado ahorra, en promedio, \$0.50 por kilo'),
+        find.textContaining('comprar en bodega cuesta \$1.00 por kilo menos'),
         findsOneWidget,
       );
       // La compra en gramos se ve con su equivalente por kilo.
       expect(find.textContaining('(= \$40.00 por kilo)'), findsOneWidget);
       expect(find.textContaining('500 g'), findsOneWidget);
+    });
+
+    testWidgets('varias tiendas: todas con su último precio, fecha, mínimo y '
+        'máximo; ninguna inventada', (tester) async {
+      final e = await _conVariasTiendas();
+      await _montar(tester, const PantallaPreciosProductos(), e);
+      await tester.tap(find.byKey(const ValueKey('precios-cilantro')));
+      await tester.pumpAndSettle();
+      expect(find.text('Por manojo (no se convierte a otras unidades)'),
+          findsOneWidget);
+      final llaves = ['Sol', 'Luna', 'Mar'];
+      final ys = [
+        for (final t in llaves)
+          tester
+              .getTopLeft(find.byKey(
+                ValueKey('tienda-cilantro-mismaUnidad-manojo-${t.toLowerCase()}'),
+              ))
+              .dy,
+      ];
+      // Luna \$6.00 < Sol \$8.00 < Mar \$9.00 (último precio).
+      expect(ys[1], lessThan(ys[0]));
+      expect(ys[0], lessThan(ys[2]));
+      expect(find.textContaining('Luna (la más barata)'), findsOneWidget);
+      expect(find.textContaining('Último \$6.00 por manojo · 03/12/2026'),
+          findsOneWidget);
+      // Sol tuvo una oferta de \$3.00 y hoy cuesta \$8.00: se nota.
+      expect(find.textContaining('Visto de \$3.00 a \$8.00 por manojo · 2 compras'),
+          findsOneWidget);
+      expect(find.textContaining('Último \$8.00 por manojo · 08/12/2026'),
+          findsOneWidget);
+      expect(find.textContaining('Último \$9.00 por manojo · 04/12/2026'),
+          findsOneWidget);
+      expect(find.textContaining('cuesta \$3.00 por manojo menos'),
+          findsOneWidget);
+      // Una tienda sin compras con precio no aparece.
+      expect(find.textContaining('Fantasma'), findsNothing);
+      // Bolsa y rollo van aparte, sin convertirse.
+      expect(find.textContaining('Por bolsa'), findsOneWidget);
+      expect(find.textContaining('Por rollo'), findsOneWidget);
+    });
+
+    testWidgets('cada tienda se lee como un solo elemento, con la tienda, el '
+        'último precio y el rango', (tester) async {
+      final handle = tester.ensureSemantics();
+      final e = await _conVariasTiendas();
+      await _montar(tester, const PantallaPreciosProductos(), e);
+      await tester.tap(find.byKey(const ValueKey('precios-cilantro')));
+      await tester.pumpAndSettle();
+      expect(
+        find.bySemanticsLabel(
+          RegExp(r'Sol\. Último \$8\.00 por manojo · 08/12/2026\. '
+              r'Visto de \$3\.00 a \$8\.00 por manojo · 2 compras\.'),
+        ),
+        findsOneWidget,
+      );
+      handle.dispose();
+    });
+
+    testWidgets('con los montos ocultos no sale ninguna cifra de las tiendas '
+        'y se lee «monto oculto»', (tester) async {
+      final handle = tester.ensureSemantics();
+      final e = await _conVariasTiendas();
+      fijarVentana(tester, const Size(400, 2400));
+      await montar(
+        tester,
+        const PantallaPreciosProductos(),
+        momento: _momento,
+        overrides: _base(e, Rol.dueno),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('precios-cilantro')));
+      await tester.pumpAndSettle();
+      expect(find.textContaining('\$6.00'), findsNothing);
+      expect(find.textContaining('\$9.00'), findsNothing);
+      expect(find.textContaining('Luna'), findsWidgets);
+      expect(find.bySemanticsLabel(RegExp('monto oculto')), findsWidgets);
+      handle.dispose();
     });
 
     testWidgets('las demás unidades no se convierten: pieza y docena van '
@@ -631,6 +769,16 @@ void main() {
           // pendientes se agregan «hoy» para que se vean en la lista.
           e.ahora = momentoNoche;
           final s = e.servicio();
+          // Tres tiendas de nombre largo para el mismo producto.
+          const m = dom.UnidadCompra.manojo;
+          await _comprar(e, 'Cilantro', 300, DateTime(2026, 11, 20, 10),
+              'Supermercado de la esquina de mi casa con nombre larguísimo', m);
+          await _comprar(e, 'Cilantro', 800, DateTime(2026, 12, 8, 10),
+              'Supermercado de la esquina de mi casa con nombre larguísimo', m);
+          await _comprar(e, 'Cilantro', 600, DateTime(2026, 12, 3, 10),
+              'Tienda de abarrotes Doña Mary', m);
+          await _comprar(e, 'Cilantro', 900, DateTime(2026, 12, 4, 10), 'Bodega', m);
+          e.ahora = momentoNoche;
           // Tiendas de nombre largo y varias sugerencias.
           var n = 0;
           for (final t in [
@@ -667,7 +815,7 @@ void main() {
               );
               await tester.pumpAndSettle();
               if (home is PantallaPreciosProductos) {
-                for (final k in ['frijol', 'huevo', 'pan']) {
+                for (final k in ['frijol', 'huevo', 'pan', 'cilantro']) {
                   final f = find.byKey(ValueKey('precios-$k'));
                   if (f.evaluate().isEmpty) {
                     await tester.scrollUntilVisible(

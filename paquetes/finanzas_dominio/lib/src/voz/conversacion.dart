@@ -67,7 +67,7 @@ class ResultadoDeTurno {
     this.frase,
     this.montoNoSoportado,
     this.movimientoAAnular,
-    this.libroInexistente = false,
+    this.libroNuevo,
   });
 
   final Conversacion estado;
@@ -84,13 +84,17 @@ class ResultadoDeTurno {
   final String? movimientoAAnular;
 
   /// La frase dijo «en el libro de …» y ese libro no existe (ni es el de
-  /// Papá, que no existe para la voz). Solo el hecho: **el nombre dicho no se
-  /// guarda ni sale del dominio**; la pantalla pregunta «¿Quieres crear ese
-  /// libro?» y no crea nada sin confirmación.
-  final bool libroInexistente;
+  /// Papá, que no existe para la voz): el **nombre limpio** (hasta
+  /// [largoMaximoNombreLibroNuevo] caracteres, sin símbolos ni cifras raras).
+  /// Solo sirve para preguntar «¿Quieres crear ese libro?» y, si la persona
+  /// confirma, ponerle nombre; no se guarda en ningún otro lado y no sale en
+  /// ningún `toString`. La frase completa nunca se guarda.
+  final String? libroNuevo;
 
-  ResultadoDeTurno _marcado(bool nombraLibroInexistente) =>
-      !nombraLibroInexistente
+  bool get libroInexistente => libroNuevo != null;
+
+  ResultadoDeTurno _marcado(String? nombreLibroNuevo) =>
+      nombreLibroNuevo == null
       ? this
       : ResultadoDeTurno(
           estado: estado,
@@ -99,7 +103,7 @@ class ResultadoDeTurno {
           frase: frase,
           montoNoSoportado: montoNoSoportado,
           movimientoAAnular: movimientoAAnular,
-          libroInexistente: true,
+          libroNuevo: nombreLibroNuevo,
         );
 
   @override
@@ -384,11 +388,11 @@ class Conversacion {
           frase: FraseFija.noEntendi,
         );
       }
-      return _conInterpretacion(nuevo)._marcado(nombraLibroInexistente(t, ctx));
+      return _conInterpretacion(nuevo)._marcado(nombreDeLibroInexistente(tokens, ctx));
     }
     return _conInterpretacion(
       InterpreteDeVoz(ctx).interpretar(texto),
-    )._marcado(nombraLibroInexistente(t, ctx));
+    )._marcado(nombreDeLibroInexistente(tokens, ctx));
   }
 
   bool _soloMontos(List<String> t) {
@@ -692,11 +696,34 @@ const _palabrasQueCortanElNombre = {
   'pague', 'pago', 'tarjeta', 'efectivo',
 };
 
+/// Largo máximo del nombre de un libro nuevo dictado.
+const largoMaximoNombreLibroNuevo = 40;
+
+/// Quita artículos del inicio, símbolos y cifras sueltas; deja la primera
+/// letra en mayúscula. `null` si no queda nada útil.
+String? _nombreLimpio(List<TokenVoz> palabras) {
+  final w = [for (final p in palabras) p.o];
+  while (w.isNotEmpty &&
+      const {'el', 'la', 'las', 'los', 'un', 'una'}.contains(w.first.toLowerCase())) {
+    w.removeAt(0);
+  }
+  var t = w.join(' ');
+  t = t.replaceAll(RegExp(r'[^\p{L}\p{N} ]', unicode: true), '');
+  t = t.replaceAll(RegExp(r'\s+'), ' ').trim();
+  if (t.runes.length > largoMaximoNombreLibroNuevo) {
+    t = String.fromCharCodes(t.runes.take(largoMaximoNombreLibroNuevo)).trim();
+  }
+  if (t.length < 2) return null;
+  return t[0].toUpperCase() + t.substring(1);
+}
+
 /// ¿La frase dice «en el libro (de) X» y ningún libro del contexto se llama
 /// así? Solo con «en el libro», «en mi libro» o «al libro»; «en mi libro»
 /// sin nombre es el propio. El libro de Papá no existe para la voz: «libro de
-/// papá» no cuenta. Devuelve solo un booleano (el nombre no sale de aquí).
-bool nombraLibroInexistente(List<String> t, ContextoDeVoz ctx) {
+/// papá» no cuenta. Devuelve el nombre **limpio** de X (para preguntar si se
+/// crea) o `null`.
+String? nombreDeLibroInexistente(List<TokenVoz> tokens, ContextoDeVoz ctx) {
+  final t = normalizadosDe(tokens);
   for (var i = 0; i < t.length; i++) {
     int? despues;
     if (i + 2 < t.length &&
@@ -710,21 +737,24 @@ bool nombraLibroInexistente(List<String> t, ContextoDeVoz ctx) {
     if (despues == null) continue;
     var j = despues;
     if (j < t.length && (t[j] == 'de' || t[j] == 'del')) j++;
-    final nombre = <String>[];
+    final nombre = <int>[];
     while (j < t.length &&
         nombre.length < 3 &&
         !_palabrasQueCortanElNombre.contains(t[j]) &&
         encontrarMontos([t[j]]).isEmpty) {
-      nombre.add(t[j]);
+      nombre.add(j);
       j++;
     }
     if (nombre.isEmpty) continue;
-    if (nombre.any((w) => w == 'papa' || w == 'papas')) continue;
+    final palabras = [for (final k in nombre) t[k]];
+    if (palabras.any((w) => w == 'papa' || w == 'papas')) continue;
     final existe = ctx.libros.any((l) {
       final n = normalizarTexto(l.nombre).split(' ');
-      return nombre.any((w) => w.length >= 3 && n.contains(w));
+      return palabras.any((w) => w.length >= 3 && n.contains(w));
     });
-    if (!existe) return true;
+    if (existe) continue;
+    final limpio = _nombreLimpio([for (final k in nombre) tokens[k]]);
+    if (limpio != null) return limpio;
   }
-  return false;
+  return null;
 }

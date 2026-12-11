@@ -11,6 +11,7 @@
 // - «Bodega» y «bodega» son tiendas distintas para el servidor;
 // - los motivos de rechazo salen en español, sin lo escrito ni el texto del
 //   servidor.
+import 'package:alimentacion_dominio/alimentacion_dominio.dart' as dom;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:gravity/modulos/finanzas/datos/repositorio_supabase.dart';
 import 'package:gravity/nucleo/base_local/base_local.dart';
@@ -185,7 +186,7 @@ void main() {
       expect(fila('s2')['comercio'], isNull);
     });
 
-    test('las diez unidades valen', () async {
+    test('las trece unidades valen', () async {
       for (final u in [
         'kg',
         'g',
@@ -197,10 +198,37 @@ void main() {
         'botella',
         'lata',
         'docena',
+        'manojo',
+        'bolsa',
+        'rollo',
       ]) {
         await subirAgregar('u-$u', {'p_unidad': u});
         expect(fila('u-$u')['unidad'], u);
       }
+    });
+
+    test('el emulador y el dominio aceptan lo mismo que la migración 20261176',
+        () async {
+      final sql = migracion(archivoDeUnidadesNuevas);
+      final check = RegExp(r'unidad in \(([^)]*)\)').firstMatch(sql)!;
+      final codigos = RegExp("'([a-z]+)'")
+          .allMatches(check[1]!)
+          .map((m) => m[1]!)
+          .toList();
+      expect(codigos, hasLength(13));
+      expect(dom.UnidadCompra.values.map((u) => u.codigo), codigos);
+      for (final u in codigos) {
+        await subirAgregar('m-$u', {'p_unidad': u});
+        expect(fila('m-$u')['unidad'], u);
+      }
+    });
+
+    test('manojo, bolsa y rollo: mayúsculas y espacios se normalizan; '
+        'plurales y signos no', () async {
+      await subirAgregar('n1', {'p_unidad': '  MANOJO '});
+      expect(fila('n1')['unidad'], 'manojo');
+      await subirAgregar('n2', {'p_unidad': 'Bolsa'});
+      expect(fila('n2')['unidad'], 'bolsa');
     });
   });
 
@@ -246,6 +274,9 @@ void main() {
     test('unidad fuera del conjunto, vacía o con texto de ataque', () async {
       await rechaza('x7', {'p_unidad': 'libra'}, 'unidad');
       await rechaza('x8', {'p_unidad': ''}, 'unidad');
+      await rechaza('x8a', {'p_unidad': 'manojos'}, 'unidad');
+      await rechaza('x8b', {'p_unidad': 'Rollo!'}, 'unidad');
+      await rechaza('x8c', {'p_unidad': 'bolsas'}, 'unidad');
       await rechaza('x9', {'p_unidad': "kg'; drop table x; --"}, 'unidad');
     });
 
@@ -444,7 +475,7 @@ void main() {
         'La tienda es de hasta 60 caracteres.': 'tienda',
         'Escribe el nombre de la tienda o déjalo sin indicar.': 'tienda',
         'La tienda no lleva caracteres de control ni invisibles.': 'tienda',
-        'La unidad debe ser kg, g, l, ml, pieza, paquete, caja, botella, lata o docena.':
+        'La unidad debe ser kg, g, l, ml, pieza, paquete, caja, botella, lata, docena, manojo, bolsa o rollo.':
             'unidad',
         'Indica la tienda o la unidad, o quítalas; no las dos cosas.': 'al mismo tiempo',
       };
