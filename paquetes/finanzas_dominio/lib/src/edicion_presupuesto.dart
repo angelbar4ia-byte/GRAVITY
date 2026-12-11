@@ -125,7 +125,8 @@ class RecortesAplicables {
 }
 
 /// Separa los recortes de [propuesta] entre los que se aplican a un sobre
-/// activo de [sobres] y los que quedan a mano. Un recorte nunca deja el sobre
+/// activo de [sobres] y los que quedan a mano (el sobre de **Imprevistos**
+/// nunca se recorta solo: es el colchón). Un recorte nunca deja el sobre
 /// por debajo de su piso mínimo ni en negativo; si no quita nada, no se
 /// aplica.
 RecortesAplicables recortesAplicables(
@@ -137,7 +138,7 @@ RecortesAplicables recortesAplicables(
   final aMano = <Recorte>[];
   for (final r in propuesta.recortes) {
     final s = porId[r.partida.id];
-    if (s == null || !s.activo || s.protegida) {
+    if (s == null || !s.activo || s.protegida || s.esImprevistos) {
       aMano.add(r);
       continue;
     }

@@ -554,6 +554,50 @@ class Ingreso {
 /// Tipo de compromiso (`fin_compromisos.tipo`).
 enum TipoCompromiso { fija, reserva }
 
+/// Grupo del compromiso (`fin_compromisos.grupo`, dominio
+/// `fin_grupo_compromiso`). **Cinco** grupos por decisión del dueño
+/// (12/dic/2026): vivienda, servicios, suscripciones, seguros y otro.
+///
+/// Es ortogonal a [TipoCompromiso]: solo clasifica para mostrar y sumar, no
+/// cambia ningún total de la cascada. Los compromisos que ya existían quedan
+/// en [otro]: no se adivina el grupo por el nombre ni por la categoría.
+enum GrupoCompromiso {
+  vivienda('vivienda', 'Vivienda'),
+  servicios('servicios', 'Servicios'),
+  suscripciones('suscripcion', 'Suscripciones'),
+  seguros('seguro', 'Seguros'),
+  otro('otro', 'Otro');
+
+  const GrupoCompromiso(this.clave, this.etiqueta);
+
+  /// Valor guardado en la base.
+  final String clave;
+
+  /// Nombre para mostrar.
+  final String etiqueta;
+
+  /// El grupo de una [clave] guardada; una clave desconocida cae en [otro].
+  static GrupoCompromiso deClave(String? clave) {
+    for (final g in values) {
+      if (g.clave == clave) return g;
+    }
+    return otro;
+  }
+}
+
+/// Papel de un sobre variable (`fin_sobres.rol`). Solo puede haber **un**
+/// sobre de [imprevistos] activo por libro.
+enum RolSobre {
+  normal('normal'),
+  imprevistos('imprevistos');
+
+  const RolSobre(this.clave);
+  final String clave;
+
+  static RolSobre deClave(String? clave) =>
+      clave == imprevistos.clave ? imprevistos : normal;
+}
+
 /// Gasto fijo o reserva de un libro (`fin_compromisos`): renta, servicios,
 /// placas, predial.
 class Compromiso {
@@ -579,6 +623,9 @@ class Compromiso {
   final Fecha? hasta;
   final bool activo;
 
+  /// Grupo para mostrar y sumar (por omisión, [GrupoCompromiso.otro]).
+  final GrupoCompromiso grupo;
+
   const Compromiso({
     required this.id,
     required this.libroId,
@@ -595,6 +642,7 @@ class Compromiso {
     this.desde,
     this.hasta,
     this.activo = true,
+    this.grupo = GrupoCompromiso.otro,
   });
 
   /// Copia con cambios. [hasta] y [desde] solo cambian si se pasan; para
@@ -613,6 +661,7 @@ class Compromiso {
     Fecha? hasta,
     bool sinHasta = false,
     bool? activo,
+    GrupoCompromiso? grupo,
   }) => Compromiso(
     id: id,
     libroId: libroId,
@@ -629,6 +678,7 @@ class Compromiso {
     desde: desde ?? this.desde,
     hasta: sinHasta ? null : (hasta ?? this.hasta),
     activo: activo ?? this.activo,
+    grupo: grupo ?? this.grupo,
   );
 
   bool vigenteEn(Semana s) =>
@@ -707,6 +757,11 @@ class Sobre {
   final ModoArrastre modoArrastre;
   final bool activo;
 
+  /// [RolSobre.imprevistos]: el colchón del libro. Lo no gastado vuelve al
+  /// remanente (por eso su arrastre es siempre [ModoArrastre.alRemanente]) y
+  /// los recortes no lo tocan.
+  final RolSobre rol;
+
   const Sobre({
     required this.id,
     required this.libroId,
@@ -718,7 +773,13 @@ class Sobre {
     this.pisoMinimo = 0,
     this.modoArrastre = ModoArrastre.arrastrar,
     this.activo = true,
-  });
+    this.rol = RolSobre.normal,
+  }) : assert(
+         rol == RolSobre.normal || modoArrastre == ModoArrastre.alRemanente,
+         'Imprevistos siempre devuelve lo no gastado al remanente',
+       );
+
+  bool get esImprevistos => rol == RolSobre.imprevistos;
 
   PartidaPlan get partida => PartidaPlan.variable(
     id: id,
@@ -729,6 +790,7 @@ class Sobre {
     prioridad: prioridad,
     pisoMinimo: pisoMinimo,
     arrastre: modoArrastre,
+    esImprevistos: esImprevistos,
   );
 
   /// Copia con cambios. Un sobre no tiene fecha de fin: «pausar» o «dar de
@@ -743,18 +805,26 @@ class Sobre {
     int? pisoMinimo,
     ModoArrastre? modoArrastre,
     bool? activo,
-  }) => Sobre(
-    id: id,
-    libroId: libroId,
-    cuentaGastoId: cuentaGastoId ?? this.cuentaGastoId,
-    nombre: nombre ?? this.nombre,
-    montoSemanal: montoSemanal ?? this.montoSemanal,
-    protegida: protegida ?? this.protegida,
-    prioridad: prioridad ?? this.prioridad,
-    pisoMinimo: pisoMinimo ?? this.pisoMinimo,
-    modoArrastre: modoArrastre ?? this.modoArrastre,
-    activo: activo ?? this.activo,
-  );
+    RolSobre? rol,
+  }) {
+    final nuevoRol = rol ?? this.rol;
+    return Sobre(
+      id: id,
+      libroId: libroId,
+      cuentaGastoId: cuentaGastoId ?? this.cuentaGastoId,
+      nombre: nombre ?? this.nombre,
+      montoSemanal: montoSemanal ?? this.montoSemanal,
+      protegida: protegida ?? this.protegida,
+      prioridad: prioridad ?? this.prioridad,
+      pisoMinimo: pisoMinimo ?? this.pisoMinimo,
+      // Imprevistos siempre devuelve lo no gastado al remanente.
+      modoArrastre: nuevoRol == RolSobre.imprevistos
+          ? ModoArrastre.alRemanente
+          : (modoArrastre ?? this.modoArrastre),
+      activo: activo ?? this.activo,
+      rol: nuevoRol,
+    );
+  }
 
   Sobre conMonto(int nuevo) => Sobre(
     id: id,
@@ -767,6 +837,7 @@ class Sobre {
     pisoMinimo: pisoMinimo,
     modoArrastre: modoArrastre,
     activo: activo,
+    rol: rol,
   );
 }
 

@@ -36,6 +36,14 @@
 ///   hablados, fechas, segmentador, extractor, resolutor con diccionario del
 ///   hogar, revisión del lote y conversación. Reglas locales: sin IA, sin red,
 ///   sin audio; nada retiene ni imprime la frase dictada ([InterpreteDeVoz]).
+/// - Sección «Presupuesto» (Fase 8): grupos del compromiso
+///   ([totalesPorGrupo]), sobres de pagos grandes ([evaluarSobre],
+///   [proyectarAportaciones], [efectoDelPagoDeSobre]), Imprevistos al 5 %
+///   ([montoInicialDeImprevistos]), presupuesto del mes real
+///   ([presupuestoDelMes], [repartirSemanaPorMes]), plan de hoy
+///   ([planDeHoy]), calendario de 13 semanas ([calendarioDeSemanas]), avisos
+///   `sobre_no_alcanza` y `sobre_vence` ([avisosDePrevision]) y la conversión
+///   propuesta de una reserva ([proponerConversion]).
 /// - Configuración por libro ([Ingreso], [Compromiso], [Sobre], [Deuda]),
 ///   categorías e importador de la plantilla ([planearImportacionCategorias])
 ///   y seguimiento de la semana ([vistaSemana]).
@@ -45,12 +53,15 @@ export 'src/ahorro.dart';
 export 'src/ahorro_datos.dart';
 export 'src/alertas.dart';
 export 'src/avisos_app.dart';
+export 'src/avisos_prevision.dart';
 export 'src/calendario.dart';
+export 'src/calendario_compromisos.dart';
 export 'src/categorias.dart';
 export 'src/cierre_ahorro.dart';
 export 'src/conciliacion_datos.dart';
 export 'src/conciliacion_estado.dart';
 export 'src/configuracion.dart';
+export 'src/conversion_reserva.dart';
 export 'src/datos_finanzas.dart';
 export 'src/deuda_calidad.dart';
 export 'src/deudas_detalle.dart';
@@ -74,6 +85,8 @@ export 'src/fecha.dart';
 export 'src/flujo.dart';
 export 'src/frecuencia.dart';
 export 'src/fugas.dart';
+export 'src/grupos_compromiso.dart';
+export 'src/imprevistos.dart';
 export 'src/indicadores.dart';
 export 'src/libro.dart';
 export 'src/libros.dart';
@@ -83,6 +96,8 @@ export 'src/motivo.dart';
 export 'src/parametros_fugas.dart';
 export 'src/plan_guardado.dart';
 export 'src/presupuesto.dart';
+export 'src/presupuesto_mes.dart';
+export 'src/prevision.dart';
 export 'src/proyeccion_deuda.dart';
 export 'src/reportes.dart';
 export 'src/resumen_cuidado.dart';

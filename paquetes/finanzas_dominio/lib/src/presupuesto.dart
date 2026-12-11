@@ -98,6 +98,11 @@ class PartidaPlan {
   final int pisoMinimo;
   final ModoArrastre arrastre;
 
+  /// El sobre de Imprevistos: es el colchón, así que [proponerRecortes] nunca
+  /// lo propone (recortarlo contradice su razón de ser). Sigue siendo
+  /// editable a mano.
+  final bool esImprevistos;
+
   const PartidaPlan({
     required this.id,
     required this.nombre,
@@ -110,6 +115,7 @@ class PartidaPlan {
     this.prioridad = Prioridad.necesario,
     this.pisoMinimo = 0,
     this.arrastre = ModoArrastre.alRemanente,
+    this.esImprevistos = false,
   });
 
   /// Sobre semanal de una cuenta de gasto (arrastra por defecto).
@@ -122,6 +128,7 @@ class PartidaPlan {
     this.prioridad = Prioridad.deseable,
     this.pisoMinimo = 0,
     this.arrastre = ModoArrastre.arrastrar,
+    this.esImprevistos = false,
   }) : tipo = TipoPartida.variable,
        monto = montoSemanal,
        frecuencia = Frecuencia.semanal,
@@ -143,6 +150,7 @@ class PartidaPlan {
   }) : tipo = TipoPartida.fija,
        diasActivosPorSemana = null,
        pisoMinimo = 0,
+       esImprevistos = false,
        arrastre = ModoArrastre.alRemanente;
 
   /// Reserva para un pago grande (placas, predial…).
@@ -157,6 +165,7 @@ class PartidaPlan {
   }) : tipo = TipoPartida.reserva,
        diasActivosPorSemana = null,
        pisoMinimo = 0,
+       esImprevistos = false,
        arrastre = ModoArrastre.alRemanente;
 
   Equivalente get equivalente => Equivalente.de(
@@ -908,7 +917,14 @@ PropuestaRecortes proponerRecortes(
   }
 
   final candidatas =
-      estado.where((e) => !e.partida.protegida && margen(e) > 0).toList()
+      estado
+            .where(
+              (e) =>
+                  !e.partida.protegida &&
+                  !e.partida.esImprevistos &&
+                  margen(e) > 0,
+            )
+            .toList()
         ..sort((a, b) {
           final p = b.partida.prioridad.index.compareTo(
             a.partida.prioridad.index,

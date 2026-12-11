@@ -115,6 +115,20 @@ enum TipoAlerta {
     DestinoAlerta.quienesEscribenEnElLibro,
     'Revisa los cobros de tu tarjeta',
   ),
+  sobreNoAlcanza(
+    'sobre_no_alcanza',
+    NivelAlerta.importante,
+    OrigenAlerta.app,
+    DestinoAlerta.quienesEscribenEnElLibro,
+    'Revisa tus pagos grandes',
+  ),
+  sobreVence(
+    'sobre_vence',
+    NivelAlerta.importante,
+    OrigenAlerta.app,
+    DestinoAlerta.quienesEscribenEnElLibro,
+    'Se acerca un pago grande',
+  ),
   base80(
     'base_80',
     NivelAlerta.importante,
