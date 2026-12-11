@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: GRAVITY · APIs del sistema
-  version: 0.16.0
+  version: 0.17.0
   summary: Herramientas de GRAVITY, base de datos, funciones del servidor y puente de casa (D16).
   description: |
     Especificación de las APIs de GRAVITY (decisión D16). Se consulta en la laptop, en
@@ -15956,7 +15956,9 @@ paths:
         se cambia con `aliAgregarItemSimple`, `aliEditarItemSimple`, `aliBorrarItemSimple`, `aliMarcarItemSimple`, `aliRegresarItemSimple` y `aliVincularLoteSimple`.
         Cada renglón lleva el producto, la cantidad en milésimas (2000 = 2), el precio unitario en centavos (nulo = sin precio, no suma), `total_centavos` (lo calcula el
         servidor: precio × cantidad / 1000 redondeado, medios lejos de cero; nulo sin precio), quién lo agregó (`agregado_por`: solo atribución, el gasto es del
-        hogar) y su compra (`comprado`, `comprado_en`, `comprado_por`, `movimiento_id` del libro de la casa en Finanzas).
+        hogar) y su compra (`comprado`, `comprado_en`, `comprado_por`, `movimiento_id` del libro de la casa en Finanzas). Desde la migración `20261175` cada renglón puede llevar,
+        sin obligación, `comercio` (la tienda, de 1 a 60 caracteres) y `unidad` (`kg`, `g`, `l`, `ml`, `pieza`, `paquete`, `caja`, `botella`, `lata` o `docena`) para comparar el mismo
+        producto entre tiendas y «por kilo»; ambos son nulos en las filas anteriores y los ve quien ya veía la lista (misma RLS, ningún rol ve más renglones que antes).
 
 
         **`movimiento_id` puede quedar nulo con el producto aún comprado** (`20261170`): si en Finanzas se **anula** el movimiento al que estaba ligado, el servidor lo suelta solo, en la misma
@@ -16163,6 +16165,13 @@ paths:
         nulo, nombre vacío, de más de 80 caracteres o con caracteres de control, cantidad fuera de 1 a 9999999 milésimas, precio fuera de 1 a 10000000 centavos (sin precio,
         déjalo vacío), `p_agregado_en` fuera de lo permitido, semana que no es lunes o a más de 400 días de hoy; **23505** (409) `p_id` ya es de otra persona u otro hogar;
         **54000** (500) tope de 20 000 renglones por hogar. Dinero: nunca a la IA ni a las bocinas (D3, D6).
+
+
+        **Tienda y unidad (migración `20261175`, versión 0.17.0):** `p_comercio` y `p_unidad` son opcionales y van al final; una llamada sin ellos (la de la cola vieja) sigue valiendo y
+        deja ambos nulos. La tienda se recorta y se juntan sus espacios. **Un texto vacío o solo espacios no es nulo: 22023** (manda nulo u omite el campo). También 22023: tienda de más de 60
+        caracteres, con caracteres de control (como la campana o ESC) o invisibles (ceros de ancho, marcas de dirección), o una unidad fuera de `kg`, `g`, `l`, `ml`, `pieza`, `paquete`, `caja`,
+        `botella`, `lata` y `docena` (se acepta en mayúsculas o con espacios alrededor y se guarda en minúsculas). El reintento con el mismo `p_id` devuelve el renglón tal como estaba: no lo pisa
+        con otra tienda o unidad.
       x-roles: [dueno, coadministrador, familiar]
       x-escribe: true
       x-solo-local: true
@@ -16204,12 +16213,23 @@ paths:
                   type: [string, 'null']
                   format: date-time
                   description: Hora del dispositivo, de 90 días atrás a un día adelante. Nulo u omitido = ahora.
+                p_comercio:
+                  type: [string, 'null']
+                  minLength: 1
+                  maxLength: 60
+                  description: Tienda o comercio (opcional, de 1 a 60 caracteres sin control ni invisibles). Nulo u omitido = sin tienda. Vacío o solo espacios, 22023.
+                p_unidad:
+                  type: [string, 'null']
+                  enum: [kg, g, l, ml, pieza, paquete, caja, botella, lata, docena, null]
+                  description: Unidad del precio y la cantidad (opcional). Nulo u omitido = sin unidad. Fuera del conjunto, 22023.
             example:
               p_hogar_id: b0000000-0000-4000-8000-000000000001
               p_id: a7600000-0000-4000-8000-0000000009e1
               p_nombre: Leche
               p_cantidad_milesimas: 2000
               p_precio_unitario_centavos: 2800
+              p_comercio: Súper de la esquina
+              p_unidad: l
       responses:
         '200':
           description: El renglón. `ya_estaba` es `true` si era el reintento de un producto ya agregado por la misma persona.
@@ -16245,6 +16265,11 @@ paths:
         (el mismo mensaje en los dos casos: no revela qué productos hay); **42501** (403) sin sesión o el familiar quiere editar un producto que no agregó; **22023** (400) el
         producto ya está comprado (regrésalo a pendiente primero), `p_quitar_precio` junto con `p_precio_unitario_centavos`, o nombre, cantidad o precio que no valen (mismos
         límites que al agregar). Dinero: nunca a la IA ni a las bocinas (D3, D6).
+
+
+        **Tienda y unidad (migración `20261175`, versión 0.17.0):** `p_comercio` y `p_unidad` cambian la tienda y la unidad del pendiente; **nulo u omitido las conserva**, y para vaciarlas se usa
+        `p_quitar_comercio` o `p_quitar_unidad` en verdadero (un texto vacío no las vacía: 22023). Poner y quitar el mismo campo a la vez es 22023. Mismas reglas de valor que al agregar. Un producto
+        comprado no cambia de tienda ni de unidad: se regresa a pendiente primero.
       x-roles: [dueno, coadministrador, familiar]
       x-escribe: true
       x-solo-local: true
@@ -16279,6 +16304,23 @@ paths:
                   type: boolean
                   default: false
                   description: Verdadero deja el producto sin precio. No va junto con `p_precio_unitario_centavos` (22023).
+                p_comercio:
+                  type: [string, 'null']
+                  minLength: 1
+                  maxLength: 60
+                  description: Tienda nueva (1 a 60 caracteres, sin control ni invisibles). Nulo u omitido = la misma. Vacío o solo espacios, 22023.
+                p_unidad:
+                  type: [string, 'null']
+                  enum: [kg, g, l, ml, pieza, paquete, caja, botella, lata, docena, null]
+                  description: Unidad nueva. Nulo u omitido = la misma. Fuera del conjunto, 22023.
+                p_quitar_comercio:
+                  type: boolean
+                  default: false
+                  description: Verdadero deja el producto sin tienda. No va junto con `p_comercio` (22023).
+                p_quitar_unidad:
+                  type: boolean
+                  default: false
+                  description: Verdadero deja el producto sin unidad. No va junto con `p_unidad` (22023).
             example:
               p_id: a7600000-0000-4000-8000-0000000009e1
               p_cantidad_milesimas: 3000
@@ -16364,6 +16406,13 @@ paths:
         **Errores** (PostgREST traduce 42501 a 403, 22023 a 400 y P0002 a 500): **P0002** (500, sin traducción propia en PostgREST) el producto no existe o tu cuenta no lo lee;
         **42501** (403) sin sesión o cuenta que no marca; **22023** (400) precio o cantidad que no valen, `p_comprado_en` fuera de lo permitido o anterior a cuando se agregó, o el
         producto ya está comprado con otros datos. Dinero: solo a la pantalla; nunca a la IA ni a las bocinas (D3, D6).
+
+
+        **Tienda y unidad (migración `20261175`, versión 0.17.0):** la tienda se conoce al comprar, así que `p_comercio` y `p_unidad` se mandan aquí junto con el precio y la cantidad reales del ticket.
+        Nulo u omitido conserva lo que traía el renglón; `p_quitar_comercio` y `p_quitar_unidad` en verdadero lo vacían (un texto vacío da 22023, y poner y quitar el mismo campo también). Mismas reglas
+        de valor que al agregar. **Idempotencia:** el reintento del mismo comprador con los mismos datos, tienda y unidad devuelve `ya_estaba: true`; con otra tienda u otra unidad es 22023
+        «El producto ya está comprado.» (el servidor no compara mayúsculas: «Bodega» y «bodega» son tiendas distintas). Regresar a pendiente conserva la tienda y la unidad. Ni la tienda ni
+        la unidad viajan al movimiento de Finanzas que registra la compra.
       x-roles: [dueno, coadministrador]
       x-escribe: true
       x-solo-local: true
@@ -16393,10 +16442,29 @@ paths:
                   type: [string, 'null']
                   format: date-time
                   description: Hora de la compra en el dispositivo (de 90 días atrás a un día adelante). Nulo u omitido = ahora.
+                p_comercio:
+                  type: [string, 'null']
+                  minLength: 1
+                  maxLength: 60
+                  description: Tienda donde se compró (1 a 60 caracteres, sin control ni invisibles). Nulo u omitido = la que ya tenía el renglón. Vacío o solo espacios, 22023.
+                p_unidad:
+                  type: [string, 'null']
+                  enum: [kg, g, l, ml, pieza, paquete, caja, botella, lata, docena, null]
+                  description: Unidad del precio y la cantidad. Nulo u omitido = la que ya tenía. Fuera del conjunto, 22023.
+                p_quitar_comercio:
+                  type: boolean
+                  default: false
+                  description: Verdadero deja el producto sin tienda. No va junto con `p_comercio` (22023).
+                p_quitar_unidad:
+                  type: boolean
+                  default: false
+                  description: Verdadero deja el producto sin unidad. No va junto con `p_unidad` (22023).
             example:
               p_id: a7600000-0000-4000-8000-0000000009e1
               p_precio_unitario_centavos: 2900
               p_comprado_en: '2026-11-10T18:30:00Z'
+              p_comercio: Súper de la esquina
+              p_unidad: l
       responses:
         '200':
           description: El renglón ya comprado. `ya_estaba` es `true` si era el reintento del mismo comprador con los mismos datos.
@@ -21561,6 +21629,8 @@ components:
         comprado: {type: boolean}
         comprado_en: {type: [string, 'null'], format: date-time}
         comprado_por: {type: [string, 'null'], format: uuid}
+        comercio: {type: [string, 'null'], minLength: 1, maxLength: 60, description: 'Tienda o comercio donde se compró o se piensa comprar (migración `20261175`). Opcional; nulo en las filas anteriores. Sin caracteres de control ni invisibles. Solo sirve para comparar precios del mismo producto: nunca va a Finanzas, a avisos, a la IA ni a las bocinas (D3, D6).'}
+        unidad: {type: [string, 'null'], enum: [kg, g, l, ml, pieza, paquete, caja, botella, lata, docena, null], description: 'Unidad del precio y de la cantidad del renglón (migración `20261175`), para comparar por kilo, litro o pieza. Opcional; nulo en las filas anteriores. Conjunto cerrado, en minúsculas.'}
         movimiento_id: {type: [string, 'null'], format: uuid, readOnly: true, description: 'Gasto del libro de la casa en Finanzas que registró esta compra. Solo lo pone `aliVincularLoteSimple`. Puede quedar nulo con `comprado` verdadero: si ese movimiento se anula en Finanzas, el servidor lo suelta solo (20261170) y la compra se puede cerrar otra vez con otro movimiento.'}
         actualizado_por: {type: [string, 'null'], format: uuid, readOnly: true}
         actualizado_en: {type: string, format: date-time, readOnly: true}

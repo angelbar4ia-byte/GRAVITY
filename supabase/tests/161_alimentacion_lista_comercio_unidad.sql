@@ -341,12 +341,26 @@ select pruebas.ok(pruebas.col(10, 'comercio') = 'Bodega Sur' and pruebas.col(10,
   'y conserva su tienda y su unidad (la guardia del desligado las respeta)');
 select pruebas.como_postgres();
 select pruebas.falla($$update public.ali_lista_simple set comercio = 'Cambio a mano' where id = 'a9500000-0000-4000-8000-000000000010'$$, 'Desligado y comprado: la tienda sigue cerrada', '42501');
--- La guardia del desligado: con un movimiento anulado, soltarlo Y cambiar la tienda se rechaza.
+-- Defensa en profundidad de la guardia: un renglón ligado a un movimiento ANULADO (sin que el disparador de desligado haya corrido) solo puede
+-- soltar el movimiento; soltarlo Y cambiar la tienda o la unidad se rechaza.
+select pruebas.como('ana@ejemplo.test');
+select pruebas.ok((pruebas.ag(16, 'Para anular', 'Tienda Z', 'kg', 1000) ->> 'comercio') = 'Tienda Z', 'Un producto más, con tienda y unidad');
+select pruebas.ok((public.ali_marcar_item_simple(pruebas.pi(16)) ->> 'comprado') = 'true', 'comprado');
+select pruebas.ok((pruebas.rl(pruebas.pm(2), array[pruebas.pi(16)], 1000) ->> 'productos') = '1', 'y cerrado en su propio movimiento (1000)');
+select pruebas.como_postgres();
 alter table public.fin_movimientos disable trigger ali8s_z_desligar;
-update public.ali_lista_simple set movimiento_id = null where id = pruebas.pi(11);   -- sin el disparador, el renglón 11 sigue ligado a pm(1): se suelta aquí a propósito
+select pruebas.como('ana@ejemplo.test');
+select pruebas.ok(pruebas.registrar('anulacion', current_setting('ps.gasto')::uuid, 'c5000000-0000-4000-8000-000000000002', 1000,
+  p_motivo => 'Se capturó mal (prueba)', p_anula => pruebas.pm(2)) is not null, 'Se anula ese movimiento sin que el disparador desligue');
+select pruebas.como_postgres();
+select pruebas.ok(pruebas.col(16, 'movimiento_id') = pruebas.pm(2)::text, 'El renglón sigue ligado al movimiento anulado');
+select pruebas.falla($$update public.ali_lista_simple set movimiento_id = null, comercio = 'Otra tienda' where id = pruebas.pi(16)$$, 'Soltar el movimiento Y cambiar la tienda: rechazado', '42501');
+select pruebas.falla($$update public.ali_lista_simple set movimiento_id = null, unidad = 'g' where id = pruebas.pi(16)$$, 'Soltar el movimiento Y cambiar la unidad: rechazado', '42501');
+select pruebas.falla($$update public.ali_lista_simple set movimiento_id = null, comercio = null where id = pruebas.pi(16)$$, 'Soltar el movimiento Y vaciar la tienda: rechazado', '42501');
+select pruebas.ok(pruebas.afecta($$update public.ali_lista_simple set movimiento_id = null where id = pruebas.pi(16)$$) = 1, 'Solo soltar el movimiento anulado sí se permite');
+select pruebas.ok(pruebas.col(16, 'comercio') = 'Tienda Z' and pruebas.col(16, 'unidad') = 'kg', 'y conserva su tienda y su unidad');
 alter table public.fin_movimientos enable trigger ali8s_z_desligar;
-select pruebas.ok(pruebas.col(11, 'movimiento_id') is null, 'El renglón 11 (movimiento anulado) se soltó con la guardia permitiendo solo eso');
-select pruebas.falla($$update public.ali_lista_simple set comercio = 'Otra tienda' where id = pruebas.pi(11)$$, 'y no cambia de tienda', '42501');
+select pruebas.falla($$update public.ali_lista_simple set comercio = 'Otra tienda' where id = pruebas.pi(11)$$, 'Un comprado desligado no cambia de tienda', '42501');
 
 -- ---------------------------------------------------------------- rol por rol
 -- Los renglones visibles para cada cuenta son los mismos de siempre; la tienda se ve donde se veía el precio.

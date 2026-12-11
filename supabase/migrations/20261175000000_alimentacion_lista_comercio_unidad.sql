@@ -145,6 +145,7 @@ begin
       -- Solo puede recibir su movimiento; nada más cambia.
       if new.nombre is distinct from old.nombre or new.cantidad_milesimas is distinct from old.cantidad_milesimas
          or new.precio_unitario_centavos is distinct from old.precio_unitario_centavos
+         or new.comercio is distinct from old.comercio or new.unidad is distinct from old.unidad
          or new.comprado_en is distinct from old.comprado_en or new.comprado_por is distinct from old.comprado_por then
         raise exception using errcode = '42501', message = 'Un producto comprado no se edita: regrésalo a pendiente primero.';
       end if;
