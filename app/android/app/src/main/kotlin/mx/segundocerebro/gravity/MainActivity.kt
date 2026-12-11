@@ -1,5 +1,6 @@
 package mx.segundocerebro.gravity
 
+import android.os.Build
 import android.view.WindowManager
 import io.flutter.embedding.android.FlutterFragmentActivity
 import io.flutter.embedding.engine.FlutterEngine
@@ -46,6 +47,16 @@ class MainActivity : FlutterFragmentActivity() {
                     else -> resultado.notImplemented()
                 }
             }
+        // Fase 8 (dictado por voz, puerta 8.4): solo lectura de la versión de
+        // Android (API). Sin permisos ni paquetes. Cualquier otro método no
+        // existe.
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, CANAL_PLATAFORMA)
+            .setMethodCallHandler { llamada, resultado ->
+                when (llamada.method) {
+                    "sdkInt" -> resultado.success(Build.VERSION.SDK_INT)
+                    else -> resultado.notImplemented()
+                }
+            }
     }
 
     override fun onDestroy() {
@@ -80,5 +91,8 @@ class MainActivity : FlutterFragmentActivity() {
 
         // Mismo nombre que PantallaEncendidaAndroid.canalDelSistema (Dart).
         const val CANAL_PANTALLA_ENCENDIDA = "mx.segundocerebro.gravity/pantalla_encendida"
+
+        // Mismo nombre que canalDePlataforma (Dart, finanzas/voz/reconocedor).
+        const val CANAL_PLATAFORMA = "gravity/plataforma"
     }
 }

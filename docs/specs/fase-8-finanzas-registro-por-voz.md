@@ -526,6 +526,8 @@ Se ejecuta al abrir la pantalla y al volver a ella; **no pide permisos ni abre e
 
 El texto de la tarjeta de «Sin modelo» queda en `finanzas/voz/` como constante; no lleva nada de la persona.
 
+**Nota (11/dic/2026, decisión del dueño): la versión de Android.** El paso 2 lee la API por un canal nativo mínimo, de solo lectura y sin paquete ni permiso nuevo: `gravity/plataforma`, método `sdkInt` (devuelve `Build.VERSION.SDK_INT`; cualquier otro método responde `notImplemented`). Está en `MainActivity.kt` junto a los canales de pantalla segura y pantalla encendida; el lado Dart es `sdkDeAndroidPorCanal()`. Si el canal falla o devuelve `null`, la puerta queda cerrada (`versionDesconocida`). Pruebas Dart con el canal simulado en `app/test/nucleo/plataforma/canal_plataforma_test.dart`; el Kotlin lo compila el CI de Android. Esto no enciende el dictado: `dictadoAprobadoPorV0Provider` sigue en `false` hasta la prueba de piso en el A52.
+
 ### 8.5 La alternativa A: `speech_to_text` con puerta estricta (propuesta principal)
 
 | | |
