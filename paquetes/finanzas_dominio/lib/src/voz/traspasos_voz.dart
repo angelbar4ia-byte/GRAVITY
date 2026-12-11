@@ -201,12 +201,7 @@ class ResultadoTraspaso {
 
 // ---------------------------------------------------------------- léxico
 
-const Set<String> _depositoYo = {
-  'deposite',
-  'depositamos',
-  'meti',
-  'metimos',
-};
+const Set<String> _depositoYo = {'deposite', 'depositamos', 'meti', 'metimos'};
 const Set<String> _depositoAmbiguo = {'deposito', 'depositaron', 'depositos'};
 const Set<String> _retiro = {'retire', 'retiramos', 'retiro', 'retiros'};
 const Set<String> _sacar = {'saque', 'sacamos'};
@@ -214,6 +209,12 @@ const Set<String> _transferir = {'transferi', 'transferimos', 'transferencia'};
 const Set<String> _pasar = {'pase', 'pasamos'};
 const Set<String> _mandar = {'mande', 'mandamos', 'aporte', 'aportamos'};
 const Set<String> _pagar = {'pague', 'pagamos'};
+
+/// Palabras que muestran que la frase habla de cuentas aunque no diga cuál.
+const Set<String> _palabrasDeCuenta = {
+  'cuenta', 'cuentas', 'ahorro', 'ahorros', 'banco', 'efectivo', 'tarjeta', //
+  'cajero', 'billetera', 'nomina', 'debito', 'credito', //
+};
 const Set<String> _origenMarcas = {'de', 'del', 'desde', 'con'};
 const Set<String> _destinoMarcas = {'a', 'al', 'en', 'hacia', 'para'};
 const Set<String> _marcas = {
@@ -261,7 +262,10 @@ List<_Mencion> _menciones(
     final c = buscarCuentaDicha(t, i, ctx.cuentasPagables, ctx);
     if (c != null &&
         c.fin > i &&
-        !Iterable<int>.generate(c.fin - i, (k) => i + k).any(reservados.contains)) {
+        !Iterable<int>.generate(
+          c.fin - i,
+          (k) => i + k,
+        ).any(reservados.contains)) {
       salida.add(_Mencion(c.ids, c.confianza, i, c.fin, _marcaDe(t, i, c.fin)));
       i = c.fin;
       continue;
@@ -281,14 +285,11 @@ List<Cuenta> _de(ContextoDeVoz ctx, Set<TipoCuenta> tipos) => [
 TipoCuenta? _tipoDe(ContextoDeVoz ctx, String id) => ctx.cuenta(id)?.tipo;
 
 /// Las cuentas del conjunto [tipos] que la mención [m] nombra.
-List<String> _idsDeTipo(
-  ContextoDeVoz ctx,
-  _Mencion m,
-  Set<TipoCuenta> tipos,
-) => [
-  for (final id in m.ids)
-    if (tipos.contains(_tipoDe(ctx, id))) id,
-];
+List<String> _idsDeTipo(ContextoDeVoz ctx, _Mencion m, Set<TipoCuenta> tipos) =>
+    [
+      for (final id in m.ids)
+        if (tipos.contains(_tipoDe(ctx, id))) id,
+    ];
 
 /// Un campo de cuenta a partir de las lecturas [ids] de una mención: una
 /// segura, varias dudosas (pregunta con botones), ninguna faltante.
@@ -303,7 +304,9 @@ CampoVoz<String> _campoDe(List<String> ids, Confianza confianza) {
 /// El lado de efectivo cuando no se dijo cuenta: la única de efectivo, en
 /// ámbar; si hay varias, pregunta; si no hay, queda en rojo.
 CampoVoz<String> _efectivoPorOmision(ContextoDeVoz ctx) {
-  final e = [for (final c in _de(ctx, {TipoCuenta.efectivo})) c.id];
+  final e = [
+    for (final c in _de(ctx, {TipoCuenta.efectivo})) c.id,
+  ];
   if (e.length == 1) {
     return CampoVoz<String>(valor: e.first, confianza: Confianza.probable);
   }
@@ -338,7 +341,9 @@ CampoVoz<String> _origenPropioPorOmision(ContextoDeVoz ctx) {
 /// El lado del banco cuando no se dijo cuenta: la única, en ámbar; con varias,
 /// la última usada (si es de banco) como propuesta en ámbar que sí **pregunta**.
 CampoVoz<String> _bancoPorOmision(ContextoDeVoz ctx) {
-  final b = [for (final c in _de(ctx, {TipoCuenta.banco})) c.id];
+  final b = [
+    for (final c in _de(ctx, {TipoCuenta.banco})) c.id,
+  ];
   if (b.length == 1) {
     return CampoVoz<String>(valor: b.first, confianza: Confianza.probable);
   }
@@ -353,7 +358,9 @@ CampoVoz<String> _bancoPorOmision(ContextoDeVoz ctx) {
 
 /// El lado de la tarjeta de un pago cuando solo se dijo «la tarjeta».
 CampoVoz<String> _tarjetaPorOmision(ContextoDeVoz ctx) {
-  final t = [for (final c in _de(ctx, {TipoCuenta.tarjeta})) c.id];
+  final t = [
+    for (final c in _de(ctx, {TipoCuenta.tarjeta})) c.id,
+  ];
   if (t.length == 1) {
     return CampoVoz<String>(valor: t.first, confianza: Confianza.probable);
   }
@@ -390,8 +397,13 @@ ResultadoTraspaso? interpretarTraspaso(
   TipoTraspaso? tipo;
   var sujetoPendiente = false;
   var direccionAmbar = false;
+  // «pasé», «mandé» y «metí» se usan todos los días para otra cosa («pasé por
+  // el súper», «mandé arreglar la lavadora»): sin una cuenta o una persona
+  // dicha no son un traspaso y la frase sigue como gasto.
+  var verboCotidiano = false;
   if (algunaDe(_depositoYo)) {
     tipo = TipoTraspaso.deposito;
+    verboCotidiano = !algunaDe({'deposite', 'depositamos'});
   } else if (algunaDe(_depositoAmbiguo)) {
     tipo = TipoTraspaso.deposito;
     sujetoPendiente = true;
@@ -400,12 +412,14 @@ ResultadoTraspaso? interpretarTraspaso(
   } else if (algunaDe(_transferir) || algunaDe(_pasar)) {
     tipo = TipoTraspaso.entreCuentas;
     direccionAmbar = algunaDe(_pasar);
+    verboCotidiano = !algunaDe(_transferir);
   } else if (algunaDe(_sacar)) {
     // «saqué» también es gasto: solo es retiro con cajero o con un banco.
     tipo = TipoTraspaso.retiro;
     direccionAmbar = true;
   } else if (algunaDe(_mandar)) {
     tipo = TipoTraspaso.entrePersonas;
+    verboCotidiano = !algunaDe({'aporte', 'aportamos'});
   } else if (algunaDe(_pagar)) {
     tipo = TipoTraspaso.pagoTarjeta;
   }
@@ -444,6 +458,13 @@ ResultadoTraspaso? interpretarTraspaso(
   ];
   final primerRechazo = montos.where((m) => m.rechazado).firstOrNull;
   final menciones = _menciones(t, ctx, reservados);
+  if (verboCotidiano &&
+      menciones.isEmpty &&
+      !tiene('casa') &&
+      !algunaDe(_palabrasDeCuenta) &&
+      _destinoPersona(t, ctx, reservados) == null) {
+    return null;
+  }
 
   // Cuál de los verbos dudosos de verdad es de esta clase.
   if (tipo == TipoTraspaso.pagoTarjeta) {
@@ -491,8 +512,13 @@ ResultadoTraspaso? interpretarTraspaso(
   }
   if (tipo == TipoTraspaso.entrePersonas) {
     final dest = _destinoPersona(t, ctx, reservados);
-    final aCasa = dest == _DestinoPersona.casa ||
-        (dest == null && algunaDe({'aporte', 'aportamos'}));
+    // «aporté mil» sin destino es a la casa; «aporté mil a mi mamá» nombra a
+    // alguien que la voz no reconoce y no se manda a la casa por omisión.
+    final aCasa =
+        dest == _DestinoPersona.casa ||
+        (dest == null &&
+            algunaDe({'aporte', 'aportamos'}) &&
+            !_nombraOtroDestino(t, reservados));
     ruta = switch (ctx.parteEnTransferencias) {
       ParteEnTransferencias.dueno when aCasa => RutaVoz.duenoACasa,
       ParteEnTransferencias.pareja when aCasa => RutaVoz.parejaACasa,
@@ -763,6 +789,27 @@ bool _palabraTarjetaDeDestino(List<String> t) {
 
 enum _DestinoPersona { casa, pareja, dueno, otra }
 
+const Set<String> _rellenoDeDestino = {
+  'la', 'el', 'lo', 'los', 'las', 'mi', 'mis', 'nuestra', 'nuestro', 'un', //
+  'una', 'de', 'del', 'por', 'y', 'que', 'pesos', 'peso', 'hoy', 'ya', //
+  'todo', 'esto', 'mas', 'para', 'a', 'al', 'en', 'cuenta', //
+};
+
+/// Después de «a», «al» o «para» hay alguien o algo que no es relleno ni parte
+/// del monto: la frase nombra un destino que la voz no reconoció.
+bool _nombraOtroDestino(List<String> t, Set<int> reservados) {
+  for (var i = 0; i < t.length - 1; i++) {
+    if (reservados.contains(i)) continue;
+    if (t[i] != 'a' && t[i] != 'al' && t[i] != 'para') continue;
+    for (var j = i + 1; j < t.length; j++) {
+      if (reservados.contains(j)) continue;
+      if (_rellenoDeDestino.contains(t[j])) continue;
+      return true;
+    }
+  }
+  return false;
+}
+
 /// A quién va una transferencia entre personas: la casa, la pareja, el dueño
 /// u otra persona del hogar. **«Papá» no existe** (D32): ni su nombre se
 /// reconoce (el contexto no lo incluye). `null` si no se nombró a nadie.
@@ -817,10 +864,7 @@ String _etiqueta(ContextoDeVoz ctx, Cuenta c) {
   return l == null ? c.nombre : '${c.nombre} · ${l.nombre}';
 }
 
-List<OpcionDeRespuesta> _opciones(
-  ContextoDeVoz ctx,
-  List<String> ids,
-) => [
+List<OpcionDeRespuesta> _opciones(ContextoDeVoz ctx, List<String> ids) => [
   for (final id in ids.take(maximoDeBotones))
     if (ctx.cuenta(id) != null)
       OpcionDeRespuesta(id: id, etiqueta: _etiqueta(ctx, ctx.cuenta(id)!)),
@@ -1117,6 +1161,16 @@ List<AvisoDeLote> revisarTraspasos({
     if (monto != null && !b.monto.pideRespuesta) {
       if (monto >= montoParaSegundaConfirmacionCentavos) {
         avisos.add(AvisoDeLote(tipo: TipoAviso.montoMuyAlto, borradorId: b.id));
+      }
+      if (b.esPropuesta &&
+          vistos.any(
+            (o) => o.esPropuesta && o.ruta == b.ruta && o.monto.valor == monto,
+          )) {
+        // Dos propuestas iguales en la misma sesión: sin señal una queda en la
+        // cola y no se ve, así que se avisa antes de confirmar la segunda.
+        avisos.add(
+          AvisoDeLote(tipo: TipoAviso.posibleDuplicado, borradorId: b.id),
+        );
       }
       if (!b.esPropuesta && b.origen.valor != null && b.destino.valor != null) {
         final origen = b.origen.valor!;

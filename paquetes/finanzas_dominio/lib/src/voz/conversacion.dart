@@ -532,8 +532,7 @@ class Conversacion {
     // monto es un traspaso nuevo.
     final dePregunta = siguientePreguntaDeTraspaso;
     if (dePregunta != null &&
-        (dePregunta.tipo == PreguntaDeTraspaso.monto ||
-            !_traeMonto(t))) {
+        (dePregunta.tipo == PreguntaDeTraspaso.monto || !_traeMonto(t))) {
       final b = traspasos.firstWhere((x) => x.id == dePregunta.traspasoId);
       final r = responderTraspasoHablado(ctx, b, tokens);
       if (r != null) {
@@ -585,11 +584,11 @@ class Conversacion {
           frase: FraseFija.noEntendi,
         );
       }
-      return _conInterpretacion(nuevo)._marcado(nombreDeLibroInexistente(tokens, ctx));
+      return _conInterpretacion(nuevo)
+          ._marcado(nombreDeLibroInexistente(tokens, ctx));
     }
-    return _conInterpretacion(
-      InterpreteDeVoz(ctx).interpretar(texto),
-    )._marcado(nombreDeLibroInexistente(tokens, ctx));
+    return _conInterpretacion(InterpreteDeVoz(ctx).interpretar(texto))
+        ._marcado(nombreDeLibroInexistente(tokens, ctx));
   }
 
   ResultadoDeTurno _conTraspaso(ResultadoTraspaso r) {
@@ -688,10 +687,14 @@ class Conversacion {
       'guardar todo',
       'guarda todo',
       'listo',
+      'confirmar',
+      'confirma',
     }.contains(j)) {
       return _guardarPorVoz();
     }
-    if (const {'cancelar', 'cancela', 'ya'}.contains(j)) {
+    // «ya» suelto no cancela: es una palabra de uso común y, con la escucha
+    // continua, vaciaría todas las tarjetas pendientes.
+    if (const {'cancelar', 'cancela'}.contains(j)) {
       return ResultadoDeTurno(
         estado: _copiar(
           borradores: const [],
@@ -933,10 +936,21 @@ class Conversacion {
       'Conversacion(${borradores.length} borradores, ${guardados.length} guardados)';
 }
 
-
 const _palabrasQueCortanElNombre = {
-  'con', 'por', 'para', 'ayer', 'antier', 'anteayer', 'hoy', 'en', 'y', ',',
-  'pague', 'pago', 'tarjeta', 'efectivo',
+  'con',
+  'por',
+  'para',
+  'ayer',
+  'antier',
+  'anteayer',
+  'hoy',
+  'en',
+  'y',
+  ',',
+  'pague',
+  'pago',
+  'tarjeta',
+  'efectivo',
 };
 
 /// Largo máximo del nombre de un libro nuevo dictado.
@@ -947,7 +961,14 @@ const largoMaximoNombreLibroNuevo = 40;
 String? _nombreLimpio(List<TokenVoz> palabras) {
   final w = [for (final p in palabras) p.o];
   while (w.isNotEmpty &&
-      const {'el', 'la', 'las', 'los', 'un', 'una'}.contains(w.first.toLowerCase())) {
+      const {
+        'el',
+        'la',
+        'las',
+        'los',
+        'un',
+        'una',
+      }.contains(w.first.toLowerCase())) {
     w.removeAt(0);
   }
   var t = w.join(' ');

@@ -245,7 +245,9 @@ _Cifra? _leerCifra(List<String> t, int i) {
   final w = t[i];
   final enteras = RegExp(r'^(\d[\d,]*)').firstMatch(w)?.group(1);
   if (enteras != null) {
-    final sinCeros = enteras.replaceAll(',', '').replaceFirst(RegExp(r'^0+'), '');
+    final sinCeros = enteras
+        .replaceAll(',', '')
+        .replaceFirst(RegExp(r'^0+'), '');
     if (sinCeros.length > maxDigitosDeMonto) {
       return _Cifra(fin: i + 1, rechazo: MotivoDeRechazo.montoFueraDeRango);
     }

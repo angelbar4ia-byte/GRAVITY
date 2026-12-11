@@ -347,8 +347,8 @@ void main() {
   // ================================================================= PANTALLA
   group('«Registrar por voz» · traspasos', () {
     testWidgets(
-      'HALLAZGO T-A3 un error que no es de Finanzas se enseña tal cual '
-      '(«No se pudo: …»), con monto, cuenta e id del movimiento',
+      'T-A3 un error que no es de Finanzas sale con texto fijo en español, '
+      'sin monto, cuenta ni tipo de error',
       (tester) async {
         await _montar(tester, transferencias: _RepoQueFallaConUnError());
         await _decir(tester, 'aporté mil pesos a la casa');
@@ -360,13 +360,13 @@ void main() {
         expect(texto, isNot(contains('cuenta=')));
         expect(texto, isNot(contains('StateError')));
         expect(texto, isNot(contains('Bad state')));
+        expect(texto, contains('No se pudo completar'));
       },
-      tags: 'hallazgo',
     );
 
     testWidgets(
-      'HALLAZGO T-A4 decir «deshacer» ejecuta el contraasiento sin un toque '
-      '(la spec 3.5/3.6 dice que solo lleva el foco al botón)',
+      'T-A4 decir «deshacer» solo lleva el foco al botón «Deshacer»; el '
+      'contraasiento exige el toque',
       (tester) async {
         final repo = await _montar(tester);
         await _decir(tester, 'cien de gasolina con mi efectivo');
@@ -382,8 +382,21 @@ void main() {
           isEmpty,
           reason: 'la voz no escribe: el contraasiento exige el toque',
         );
+        final boton = find.byKey(const ValueKey('voz-deshacer'));
+        expect(boton, findsOneWidget);
+        expect(
+          tester.widget<TextButton>(boton).focusNode?.hasFocus,
+          isTrue,
+          reason: 'el foco va al botón Deshacer',
+        );
+        expect(tester.getSize(boton).height, greaterThanOrEqualTo(48));
+        await _tocar(tester, boton);
+        expect(
+          repo.datos.movimientos.where((m) => m.anulaA == gasto.id),
+          hasLength(1),
+          reason: 'con el toque sí se escribe el contraasiento',
+        );
       },
-      tags: 'hallazgo',
     );
 
     for (final escala in [1.0, 2.0]) {
