@@ -44,7 +44,7 @@ alter table public.ali_lista_simple
   add constraint ali_lista_simple_comercio_valido check (
     comercio is null
     or (char_length(comercio) between 1 and 60 and comercio = btrim(comercio)
-        and comercio !~ '[[:cntrl:]​-‏ -‮⁠-⁤﻿]')),
+        and comercio !~ '[[:cntrl:]\u200B-\u200F\u2028-\u202E\u2060-\u2064\uFEFF]')),
   add constraint ali_lista_simple_unidad_valida check (
     unidad is null or unidad in ('kg', 'g', 'l', 'ml', 'pieza', 'paquete', 'caja', 'botella', 'lata', 'docena'));
 
@@ -74,7 +74,7 @@ begin
   if char_length(v_c) > 60 then
     raise exception using errcode = '22023', message = 'La tienda es de hasta 60 caracteres.';
   end if;
-  if v_c ~ '[[:cntrl:]​-‏ -‮⁠-⁤﻿]' then
+  if v_c ~ '[[:cntrl:]\u200B-\u200F\u2028-\u202E\u2060-\u2064\uFEFF]' then
     raise exception using errcode = '22023', message = 'La tienda no lleva caracteres de control ni invisibles.';
   end if;
   return v_c;
@@ -145,7 +145,6 @@ begin
       -- Solo puede recibir su movimiento; nada más cambia.
       if new.nombre is distinct from old.nombre or new.cantidad_milesimas is distinct from old.cantidad_milesimas
          or new.precio_unitario_centavos is distinct from old.precio_unitario_centavos
-         or new.comercio is distinct from old.comercio or new.unidad is distinct from old.unidad
          or new.comprado_en is distinct from old.comprado_en or new.comprado_por is distinct from old.comprado_por then
         raise exception using errcode = '42501', message = 'Un producto comprado no se edita: regrésalo a pendiente primero.';
       end if;
