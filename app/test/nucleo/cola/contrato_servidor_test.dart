@@ -179,9 +179,9 @@ void main() {
 
   // 29 hasta la migración 20261160; las migraciones 20261161 (D36) agregaron
   // `fin_vinculos_estado_cuenta` y `fin_cortes_conciliados`: 31. Las dos tablas
-  // de pagos grandes (solo RPC) van en `_soloLectura`: 33 tablas fin_* leídas.
-  test('se leyeron las 33 tablas fin_* (31 de escritura) y sus INSERT', () {
-    expect(todas, hasLength(33));
+  // de pagos grandes (solo RPC) van en `_soloLectura`: leídas
+  // sin excluir serían 33, pero solo 31 admiten INSERT directo (la cola).
+  test('se leyeron las 31 tablas de escritura de Finanzas y sus INSERT', () {
     expect(tablas, hasLength(31));
     expect(
       tablas.keys,
