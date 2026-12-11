@@ -158,6 +158,12 @@ const _soloLectura = {
   // fin_dejar_reparto_anulado (fin_deshacer_reparto_anulado anula movimientos
   // del libro). Necesitan señal; no suben por la cola.
   'fin_dispersion_descartes',
+  // Migraciones 20261180 a 20261185 (pagos grandes: gastos previsibles y sobres
+  // de previsión): sin grant de INSERT directo; se escriben solo con las RPC
+  // del servidor (fin_prevision_*), que validan el plan y emiten los avisos.
+  // Necesitan señal; NO entran a la cola de subida con nivel.
+  'fin_gastos_previsibles',
+  'fin_sobres_prevision',
 };
 
 void main() {
@@ -172,8 +178,10 @@ void main() {
   final agregadas = _columnasAgregadas(sql);
 
   // 29 hasta la migración 20261160; las migraciones 20261161 (D36) agregaron
-  // `fin_vinculos_estado_cuenta` y `fin_cortes_conciliados`: 31.
-  test('se leyeron las 31 tablas de escritura de Finanzas y sus INSERT', () {
+  // `fin_vinculos_estado_cuenta` y `fin_cortes_conciliados`: 31. Las dos tablas
+  // de pagos grandes (solo RPC) van en `_soloLectura`: 33 tablas fin_* leídas.
+  test('se leyeron las 33 tablas fin_* (31 de escritura) y sus INSERT', () {
+    expect(todas, hasLength(33));
     expect(tablas, hasLength(31));
     expect(
       tablas.keys,

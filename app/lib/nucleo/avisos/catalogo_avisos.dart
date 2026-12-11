@@ -99,6 +99,11 @@ const Map<String, String> titulosDeAviso = {
   // abrir el aviso dentro de Finanzas (`detalle_aviso.dart`).
   'movimiento_fuera_de_estado': 'Revisa tu tarjeta',
   'linea_sin_capturar': 'Revisa los cobros de tu tarjeta',
+  // Pagos grandes (Fase 8, sobres de previsión): sin cifras ni nombres; los
+  // mismos títulos que fin_prevision_aviso_titulo (migración 20261185). La
+  // frase fija se ve solo al abrir el aviso dentro de Finanzas.
+  'sobre_vence': 'Se acerca un pago grande',
+  'sobre_no_alcanza': 'Revisa tus pagos grandes',
   'base_80': 'Revisa el almacenamiento de GRAVITY',
   'base_90': 'Revisa el almacenamiento de GRAVITY',
 };
@@ -122,6 +127,9 @@ const Map<String, SeveridadAviso> severidadDeAviso = {
   // escriben en el libro de la tarjeta (P-C6).
   'movimiento_fuera_de_estado': SeveridadAviso.importante,
   'linea_sin_capturar': SeveridadAviso.importante,
+  // Pagos grandes: importantes, nunca críticos; a quienes escriben en el libro.
+  'sobre_vence': SeveridadAviso.importante,
+  'sobre_no_alcanza': SeveridadAviso.importante,
   // El receptor debe confirmar o rechazar con un botón (objeto 'transferencia').
   'transferencia_pendiente': SeveridadAviso.importante,
   // Informativo: no urge; la hoja «Repartir ingreso» vive en Finanzas.
