@@ -25,6 +25,18 @@ abstract final class RutasDeHerramientas {
   /// agente finanzas con `GoRoute(path: 'semana')` bajo la raíz del módulo.
   static const semanaFinanzas = '${Rutas.finanzas}/semana';
 
+  /// Presupuesto de Finanzas (laptop): Hoy, Armar, Mes y «Primera vez».
+  /// Etapa 3 de la Fase 8; la pantalla real llega en la etapa 4.
+  static const presupuestoFinanzas = '${Rutas.finanzas}/presupuesto';
+
+  /// Pestaña «Primera vez» del Presupuesto (reemplaza al asistente de
+  /// arranque en el menú). `/finanzas/arranque` redirige aquí.
+  static const primeraVezFinanzas =
+      '$presupuestoFinanzas?pestana=$pestanaPrimeraVez';
+
+  /// Valor de `pestana` de «Primera vez».
+  static const pestanaPrimeraVez = 'primera-vez';
+
   /// Compromisos y deudas de Finanzas (pantalla "Compromisos y deudas").
   static const compromisosFinanzas = '${Rutas.finanzas}/compromisos';
 
@@ -222,7 +234,7 @@ final herramientaAbrirFinanzas = HerramientaNavegacion(
   roles: rolesParaNavegar(Modulo.finanzas),
   ruta: Rutas.finanzas,
   etiqueta: 'Finanzas',
-  palabrasClave: const ['finanzas', 'presupuesto', 'presupuestos', 'dinero'],
+  palabrasClave: const ['finanzas', 'dinero'],
 );
 
 final herramientaAbrirHabitos = HerramientaNavegacion(
@@ -451,6 +463,45 @@ final herramientaRegistrarGasto = HerramientaNavegacion(
       'captura y confirma en la hoja.',
 );
 
+/// Presupuesto de Finanzas (solo laptop, Fase 8). Solo navega: ninguna cifra
+/// sale en voz ni va a la IA (D3).
+final herramientaAbrirPresupuestoFinanzas = HerramientaNavegacion(
+  nombre: 'finanzas.abrir_presupuesto',
+  modulo: Modulo.finanzas,
+  roles: rolesParaNavegar(Modulo.finanzas),
+  ruta: RutasDeHerramientas.presupuestoFinanzas,
+  etiqueta: 'Presupuesto',
+  palabrasClave: const [
+    'presupuesto',
+    'presupuestos',
+    'abre presupuesto',
+    'abre el presupuesto',
+    'mi presupuesto',
+  ],
+  dispositivos: const {TipoDispositivo.laptop},
+  descripcion:
+      'Abre la sección Presupuesto de Finanzas. Solo navega: los montos se '
+      'ven en la pantalla, nunca van a la IA ni a la voz.',
+);
+
+/// Presupuesto › Primera vez (el antiguo asistente de arranque). Solo navega.
+final herramientaAbrirArranqueFinanzas = HerramientaNavegacion(
+  nombre: 'finanzas.abrir_arranque',
+  modulo: Modulo.finanzas,
+  roles: rolesParaNavegar(Modulo.finanzas),
+  ruta: RutasDeHerramientas.primeraVezFinanzas,
+  etiqueta: 'Primera vez',
+  palabrasClave: const [
+    'arranque',
+    'abre arranque',
+    'primera vez',
+    'asistente de arranque',
+  ],
+  dispositivos: const {TipoDispositivo.laptop},
+  descripcion:
+      'Abre Presupuesto › Primera vez. Solo navega: no escribe ni dice cifras.',
+);
+
 /// La semana de Finanzas: cascada, partidas con semáforo y revisión semanal.
 final herramientaAbrirSemanaFinanzas = HerramientaNavegacion(
   nombre: 'finanzas.abrir_semana',
@@ -573,6 +624,8 @@ final List<HerramientaNavegacion> navegacionFase0 = List.unmodifiable([
 final List<HerramientaNavegacion> navegacionFase1 = List.unmodifiable([
   herramientaRegistrarGasto,
   herramientaAbrirSemanaFinanzas,
+  herramientaAbrirPresupuestoFinanzas,
+  herramientaAbrirArranqueFinanzas,
   herramientaResumenSemana,
   herramientaProximosPagos,
   herramientaAhorroAvance,
@@ -597,6 +650,8 @@ final List<HerramientaNavegacion> herramientasNavegacion = List.unmodifiable([
   herramientaAbrirFinanzas,
   herramientaRegistrarGasto,
   herramientaAbrirSemanaFinanzas,
+  herramientaAbrirPresupuestoFinanzas,
+  herramientaAbrirArranqueFinanzas,
   herramientaResumenSemana,
   herramientaProximosPagos,
   herramientaAhorroAvance,
