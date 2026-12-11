@@ -256,17 +256,17 @@ select pruebas.falla_msg($$select pruebas.ag(20, 'X', 'Tienda' || chr(127))$$, '
 select pruebas.falla_msg($$select pruebas.ag(20, 'X', 'Tien' || chr(8203) || 'da')$$, 'agregar: tienda con espacio de ancho cero (U+200B)', '22023', 'La tienda no lleva caracteres de control ni invisibles.');
 select pruebas.falla_msg($$select pruebas.ag(20, 'X', 'Tienda' || chr(8238))$$, 'agregar: tienda con inversión de dirección (U+202E)', '22023', 'La tienda no lleva caracteres de control ni invisibles.');
 select pruebas.falla_msg($$select pruebas.ag(20, 'X', chr(65279) || 'Tienda')$$, 'agregar: tienda con marca BOM (U+FEFF)', '22023', 'La tienda no lleva caracteres de control ni invisibles.');
-select pruebas.falla_msg($$select pruebas.ag(20, 'X', null, 'libra')$$, 'agregar: unidad fuera del conjunto', '22023', 'La unidad debe ser kg, g, l, ml, pieza, paquete, caja, botella, lata o docena.');
-select pruebas.falla_msg($$select pruebas.ag(20, 'X', null, 'kilo')$$, 'agregar: «kilo» no es un código (la app manda kg)', '22023', 'La unidad debe ser kg, g, l, ml, pieza, paquete, caja, botella, lata o docena.');
-select pruebas.falla_msg($$select pruebas.ag(20, 'X', null, '')$$, 'agregar: unidad vacía', '22023', 'La unidad debe ser kg, g, l, ml, pieza, paquete, caja, botella, lata o docena.');
-select pruebas.falla_msg($$select pruebas.ag(20, 'X', null, 'kg; drop table x')$$, 'agregar: unidad con texto de ataque', '22023', 'La unidad debe ser kg, g, l, ml, pieza, paquete, caja, botella, lata o docena.');
-select pruebas.falla_msg($$select pruebas.ag(20, 'X', null, 'kgs')$$, 'agregar: unidad casi válida', '22023', 'La unidad debe ser kg, g, l, ml, pieza, paquete, caja, botella, lata o docena.');
+select pruebas.falla_msg($$select pruebas.ag(20, 'X', null, 'libra')$$, 'agregar: unidad fuera del conjunto', '22023', 'La unidad debe ser kg, g, l, ml, pieza, paquete, caja, botella, lata, docena, manojo, bolsa o rollo.');
+select pruebas.falla_msg($$select pruebas.ag(20, 'X', null, 'kilo')$$, 'agregar: «kilo» no es un código (la app manda kg)', '22023', 'La unidad debe ser kg, g, l, ml, pieza, paquete, caja, botella, lata, docena, manojo, bolsa o rollo.');
+select pruebas.falla_msg($$select pruebas.ag(20, 'X', null, '')$$, 'agregar: unidad vacía', '22023', 'La unidad debe ser kg, g, l, ml, pieza, paquete, caja, botella, lata, docena, manojo, bolsa o rollo.');
+select pruebas.falla_msg($$select pruebas.ag(20, 'X', null, 'kg; drop table x')$$, 'agregar: unidad con texto de ataque', '22023', 'La unidad debe ser kg, g, l, ml, pieza, paquete, caja, botella, lata, docena, manojo, bolsa o rollo.');
+select pruebas.falla_msg($$select pruebas.ag(20, 'X', null, 'kgs')$$, 'agregar: unidad casi válida', '22023', 'La unidad debe ser kg, g, l, ml, pieza, paquete, caja, botella, lata, docena, manojo, bolsa o rollo.');
 select pruebas.igual(pruebas.n_filas(), 9, 'Ningún intento inválido dejó una fila');
 -- editar
 select pruebas.falla_msg($$select public.ali_editar_item_simple(pruebas.pi(14), p_comercio => repeat('a', 61))$$, 'editar: tienda de 61', '22023', 'La tienda es de hasta 60 caracteres.');
 select pruebas.falla_msg($$select public.ali_editar_item_simple(pruebas.pi(14), p_comercio => '')$$, 'editar: tienda vacía (para vaciarla se usa p_quitar_comercio)', '22023', 'Escribe el nombre de la tienda o déjalo sin indicar.');
 select pruebas.falla_msg($$select public.ali_editar_item_simple(pruebas.pi(14), p_comercio => 'A' || chr(1) || 'B')$$, 'editar: tienda con control', '22023', 'La tienda no lleva caracteres de control ni invisibles.');
-select pruebas.falla_msg($$select public.ali_editar_item_simple(pruebas.pi(14), p_unidad => 'tonelada')$$, 'editar: unidad fuera del conjunto', '22023', 'La unidad debe ser kg, g, l, ml, pieza, paquete, caja, botella, lata o docena.');
+select pruebas.falla_msg($$select public.ali_editar_item_simple(pruebas.pi(14), p_unidad => 'tonelada')$$, 'editar: unidad fuera del conjunto', '22023', 'La unidad debe ser kg, g, l, ml, pieza, paquete, caja, botella, lata, docena, manojo, bolsa o rollo.');
 select pruebas.falla_msg($$select public.ali_editar_item_simple(pruebas.pi(14), p_comercio => 'X', p_quitar_comercio => true)$$, 'editar: poner y quitar la tienda a la vez', '22023', 'Indica la tienda o la unidad, o quítalas; no las dos cosas.');
 select pruebas.falla_msg($$select public.ali_editar_item_simple(pruebas.pi(14), p_unidad => 'kg', p_quitar_unidad => true)$$, 'editar: poner y quitar la unidad a la vez', '22023', 'Indica la tienda o la unidad, o quítalas; no las dos cosas.');
 select pruebas.ok(pruebas.col(14, 'unidad') = 'pieza' and pruebas.col(14, 'comercio') is null, 'Tras los rechazos de editar, el renglón quedó como estaba');
@@ -274,7 +274,7 @@ select pruebas.ok(pruebas.col(14, 'unidad') = 'pieza' and pruebas.col(14, 'comer
 select pruebas.falla_msg($$select public.ali_marcar_item_simple(pruebas.pi(14), p_comercio => repeat('a', 61))$$, 'marcar: tienda de 61', '22023', 'La tienda es de hasta 60 caracteres.');
 select pruebas.falla_msg($$select public.ali_marcar_item_simple(pruebas.pi(14), p_comercio => ' ')$$, 'marcar: tienda vacía', '22023', 'Escribe el nombre de la tienda o déjalo sin indicar.');
 select pruebas.falla_msg($$select public.ali_marcar_item_simple(pruebas.pi(14), p_comercio => 'T' || chr(8206))$$, 'marcar: tienda con marca de dirección (U+200E)', '22023', 'La tienda no lleva caracteres de control ni invisibles.');
-select pruebas.falla_msg($$select public.ali_marcar_item_simple(pruebas.pi(14), p_unidad => 'litros')$$, 'marcar: unidad fuera del conjunto', '22023', 'La unidad debe ser kg, g, l, ml, pieza, paquete, caja, botella, lata o docena.');
+select pruebas.falla_msg($$select public.ali_marcar_item_simple(pruebas.pi(14), p_unidad => 'litros')$$, 'marcar: unidad fuera del conjunto', '22023', 'La unidad debe ser kg, g, l, ml, pieza, paquete, caja, botella, lata, docena, manojo, bolsa o rollo.');
 select pruebas.falla_msg($$select public.ali_marcar_item_simple(pruebas.pi(14), p_unidad => 'kg', p_quitar_unidad => true)$$, 'marcar: poner y quitar la unidad', '22023', 'Indica la tienda o la unidad, o quítalas; no las dos cosas.');
 select pruebas.ok(pruebas.col(14, 'comprado') = 'false' and pruebas.col(14, 'unidad') = 'pieza' and pruebas.col(14, 'comercio') is null,
   'Tras los rechazos de marcar, el renglón sigue pendiente y sin cambios');
@@ -446,5 +446,69 @@ select pruebas.falla($$select pruebas.ag(30, 'Aceite de Alex', 'Otra tienda')$$,
 select pruebas.como('ana@ejemplo.test');
 select pruebas.ok(pruebas.col(30, 'comercio') = 'Súper de Alex' and pruebas.col(30, 'unidad') = 'l' and pruebas.cuenta($$select * from public.ali_lista_simple where id = 'a9500000-0000-4000-8000-000000000030'$$) = 1,
   'Lo que agregó se conserva con su tienda y la dueña lo sigue viendo');
+
+-- ---------------------------------------------------------------- 20261176: manojo, bolsa y rollo (trece unidades)
+select pruebas.como_postgres();
+select pruebas.igual(
+  (select count(*)::int from unnest(array['kg', 'g', 'l', 'ml', 'pieza', 'paquete', 'caja', 'botella', 'lata', 'docena', 'manojo', 'bolsa', 'rollo']) u
+    where (public.ali8s_normalizar_unidad(u)) = u), 13, 'Las trece unidades del conjunto se aceptan tal cual');
+select pruebas.ok((select pg_get_constraintdef(c.oid) ~ 'manojo' and pg_get_constraintdef(c.oid) ~ 'bolsa' and pg_get_constraintdef(c.oid) ~ 'rollo' and c.convalidated
+                     from pg_constraint c where c.conname = 'ali_lista_simple_unidad_valida' and c.conrelid = 'public.ali_lista_simple'::regclass),
+  'El CHECK de la tabla nombra manojo, bolsa y rollo y sigue validado');
+select pruebas.ok((select p.prosrc ~ 'manojo' and p.prosrc ~ 'bolsa' and p.prosrc ~ 'rollo' from pg_proc p
+                    where p.oid = 'public.ali8s_normalizar_unidad(text)'::regprocedure), 'El validador nombra manojo, bolsa y rollo');
+select pruebas.igual(public.ali8s_normalizar_unidad(' MANOJO '), 'manojo', 'El validador recorta y pasa a minúsculas: " MANOJO " es manojo');
+select pruebas.igual(public.ali8s_normalizar_unidad('Bolsa'), 'bolsa', 'Bolsa es bolsa');
+select pruebas.falla_msg($$select public.ali8s_normalizar_unidad(chr(9) || 'ROLLO')$$, 'Un tabulador alrededor no se recorta (el validador solo quita espacios): se rechaza', '22023', 'La unidad debe ser kg, g, l, ml, pieza, paquete, caja, botella, lata, docena, manojo, bolsa o rollo.');
+select pruebas.ok(not has_function_privilege('authenticated', 'public.ali8s_normalizar_unidad(text)', 'execute')
+  and not has_function_privilege('anon', 'public.ali8s_normalizar_unidad(text)', 'execute')
+  and not has_function_privilege('service_role', 'public.ali8s_normalizar_unidad(text)', 'execute'), 'El validador sigue interno tras reemplazarse');
+select pruebas.como('ana@ejemplo.test');
+-- Agregar, editar y marcar con las tres nuevas
+select pruebas.ok((pruebas.ag(40, 'Cilantro', null, 'manojo') ->> 'unidad') = 'manojo' and pruebas.col(40, 'unidad') = 'manojo', 'Agregar con manojo: queda guardado');
+select pruebas.ok((pruebas.ag(41, 'Arroz', null, ' Bolsa ') ->> 'unidad') = 'bolsa' and pruebas.col(41, 'unidad') = 'bolsa', 'Agregar con " Bolsa ": se guarda como bolsa');
+select pruebas.ok((pruebas.ag(42, 'Papel', null, 'ROLLO') ->> 'unidad') = 'rollo' and pruebas.col(42, 'unidad') = 'rollo', 'Agregar con ROLLO: se guarda como rollo');
+select pruebas.ok((public.ali_editar_item_simple(pruebas.pi(40), p_unidad => 'bolsa') ->> 'unidad') = 'bolsa', 'Editar: manojo pasa a bolsa');
+select pruebas.ok((public.ali_editar_item_simple(pruebas.pi(40), p_unidad => 'Rollo') ->> 'unidad') = 'rollo', 'Editar: bolsa pasa a rollo (mayúscula inicial)');
+select pruebas.ok((public.ali_editar_item_simple(pruebas.pi(40), p_unidad => 'manojo') ->> 'unidad') = 'manojo', 'Editar: rollo pasa a manojo');
+select pruebas.ok((public.ali_marcar_item_simple(pruebas.pi(41), 2500, 1000, null, 'Mercado', 'rollo') ->> 'unidad') = 'rollo' and pruebas.col(41, 'unidad') = 'rollo',
+  'Marcar comprado con la unidad real del ticket (rollo)');
+select pruebas.ok((public.ali_marcar_item_simple(pruebas.pi(42), 1800, 1000, null, null, ' BOLSA ') ->> 'unidad') = 'bolsa' and pruebas.col(42, 'unidad') = 'bolsa',
+  'Marcar con " BOLSA ": queda bolsa');
+select pruebas.ok((public.ali_marcar_item_simple(pruebas.pi(42), 1800, 1000, null, null, 'bolsa') ->> 'ya_estaba') = 'true', 'El reintento del marcar con bolsa es idempotente');
+select pruebas.falla_msg($$select public.ali_marcar_item_simple('a9500000-0000-4000-8000-000000000042', p_unidad => 'manojo')$$,
+  'marcar otra vez con OTRA unidad nueva: conflicto', '22023', 'El producto ya está comprado.');
+select pruebas.ok(pruebas.col(42, 'unidad') = 'bolsa', 'y el comprado no cambió de unidad');
+select pruebas.ok(pruebas.cuenta($$select * from public.ali_lista_simple where unidad in ('manojo', 'bolsa', 'rollo')$$) = 3, 'La dueña lee las tres filas con unidades nuevas');
+-- Variantes fuera del conjunto: mismo código y mismo mensaje fijo (agregar, editar y marcar), sin eco de lo escrito
+select pruebas.falla_msg($$select pruebas.ag(43, 'X', null, 'manojos')$$, 'agregar: «manojos» (plural) se rechaza', '22023', 'La unidad debe ser kg, g, l, ml, pieza, paquete, caja, botella, lata, docena, manojo, bolsa o rollo.');
+select pruebas.falla_msg($$select pruebas.ag(43, 'X', null, 'Rollo!')$$, 'agregar: «Rollo!» se rechaza', '22023', 'La unidad debe ser kg, g, l, ml, pieza, paquete, caja, botella, lata, docena, manojo, bolsa o rollo.');
+select pruebas.falla_msg($$select pruebas.ag(43, 'X', null, 'bolsas')$$, 'agregar: «bolsas» se rechaza', '22023', 'La unidad debe ser kg, g, l, ml, pieza, paquete, caja, botella, lata, docena, manojo, bolsa o rollo.');
+select pruebas.falla_msg($$select pruebas.ag(43, 'X', null, 'rollos')$$, 'agregar: «rollos» se rechaza', '22023', 'La unidad debe ser kg, g, l, ml, pieza, paquete, caja, botella, lata, docena, manojo, bolsa o rollo.');
+select pruebas.falla_msg($$select pruebas.ag(43, 'X', null, 'man ojo')$$, 'agregar: «man ojo» (espacio en medio) se rechaza', '22023', 'La unidad debe ser kg, g, l, ml, pieza, paquete, caja, botella, lata, docena, manojo, bolsa o rollo.');
+select pruebas.falla_msg($$select pruebas.ag(43, 'X', null, 'bolsa;')$$, 'agregar: «bolsa;» se rechaza', '22023', 'La unidad debe ser kg, g, l, ml, pieza, paquete, caja, botella, lata, docena, manojo, bolsa o rollo.');
+select pruebas.falla_msg($$select pruebas.ag(43, 'X', null, 'manojo' || chr(8203))$$, 'agregar: «manojo» con espacio de ancho cero se rechaza', '22023', 'La unidad debe ser kg, g, l, ml, pieza, paquete, caja, botella, lata, docena, manojo, bolsa o rollo.');
+select pruebas.falla_msg($$select public.ali_editar_item_simple(pruebas.pi(40), p_unidad => 'manojos')$$, 'editar: «manojos» se rechaza', '22023', 'La unidad debe ser kg, g, l, ml, pieza, paquete, caja, botella, lata, docena, manojo, bolsa o rollo.');
+select pruebas.falla_msg($$select public.ali_editar_item_simple(pruebas.pi(40), p_unidad => 'Rollo!')$$, 'editar: «Rollo!» se rechaza', '22023', 'La unidad debe ser kg, g, l, ml, pieza, paquete, caja, botella, lata, docena, manojo, bolsa o rollo.');
+select pruebas.falla_msg($$select public.ali_marcar_item_simple(pruebas.pi(40), p_unidad => 'bolsas')$$, 'marcar: «bolsas» se rechaza', '22023', 'La unidad debe ser kg, g, l, ml, pieza, paquete, caja, botella, lata, docena, manojo, bolsa o rollo.');
+select pruebas.falla_msg($$select public.ali_marcar_item_simple(pruebas.pi(40), p_unidad => 'Rollo!')$$, 'marcar: «Rollo!» se rechaza', '22023', 'La unidad debe ser kg, g, l, ml, pieza, paquete, caja, botella, lata, docena, manojo, bolsa o rollo.');
+select pruebas.ok(pruebas.col(40, 'unidad') = 'manojo' and pruebas.col(40, 'comprado') = 'false' and pruebas.col(43, 'id') is null, 'Tras los rechazos nada cambió y no quedó el renglón 43');
+-- La regla de la tabla (escritura directa de postgres): las tres pasan; las variantes no
+select pruebas.como_postgres();
+with i as (
+  insert into public.ali_lista_simple (id, hogar_id, semana, nombre, cantidad_milesimas, unidad, agregado_por)
+  select gen_random_uuid(), 'b0000000-0000-4000-8000-000000000001', date_trunc('week', now())::date, 'Directo ' || u, 1000, u, pruebas.id_persona('ana@ejemplo.test')
+    from unnest(array['manojo', 'bolsa', 'rollo']) u returning 1)
+select pruebas.ok((select count(*) = 3 from i), 'CHECK de la tabla: manojo, bolsa y rollo entran por escritura directa');
+select pruebas.falla($$insert into public.ali_lista_simple (id, hogar_id, semana, nombre, cantidad_milesimas, unidad, agregado_por)
+  values (gen_random_uuid(), 'b0000000-0000-4000-8000-000000000001', date_trunc('week', now())::date, 'X', 1000, 'manojos', pruebas.id_persona('ana@ejemplo.test'))$$,
+  'CHECK de la tabla: «manojos» no entra', '23514');
+select pruebas.falla($$insert into public.ali_lista_simple (id, hogar_id, semana, nombre, cantidad_milesimas, unidad, agregado_por)
+  values (gen_random_uuid(), 'b0000000-0000-4000-8000-000000000001', date_trunc('week', now())::date, 'X', 1000, 'Rollo', pruebas.id_persona('ana@ejemplo.test'))$$,
+  'CHECK de la tabla: «Rollo» con mayúscula no entra (el servidor guarda en minúsculas)', '23514');
+select pruebas.falla($$insert into public.ali_lista_simple (id, hogar_id, semana, nombre, cantidad_milesimas, unidad, agregado_por)
+  values (gen_random_uuid(), 'b0000000-0000-4000-8000-000000000001', date_trunc('week', now())::date, 'X', 1000, 'bolsa ', pruebas.id_persona('ana@ejemplo.test'))$$,
+  'CHECK de la tabla: «bolsa » con espacio no entra', '23514');
+select pruebas.como('ana@ejemplo.test');
 
 rollback;
