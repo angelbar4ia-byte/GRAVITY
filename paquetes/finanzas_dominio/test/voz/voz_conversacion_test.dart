@@ -280,21 +280,18 @@ void main() {
     });
   });
 
-  group('el libro representado', () {
-    test('pide motivo y bloquea guardar hasta tenerlo', () {
+  group('el libro representado (Papá) no existe para la voz', () {
+    test('no se ofrece: ni cuenta de Papá ni pregunta de motivo', () {
       final ctx = contextoDeAna(
         libros: [librosVoz[0], librosVoz[1], librosVoz[3]],
         personas: const [PersonaDelHogar(id: 'ana', nombre: 'Ana')],
       );
-      var t = Conversacion.nueva(ctx).decir('cien de pan con la cuenta papá');
-      expect(t.estado.siguientePregunta!.tipo, TipoPreguntaVoz.motivo);
-      expect(t.frase, isNull, reason: 'el motivo no tiene frase fija');
-      expect(t.estado.decir('guardar').accion, AccionDeTurno.ninguna);
-      t = t.estado.decir('x');
-      expect(t.avisos, [AvisoDeTurno.respuestaNoEntendida]);
-      t = t.estado.decir('Compra para la despensa de la casa de Papá');
-      expect(t.estado.borradores.single.motivo.valor, isNotNull);
-      expect(t.estado.decir('guardar').accion, AccionDeTurno.guardarTodo);
+      final t = Conversacion.nueva(ctx).decir('cien de pan con la cuenta papá');
+      expect(
+        t.estado.preguntas.map((p) => p.tipo),
+        isNot(contains(TipoPreguntaVoz.motivo)),
+      );
+      expect(t.estado.borradores.single.cuenta.valor, isNot(ctaPapa));
     });
   });
 }

@@ -284,7 +284,7 @@ int? indiceDestino(String ubicacion, List<Destino> destinos) {
 }
 
 /// Qué registra cada opción del botón (+).
-enum TipoRegistro { gasto, ingresoExtra, habito, consumo, sos }
+enum TipoRegistro { voz, gasto, ingresoExtra, habito, consumo, sos }
 
 /// Una opción del botón (+) (sección 9).
 class OpcionRegistrar {
@@ -307,7 +307,19 @@ class OpcionRegistrar {
 bool registroReservado(TipoRegistro tipo) =>
     tipo == TipoRegistro.consumo || tipo == TipoRegistro.sos;
 
+/// `true` si el registro [tipo] se abre en **pantalla completa** y no en una
+/// hoja inferior («Registrar por voz»: la lista de tarjetas no cabe en una hoja).
+bool registroEnPantallaCompleta(TipoRegistro tipo) => tipo == TipoRegistro.voz;
+
 const List<OpcionRegistrar> opcionesDeRegistro = [
+  // La voz complementa, no sustituye: va primero y las hojas manuales siguen
+  // debajo (decisión del dueño, 11/dic/2026).
+  OpcionRegistrar(
+    tipo: TipoRegistro.voz,
+    etiqueta: 'Registrar por voz',
+    icono: Icons.mic_none,
+    modulo: Modulo.finanzas,
+  ),
   OpcionRegistrar(
     tipo: TipoRegistro.gasto,
     etiqueta: 'Gasto',

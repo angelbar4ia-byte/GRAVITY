@@ -528,30 +528,31 @@ void main() {
       },
     );
 
-    test('con Papá reactivado: el libro representado pide motivo', () {
-      final ctx = contextoDeAna(
-        libros: [librosVoz[0], librosVoz[1], librosVoz[3]],
-        personas: [
-          for (final p in personasVoz)
-            if (p.id != 'papa') p,
-          const PersonaDelHogar(id: 'papa', nombre: 'Papá'),
-        ],
-      );
-      final r = interpretar('cien de pan con la cuenta papá', ctx: ctx);
-      final b = r.borradores.single;
-      expect(b.cuenta.valor, ctaPapa);
-      expect(b.libro.valor, libroPapa);
-      expect(b.motivo.pideRespuesta, isTrue);
-      expect(tiposDePreguntas(r), contains(TipoPreguntaVoz.motivo));
-      expect(
-        b.completo,
-        isTrue,
-        reason: 'el motivo se exige al guardar, lo comprueba la conversación',
-      );
-      final c = Conversacion.nueva(ctx).decir('cien de pan con la cuenta papá');
-      expect(c.estado.hayRojos, isTrue);
-      expect(c.estado.puedeGuardar, isFalse);
-    });
+    test(
+      'Papá no existe para la voz: ni su libro ni «para papá» aunque se pasen '
+      '(respuesta del dueño, 11/dic/2026)',
+      () {
+        final ctx = contextoDeAna(
+          libros: [librosVoz[0], librosVoz[1], librosVoz[3]],
+          personas: [
+            for (final p in personasVoz)
+              if (p.id != 'papa') p,
+            const PersonaDelHogar(id: 'papa', nombre: 'Papá'),
+          ],
+        );
+        expect(ctx.libros.map((l) => l.id), isNot(contains(libroPapa)));
+        expect(ctx.cuentasPagables.map((c) => c.id), isNot(contains(ctaPapa)));
+        expect(ctx.personas.map((p) => p.id), isNot(contains('papa')));
+        final r = interpretar(
+          'cien de pan para papá con la cuenta papá',
+          ctx: ctx,
+        );
+        final b = r.borradores.single;
+        expect(b.cuenta.valor, isNot(ctaPapa));
+        expect(b.libro.valor, isNot(libroPapa));
+        expect(b.paraQuien.valor, isNull);
+      },
+    );
 
     test(
       'apodos de un libro privado no se resuelven para quien no lo ve (45)',

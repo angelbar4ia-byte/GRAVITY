@@ -1,0 +1,567 @@
+/// La sesión de «Registrar por voz»: un `Notifier` **efímero** (spec fase-8
+/// registro por voz, 3.2, 3.3 y 5.2). Vive solo mientras la pantalla esté
+/// abierta (`autoDispose`), no se restaura y no escribe nada en ningún
+/// registro. El texto dictado se usa y solo queda en pantalla (burbuja «Tú»),
+/// que se descarta al salir.
+///
+/// Todo `toString` está redactado (S2).
+library;
+
+import 'dart:async';
+
+import 'package:finanzas_dominio/finanzas_dominio.dart'
+    hide
+        Semaforo,
+        formatearCentavos,
+        TipoLibro,
+        VisibilidadLibro,
+        puntosBaseEnCien;
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+import '../../../../diseno/proveedores.dart' show relojProvider;
+import '../../casos_uso/servicio_finanzas.dart';
+import '../../datos/repositorio.dart' show ErrorFinanzas;
+import '../../estado/proveedores.dart';
+import '../casos_uso/registrar_lote_voz.dart';
+import '../reconocedor/reconocedor_voz.dart';
+import 'contexto_voz.dart';
+import 'proveedores_voz.dart';
+
+/// En qué está la pantalla (3.2). «Confirmando», «Preguntando» y «Editando» se
+/// deducen de la conversación y de la hoja de edición.
+enum FaseVoz {
+  sinComprobar,
+  reposo,
+  pidiendoPermiso,
+  escuchando,
+  procesando,
+  guardando,
+}
+
+/// Lo que se dibuja en la línea de tiempo (lo más nuevo abajo).
+sealed class ItemLinea {
+  const ItemLinea();
+}
+
+/// Burbuja «Tú»: solo en pantalla.
+class ItemTu extends ItemLinea {
+  const ItemTu(this.texto);
+  final String texto;
+  @override
+  String toString() => 'ItemTu';
+}
+
+/// Una frase fija de la app (avisos de un turno).
+class ItemAviso extends ItemLinea {
+  const ItemAviso(this.aviso);
+  final AvisoDeTurno aviso;
+  @override
+  String toString() => 'ItemAviso(${aviso.name})';
+}
+
+/// Un error del reconocedor, solo como código (7.3).
+class ItemErrorVoz extends ItemLinea {
+  const ItemErrorVoz(this.codigo);
+  final CodigoErrorVoz codigo;
+  @override
+  String toString() => 'ItemErrorVoz(${codigo.name})';
+}
+
+/// El micrófono se apagó por silencio.
+class ItemSilencio extends ItemLinea {
+  const ItemSilencio();
+  @override
+  String toString() => 'ItemSilencio';
+}
+
+/// Las tarjetas que salieron de una frase (por id de borrador).
+class ItemTarjetas extends ItemLinea {
+  const ItemTarjetas(this.ids);
+  final List<String> ids;
+  @override
+  String toString() => 'ItemTarjetas(${ids.length})';
+}
+
+/// Lo guardado, plegado en una línea.
+class ItemGuardado extends ItemLinea {
+  const ItemGuardado(this.cantidad, {required this.enCola, this.deshecho = false});
+  final int cantidad;
+  final bool enCola;
+  final bool deshecho;
+  @override
+  String toString() => 'ItemGuardado($cantidad)';
+}
+
+const _noSet = Object();
+
+class EstadoSesionVoz {
+  const EstadoSesionVoz({
+    this.fase = FaseVoz.sinComprobar,
+    this.puerta,
+    this.conversacion,
+    this.items = const [],
+    this.parcial = '',
+    this.escribiendo = false,
+    this.ocultarLoDicho = false,
+    this.fallosSeguidos = 0,
+    this.sinLibro = false,
+    this.loteGuardado,
+    this.guardados = 0,
+    this.anulacionPropuesta,
+    this.montoNoSoportado,
+    this.error,
+    this.errores = 0,
+    this.codigoDeError,
+  });
+
+  final FaseVoz fase;
+  final ResultadoPuerta? puerta;
+  final Conversacion? conversacion;
+  final List<ItemLinea> items;
+
+  /// Lo que va entendiendo el reconocedor (solo en pantalla).
+  final String parcial;
+
+  /// El dock muestra el campo para escribir la frase.
+  final bool escribiendo;
+  final bool ocultarLoDicho;
+  final int fallosSeguidos;
+
+  /// No hay un libro donde registrar.
+  final bool sinLibro;
+
+  /// Lo último guardado (para «Guardado · Deshacer»).
+  final ResultadoRegistro? loteGuardado;
+
+  /// Cuántos lotes se han guardado (la pantalla avisa al subir).
+  final int guardados;
+
+  /// Id del movimiento cuya anulación se propuso («borra el último gasto»).
+  final String? anulacionPropuesta;
+  final int? montoNoSoportado;
+
+  /// Último error al guardar (la pantalla lo muestra con `avisarError`).
+  final Object? error;
+  final int errores;
+
+  /// Último error del reconocedor, como código.
+  final CodigoErrorVoz? codigoDeError;
+
+  bool get ocupado =>
+      fase == FaseVoz.guardando || fase == FaseVoz.pidiendoPermiso;
+
+  EstadoSesionVoz copiar({
+    FaseVoz? fase,
+    ResultadoPuerta? puerta,
+    Conversacion? conversacion,
+    List<ItemLinea>? items,
+    String? parcial,
+    bool? escribiendo,
+    bool? ocultarLoDicho,
+    int? fallosSeguidos,
+    bool? sinLibro,
+    ResultadoRegistro? loteGuardado,
+    int? guardados,
+    Object? anulacionPropuesta = _noSet,
+    Object? montoNoSoportado = _noSet,
+    Object? error = _noSet,
+    int? errores,
+    Object? codigoDeError = _noSet,
+  }) => EstadoSesionVoz(
+    fase: fase ?? this.fase,
+    puerta: puerta ?? this.puerta,
+    conversacion: conversacion ?? this.conversacion,
+    items: items ?? this.items,
+    parcial: parcial ?? this.parcial,
+    escribiendo: escribiendo ?? this.escribiendo,
+    ocultarLoDicho: ocultarLoDicho ?? this.ocultarLoDicho,
+    fallosSeguidos: fallosSeguidos ?? this.fallosSeguidos,
+    sinLibro: sinLibro ?? this.sinLibro,
+    loteGuardado: loteGuardado ?? this.loteGuardado,
+    guardados: guardados ?? this.guardados,
+    anulacionPropuesta: identical(anulacionPropuesta, _noSet)
+        ? this.anulacionPropuesta
+        : anulacionPropuesta as String?,
+    montoNoSoportado: identical(montoNoSoportado, _noSet)
+        ? this.montoNoSoportado
+        : montoNoSoportado as int?,
+    error: identical(error, _noSet) ? this.error : error,
+    errores: errores ?? this.errores,
+    codigoDeError: identical(codigoDeError, _noSet)
+        ? this.codigoDeError
+        : codigoDeError as CodigoErrorVoz?,
+  );
+
+  @override
+  String toString() =>
+      'EstadoSesionVoz(${fase.name}, ${items.length} elementos)';
+}
+
+/// Motivo de la anulación propuesta por voz.
+const motivoAnulacionPorVoz = 'Anulado desde Registrar por voz';
+
+final sesionVozProvider =
+    NotifierProvider.autoDispose<SesionVoz, EstadoSesionVoz>(SesionVoz.new);
+
+class SesionVoz extends Notifier<EstadoSesionVoz> {
+  StreamSubscription<EventoVoz>? _suscripcion;
+  Timer? _silencio;
+  bool _escuchando = false;
+  int _rearmesSinEventos = 0;
+  ContextoFinanzas? _c;
+
+  @override
+  EstadoSesionVoz build() {
+    ref.onDispose(() {
+      _escuchando = false;
+      _silencio?.cancel();
+      _suscripcion?.cancel();
+    });
+    return const EstadoSesionVoz();
+  }
+
+  ReconocedorVoz get _reconocedor => ref.read(reconocedorVozProvider);
+
+  ContextoFinanzas? get _contexto =>
+      ref.read(contextoFinanzasProvider).value ?? _c;
+
+  // ------------------------------------------------------------- arranque
+
+  /// Comprueba la puerta del micrófono (no pide permisos) y arma el contexto.
+  /// Se llama al abrir y al volver a la pantalla.
+  Future<void> iniciar(ContextoFinanzas c) async {
+    _c = c;
+    final repo = ref.read(repositorioFinanzasProvider).actual;
+    final contextoVoz = contextoDeVozDesde(
+      c,
+      personasDePapa: repo == null ? const {} : titularesRepresentados(repo.datos),
+      generadorDeIds: ref.read(servicioFinanzasProvider).nuevoId,
+    );
+    final sinLibro = contextoVoz.libros.isEmpty;
+    final previa = state.conversacion;
+    final puerta = await _reconocedor.comprobar();
+    state = state.copiar(
+      puerta: puerta,
+      sinLibro: sinLibro,
+      conversacion: previa ?? Conversacion.nueva(contextoVoz),
+      fase: state.fase == FaseVoz.sinComprobar ? FaseVoz.reposo : state.fase,
+      // Sin micrófono, la pantalla sirve escribiendo.
+      escribiendo: state.escribiendo || !puerta.ofreceMicrofono,
+    );
+  }
+
+  // ----------------------------------------------------------- micrófono
+
+  Future<void> tocarMicrofono() async {
+    if (state.fase == FaseVoz.escuchando) {
+      await detenerEscucha();
+      return;
+    }
+    if (state.ocupado || state.puerta == null || state.sinLibro) return;
+    if (!state.puerta!.ofreceMicrofono) return;
+    state = state.copiar(
+      fase: FaseVoz.pidiendoPermiso,
+      codigoDeError: null,
+    );
+    final puerta = await _reconocedor.prepararParaEscuchar();
+    if (!puerta.ofreceMicrofono) {
+      state = state.copiar(
+        puerta: puerta,
+        fase: FaseVoz.reposo,
+        escribiendo: true,
+      );
+      return;
+    }
+    state = state.copiar(puerta: puerta, fase: FaseVoz.escuchando, parcial: '');
+    _escuchando = true;
+    _rearmesSinEventos = 0;
+    _armarSilencio();
+    _escucharUnaVez();
+  }
+
+  void _escucharUnaVez() {
+    _suscripcion?.cancel();
+    var hubo = false;
+    _suscripcion = _reconocedor.escuchar().listen(
+      (e) {
+        hubo = true;
+        _rearmesSinEventos = 0;
+        _alEvento(e);
+      },
+      onDone: () {
+        if (!_escuchando) return;
+        if (!hubo && ++_rearmesSinEventos > 5) {
+          _apagarPorError(CodigoErrorVoz.desconocido);
+          return;
+        }
+        // Modo continuo: se re-arma solo tras cada frase.
+        _escucharUnaVez();
+      },
+    );
+  }
+
+  void _alEvento(EventoVoz e) {
+    switch (e) {
+      case VozParcial(:final texto):
+        _armarSilencio();
+        state = state.copiar(parcial: texto);
+      case VozFinal(:final texto):
+        _armarSilencio();
+        state = state.copiar(parcial: '');
+        if (texto.trim().isNotEmpty) decir(texto);
+      case VozError(:final codigo):
+        switch (codigo) {
+          // Silencio del reconocedor: se sigue escuchando hasta el tiempo.
+          case CodigoErrorVoz.noEntendi || CodigoErrorVoz.tiempo:
+            break;
+          case CodigoErrorVoz.sinModeloLocal:
+            _apagarPorError(codigo, puerta: PuertaVoz.sinModeloLocal);
+          case CodigoErrorVoz.sinPermiso:
+            _apagarPorError(codigo, puerta: PuertaVoz.sinPermiso);
+          default:
+            _apagarPorError(codigo);
+        }
+    }
+  }
+
+  void _apagarPorError(CodigoErrorVoz codigo, {PuertaVoz? puerta}) {
+    _escuchando = false;
+    _silencio?.cancel();
+    _suscripcion?.cancel();
+    unawaited(_reconocedor.detener());
+    state = state.copiar(
+      fase: FaseVoz.reposo,
+      parcial: '',
+      codigoDeError: codigo,
+      puerta: puerta == null
+          ? state.puerta
+          : ResultadoPuerta(
+              puerta,
+              puerta == PuertaVoz.sinModeloLocal
+                  ? MotivoSinModelo.salioDelModoLocal
+                  : null,
+            ),
+      escribiendo: true,
+      fallosSeguidos: state.fallosSeguidos + 1,
+      items: [...state.items, ItemErrorVoz(codigo)],
+    );
+  }
+
+  void _armarSilencio() {
+    _silencio?.cancel();
+    _silencio = Timer(ref.read(silencioMaximoVozProvider), () {
+      if (!_escuchando) return;
+      detenerEscucha();
+      state = state.copiar(items: [...state.items, const ItemSilencio()]);
+    });
+  }
+
+  Future<void> detenerEscucha() async {
+    _escuchando = false;
+    _silencio?.cancel();
+    try {
+      await _reconocedor.detener();
+    } catch (_) {}
+    await _suscripcion?.cancel();
+    _suscripcion = null;
+    if (state.fase == FaseVoz.escuchando) {
+      state = state.copiar(fase: FaseVoz.reposo, parcial: '');
+    }
+  }
+
+  // --------------------------------------------------------------- turnos
+
+  void alternarEscribir() =>
+      state = state.copiar(escribiendo: !state.escribiendo);
+
+  void alternarOcultarLoDicho() =>
+      state = state.copiar(ocultarLoDicho: !state.ocultarLoDicho);
+
+  /// Un turno: la persona dijo o escribió [texto]. Se usa y se descarta (solo
+  /// queda la burbuja «Tú» en pantalla).
+  void decir(String texto) {
+    final conv = state.conversacion;
+    if (conv == null || state.fase == FaseVoz.guardando) return;
+    final antes = {for (final b in conv.borradores) b.id};
+    final r = conv.decir(texto);
+    var nueva = _revisar(r.estado);
+    final items = [...state.items, ItemTu(texto)];
+    final nuevos = [
+      for (final b in nueva.borradores)
+        if (!antes.contains(b.id)) b.id,
+    ];
+    if (nuevos.isNotEmpty) items.add(ItemTarjetas(nuevos));
+    for (final a in r.avisos) {
+      items.add(ItemAviso(a));
+    }
+    final fallo =
+        nuevos.isEmpty &&
+        r.accion == AccionDeTurno.ninguna &&
+        (r.avisos.contains(AvisoDeTurno.noEntendi) ||
+            r.avisos.contains(AvisoDeTurno.respuestaNoEntendida));
+    state = state.copiar(
+      conversacion: nueva,
+      items: items,
+      fallosSeguidos: fallo ? state.fallosSeguidos + 1 : 0,
+      montoNoSoportado: r.montoNoSoportado,
+      anulacionPropuesta: r.accion == AccionDeTurno.proponerAnularUltimo
+          ? r.movimientoAAnular
+          : null,
+    );
+    switch (r.accion) {
+      case AccionDeTurno.guardarTodo:
+        guardar();
+      case AccionDeTurno.cancelar:
+        cancelarTodo();
+      case AccionDeTurno.deshacerLote:
+        deshacer();
+      case AccionDeTurno.proponerAnularUltimo:
+      case AccionDeTurno.ninguna:
+        break;
+    }
+  }
+
+  /// Contesta con un botón de la pregunta pendiente.
+  void elegir(PreguntaPendiente pregunta, String opcionId) {
+    final conv = state.conversacion;
+    if (conv == null) return;
+    state = state.copiar(
+      conversacion: _revisar(conv.elegir(pregunta, opcionId)),
+      fallosSeguidos: 0,
+    );
+  }
+
+  /// Cambia un campo con un selector (un toque, 3.3 punto 6).
+  void editar(
+    String borradorId,
+    BorradorMovimiento Function(BorradorMovimiento) cambio,
+  ) {
+    final conv = state.conversacion;
+    if (conv == null) return;
+    state = state.copiar(conversacion: _revisar(conv.editar(borradorId, cambio)));
+  }
+
+  void quitar(String borradorId) {
+    final conv = state.conversacion;
+    if (conv == null) return;
+    state = state.copiar(conversacion: _revisar(conv.quitar(borradorId)));
+  }
+
+  /// «Es correcto» / «Es otro».
+  void reconocer(String borradorId, TipoAviso tipo) {
+    final conv = state.conversacion;
+    if (conv == null) return;
+    state = state.copiar(conversacion: conv.reconocer(borradorId, tipo));
+  }
+
+  void cancelarTodo() {
+    final conv = state.conversacion;
+    if (conv == null) return;
+    state = state.copiar(
+      conversacion: _revisar(
+        Conversacion.nueva(conv.ctx, guardadosDeLaSesion: conv.guardados),
+      ),
+      anulacionPropuesta: null,
+    );
+  }
+
+  /// Recalcula los avisos del lote (límite de tarjeta, duplicado, atípico,
+  /// fecha futura) con los datos de ahora.
+  Conversacion _revisar(Conversacion conv) {
+    final c = _contexto;
+    if (c == null) return conv;
+    final ahora = ref.read(relojProvider).ahora();
+    return conv.conAvisos(
+      revisarLote(
+        datos: c.datos,
+        borradores: conv.borradores,
+        hoy: c.hoy,
+        ahora: ahora,
+        personaId: c.personaId,
+        historial: historialPorCategoria(c.datos, c.hoy),
+        recientes: recientesDe(c.datos, c.personaId, ahora),
+      ),
+    );
+  }
+
+  // --------------------------------------------------------------- guardar
+
+  /// Guardar todo: **una sola llamada** al repositorio con todo el lote. Un
+  /// doble toque no duplica (la fase `guardando` lo frena y los ids de cada
+  /// movimiento se generaron al armar la tarjeta).
+  Future<void> guardar() async {
+    final conv = state.conversacion;
+    if (conv == null || !conv.puedeGuardar || state.fase == FaseVoz.guardando) {
+      return;
+    }
+    final estabaEscuchando = state.fase == FaseVoz.escuchando;
+    state = state.copiar(fase: FaseVoz.guardando, error: null);
+    try {
+      final r = await registrarLoteVoz(
+        ref.read(servicioFinanzasProvider),
+        conv.ctx,
+        conv.borradores,
+      );
+      final despues = _revisar(conv.alGuardar());
+      state = state.copiar(
+        fase: estabaEscuchando ? FaseVoz.escuchando : FaseVoz.reposo,
+        conversacion: despues,
+        loteGuardado: r,
+        guardados: state.guardados + 1,
+        items: [
+          ...state.items,
+          ItemGuardado(r.movimientos.length, enCola: r.enCola),
+        ],
+        fallosSeguidos: 0,
+      );
+    } catch (e) {
+      state = state.copiar(
+        fase: estabaEscuchando ? FaseVoz.escuchando : FaseVoz.reposo,
+        error: e,
+        errores: state.errores + 1,
+      );
+    }
+  }
+
+  /// Deshace el último lote guardado (un contraasiento por movimiento).
+  Future<void> deshacer() async {
+    final lote = state.loteGuardado;
+    if (lote == null) return;
+    try {
+      await ref.read(servicioFinanzasProvider).deshacer(lote);
+      state = state.copiar(
+        items: [
+          ...state.items,
+          ItemGuardado(lote.movimientos.length, enCola: false, deshecho: true),
+        ],
+      );
+    } catch (e) {
+      state = state.copiar(error: e, errores: state.errores + 1);
+    }
+  }
+
+  /// Confirma la anulación propuesta («borra el último gasto»).
+  Future<void> anularPropuesta() async {
+    final id = state.anulacionPropuesta;
+    if (id == null) return;
+    try {
+      await ref
+          .read(servicioFinanzasProvider)
+          .anular(id, motivo: motivoAnulacionPorVoz);
+      state = state.copiar(anulacionPropuesta: null);
+    } catch (e) {
+      state = state.copiar(
+        anulacionPropuesta: null,
+        error: e,
+        errores: state.errores + 1,
+      );
+    }
+  }
+
+  void dejarLaAnulacion() => state = state.copiar(anulacionPropuesta: null);
+}
+
+/// Texto fijo para un error que no es de Finanzas (nunca se interpola el
+/// error).
+String mensajeDeErrorGuardar(Object error) =>
+    error is ErrorFinanzas ? error.mensaje : 'No se pudo guardar.';

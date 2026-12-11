@@ -128,7 +128,7 @@ class _HojaRegistrarGastoState extends ConsumerState<HojaRegistrarGasto> {
       context: context,
       isScrollControlled: true,
       useSafeArea: true,
-      builder: (_) => _ListaCategorias(datos: d),
+      builder: (_) => ListaCategorias(datos: d),
     );
     if (elegida != null) {
       setState(() {
@@ -430,16 +430,16 @@ class _HojaRegistrarGastoState extends ConsumerState<HojaRegistrarGasto> {
 
 /// Todas las categorías visibles, con búsqueda. Devuelve el id ('' = Por
 /// clasificar).
-class _ListaCategorias extends StatefulWidget {
-  const _ListaCategorias({required this.datos});
+class ListaCategorias extends StatefulWidget {
+  const ListaCategorias({super.key, required this.datos});
 
   final DatosFinanzas datos;
 
   @override
-  State<_ListaCategorias> createState() => _ListaCategoriasState();
+  State<ListaCategorias> createState() => ListaCategoriasState();
 }
 
-class _ListaCategoriasState extends State<_ListaCategorias> {
+class ListaCategoriasState extends State<ListaCategorias> {
   String _filtro = '';
 
   @override

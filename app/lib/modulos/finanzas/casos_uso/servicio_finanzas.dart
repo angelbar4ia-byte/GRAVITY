@@ -16,9 +16,18 @@ export '../datos/ids.dart' show ClavesId, idEstable;
 
 /// Una línea de un gasto (un ticket con varios rubros se divide por líneas).
 class LineaGasto {
-  const LineaGasto({required this.monto, this.categoriaId, this.nota});
+  const LineaGasto({
+    required this.monto,
+    this.categoriaId,
+    this.nota,
+    this.id,
+  });
 
   final int monto;
+
+  /// Id del movimiento (el registro por voz lo genera al armar la tarjeta, así
+  /// un doble toque en Guardar no duplica). Nulo: se genera al guardar.
+  final String? id;
 
   /// Subcategoría o detalle; nula = "Por clasificar".
   final String? categoriaId;
@@ -221,6 +230,44 @@ class ServicioFinanzas {
     String? comercio,
     bool cobroAutomatico = false,
   }) async {
+    final movimientos = armarGasto(
+      libroId: libroId,
+      cuentaOrigenId: cuentaOrigenId,
+      lineas: lineas,
+      fecha: fecha,
+      nota: nota,
+      motivo: motivo,
+      via: via,
+      comercio: comercio,
+      cobroAutomatico: cobroAutomatico,
+    );
+    final r = await repositorio.agregarMovimientos(movimientos);
+    _cambio([libroId]);
+    return ResultadoRegistro(movimientos, r);
+  }
+
+  /// Arma (sin guardar) los movimientos de un gasto con las **reglas únicas**
+  /// del libro: permiso, cuenta del libro, `_quien` y motivo del libro
+  /// representado, cuenta "Por clasificar", comercio limpio y `grupoId` solo en
+  /// tickets. Lo usan [registrarGasto] y el registro por voz
+  /// (`registrarLoteVoz`): las dos producen movimientos idénticos salvo `via`.
+  ///
+  /// [pagoPor] es quien pagó si no es quien captura (solo vale fuera del libro
+  /// representado, donde siempre va en nombre del titular). [grupoId] fija el
+  /// del ticket (por omisión se genera si hay más de una línea).
+  List<Movimiento> armarGasto({
+    required String libroId,
+    required String cuentaOrigenId,
+    required List<LineaGasto> lineas,
+    Fecha? fecha,
+    String? nota,
+    String? motivo,
+    ViaCaptura via = ViaCaptura.manual,
+    String? comercio,
+    bool cobroAutomatico = false,
+    String? pagoPor,
+    String? grupoId,
+  }) {
     _exigirEscribir(libroId);
     final comercioLimpio = _comercioLimpio(comercio);
     if (lineas.isEmpty || lineas.any((l) => l.monto <= 0)) {
@@ -235,7 +282,7 @@ class ServicioFinanzas {
     }
     final quien = _quien(libroId, motivo);
     final porClasificar = _cuentaPorClasificar(libroId);
-    final grupo = lineas.length > 1 ? _generarId() : null;
+    final grupo = grupoId ?? (lineas.length > 1 ? _generarId() : null);
     final ahora = _ahora;
     final movimientos = <Movimiento>[];
     for (final l in lineas) {
@@ -247,14 +294,16 @@ class ServicioFinanzas {
       }
       movimientos.add(
         Movimiento(
-          id: _generarId(),
+          id: l.id ?? _generarId(),
           tipo: TipoMovimiento.gasto,
           fecha: fecha ?? hoy,
           registradoEn: ahora,
           cuentaOrigenId: cuentaOrigenId,
           cuentaDestinoId: cuentaGasto,
           monto: l.monto,
-          realizadoPor: quien.realizadoPor,
+          realizadoPor: quien.enNombreDe != null
+              ? quien.realizadoPor
+              : (pagoPor ?? quien.realizadoPor),
           registradoPor: personaId,
           via: via,
           categoriaId: l.categoriaId,
@@ -267,9 +316,7 @@ class ServicioFinanzas {
         ),
       );
     }
-    final r = await repositorio.agregarMovimientos(movimientos);
-    _cambio([libroId]);
-    return ResultadoRegistro(movimientos, r);
+    return movimientos;
   }
 
   /// Comercio opcional de un gasto (fugas silenciosas): sin espacios de más,
@@ -364,6 +411,33 @@ class ServicioFinanzas {
     String? nota,
     String? motivo,
   }) async {
+    final m = await armarIngresoExtra(
+      libroId: libroId,
+      monto: monto,
+      cuentaDestinoId: cuentaDestinoId,
+      fecha: fecha,
+      nota: nota,
+      motivo: motivo,
+    );
+    final r = await repositorio.agregarMovimientos([m]);
+    _cambio([libroId]);
+    return ResultadoRegistro([m], r);
+  }
+
+  /// Arma (sin guardar) un ingreso extra con las mismas reglas que
+  /// [registrarIngresoExtra]; el registro por voz lo guarda junto con el resto
+  /// del lote (una sola llamada al repositorio). [id] fija el id del
+  /// movimiento (idempotencia).
+  Future<Movimiento> armarIngresoExtra({
+    required String libroId,
+    required int monto,
+    required String cuentaDestinoId,
+    Fecha? fecha,
+    String? nota,
+    String? motivo,
+    ViaCaptura via = ViaCaptura.manual,
+    String? id,
+  }) async {
     _exigirEscribir(libroId);
     if (monto <= 0) {
       throw const ErrorFinanzas('Escribe un monto mayor que cero.');
@@ -376,8 +450,8 @@ class ServicioFinanzas {
     }
     final quien = _quien(libroId, motivo);
     final extras = await _cuentaExtras(libroId);
-    final m = Movimiento(
-      id: _generarId(),
+    return Movimiento(
+      id: id ?? _generarId(),
       tipo: TipoMovimiento.ingreso,
       fecha: fecha ?? hoy,
       registradoEn: _ahora,
@@ -386,13 +460,11 @@ class ServicioFinanzas {
       monto: monto,
       realizadoPor: quien.realizadoPor,
       registradoPor: personaId,
+      via: via,
       nota: _limpio(nota),
       motivo: _limpio(motivo),
       enNombreDe: quien.enNombreDe,
     );
-    final r = await repositorio.agregarMovimientos([m]);
-    _cambio([libroId]);
-    return ResultadoRegistro([m], r);
   }
 
   Future<String> _cuentaExtras(String libroId) async {

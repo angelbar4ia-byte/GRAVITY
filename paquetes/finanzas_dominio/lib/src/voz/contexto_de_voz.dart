@@ -98,11 +98,11 @@ class ContextoDeVoz {
     String Function()? generadorDeIds,
   }) : libros = List.unmodifiable([
          for (final l in libros)
-           if (l.activo && !librosDesconectados.contains(l.id)) l,
+           if (_sirveParaVoz(l, librosDesconectados)) l,
        ]),
        personas = List.unmodifiable([
          for (final p in personas)
-           if (!p.desconectada) p,
+           if (!p.desconectada && !_titularesDePapa(libros).contains(p.id)) p,
        ]),
        comerciosVistos = List.unmodifiable(comerciosVistos),
        // ignore: prefer_initializing_formals
@@ -110,9 +110,23 @@ class ContextoDeVoz {
        cuentasPagables = List.unmodifiable(
          _soloPagables(cuentas, {
            for (final l in libros)
-             if (l.activo && !librosDesconectados.contains(l.id)) l.id,
+             if (_sirveParaVoz(l, librosDesconectados)) l.id,
          }),
        );
+
+  /// El libro de Papá (el representado) **nunca** entra al vocabulario de la
+  /// voz: el módulo de Papá está desconectado por completo (D32; respuesta del
+  /// dueño, 11/dic/2026: «No debe haber para papa»). Tampoco su titular como
+  /// persona («para papá», «pagó papá»).
+  static bool _sirveParaVoz(Libro l, Set<String> desconectados) =>
+      l.activo &&
+      l.tipo != TipoLibro.representado &&
+      !desconectados.contains(l.id);
+
+  static Set<String> _titularesDePapa(List<Libro> libros) => {
+    for (final l in libros)
+      if (l.tipo == TipoLibro.representado && l.titularId != null) l.titularId!,
+  };
 
   static Iterable<Cuenta> _soloPagables(
     List<Cuenta> cuentas,

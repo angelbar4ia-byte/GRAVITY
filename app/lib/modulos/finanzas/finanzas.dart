@@ -56,6 +56,7 @@ import 'pantallas/reportes/vista_reportes.dart';
 import 'pantallas/registro/hoja_ingreso_extra.dart';
 import 'pantallas/registro/hoja_recibo.dart';
 import 'pantallas/telefono/fase2_telefono.dart';
+import 'voz/pantallas/pantalla_registrar_por_voz.dart';
 import 'pantallas/telefono/pantallas_telefono.dart';
 import 'pantallas/transferencias/aportacion_casa.dart';
 import 'pantallas/transferencias/transferencias.dart';
@@ -132,6 +133,12 @@ Widget hojaGastoDesdeRecibo(ReciboImagen recibo) =>
 
 /// Registro de un ingreso extra: monto → cuenta → fecha → Guardar.
 Widget hojaIngresoExtra() => const HojaIngresoExtra();
+
+/// «Registrar por voz» (Fase 8, registro de movimientos por voz, V2): pantalla
+/// completa con la línea de tiempo de tarjetas. La plataforma la abre desde el
+/// (+) del teléfono y de la tablet y, en la laptop, con Ctrl + Mayús + N («Escribir
+/// una frase»), siempre dentro de `PantallaSegura`.
+Widget pantallaRegistrarPorVoz() => const PantallaRegistrarPorVoz();
 
 /// `true` si [dispositivo] lleva Finanzas completo (D4: la laptop).
 bool esFinanzasCompleto(TipoDispositivo dispositivo) =>

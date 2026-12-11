@@ -103,6 +103,11 @@ Widget hojaRegistrarGasto() => finanzas.hojaRegistrarGasto();
 /// hoja inferior desde el (+), igual que [hojaRegistrarGasto].
 Widget hojaIngresoExtra() => finanzas.hojaIngresoExtra();
 
+/// «Registrar por voz» (Fase 8): pantalla completa de Finanzas; primera opción
+/// del (+). Sin micrófono (Windows, tablet pública, sin modelo sin conexión) se
+/// escribe la frase.
+Widget pantallaRegistrarPorVoz() => finanzas.pantallaRegistrarPorVoz();
+
 /// Opciones del (+) de Hábitos (Fase 3): el SOS ("tengo un antojo"), marcar un
 /// hábito del día y anotar un consumo. El SOS y el consumo son **reservados**
 /// (PIN o huella, sin capturas, nunca en la tablet pública; D13 y D21).
