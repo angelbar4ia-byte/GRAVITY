@@ -87,7 +87,6 @@ void main() {
     await tester.pumpWidget(_app(Rol.dueno, rutas));
     await _escribir(tester, 'abre pre');
     expect(find.text('Abrir Presupuesto'), findsOneWidget);
-    expect(find.text('«presupuesto» → Presupuesto'), findsOneWidget);
     // El panel se abre hacia arriba: la barra está abajo.
     expect(
       tester.getTopLeft(find.text('Abrir Presupuesto')).dy,

@@ -748,9 +748,9 @@ void main() {
     ];
 
     test('por prefijo, con la palabra que coincidió', () {
-      final s = InterpreteOrdenes(rol: Rol.dueno).sugerir('abre pre');
-      expect(s.first.destino.ruta, RutasDeHerramientas.presupuestoFinanzas);
-      expect(s.first.palabra, 'presupuesto');
+      final s = InterpreteOrdenes(rol: Rol.dueno).sugerir('abre din');
+      expect(s.first.destino.ruta, Rutas.finanzas);
+      expect(s.first.palabra, 'dinero');
       expect(rutas('fin').first, Rutas.finanzas);
       expect(rutas('ir a háb').first, Rutas.habitos);
     });

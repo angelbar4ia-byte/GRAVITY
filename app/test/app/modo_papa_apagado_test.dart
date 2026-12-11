@@ -396,7 +396,7 @@ void main() {
           reason: orden,
         );
       }
-      expect(await _ordenarEnLaBarra(tester, 'abre presupuesto', papa: false), [
+      expect(await _ordenarEnLaBarra(tester, 'abre finanzas', papa: false), [
         Rutas.finanzas,
       ]);
     });
