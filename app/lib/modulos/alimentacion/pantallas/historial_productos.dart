@@ -5,8 +5,13 @@
 ///
 /// - Sale de los renglones comprados con precio que ya están en la lista: no
 ///   hay copia aparte ni nada que salga de la app (D3, D6).
-/// - La lista no lleva unidad ni tienda: se compara el precio unitario que se
-///   escribió, y la pantalla lo dice.
+/// - Sin tienda ni unidad se compara el precio unitario que se escribió, como
+///   siempre. Con **tienda y unidad opcionales** (sección 19) cada producto se
+///   parte en grupos comparables («por kilo», «por litro», una misma unidad,
+///   «sin unidad») y dentro de cada uno se compara entre tiendas. Solo kg↔g y
+///   l↔ml se convierten.
+/// - La tienda no es dinero, pero se ve solo con el mismo permiso que los
+///   precios (quien ve la lista) y nunca sale de la app.
 /// - Con los montos ocultos no se ve un solo precio.
 library;
 
@@ -103,8 +108,8 @@ class _Lista extends ConsumerWidget {
           const SizedBox(height: 8),
         ],
         Text(
-          'Es el precio por unidad que escribiste al comprar. La lista no '
-          'guarda la unidad ni la tienda: compara con tu criterio.',
+          'Es el precio por unidad que escribiste al comprar. Con tienda y '
+          'unidad, también se compara entre tiendas.',
           style: v.lectura(tamano: 14, color: v.textoTenue),
         ),
         const SizedBox(height: 12),
@@ -122,16 +127,33 @@ class _Producto extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final p = producto;
+    return p.tieneTiendaOUnidad
+        ? _ProductoConGrupos(producto: p, ocultos: ocultos)
+        : _ProductoSimple(producto: p, ocultos: ocultos);
+  }
+}
+
+String _frase(bool ocultos, int? cambio) => cambio == null
+    ? 'Una compra'
+    : cambio == 0
+    ? 'Igual que la anterior'
+    : cambio > 0
+    ? 'Subió ${pesosTexto(ocultos, cambio)}'
+    : 'Bajó ${pesosTexto(ocultos, -cambio)}';
+
+/// Sin tienda ni unidad: se ve como siempre.
+class _ProductoSimple extends StatelessWidget {
+  const _ProductoSimple({required this.producto, required this.ocultos});
+
+  final dom.HistorialProducto producto;
+  final bool ocultos;
+
+  @override
+  Widget build(BuildContext context) {
     final v = ValoresDiseno.de(context);
     final p = producto;
-    final cambio = p.cambioCentavos;
-    final frase = cambio == null
-        ? 'Una compra'
-        : cambio == 0
-        ? 'Igual que la anterior'
-        : cambio > 0
-        ? 'Subió ${pesosTexto(ocultos, cambio)}'
-        : 'Bajó ${pesosTexto(ocultos, -cambio)}';
+    final frase = _frase(ocultos, p.cambioCentavos);
     return ExpansionTile(
       key: ValueKey('precios-${p.clave}'),
       tilePadding: EdgeInsets.zero,
@@ -168,5 +190,170 @@ class _Producto extends StatelessWidget {
           ),
       ],
     );
+  }
+}
+
+/// Cómo se nombra la base de un grupo: «por kilo», «por litro», «por pieza»…
+String _porBase(dom.GrupoDePrecios g) => switch (g.base) {
+  dom.BaseDeComparacion.porKilo => ' por kilo',
+  dom.BaseDeComparacion.porLitro => ' por litro',
+  dom.BaseDeComparacion.mismaUnidad => ' por ${g.unidad!.singular}',
+  dom.BaseDeComparacion.sinUnidad => '',
+};
+
+String _tituloGrupo(dom.GrupoDePrecios g) => switch (g.base) {
+  dom.BaseDeComparacion.porKilo => 'Por kilo',
+  dom.BaseDeComparacion.porLitro => 'Por litro',
+  dom.BaseDeComparacion.mismaUnidad =>
+    'Por ${g.unidad!.singular} (no se convierte a otras unidades)',
+  dom.BaseDeComparacion.sinUnidad => 'Sin unidad (precio como lo escribiste)',
+};
+
+/// Con tienda o unidad: un bloque por grupo comparable.
+class _ProductoConGrupos extends StatelessWidget {
+  const _ProductoConGrupos({required this.producto, required this.ocultos});
+
+  final dom.HistorialProducto producto;
+  final bool ocultos;
+
+  @override
+  Widget build(BuildContext context) {
+    final v = ValoresDiseno.de(context);
+    final p = producto;
+    final grupos = p.grupos;
+    final primero = grupos.first;
+    final tiendaUltima = primero.ultima.comercio;
+    return ExpansionTile(
+      key: ValueKey('precios-${p.clave}'),
+      tilePadding: EdgeInsets.zero,
+      title: Text(p.nombre),
+      subtitle: LineaConMontos(
+        'Última: ${pesosTexto(ocultos, primero.ultimoCentavos)}'
+        '${_porBase(primero)}'
+        '${tiendaUltima == null ? '' : ' en $tiendaUltima'} · '
+        '${_frase(ocultos, primero.cambioCentavos)}',
+        estilo: v.lectura(tamano: 14, color: v.textoTenue),
+      ),
+      children: [
+        for (final g in grupos)
+          _GrupoDePrecios(
+            llave: '${p.clave}-${g.base.name}-${g.unidad?.codigo ?? ''}',
+            grupo: g,
+            ocultos: ocultos,
+          ),
+      ],
+    );
+  }
+}
+
+class _GrupoDePrecios extends StatelessWidget {
+  const _GrupoDePrecios({
+    required this.llave,
+    required this.grupo,
+    required this.ocultos,
+  });
+
+  final String llave;
+  final dom.GrupoDePrecios grupo;
+  final bool ocultos;
+
+  Widget _linea(
+    BuildContext context,
+    String texto, {
+    bool fuerte = false,
+    Key? key,
+  }) {
+    final v = ValoresDiseno.de(context);
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 3),
+      child: Align(
+        alignment: AlignmentDirectional.centerStart,
+        child: LineaConMontos(
+          texto,
+          key: key,
+          estilo: v.lectura(
+            tamano: 14,
+            color: fuerte ? v.textoFuerte : v.textoTenue,
+            peso: fuerte ? FontWeight.w600 : FontWeight.w400,
+          ),
+        ),
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final g = grupo;
+    final por = _porBase(g);
+    final tiendas = g.tiendas;
+    final barata = g.tiendaMasBarata;
+    return Padding(
+      key: ValueKey('grupo-$llave'),
+      padding: const EdgeInsets.only(bottom: 12),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          _linea(context, _tituloGrupo(g), fuerte: true),
+          if (g.compras.length > 1)
+            _linea(
+              context,
+              'Más barato ${pesosTexto(ocultos, g.minimoCentavos)}$por · '
+              'promedio ${pesosTexto(ocultos, g.promedioCentavos)}$por · '
+              'más caro ${pesosTexto(ocultos, g.maximoCentavos)}$por',
+              fuerte: true,
+            ),
+          if (tiendas.isNotEmpty) ...[
+            _linea(context, 'Por tienda', fuerte: true),
+            for (final t in tiendas)
+              _linea(
+                context,
+                '${t.nombre}${barata != null && t.clave == barata.clave ? ' (la más barata)' : ''}'
+                ' · promedio ${pesosTexto(ocultos, t.promedioCentavos)}$por'
+                ' · última ${pesosTexto(ocultos, t.ultimoCentavos)}'
+                ' · ${t.compras.length} ${t.compras.length == 1 ? 'compra' : 'compras'}'
+                '${t.compras.length > 1 ? ' · de ${pesosTexto(ocultos, t.minimoCentavos)} a ${pesosTexto(ocultos, t.maximoCentavos)}' : ''}',
+                key: ValueKey('tienda-$llave-${t.clave}'),
+              ),
+            if (barata != null && g.diferenciaEntreTiendasCentavos != null)
+              _linea(
+                context,
+                'Comprar en ${barata.nombre} ahorra, en promedio, '
+                '${pesosTexto(ocultos, g.diferenciaEntreTiendasCentavos!)}$por '
+                'frente a la tienda más cara.',
+                key: ValueKey('ahorro-$llave'),
+              )
+            else if (tiendas.length > 1)
+              _linea(
+                context,
+                'Las tiendas promedian lo mismo: no hay una más barata.',
+              ),
+            if (g.sinTienda > 0)
+              _linea(
+                context,
+                '${g.sinTienda} ${g.sinTienda == 1 ? 'compra sin tienda no entra' : 'compras sin tienda no entran'} '
+                'a la comparación.',
+              ),
+          ] else if (g.compras.length > 1 || g.base != dom.BaseDeComparacion.sinUnidad)
+            _linea(context, 'Anota la tienda al comprar para compararla.'),
+          for (final c in g.compras) _linea(context, _compra(c, g)),
+        ],
+      ),
+    );
+  }
+
+  String _compra(dom.CompraDeProducto c, dom.GrupoDePrecios g) {
+    final u = c.unidad;
+    final cantidad = u == null
+        ? dom.cantidadATexto(c.cantidadMilesimas)
+        : u.etiquetaCantidad(c.cantidadMilesimas);
+    final convertida = u != null &&
+        u.seConvierte &&
+        c.precioComparableCentavos != c.precioUnitarioCentavos;
+    return '${_fecha(c.fecha)} · '
+        '${pesosTexto(ocultos, c.precioUnitarioCentavos)}'
+        '${u == null ? '' : ' por ${u.singular}'}'
+        ' × $cantidad'
+        '${c.comercio == null ? '' : ' · ${c.comercio}'}'
+        '${convertida ? ' (= ${pesosTexto(ocultos, c.precioComparableCentavos)}${_porBase(g)})' : ''}';
   }
 }

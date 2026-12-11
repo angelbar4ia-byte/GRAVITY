@@ -1,5 +1,5 @@
 // Servidor simulado del presupuesto de comida simple (migraciones 20261168 a
-// 20261170 y 20261172): un servidor HTTP real (`dart:io`) que habla lo mínimo de PostgREST
+// 20261170, 20261172, 20261174 y 20261175 -tienda y unidad opcionales de la lista-): un servidor HTTP real (`dart:io`) que habla lo mínimo de PostgREST
 // y aplica las reglas de las funciones del servidor.
 //
 // - **Contrato real:** las firmas (nombre de función, de parámetros y cuáles
@@ -492,6 +492,70 @@ class ServidorPresupuestoSimulado {
     return limpio;
   }
 
+  /// `ali8s_normalizar_comercio` (20261175): nulo se queda nulo; recorta y junta
+  /// espacios; 1 a 60 caracteres; sin control ni invisibles. Vacío o solo
+  /// espacios NO es nulo: `22023`. No adivina mayúsculas: «Bodega» y «bodega»
+  /// son tiendas distintas.
+  String? _comercio(Object? crudo) {
+    if (crudo == null) return null;
+    final c = crudo is String ? crudo : '$crudo';
+    final limpio = c.replaceAll(RegExp(r'\s+'), ' ').trim();
+    if (limpio.isEmpty) {
+      _rechazar(
+        '22023',
+        'Escribe el nombre de la tienda o déjalo sin indicar.',
+      );
+    }
+    if (limpio.length > 60) {
+      _rechazar('22023', 'La tienda es de hasta 60 caracteres.');
+    }
+    if (RegExp(
+      '[\\u0000-\\u001F\\u007F-\\u009F\\u200B-\\u200F\\u2028-\\u202E'
+      '\\u2060-\\u2064\\uFEFF]',
+    ).hasMatch(limpio)) {
+      _rechazar('22023', 'La tienda no lleva caracteres de control ni invisibles.');
+    }
+    return limpio;
+  }
+
+  static const _unidades = {
+    'kg',
+    'g',
+    'l',
+    'ml',
+    'pieza',
+    'paquete',
+    'caja',
+    'botella',
+    'lata',
+    'docena',
+  };
+
+  /// `ali8s_normalizar_unidad` (20261175): conjunto cerrado; minúsculas y
+  /// recortada; nulo se queda nulo; lo demás (también vacío) es `22023`.
+  String? _unidad(Object? crudo) {
+    if (crudo == null) return null;
+    final u = '$crudo'.trim().toLowerCase();
+    if (!_unidades.contains(u)) {
+      _rechazar(
+        '22023',
+        'La unidad debe ser kg, g, l, ml, pieza, paquete, caja, botella, lata o docena.',
+      );
+    }
+    return u;
+  }
+
+  /// Poner y quitar lo mismo en la misma llamada: `22023`.
+  void _exigirUnaCosa(Map<String, Object?> p) {
+    if ((p['p_quitar_comercio'] == true && p['p_comercio'] != null) ||
+        (p['p_quitar_unidad'] == true && p['p_unidad'] != null)) {
+      _rechazar(
+        '22023',
+        'Indica la tienda o la unidad, o quítalas; no las dos cosas.',
+      );
+    }
+  }
+
   DateTime _momento(Object? en) {
     if (en == null) return ahora();
     final t = DateTime.parse('$en');
@@ -523,6 +587,8 @@ class ServidorPresupuestoSimulado {
       p['p_cantidad_milesimas'],
       p['p_precio_unitario_centavos'],
     );
+    final comercio = _comercio(p['p_comercio']);
+    final unidad = _unidad(p['p_unidad']);
     final en = _momento(p['p_agregado_en']);
     final semana = p['p_semana'] == null
         ? dom.lunesDe(en.toLocal())
@@ -547,6 +613,8 @@ class ServidorPresupuestoSimulado {
       'precio_unitario_centavos': p['p_precio_unitario_centavos'],
       'agregado_por': quien,
       'agregado_en': en.toUtc().toIso8601String(),
+      'comercio': comercio,
+      'unidad': unidad,
       'comprado': false,
       'comprado_en': null,
       'comprado_por': null,
@@ -579,6 +647,7 @@ class ServidorPresupuestoSimulado {
     if (p['p_quitar_precio'] == true && p['p_precio_unitario_centavos'] != null) {
       _rechazar('22023', 'Indica un precio o quítalo, no las dos cosas.');
     }
+    _exigirUnaCosa(p);
     final cantidad = p['p_cantidad_milesimas'] ?? f['cantidad_milesimas'];
     final precio = p['p_quitar_precio'] == true
         ? null
@@ -588,10 +657,18 @@ class ServidorPresupuestoSimulado {
       cantidad,
       precio,
     );
+    final comercio = p['p_quitar_comercio'] == true
+        ? null
+        : (_comercio(p['p_comercio']) ?? f['comercio']);
+    final unidad = p['p_quitar_unidad'] == true
+        ? null
+        : (_unidad(p['p_unidad']) ?? f['unidad']);
     f
       ..['nombre'] = nombre
       ..['cantidad_milesimas'] = cantidad
-      ..['precio_unitario_centavos'] = precio;
+      ..['precio_unitario_centavos'] = precio
+      ..['comercio'] = comercio
+      ..['unidad'] = unidad;
     return _conTotal(f);
   }
 
@@ -615,9 +692,16 @@ class ServidorPresupuestoSimulado {
   Map<String, Object?> _marcar(String quien, Map<String, Object?> p) {
     final f = _existente(quien, p['p_id']);
     _exigir(quien, 'marcar', 'Tu cuenta no marca productos como comprados.');
+    _exigirUnaCosa(p);
     final precio = p['p_precio_unitario_centavos'] ?? f['precio_unitario_centavos'];
     final cantidad = p['p_cantidad_milesimas'] ?? f['cantidad_milesimas'];
     _validarItem('${f['nombre']}', cantidad, precio);
+    final comercio = p['p_quitar_comercio'] == true
+        ? null
+        : (_comercio(p['p_comercio']) ?? f['comercio']);
+    final unidad = p['p_quitar_unidad'] == true
+        ? null
+        : (_unidad(p['p_unidad']) ?? f['unidad']);
     if (f['comprado'] == true) {
       final mismoMomento =
           p['p_comprado_en'] == null ||
@@ -626,6 +710,8 @@ class ServidorPresupuestoSimulado {
       if (f['comprado_por'] == quien &&
           precio == f['precio_unitario_centavos'] &&
           cantidad == f['cantidad_milesimas'] &&
+          comercio == f['comercio'] &&
+          unidad == f['unidad'] &&
           mismoMomento) {
         return {...f, 'ya_estaba': true};
       }
@@ -645,7 +731,9 @@ class ServidorPresupuestoSimulado {
       ..['comprado_en'] = en.toUtc().toIso8601String()
       ..['comprado_por'] = quien
       ..['precio_unitario_centavos'] = precio
-      ..['cantidad_milesimas'] = cantidad;
+      ..['cantidad_milesimas'] = cantidad
+      ..['comercio'] = comercio
+      ..['unidad'] = unidad;
     _conTotal(f);
     return {...f, 'ya_estaba': false};
   }

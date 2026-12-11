@@ -198,6 +198,10 @@ abstract interface class RepositorioPresupuestoSimple {
 
   /// `ali_agregar_item_simple`: idempotente por [id] (lo genera el
   /// dispositivo). Quién lo agregó lo pone el servidor.
+  ///
+  /// [comercio] (tienda) y [unidad] son opcionales (`ali_agregar_item_simple`,
+  /// migración `20261175`): `null` si la persona no escribió nada; nunca texto
+  /// vacío.
   Future<dom.ItemLista> agregar({
     required String id,
     required String nombre,
@@ -205,26 +209,42 @@ abstract interface class RepositorioPresupuestoSimple {
     int? precioUnitarioCentavos,
     required DateTime semana,
     required DateTime agregadoEn,
+    String? comercio,
+    dom.UnidadCompra? unidad,
   });
 
-  /// `ali_editar_item_simple`: edita un pendiente.
+  /// `ali_editar_item_simple`: edita un pendiente. `null` conserva; para vaciar
+  /// la tienda o la unidad ya guardadas, [quitarComercio] / [quitarUnidad]
+  /// (`p_quitar_comercio` / `p_quitar_unidad`); poner y quitar lo mismo a la
+  /// vez se rechaza.
   Future<dom.ItemLista> editar(
     String id, {
     String? nombre,
     int? cantidadMilesimas,
     int? precioUnitarioCentavos,
     bool quitarPrecio = false,
+    String? comercio,
+    dom.UnidadCompra? unidad,
+    bool quitarComercio = false,
+    bool quitarUnidad = false,
   });
 
   /// `ali_borrar_item_simple`: quita un pendiente. `false` si ya no existía.
   Future<bool> borrar(String id);
 
-  /// `ali_marcar_item_simple`: marca comprado con lo que dice el ticket.
+  /// `ali_marcar_item_simple`: marca comprado con lo que dice el ticket, también
+  /// la tienda y la unidad reales (`null` conserva lo que había; `quitar*` lo
+  /// vacía). Un comprado no cambia de tienda ni de unidad: se regresa a
+  /// pendiente primero.
   Future<dom.ItemLista> marcar(
     String id, {
     int? precioUnitarioCentavos,
     int? cantidadMilesimas,
     required DateTime compradoEn,
+    String? comercio,
+    dom.UnidadCompra? unidad,
+    bool quitarComercio = false,
+    bool quitarUnidad = false,
   });
 
   /// `ali_regresar_item_simple`: regresa un comprado a pendiente.
@@ -340,6 +360,8 @@ class RepositorioPresupuestoSimpleSinServidor
     int? precioUnitarioCentavos,
     required DateTime semana,
     required DateTime agregadoEn,
+    String? comercio,
+    dom.UnidadCompra? unidad,
   }) => throw const dom.ErrorPresupuestoSimple(_mensaje);
   @override
   Future<dom.ItemLista> editar(
@@ -348,6 +370,10 @@ class RepositorioPresupuestoSimpleSinServidor
     int? cantidadMilesimas,
     int? precioUnitarioCentavos,
     bool quitarPrecio = false,
+    String? comercio,
+    dom.UnidadCompra? unidad,
+    bool quitarComercio = false,
+    bool quitarUnidad = false,
   }) => throw const dom.ErrorPresupuestoSimple(_mensaje);
   @override
   Future<bool> borrar(String id) =>
@@ -358,6 +384,10 @@ class RepositorioPresupuestoSimpleSinServidor
     int? precioUnitarioCentavos,
     int? cantidadMilesimas,
     required DateTime compradoEn,
+    String? comercio,
+    dom.UnidadCompra? unidad,
+    bool quitarComercio = false,
+    bool quitarUnidad = false,
   }) => throw const dom.ErrorPresupuestoSimple(_mensaje);
   @override
   Future<dom.ItemLista> regresar(String id) =>
@@ -579,6 +609,8 @@ class RepositorioPresupuestoSimpleEnMemoria
     int? precioUnitarioCentavos,
     required DateTime semana,
     required DateTime agregadoEn,
+    String? comercio,
+    dom.UnidadCompra? unidad,
   }) async {
     final previo = _donde(id);
     if (previo >= 0) {
@@ -596,6 +628,8 @@ class RepositorioPresupuestoSimpleEnMemoria
       semana: semana,
       agregadoPorId: _persona(),
       agregadoEn: agregadoEn,
+      comercio: comercio,
+      unidad: unidad,
     );
     _items.add(item);
     return item;
@@ -608,12 +642,20 @@ class RepositorioPresupuestoSimpleEnMemoria
     int? cantidadMilesimas,
     int? precioUnitarioCentavos,
     bool quitarPrecio = false,
+    String? comercio,
+    dom.UnidadCompra? unidad,
+    bool quitarComercio = false,
+    bool quitarUnidad = false,
   }) async {
     final nuevo = _existente(id).editar(
       nombre: nombre,
       cantidadMilesimas: cantidadMilesimas,
       precioUnitarioCentavos: precioUnitarioCentavos,
       quitarPrecio: quitarPrecio,
+      comercio: comercio,
+      unidad: unidad,
+      quitarComercio: quitarComercio,
+      quitarUnidad: quitarUnidad,
     );
     _items[_donde(id)] = nuevo;
     return nuevo;
@@ -638,6 +680,10 @@ class RepositorioPresupuestoSimpleEnMemoria
     int? precioUnitarioCentavos,
     int? cantidadMilesimas,
     required DateTime compradoEn,
+    String? comercio,
+    dom.UnidadCompra? unidad,
+    bool quitarComercio = false,
+    bool quitarUnidad = false,
   }) async {
     final actual = _existente(id);
     final nuevo = actual.marcarComprado(
@@ -645,6 +691,10 @@ class RepositorioPresupuestoSimpleEnMemoria
       en: compradoEn,
       precioUnitarioCentavos: precioUnitarioCentavos,
       cantidadMilesimas: cantidadMilesimas,
+      comercio: comercio,
+      unidad: unidad,
+      quitarComercio: quitarComercio,
+      quitarUnidad: quitarUnidad,
     );
     _items[_donde(id)] = nuevo;
     return nuevo;

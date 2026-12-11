@@ -14,6 +14,7 @@ library;
 
 import 'dinero.dart';
 import 'semana.dart';
+import 'unidad_tienda.dart';
 
 /// Umbral por omisión de «ya casi»: 10 % del monto, en puntos base
 /// (10,000 puntos base = 100 %). Editable (decisión del dueño, 11/dic/2026):
@@ -140,8 +141,11 @@ int umbralVigente(
   DateTime semana, {
   String? personaId,
 }) =>
-    montoSemanalVigente(montos, semana, personaId: personaId)
-        ?.umbralCercaPuntosBase ??
+    montoSemanalVigente(
+      montos,
+      semana,
+      personaId: personaId,
+    )?.umbralCercaPuntosBase ??
     umbralCercaPorOmision;
 
 /// Un producto de la lista de compras del hogar.
@@ -164,6 +168,8 @@ class ItemLista {
     DateTime? compradoEn,
     String? compradoPorId,
     String? movimientoId,
+    String? comercio,
+    UnidadCompra? unidad,
   }) {
     if (id.trim().isEmpty) {
       throw const ErrorPresupuestoSimple('El producto necesita un id.');
@@ -221,6 +227,8 @@ class ItemLista {
       compradoEn: compradoEn,
       compradoPorId: compradoPorId,
       movimientoId: movimientoId,
+      comercio: validarComercio(comercio),
+      unidad: unidad,
     );
   }
 
@@ -236,6 +244,8 @@ class ItemLista {
     required this.compradoEn,
     required this.compradoPorId,
     required this.movimientoId,
+    this.comercio,
+    this.unidad,
   });
 
   final String id;
@@ -259,6 +269,15 @@ class ItemLista {
   /// con Finanzas es una decisión pendiente del dueño (especificación, sección 4).
   final String? movimientoId;
 
+  /// Tienda donde se compró o se piensa comprar (opcional; 1 a 60 caracteres,
+  /// ya limpia). Solo sirve para comparar precios: nunca va a Finanzas, a la
+  /// voz ni a la IA.
+  final String? comercio;
+
+  /// Unidad del precio y de la cantidad (opcional): para comparar «por kilo» o
+  /// «por litro».
+  final UnidadCompra? unidad;
+
   /// `true` si ya tiene precio.
   bool get tienePrecio => precioUnitarioCentavos != null;
 
@@ -274,35 +293,65 @@ class ItemLista {
     int? cantidadMilesimas,
     int? precioUnitarioCentavos,
     bool quitarPrecio = false,
+    String? comercio,
+    UnidadCompra? unidad,
+    bool quitarComercio = false,
+    bool quitarUnidad = false,
   }) {
     if (comprado) {
       throw const ErrorPresupuestoSimple(
         'Un producto comprado no se edita: regrésalo a pendiente primero.',
       );
     }
+    _exigirUnaCosa(comercio, unidad, quitarComercio, quitarUnidad);
     return _copiar(
       nombre: nombre,
       cantidadMilesimas: cantidadMilesimas,
       precio: quitarPrecio
           ? null
           : (precioUnitarioCentavos ?? this.precioUnitarioCentavos),
+      comercio: quitarComercio ? null : (comercio ?? this.comercio),
+      unidad: quitarUnidad ? null : (unidad ?? this.unidad),
     );
   }
 
+  static void _exigirUnaCosa(
+    String? comercio,
+    UnidadCompra? unidad,
+    bool quitarComercio,
+    bool quitarUnidad,
+  ) {
+    if ((quitarComercio && comercio != null) ||
+        (quitarUnidad && unidad != null)) {
+      throw const ErrorPresupuestoSimple(
+        'Indica la tienda o la unidad, o quítalas; no las dos cosas.',
+      );
+    }
+  }
+
   /// Marca el producto como comprado por [porId] en [en]. Con [precioUnitarioCentavos]
-  /// o [cantidadMilesimas] se corrigen a lo que dice el ticket.
+  /// o [cantidadMilesimas] se corrigen a lo que dice el ticket; con [comercio]
+  /// y [unidad] se anotan la tienda y la unidad reales (`null` conserva lo que
+  /// había; [quitarComercio] y [quitarUnidad] lo vacían).
   ItemLista marcarComprado({
     required String porId,
     required DateTime en,
     int? precioUnitarioCentavos,
     int? cantidadMilesimas,
+    String? comercio,
+    UnidadCompra? unidad,
+    bool quitarComercio = false,
+    bool quitarUnidad = false,
   }) {
     if (comprado) {
       throw const ErrorPresupuestoSimple('El producto ya está comprado.');
     }
+    _exigirUnaCosa(comercio, unidad, quitarComercio, quitarUnidad);
     return _copiar(
       cantidadMilesimas: cantidadMilesimas,
       precio: precioUnitarioCentavos ?? this.precioUnitarioCentavos,
+      comercio: quitarComercio ? null : (comercio ?? this.comercio),
+      unidad: quitarUnidad ? null : (unidad ?? this.unidad),
       comprado: true,
       compradoEn: en,
       compradoPorId: porId,
@@ -338,6 +387,8 @@ class ItemLista {
     String? nombre,
     int? cantidadMilesimas,
     Object? precio = _igual,
+    Object? comercio = _igual,
+    Object? unidad = _igual,
     bool? comprado,
     DateTime? compradoEn,
     String? compradoPorId,
@@ -350,6 +401,8 @@ class ItemLista {
     precioUnitarioCentavos: identical(precio, _igual)
         ? precioUnitarioCentavos
         : precio as int?,
+    comercio: identical(comercio, _igual) ? this.comercio : comercio as String?,
+    unidad: identical(unidad, _igual) ? this.unidad : unidad as UnidadCompra?,
     semana: semana,
     agregadoPorId: agregadoPorId,
     agregadoEn: agregadoEn,
@@ -738,4 +791,25 @@ LotePorRegistrar lotePorRegistrar(Iterable<ItemLista> items) {
     }
   }
   return LotePorRegistrar(ids: ids, totalCentavos: total, sinPrecio: sinPrecio);
+}
+
+/// Las tiendas ya usadas en [items] (pendientes y comprados), la de uso más
+/// reciente primero, sin repetir («Bodega» y «bodega » son una sola; queda la
+/// escritura más reciente). Para ofrecerlas al capturar. Solo nombres de
+/// tienda: nada de precios.
+List<String> tiendasUsadas(Iterable<ItemLista> items) {
+  final conTienda = [
+    for (final i in items)
+      if (i.comercio != null) i,
+  ];
+  DateTime cuando(ItemLista i) => i.compradoEn ?? i.agregadoEn;
+  conTienda.sort((a, b) {
+    final c = cuando(b).compareTo(cuando(a));
+    return c != 0 ? c : b.id.compareTo(a.id);
+  });
+  final vistas = <String>{};
+  return [
+    for (final i in conTienda)
+      if (vistas.add(claveDeTienda(i.comercio!))) i.comercio!,
+  ];
 }

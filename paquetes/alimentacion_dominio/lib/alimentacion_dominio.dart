@@ -9,4 +9,5 @@ export 'src/historial_producto.dart';
 export 'src/permisos_presupuesto_simple.dart';
 export 'src/presupuesto_simple.dart';
 export 'src/semana.dart';
+export 'src/unidad_tienda.dart';
 export 'src/voz_sin_dinero.dart';

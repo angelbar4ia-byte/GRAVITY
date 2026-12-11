@@ -57,6 +57,7 @@ Todo en centavos (`int`); cantidades en **milésimas** (`int`; 1 unidad = 1000) 
 | `agregadoPorId`, `agregadoEn` | quién y cuándo; **solo atribución**, no da propiedad del gasto |
 | `comprado`, `compradoEn`, `compradoPorId` | los tres a la vez o ninguno |
 | `movimientoId` | `null` mientras no exista decisión sobre Finanzas (sección 4); si algún día se registra, la compra ya no se regresa |
+| `comercio`, `unidad` | **Opcionales (sección 19, 11/dic/2026):** tienda (1 a 60 caracteres) y unidad (una de diez). `null` en lo anterior |
 
 **Cálculos** (regla de redondeo R1 de Finanzas: al centavo más cercano, medios lejos de cero)
 - **Total de un renglón** = `R1(precioUnitario × cantidadMilesimas / 1000)`. El total de la lista es la **suma de los renglones ya redondeados** (como un ticket).
@@ -427,10 +428,10 @@ Nada corrió contra un Supabase real (solo el servidor HTTP simulado, con las re
 - **Forma elegida (la más simple y segura):** **no se guarda una segunda copia.** El historial se **calcula** de los renglones **comprados con precio** de `ali_lista_simple`, que ya existen en el servidor con su RLS de la sección 5. Quien ve la lista ve el historial; nadie ve más de lo que ya veía; ningún precio sale de la app ni llega a la voz o a la IA (D3, D6). Regresar una compra a pendiente o corregir su precio **corrige el historial solo** (no hay copia que se desfase). Corresponde a «solo-agregar» en espíritu: nada se reescribe, solo se lee.
 - **Por qué no usar `ali_precios_historial` (Fase 7):** esa tabla exige un `ingrediente_id` del catálogo (llave foránea) y una compra del menú; la lista simple no tiene catálogo. Forzarlo obligaría a inventar ingredientes o a una migración con riesgo de mezclar dos listas y de contar doble. **Queda sin tocar.**
 - **Agrupar:** por **nombre normalizado** (`claveDeNombre`: sin mayúsculas, acentos ni espacios de sobra). «Leche», «leche » y «LÉCHE» son el mismo producto. No se agrupan sinónimos («jitomate» y «tomate rojo») ni se adivina la unidad.
-- **Qué se guarda por compra:** fecha (`comprado_en`), precio **unitario** tal como se escribió, cantidad y quién compró. **Tienda/comercio: no existe** en la lista simple, por lo que no se muestra ni se inventa (pregunta 18-A).
+- **Qué se guarda por compra:** fecha (`comprado_en`), precio **unitario** tal como se escribió, cantidad y quién compró. ~~**Tienda/comercio: no existe** en la lista simple, por lo que no se muestra ni se inventa (pregunta 18-A).~~ **Reemplazado por la sección 19:** la tienda y la unidad ya existen (opcionales) y se comparan.
 - **Dominio:** `historialPorProducto(items)` → `HistorialProducto` (`ultimoCentavos`, `anterior`, `cambioCentavos`, `minimoCentavos`, `maximoCentavos`, `promedioCentavos` con R1, compras de la más reciente a la más antigua). Ignora pendientes y renglones sin precio.
-- **App:** `ServicioPresupuestoSimple.historialDeProductos()` (exige `puedeVerLista`); `historialProductosProvider`; pantalla `PantallaPreciosProductos` en `/alimentacion/presupuesto/precios` («Precios de lo que compras»): por producto, «Última: $X · Subió/Bajó $Y» y, al abrirlo, más barato, promedio, más caro y cada compra con fecha. Con los montos ocultos no sale una cifra. La pantalla avisa que el precio es por unidad escrita y que la lista no guarda unidad ni tienda.
-- **Límites que se dicen:** compara el precio unitario capturado; si el mismo nombre se compró «por kilo» y «por pieza», la comparación es del usuario. No hay alerta de alza ni gráfica en esta tanda.
+- **App:** `ServicioPresupuestoSimple.historialDeProductos()` (exige `puedeVerLista`); `historialProductosProvider`; pantalla `PantallaPreciosProductos` en `/alimentacion/presupuesto/precios` («Precios de lo que compras»): por producto, «Última: $X · Subió/Bajó $Y» y, al abrirlo, más barato, promedio, más caro y cada compra con fecha. Con los montos ocultos no sale una cifra. ~~La pantalla avisa que el precio es por unidad escrita y que la lista no guarda unidad ni tienda.~~ **Reemplazado por la sección 19:** la pantalla compara por tienda y «por kilo» o «por litro» cuando hay tienda o unidad, y se ve como antes cuando no las hay.
+- **Límites que se dicen:** compara el precio unitario capturado; ~~si el mismo nombre se compró «por kilo» y «por pieza», la comparación es del usuario~~ (con unidad, la sección 19 separa lo comparable de lo que no). No hay alerta de alza ni gráfica en esta tanda.
 
 ### 18.4 Pruebas
 
@@ -442,5 +443,77 @@ Nada se probó en aparato (teléfono, tablet o laptop) ni contra un Supabase rea
 
 ### 18.6 Preguntas para el dueño
 
-- **18-A. Tienda o comercio:** ¿quieres guardar **dónde** compraste cada producto? Hoy la lista no lo guarda. Hacerlo es una migración pequeña (columna opcional `comercio` de hasta 60 caracteres en `ali_lista_simple`, con la misma RLS, y un campo opcional en «Marcar comprado»); la propongo para la siguiente tanda **solo si la pides**, porque el precio por comercio es lo que más sirve para comparar.
-- **18-B. Unidad:** ¿agregamos una unidad opcional (kg, pieza, litro) para comparar «por kilo»? Mismo costo que 18-A.
+- **18-A. Tienda o comercio — RESUELTA el 11/dic/2026: sí (sección 19).** ¿quieres guardar **dónde** compraste cada producto? Hoy la lista no lo guarda. Hacerlo es una migración pequeña (columna opcional `comercio` de hasta 60 caracteres en `ali_lista_simple`, con la misma RLS, y un campo opcional en «Marcar comprado»); la propongo para la siguiente tanda **solo si la pides**, porque el precio por comercio es lo que más sirve para comparar.
+- **18-B. Unidad — RESUELTA el 11/dic/2026: sí (sección 19).** ¿agregamos una unidad opcional (kg, pieza, litro) para comparar «por kilo»? Mismo costo que 18-A.
+
+## 19. Tienda y unidad opcionales: comparar entre tiendas y «por kilo» (agente alimentacion, 11/dic/2026)
+
+> **Decisión del dueño (11/dic/2026)** sobre las preguntas 18-A y 18-B: la lista de compras simple guarda, sin obligación, **dónde** se compró (tienda) y **en qué unidad** está el precio. Servidor ya hecho y verificado: migración `20261175000000_alimentacion_lista_comercio_unidad.sql` (`supabase/README.md`; prueba `161_…`), API 0.17.0. **Sin paquetes ni permisos nuevos; sin migración nueva.** Datos de prueba inventados.
+
+### 19.1 Qué reemplaza esta sección
+
+| Dónde | Decía | Ahora |
+|---|---|---|
+| Sección 18.3, «Qué se guarda por compra» | La tienda no existe en la lista simple | Existe (opcional) y se muestra solo si la persona la anotó; nunca se inventa |
+| Sección 18.3, pantalla de precios | «La lista no guarda la unidad ni la tienda: compara con tu criterio» | La pantalla compara por tienda y por kilo/litro cuando hay datos; el aviso ahora explica cómo activarlo |
+| Sección 18.3, «Límites» | Mezclar «por kilo» y «por pieza» era cosa del usuario | Con unidad, cada una se compara solo con lo que sí es comparable |
+| Sección 18.6, 18-A y 18-B | Preguntas abiertas | Resueltas: sí |
+| Secciones 1 y 17 (historial «solo por nombre») | Producto = nombre normalizado | **Sigue igual** (el producto sigue agrupándose por nombre); lo nuevo es que dentro de cada producto se parte en grupos comparables |
+
+Lo demás de las secciones 17 y 18 no cambia (roles, cierre de compra, libro de la casa, montos).
+
+### 19.2 Reglas de los campos (las mismas del servidor)
+
+- **Tienda (`comercio`):** opcional; 1 a 60 caracteres tras recortar y juntar espacios (un tabulador o salto entre palabras cuenta como espacio); sin caracteres de control ni invisibles (ceros de ancho, marcas de dirección, `U+FEFF`). **Texto vacío o solo espacios no es nulo**: la app manda `null` (o no manda el parámetro) cuando la persona no escribió nada, **nunca `''`**; si lo manda, el servidor responde `22023`. El dominio rechaza lo inválido con el mismo mensaje antes de encolar nada.
+- **Unidad (`unidad`):** opcional; conjunto cerrado de diez: `kg`, `g`, `l`, `ml`, `pieza`, `paquete`, `caja`, `botella`, `lata`, `docena` (en la app: «Kilo (kg)», «Gramo (g)», «Litro (l)», «Mililitro (ml)», «Pieza», «Paquete», «Caja», «Botella», «Lata», «Docena»; la primera opción del selector es «Sin unidad»). Significa «unidad del precio y de la cantidad» (2.5 kg a $38/kg).
+- **Conservar, cambiar, quitar:** `null` conserva lo que había; un valor lo reemplaza; para vaciar un campo ya guardado la app manda `p_quitar_comercio` / `p_quitar_unidad = true` (la hoja lo hace sola cuando la persona deja vacío un campo que tenía). Poner y quitar el mismo campo a la vez es `22023` (el dominio lo rechaza antes de encolar).
+- **Un comprado no cambia de tienda ni de unidad** (como no cambia de precio): se regresa a pendiente primero (regresar las conserva). Volver a marcar con **los mismos** datos es idempotente (`ya_estaba`); con otra tienda u otra unidad el servidor da `22023 «El producto ya está comprado»`.
+- **Mayúsculas:** el servidor distingue «Bodega» de «bodega». La app lo resuelve de dos maneras: (1) **al capturar**, si lo escrito es la misma tienda que una ya usada (sin importar mayúsculas, acentos ni espacios) se manda con **la escritura ya usada** (`tiendaCanonica`), así una tienda no se parte en dos; (2) **al comparar**, la clave es `claveDeTienda` (sin mayúsculas, acentos ni espacios de sobra), de modo que aun lo ya guardado como «Bodega» y «bodega» se junta.
+
+### 19.3 Dominio (`paquetes/alimentacion_dominio`)
+
+- `UnidadCompra` (diez valores): `codigo`, `nombre`, `singular`, `plural`, `familia` (`masa`, `volumen`, `otra`) y `factorABase`; `UnidadCompra.deCodigo` (minúsculas, recortada; lo desconocido es `null`); `etiquetaCantidad` («2.5 kg», «1 pieza», «3 piezas»).
+- `validarComercio`, `tiendaOpcional`, `claveDeTienda`, `tiendaCanonica`, `tiendasUsadas(items)` (las tiendas ya usadas, la de uso más reciente primero, sin repetir) y `maxComercio = 60`.
+- `ItemLista` lleva `comercio` y `unidad`; `editar` y `marcarComprado` aceptan `comercio`, `unidad`, `quitarComercio` y `quitarUnidad`.
+- **Comparación (`historial_producto.dart`):** `CompraDeProducto` lleva `comercio` y `unidad`; `HistorialProducto.grupos` parte las compras de un producto en `GrupoDePrecios`:
+  - **«Por kilo»:** `kg` y `g` juntos (1 kg = 1000 g). **«Por litro»:** `l` y `ml` juntos (1 l = 1000 ml). El precio comparable de una compra en `g` o `ml` es `precio × 1000` por kilo o litro: exacto en centavos, sin decimales.
+  - **Misma unidad:** `pieza`, `paquete`, `caja`, `botella`, `lata` y `docena` **no se convierten entre sí ni a otra cosa** (nunca se divide una docena entre 12): cada una es su propio grupo.
+  - **Sin unidad:** las compras sin unidad forman su grupo («precio como lo escribiste», como hasta hoy) y **no se mezclan** con las que sí la tienen.
+  - Dentro de cada grupo: último precio, cambio contra la compra anterior, mínimo, máximo y promedio (R1) **comparables**; y `tiendas`: una fila por tienda (`PrecioEnTienda`) con mínimo, máximo, promedio, último y número de compras, de la más barata a la más cara por promedio (empate: último precio más bajo, luego nombre).
+  - **`tiendaMasBarata`** solo existe si hay **al menos dos tiendas** con datos y no promedian lo mismo; `diferenciaEntreTiendasCentavos` es lo que la más cara promedia de más. Las compras del grupo sin tienda **no entran** a la comparación (se cuentan: `sinTienda`). No se inventa nada: una tienda sola nunca es «la más barata», una compra sin precio nunca entra.
+  - `HistorialProducto.tieneTiendaOUnidad` dice si hay que mostrar por grupos; si es `false` la pantalla se ve **exactamente como en la sección 18**.
+- «Más barata» se decide por el **promedio** de la tienda (no por el último precio) para que una oferta de un día no la corone; el último precio de cada tienda se muestra al lado. *(Propuesta; ver 19.8.)*
+
+### 19.4 App
+
+- **Campos opcionales** (`CamposTiendaUnidad`, `pantallas/campos_tienda_unidad.dart`): «Tienda (opcional)» con **sugerencias** (hasta cinco chips de las tiendas ya usadas, filtradas por lo que se escribe, sin repetir «Bodega» y «bodega»; tocar una la pone) y «Unidad (opcional)» con selector de las diez. Salen en **«Agregar a la lista»** / «Editar producto» y, sobre todo, en **«Marcar comprado»**, junto a la cantidad y el precio reales del ticket, ya puestas con lo planeado si el producto lo traía. Dejarlas vacías es lo normal y no estorba.
+- **Servicio y repositorios:** `ServicioPresupuestoSimple.agregar/editar/marcarComprado` aceptan `comercio` y `unidad` (y `quitar*` en editar y marcar); `tiendasUsadas()` para las sugerencias (exige poder ver la lista). El repositorio del servidor manda `p_comercio` y `p_unidad` solo cuando hay valor, y `p_quitar_*` solo cuando se vacía; el repositorio en memoria aplica las mismas reglas del dominio. Lee `comercio` y `unidad` de `ali_lista_simple`; una unidad desconocida se ignora sin tirar el renglón.
+- **Lista del presupuesto:** un renglón con unidad muestra «2.5 kg × $38.00 = $95.00» y, con tienda, una línea «Tienda: Bodega»; sin ellas, igual que antes.
+- **«Precios de lo que compras»:** si el producto no tiene tienda ni unidad, **se ve como hoy**. Si las tiene: el subtítulo dice «Última: $40.00 por kilo en Mercado · Bajó $1.00»; al abrirlo hay un bloque por grupo comparable («Por kilo», «Por litro», «Por pieza (no se convierte a otras unidades)», «Sin unidad (precio como lo escribiste)») con más barato / promedio / más caro, «Por tienda» (la más barata marcada y cuánto ahorra frente a la más cara), el aviso «N compras sin tienda no entran a la comparación» y cada compra con su fecha, precio por unidad, cantidad con unidad, tienda y, si se pesó en gramos o mililitros, su equivalente («= $40.00 por kilo»). Con los montos ocultos no se ve una cifra; la tienda sí, porque no es dinero.
+- **Cola sin conexión:** `p_comercio`, `p_unidad`, `p_quitar_comercio` y `p_quitar_unidad` son parámetros **opcionales** del contrato de `agregar`, `editar` y `marcar`; los cuerpos ya encolados (sin ellos) **siguen valiendo** y pueden convivir en la misma cola con los nuevos. Lo encolado se ve al instante en la lista (con su tienda y unidad) aunque no haya señal. Los `22023` nuevos se traducen a un motivo en español **sin lo escrito ni el texto del servidor** (tienda inválida, unidad fuera del conjunto, poner y quitar a la vez); «ya está comprado» conserva su motivo.
+- **Emulador del servidor de las pruebas** (`app/test/nucleo/cola/servidor_presupuesto_simulado.dart`, el que atiende `ali_*_item_simple`; `postgrest_simulado.dart` es el genérico y no simula estas funciones): replica las reglas de la `20261175` (normalización y límite de la tienda, control e invisibles, unidad cerrada y en minúsculas, vacío = `22023`, poner y quitar a la vez = `22023`, conservar con `null`, quitar con `p_quitar_*`, comprado inmutable con idempotencia exacta, «Bodega» ≠ «bodega»). Las firmas salen de la propia migración (`firmas_presupuesto.dart` ahora lee también la `20261175`).
+
+### 19.5 Quién ve y quién escribe (sin cambios; sección 5)
+
+La tienda y la unidad **no tienen permisos propios**: las ve y las escribe quien ya podía ver o escribir la lista (el servidor lo hace cumplir con la misma RLS y las mismas funciones). Dueño y pareja: ven, agregan, editan, marcan y comparan. Cuenta maestra: ve (renglones y precios por tienda) y no escribe. Familiar con Papá conectado: ve la lista y los precios por tienda, agrega con tienda y unidad y edita los suyos; **no marca**. Cuidadora, tablet de la casa y familiar con Papá desconectado: **ni los campos, ni las tiendas, ni los precios** (la pantalla dice «Esta lista no está disponible para tu cuenta»).
+
+### 19.6 Privacidad (D3, D6)
+
+- **Tienda, unidad y precios nunca van** a la IA, a la voz, a la bitácora ni a los avisos: ningún archivo de voz, asistente, herramientas o puente a las bocinas importa el presupuesto (la guardia estática lo sigue comprobando), y la proyección sin dinero de la voz (`pendientesSinDinero`) no trae tienda ni unidad (con prueba).
+- **No pasan al movimiento de Finanzas:** el cierre de la compra (`ali_registrar_lote_simple`, sin cambios) no las manda ni las recibe; con prueba de que ni el gasto ni la llamada de cierre contienen el nombre de la tienda. «Por revisar» describe un cambio solo por el nombre del producto, sin tienda, unidad ni precio.
+- La tienda es un dato de comercio: **no sale de la app** y no se copia a ningún mensaje de error (los motivos son frases fijas).
+
+### 19.7 Pruebas (resultados reales en el reporte de la tanda)
+
+- **Dominio** (`paquetes/alimentacion_dominio/test/tienda_unidad_test.dart`): reglas de la tienda (60/61, vacía, solo espacios, control e invisibles, claves, canónica, tiendas usadas), las diez unidades, conservar/cambiar/quitar, poner y quitar a la vez, comprado inmutable, regresar conserva, voz sin tienda, y la comparación (sin datos igual que antes; kg↔g y l↔ml; docena y pieza aparte; sin unidad aparte; tiendas, promedio R1, empate, una sola tienda, compras sin tienda).
+- **Cola con cuerpos viejos y nuevos** (`app/test/nucleo/cola/cola_tienda_unidad_test.dart`) y **de punta a punta** (`repositorio_tienda_unidad_test.dart`): contra las firmas de la migración, nunca `''`, la tienda reutilizada, editar/quitar, marcar con tienda y unidad, sin señal, cuerpo viejo ya encolado, `22023`, comprado inmutable e idempotente, rol por rol, y que la tienda no llega a Finanzas ni a «Por revisar».
+- **Widgets** (`app/test/modulos/alimentacion/presupuesto_tienda_unidad_test.dart`): marcar, agregar y editar con los campos; sugerencias; precios con comparación; rol por rol; **360 dp con letra 2.0 en Futurista, Glass, Bento y Sport, de día y de noche**, sin desbordes.
+- `test/nucleo/cola/contrato_presupuesto_test.dart` ahora lee también la `20261175` (9 parámetros de `ali_agregar_item_simple`, los `p_quitar_*` y las columnas); `test/modulos/ajustes/desarrollador` comprueba la huella de `operaciones.g.dart`.
+
+### 19.8 Qué no se verificó y decisiones para el dueño
+
+- **No se verificó** contra un Supabase real ni en aparato (teléfono, tablet, laptop): solo contra el emulador, que replica la migración leyendo sus firmas y sus mensajes. La migración **no está aplicada a ninguna nube**. No se probó el teclado real con las sugerencias ni el selector con lector de pantalla.
+- **Decisión 19-A:** «la tienda más barata» se calcula por **promedio** de la tienda dentro del grupo comparable. Alternativa: por **último precio** (lo que costaría hoy). ¿Cuál prefieres?
+- **Decisión 19-B:** las sugerencias salen de **todas** las tiendas ya usadas (hasta cinco). Si la lista crece, se puede limitar a las de los últimos 90 días.
+- **Decisión 19-C:** al marcar comprado, la unidad y la tienda **planeadas** salen puestas; se pueden cambiar o quitar con un toque. Si prefieres que el ticket siempre empiece vacío, es un cambio de dos líneas.
+- **Pregunta abierta de backend (no implementada):** poner la tienda en la nota del gasto de Finanzas sacaría un dato de comercio hacia el libro (D3): hoy **no**.

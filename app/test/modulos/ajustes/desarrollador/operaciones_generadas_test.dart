@@ -2211,16 +2211,16 @@ void main() {
       );
     });
 
-    test('la versión de la especificación es la 0.16.0 y lo dice', () {
+    test('la versión de la especificación es la 0.17.0 y lo dice', () {
       expect(
         yaml,
         startsWith(
-          'openapi: 3.1.0\ninfo:\n  title: GRAVITY · APIs del sistema\n  version: 0.16.0\n',
+          'openapi: 3.1.0\ninfo:\n  title: GRAVITY · APIs del sistema\n  version: 0.17.0\n',
         ),
       );
-      expect(versionEspecificacion, '0.16.0');
+      expect(versionEspecificacion, '0.17.0');
       final texto = _plano(yaml);
-      // La historia de la 0.12.0 a la 0.15.0 se conserva y la 0.16.0 la sigue.
+      // La historia de la 0.12.0 a la 0.16.0 se conserva y la 0.17.0 la sigue.
       expect(
         texto,
         contains(
@@ -2259,6 +2259,10 @@ void main() {
         contains(
           'la migración `20261174` agrega dos RPC concedidas solo a `authenticated`',
         ),
+      );
+      expect(
+        texto,
+        contains('Tienda y unidad (migración `20261175`, versión 0.17.0)'),
       );
     });
   });

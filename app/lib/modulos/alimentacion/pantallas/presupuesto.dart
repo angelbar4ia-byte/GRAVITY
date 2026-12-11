@@ -710,7 +710,10 @@ class _Renglon extends ConsumerWidget {
     final puedeEditar = permisos.puedeEditar(item, servicio.personaId);
     final puedeBorrar = permisos.puedeBorrar(item, servicio.personaId);
 
-    final cantidad = dom.cantidadATexto(item.cantidadMilesimas);
+    // Con unidad: «2.5 kg × $38.00 = $95.00»; sin ella, como siempre.
+    final cantidad = item.unidad?.etiquetaCantidad(item.cantidadMilesimas) ??
+        dom.cantidadATexto(item.cantidadMilesimas);
+    final tienda = item.comercio;
     final precio = item.precioUnitarioCentavos;
     final total = item.totalCentavos;
     final detalle = precio == null || total == null
@@ -756,6 +759,14 @@ class _Renglon extends ConsumerWidget {
                   detalle,
                   estilo: v.lectura(tamano: 14, color: v.texto),
                 ),
+                if (tienda != null) ...[
+                  SizedBox(height: e * 0.5),
+                  Text(
+                    key: ValueKey('tienda-${item.id}'),
+                    'Tienda: $tienda',
+                    style: v.lectura(tamano: 13, color: v.textoTenue),
+                  ),
+                ],
                 SizedBox(height: e * 0.5),
                 Text(
                   marcas.join(' · '),

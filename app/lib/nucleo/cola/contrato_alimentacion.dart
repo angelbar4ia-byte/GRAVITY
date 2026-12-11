@@ -177,6 +177,10 @@ const Map<String, ContratoRpc> rpcsDePresupuesto = {
       'p_precio_unitario_centavos': 'bigint',
       'p_semana': 'date',
       'p_agregado_en': 'timestamptz',
+      // `20261175`: tienda y unidad opcionales. Un cuerpo anterior (sin ellos)
+      // sigue valiendo.
+      'p_comercio': 'text',
+      'p_unidad': 'text',
     },
   ),
   TipoColaPresupuesto.editarItem: ContratoRpc(
@@ -187,6 +191,10 @@ const Map<String, ContratoRpc> rpcsDePresupuesto = {
       'p_cantidad_milesimas': 'integer',
       'p_precio_unitario_centavos': 'bigint',
       'p_quitar_precio': 'boolean',
+      'p_comercio': 'text',
+      'p_unidad': 'text',
+      'p_quitar_comercio': 'boolean',
+      'p_quitar_unidad': 'boolean',
     },
   ),
   TipoColaPresupuesto.borrarItem: ContratoRpc(
@@ -200,6 +208,10 @@ const Map<String, ContratoRpc> rpcsDePresupuesto = {
       'p_precio_unitario_centavos': 'bigint',
       'p_cantidad_milesimas': 'integer',
       'p_comprado_en': 'timestamptz',
+      'p_comercio': 'text',
+      'p_unidad': 'text',
+      'p_quitar_comercio': 'boolean',
+      'p_quitar_unidad': 'boolean',
     },
   ),
   TipoColaPresupuesto.regresarItem: ContratoRpc(
@@ -391,6 +403,10 @@ const List<String> fragmentosDelServidor = [
   'no se edita',
   'antes de haberlo agregado',
   'hasta 90 días atrás',
+  // Tienda y unidad (`20261175`).
+  'indica la tienda o la unidad',
+  'la tienda',
+  'la unidad debe ser',
 ];
 
 bool _tiene(String? mensaje, String fragmento) =>
@@ -535,8 +551,36 @@ TraduccionDeError? _traducirCierreDeLote(String codigo, String? mensaje) {
   return null;
 }
 
+/// Tienda o unidad que el servidor rechazó (`22023`, migración `20261175`):
+/// sin el texto del servidor ni lo que se escribió.
+String? _motivoDeTiendaOUnidad(String funcion, String? mensaje) {
+  const funciones = {
+    'ali_agregar_item_simple',
+    'ali_editar_item_simple',
+    'ali_marcar_item_simple',
+  };
+  if (!funciones.contains(funcion)) return null;
+  if (_tiene(mensaje, 'indica la tienda o la unidad')) {
+    return 'Este cambio pone y quita la tienda o la unidad al mismo tiempo. '
+        'Corrígelo y vuelve a intentarlo.';
+  }
+  if (_tiene(mensaje, 'la unidad debe ser')) {
+    return 'La unidad no es una de las que acepta el servidor (kg, g, l, ml, '
+        'pieza, paquete, caja, botella, lata o docena). Elige otra y vuelve '
+        'a intentarlo.';
+  }
+  if (_tiene(mensaje, 'la tienda')) {
+    return 'El nombre de la tienda no cumple las reglas (de 1 a 60 letras, '
+        'sin caracteres raros). Corrígelo o déjalo vacío y vuelve a '
+        'intentarlo.';
+  }
+  return null;
+}
+
 String _motivoDe22023(String funcion, String? mensaje) {
   if (_tiene(mensaje, 'hasta 90 días atrás')) return motivoPresupuestoFecha;
+  final tienda = _motivoDeTiendaOUnidad(funcion, mensaje);
+  if (tienda != null) return tienda;
   switch (funcion) {
     case 'ali_fijar_monto_semanal':
       return 'El monto o la semana no cumplen las reglas (el monto va de '

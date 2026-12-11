@@ -191,12 +191,30 @@ class RepositorioPresupuestoSimpleServidor
         movimientoId: f['movimiento_id'] == null
             ? null
             : '${f['movimiento_id']}',
+        // Nulos en lo anterior a la migración `20261175`. Una tienda o unidad
+        // que no se entiende se ignora: no tira el renglón.
+        comercio: _tienda(f['comercio']),
+        unidad: _unidad(f['unidad']),
       );
     } catch (_) {
       // Una fila que no se entiende no deja en blanco toda la lista.
       return null;
     }
   }
+
+  /// La tienda de una fila o de una carga de la cola (los cuerpos anteriores a
+  /// la `20261175` no la traen): `null` si falta o no vale.
+  static String? _tienda(Object? v) {
+    if (v is! String) return null;
+    try {
+      return dom.validarComercio(v);
+    } on dom.ErrorPresupuestoSimple {
+      return null;
+    }
+  }
+
+  static dom.UnidadCompra? _unidad(Object? v) =>
+      v is String ? dom.UnidadCompra.deCodigo(v) : null;
 
   dom.MontoSemanal? _montoDeFila(Map<String, Object?> f) {
     try {
@@ -257,6 +275,8 @@ class RepositorioPresupuestoSimpleServidor
               semana: c['p_semana'] == null ? null : _soloFecha(c['p_semana']),
               agregadoPorId: r.personaId ?? personaId,
               agregadoEn: _hora(c['p_agregado_en'] ?? r.creadoEn.toIso8601String()),
+              comercio: _tienda(c['p_comercio']),
+              unidad: _unidad(c['p_unidad']),
             );
           case TipoColaPresupuesto.editarItem:
             final i = porId[id];
@@ -266,6 +286,10 @@ class RepositorioPresupuestoSimpleServidor
               cantidadMilesimas: _entero(c['p_cantidad_milesimas']),
               precioUnitarioCentavos: _entero(c['p_precio_unitario_centavos']),
               quitarPrecio: c['p_quitar_precio'] == true,
+              comercio: _tienda(c['p_comercio']),
+              unidad: _unidad(c['p_unidad']),
+              quitarComercio: c['p_quitar_comercio'] == true,
+              quitarUnidad: c['p_quitar_unidad'] == true,
             );
           case TipoColaPresupuesto.borrarItem:
             porId.remove(id);
@@ -279,6 +303,10 @@ class RepositorioPresupuestoSimpleServidor
                   : _hora(c['p_comprado_en']),
               precioUnitarioCentavos: _entero(c['p_precio_unitario_centavos']),
               cantidadMilesimas: _entero(c['p_cantidad_milesimas']),
+              comercio: _tienda(c['p_comercio']),
+              unidad: _unidad(c['p_unidad']),
+              quitarComercio: c['p_quitar_comercio'] == true,
+              quitarUnidad: c['p_quitar_unidad'] == true,
             );
           case TipoColaPresupuesto.regresarItem:
             final i = porId[id];
@@ -650,6 +678,8 @@ class RepositorioPresupuestoSimpleServidor
     int? precioUnitarioCentavos,
     required DateTime semana,
     required DateTime agregadoEn,
+    String? comercio,
+    dom.UnidadCompra? unidad,
   }) async {
     // Valida con las reglas del dominio antes de guardar nada.
     final item = dom.ItemLista(
@@ -660,6 +690,8 @@ class RepositorioPresupuestoSimpleServidor
       semana: semana,
       agregadoPorId: personaId,
       agregadoEn: agregadoEn,
+      comercio: comercio,
+      unidad: unidad,
     );
     // El id del producto es también el de su registro en la cola: guardarlo dos
     // veces no lo duplica, y el servidor lo trata igual (`ya_estaba`).
@@ -671,6 +703,9 @@ class RepositorioPresupuestoSimpleServidor
       'p_precio_unitario_centavos': ?item.precioUnitarioCentavos,
       'p_semana': _fechaSql(item.semana),
       'p_agregado_en': _horaSql(item.agregadoEn),
+      // Nunca texto vacío: sin valor, el campo no viaja.
+      'p_comercio': ?item.comercio,
+      'p_unidad': ?item.unidad?.codigo,
     }, id: item.id);
     return item;
   }
@@ -682,12 +717,20 @@ class RepositorioPresupuestoSimpleServidor
     int? cantidadMilesimas,
     int? precioUnitarioCentavos,
     bool quitarPrecio = false,
+    String? comercio,
+    dom.UnidadCompra? unidad,
+    bool quitarComercio = false,
+    bool quitarUnidad = false,
   }) async {
     final nuevo = (await _item(id)).editar(
       nombre: nombre,
       cantidadMilesimas: cantidadMilesimas,
       precioUnitarioCentavos: precioUnitarioCentavos,
       quitarPrecio: quitarPrecio,
+      comercio: comercio,
+      unidad: unidad,
+      quitarComercio: quitarComercio,
+      quitarUnidad: quitarUnidad,
     );
     await _encolar(TipoColaPresupuesto.editarItem, {
       'p_id': id,
@@ -695,6 +738,11 @@ class RepositorioPresupuestoSimpleServidor
       'p_cantidad_milesimas': ?cantidadMilesimas,
       if (!quitarPrecio) 'p_precio_unitario_centavos': ?precioUnitarioCentavos,
       if (quitarPrecio) 'p_quitar_precio': true,
+      // Tienda y unidad: nulo conserva; para vaciar, `p_quitar_*`. Nunca ''.
+      if (!quitarComercio && comercio != null) 'p_comercio': nuevo.comercio!,
+      if (!quitarUnidad) 'p_unidad': ?unidad?.codigo,
+      if (quitarComercio) 'p_quitar_comercio': true,
+      if (quitarUnidad) 'p_quitar_unidad': true,
     });
     return nuevo;
   }
@@ -718,18 +766,32 @@ class RepositorioPresupuestoSimpleServidor
     int? precioUnitarioCentavos,
     int? cantidadMilesimas,
     required DateTime compradoEn,
+    String? comercio,
+    dom.UnidadCompra? unidad,
+    bool quitarComercio = false,
+    bool quitarUnidad = false,
   }) async {
     final nuevo = (await _item(id)).marcarComprado(
       porId: personaId,
       en: compradoEn,
       precioUnitarioCentavos: precioUnitarioCentavos,
       cantidadMilesimas: cantidadMilesimas,
+      comercio: comercio,
+      unidad: unidad,
+      quitarComercio: quitarComercio,
+      quitarUnidad: quitarUnidad,
     );
     await _encolar(TipoColaPresupuesto.marcarItem, {
       'p_id': id,
       'p_precio_unitario_centavos': ?precioUnitarioCentavos,
       'p_cantidad_milesimas': ?cantidadMilesimas,
       'p_comprado_en': _horaSql(compradoEn),
+      // La tienda y la unidad reales del ticket. Nulo conserva lo planeado;
+      // para vaciarlas, `p_quitar_*`. Nunca texto vacío.
+      if (!quitarComercio && comercio != null) 'p_comercio': nuevo.comercio!,
+      if (!quitarUnidad) 'p_unidad': ?unidad?.codigo,
+      if (quitarComercio) 'p_quitar_comercio': true,
+      if (quitarUnidad) 'p_quitar_unidad': true,
     });
     return nuevo;
   }

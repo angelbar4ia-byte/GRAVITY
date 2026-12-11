@@ -34,6 +34,7 @@ const archivosDelPresupuesto = [
   '20261170000000_alimentacion_presupuesto_simple_quitar_y_desligar.sql',
   archivoDeRegistrarLote,
   archivoDeFijarLibroCasa,
+  archivoDeComercioUnidad,
 ];
 
 /// `ali_registrar_lote_simple`: cierra la compra (gasto y vínculo) en una sola
@@ -46,6 +47,13 @@ const archivoDeRegistrarLote =
 /// libro compartido; `AL007` con cero o varios).
 const archivoDeFijarLibroCasa =
     '20261174000000_alimentacion_fijar_libro_casa.sql';
+
+/// Tienda y unidad opcionales de la lista simple: columnas `comercio` y
+/// `unidad`, y las nuevas firmas de `ali_agregar_item_simple`,
+/// `ali_editar_item_simple` y `ali_marcar_item_simple` (la última migración
+/// manda).
+const archivoDeComercioUnidad =
+    '20261175000000_alimentacion_lista_comercio_unidad.sql';
 
 Directory carpetaDeMigraciones() => [
   Directory('../supabase/migrations'),

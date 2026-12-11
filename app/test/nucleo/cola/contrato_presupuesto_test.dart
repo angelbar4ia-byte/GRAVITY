@@ -1,6 +1,6 @@
 // El contrato de la cola del presupuesto de comida simple
 // (lib/nucleo/cola/contrato_alimentacion.dart) coincide con las migraciones
-// 20261168 a 20261170 y 20261172 (`ali_registrar_lote_simple`, el cierre de la
+// 20261168 a 20261170, 20261175 (tienda y unidad opcionales de la lista) y 20261172 (`ali_registrar_lote_simple`, el cierre de la
 // compra en una transacción): nombres de función, nombres y tipos de parámetros, cuáles
 // son obligatorios, qué funciones concede el servidor, las tablas y columnas que
 // la app lee y los trozos de mensaje que la app reconoce.
@@ -22,7 +22,9 @@ void main() {
 
   test('se leyeron las funciones de las migraciones', () {
     expect(firmas, contains('ali_agregar_item_simple'));
-    expect(firmas['ali_agregar_item_simple']!.parametros, hasLength(7));
+    // 7 de las migraciones 20261168 a 20261170 + `p_comercio` y `p_unidad`
+    // de la 20261175.
+    expect(firmas['ali_agregar_item_simple']!.parametros, hasLength(9));
     expect(firmas['ali_vincular_lote_simple']!.tipoDe('p_ids'), 'uuid[]');
   });
 

@@ -281,6 +281,24 @@ class ServicioPresupuestoSimple {
     return dom.historialPorProducto(await _repo.items());
   }
 
+  /// Las tiendas ya usadas en la lista (sin repetir, la más reciente primero),
+  /// para ofrecerlas al capturar (orden del dueño, 11/dic/2026; especificación,
+  /// sección 19). Solo nombres de tienda. Las ve quien ve la lista.
+  Future<List<String>> tiendasUsadas() async {
+    _exigir(permisos.puedeVerLista);
+    return dom.tiendasUsadas(await _repo.items());
+  }
+
+  /// La tienda que escribió la persona, lista para mandar: `null` si la dejó
+  /// vacía (nunca texto vacío) y, si es la misma que una ya usada («bodega» por
+  /// «Bodega»), con esa escritura, para que el servidor —que distingue
+  /// mayúsculas— no parta una tienda en dos.
+  Future<String?> _tiendaParaMandar(String? escrita) async {
+    final limpia = dom.tiendaOpcional(escrita);
+    if (limpia == null) return null;
+    return dom.tiendaCanonica(limpia, dom.tiendasUsadas(await _repo.items()));
+  }
+
   /// Los montos que esta cuenta puede ver: el del hogar y, según la cuenta, el
   /// propio (dueño y pareja) o los de las personas que tienen uno (cuenta
   /// maestra, solo lectura). El familiar solo ve el indicador del hogar.
@@ -489,11 +507,14 @@ class ServicioPresupuestoSimple {
     required int cantidadMilesimas,
     int? precioUnitarioCentavos,
     DateTime? semanaVista,
+    String? comercio,
+    dom.UnidadCompra? unidad,
   }) async {
     _exigir(permisos.puedeAgregar);
     final ahora = _ahora();
     final semana = semanaParaAgregar(semanaVista ?? ahora);
     final id = _nuevoId();
+    final tienda = await _tiendaParaMandar(comercio);
     // Valida con las reglas del dominio antes de ir al servidor.
     dom.ItemLista(
       id: id,
@@ -503,6 +524,8 @@ class ServicioPresupuestoSimple {
       semana: semana,
       agregadoPorId: personaId.isEmpty ? 'yo' : personaId,
       agregadoEn: ahora,
+      comercio: tienda,
+      unidad: unidad,
     );
     return _repo.agregar(
       id: id,
@@ -511,6 +534,8 @@ class ServicioPresupuestoSimple {
       precioUnitarioCentavos: precioUnitarioCentavos,
       semana: semana,
       agregadoEn: ahora,
+      comercio: tienda,
+      unidad: unidad,
     );
   }
 
@@ -521,14 +546,23 @@ class ServicioPresupuestoSimple {
     int? cantidadMilesimas,
     int? precioUnitarioCentavos,
     bool quitarPrecio = false,
+    String? comercio,
+    dom.UnidadCompra? unidad,
+    bool quitarComercio = false,
+    bool quitarUnidad = false,
   }) async {
     final item = await _item(id);
     _exigir(permisos.puedeEditar(item, personaId));
+    final tienda = await _tiendaParaMandar(comercio);
     item.editar(
       nombre: nombre,
       cantidadMilesimas: cantidadMilesimas,
       precioUnitarioCentavos: precioUnitarioCentavos,
       quitarPrecio: quitarPrecio,
+      comercio: tienda,
+      unidad: unidad,
+      quitarComercio: quitarComercio,
+      quitarUnidad: quitarUnidad,
     );
     return _repo.editar(
       id,
@@ -536,6 +570,10 @@ class ServicioPresupuestoSimple {
       cantidadMilesimas: cantidadMilesimas,
       precioUnitarioCentavos: precioUnitarioCentavos,
       quitarPrecio: quitarPrecio,
+      comercio: tienda,
+      unidad: unidad,
+      quitarComercio: quitarComercio,
+      quitarUnidad: quitarUnidad,
     );
   }
 
@@ -554,21 +592,34 @@ class ServicioPresupuestoSimple {
     String id, {
     int? precioUnitarioCentavos,
     int? cantidadMilesimas,
+    String? comercio,
+    dom.UnidadCompra? unidad,
+    bool quitarComercio = false,
+    bool quitarUnidad = false,
   }) async {
     _exigir(permisos.puedeMarcarComprado);
     final item = await _item(id);
     final ahora = _ahora();
+    final tienda = await _tiendaParaMandar(comercio);
     item.marcarComprado(
       porId: personaId.isEmpty ? 'yo' : personaId,
       en: ahora,
       precioUnitarioCentavos: precioUnitarioCentavos,
       cantidadMilesimas: cantidadMilesimas,
+      comercio: tienda,
+      unidad: unidad,
+      quitarComercio: quitarComercio,
+      quitarUnidad: quitarUnidad,
     );
     return _repo.marcar(
       id,
       precioUnitarioCentavos: precioUnitarioCentavos,
       cantidadMilesimas: cantidadMilesimas,
       compradoEn: ahora,
+      comercio: tienda,
+      unidad: unidad,
+      quitarComercio: quitarComercio,
+      quitarUnidad: quitarUnidad,
     );
   }
 
