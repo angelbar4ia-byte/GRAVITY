@@ -32,6 +32,10 @@
 ///   porcentaje, [EstadoCuentaLeido] (lista blanca), puerta de cuadre
 ///   ([cuadrarEstadoCuenta]) y [RegistroDeLectores] con la plantilla ficticia
 ///   «Banco Ejemplo». Nada de esto guarda el PDF ni su texto (R4 a R6).
+/// - Registro de movimientos por voz (Fase 8, V1; `lib/src/voz/`): números
+///   hablados, fechas, segmentador, extractor, resolutor con diccionario del
+///   hogar, revisión del lote y conversación. Reglas locales: sin IA, sin red,
+///   sin audio; nada retiene ni imprime la frase dictada ([InterpreteDeVoz]).
 /// - Configuración por libro ([Ingreso], [Compromiso], [Sobre], [Deuda]),
 ///   categorías e importador de la plantilla ([planearImportacionCategorias])
 ///   y seguimiento de la semana ([vistaSemana]).
@@ -86,3 +90,19 @@ export 'src/seguimiento.dart';
 export 'src/tarjetas.dart';
 export 'src/totales_deuda.dart';
 export 'src/totales_por_tipo.dart';
+export 'src/voz/alias.dart';
+export 'src/voz/contexto_de_voz.dart';
+export 'src/voz/conversacion.dart';
+export 'src/voz/errores_voz.dart';
+export 'src/voz/extractor.dart';
+export 'src/voz/fechas_habladas.dart';
+export 'src/voz/frases_fijas.dart';
+export 'src/voz/interprete.dart';
+export 'src/voz/lexico.dart';
+export 'src/voz/modelos_voz.dart';
+export 'src/voz/numeros_hablados.dart';
+export 'src/voz/preguntas.dart';
+export 'src/voz/resolutor.dart';
+export 'src/voz/revision_de_lote.dart';
+export 'src/voz/segmentador.dart';
+export 'src/voz/tokens_voz.dart';

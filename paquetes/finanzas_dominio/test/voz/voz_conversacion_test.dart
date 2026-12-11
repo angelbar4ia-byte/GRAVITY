@@ -1,0 +1,300 @@
+// Conversación (pruebas 16 a 20 de la sección 9): preguntar solo lo faltante,
+// respuestas cortas, comandos cerrados y «guardar» que no salta nada.
+import 'package:finanzas_dominio/finanzas_dominio.dart';
+import 'package:test/test.dart';
+
+import 'hogar_voz.dart';
+
+Conversacion conv({
+  String? ultima = efectivo,
+  List<String> guardados = const [],
+}) => Conversacion.nueva(
+  contextoDeAna(ultima: ultima),
+  guardadosDeLaSesion: guardados,
+);
+
+void main() {
+  group('prueba 18: respuestas cortas completan la tarjeta', () {
+    test(
+      '«con la Nu» responde la pregunta de cuenta y no se vuelve a pedir',
+      () {
+        var t = conv(ultima: null).decir('cien de gasolina');
+        expect(t.estado.siguientePregunta!.tipo, TipoPreguntaVoz.cuenta);
+        expect(t.frase, FraseFija.preguntaCuenta);
+        t = t.estado.decir('con la Nu');
+        expect(t.estado.borradores.single.cuenta.valor, nu);
+        expect(t.estado.borradores.single.libro.valor, libroAna);
+        expect(t.estado.preguntas, isEmpty);
+        expect(t.frase, FraseFija.reviseYGuarda);
+      },
+    );
+
+    test('«efectivo» y «la primera»', () {
+      var t = conv(ultima: null)
+          .decir('cien de gasolina')
+          .estado
+          .decir('efectivo');
+      expect(t.estado.borradores.single.cuenta.valor, efectivo);
+      t = conv(ultima: null)
+          .decir('cien de gasolina')
+          .estado
+          .decir('la primera');
+      expect(t.estado.borradores.single.cuenta.valor, efectivo);
+      t = conv(ultima: null)
+          .decir('cien de gasolina')
+          .estado
+          .decir('la tercera');
+      expect(t.estado.borradores.single.cuenta.valor, azul);
+    });
+
+    test('con dos cuentas posibles responde «la azul» o «débito»', () {
+      final base = conv().decir('cincuenta con la BBVA').estado;
+      expect(base.siguientePregunta!.tipo, TipoPreguntaVoz.cuenta);
+      expect(base.decir('la azul').estado.borradores.single.cuenta.valor, azul);
+      expect(
+        base.decir('débito').estado.borradores.single.cuenta.valor,
+        debito,
+      );
+    });
+
+    test('«ayer» responde la pregunta de fecha', () {
+      var t = conv().decir('cien de gasolina mañana');
+      expect(t.estado.siguientePregunta!.tipo, TipoPreguntaVoz.fecha);
+      expect(t.frase, FraseFija.preguntaFecha);
+      t = t.estado.decir('ayer');
+      expect(t.estado.borradores.single.fecha.valor, Fecha(2026, 12, 10));
+      expect(t.estado.preguntas, isEmpty);
+    });
+
+    test('«doscientos cincuenta» responde la pregunta de monto', () {
+      var t = conv().decir('gasté dos cincuenta de dulces');
+      expect(t.estado.siguientePregunta!.tipo, TipoPreguntaVoz.monto);
+      // Otra respuesta ambigua no cambia nada.
+      t = t.estado.decir('dos cincuenta');
+      expect(t.avisos, [AvisoDeTurno.respuestaNoEntendida]);
+      expect(t.estado.siguientePregunta!.tipo, TipoPreguntaVoz.monto);
+      t = t.estado.decir('doscientos cincuenta');
+      expect(t.estado.borradores.single.monto.valor, 25000);
+      t = conv()
+          .decir('gasté dos cincuenta de dulces')
+          .estado
+          .decir('la primera');
+      expect(t.estado.borradores.single.monto.valor, 250);
+    });
+
+    test('categoría: «gasolina» y «por clasificar»', () {
+      var t = conv().decir('cien con la Nu').estado.decir('gasolina');
+      expect(t.estado.borradores.single.categoria.valor, 'c-combustible');
+      expect(t.estado.preguntas, isEmpty);
+      t = conv().decir('cien con la Nu').estado.decir('por clasificar');
+      expect(t.estado.borradores.single.categoria.valor, isNull);
+      expect(t.estado.borradores.single.categoria.pideRespuesta, isFalse);
+      expect(t.estado.preguntas, isEmpty);
+    });
+
+    test('quién pagó: «Ana» responde y se revalida contra el libro', () {
+      var t = conv().decir('pagó Alex doscientos de gasolina');
+      expect(t.estado.siguientePregunta!.tipo, TipoPreguntaVoz.quienPago);
+      t = t.estado.decir('Ana');
+      expect(t.estado.borradores.single.realizadoPor.valor, 'ana');
+      expect(t.estado.preguntas, isEmpty);
+    });
+
+    test('un botón también responde (elegir)', () {
+      final t = conv(ultima: null).decir('cien de gasolina');
+      final p = t.estado.siguientePregunta!;
+      final e = t.estado.elegir(p, compartida);
+      expect(e.borradores.single.cuenta.valor, compartida);
+      expect(e.borradores.single.libro.valor, libroCasa);
+    });
+
+    test('una pregunta para dos tarjetas se contesta una vez', () {
+      var t = conv(ultima: null)
+          .decir('cien de gasolina y ochenta de tortillas');
+      expect(t.estado.preguntas.length, 1);
+      t = t.estado.decir('con la Nu');
+      expect([for (final b in t.estado.borradores) b.cuenta.valor], [nu, nu]);
+    });
+
+    test('si no es respuesta pero trae movimientos, se agregan', () {
+      var t = conv(ultima: null).decir('cien de gasolina');
+      t = t.estado.decir('ochenta de tortillas');
+      expect(t.estado.borradores.length, 2);
+    });
+
+    test('una respuesta que no se entiende no cambia nada', () {
+      final t = conv(ultima: null).decir('cien de gasolina');
+      final r = t.estado.decir('mmm quién sabe');
+      expect(r.avisos, [AvisoDeTurno.respuestaNoEntendida]);
+      expect(r.estado.borradores.single.cuenta.valor, isNull);
+    });
+  });
+
+  group('prueba 19: «guardar» por voz no salta nada', () {
+    test('con una tarjeta en rojo no guarda y pide lo que falta', () {
+      final t = conv(ultima: null).decir('cien de gasolina');
+      expect(t.estado.hayRojos, isTrue);
+      final g = t.estado.decir('guardar');
+      expect(g.accion, AccionDeTurno.ninguna);
+      expect(g.avisos, [AvisoDeTurno.guardarBloqueadoPorFaltantes]);
+      expect(g.frase, FraseFija.preguntaCuenta);
+    });
+
+    test('con todo en regla guarda (ámbar no bloquea)', () {
+      final t = conv().decir('cien de gasolina');
+      expect(t.estado.borradores.single.cuenta.esAmbar, isTrue);
+      expect(t.estado.puedeGuardar, isTrue);
+      for (final palabra in ['guardar', 'listo', 'guárdalo']) {
+        expect(
+          t.estado.decir(palabra).accion,
+          AccionDeTurno.guardarTodo,
+          reason: palabra,
+        );
+      }
+    });
+
+    AvisoDeLote aviso(String id, TipoAviso tipo) =>
+        AvisoDeLote(tipo: tipo, borradorId: id);
+
+    test('con monto atípico no guarda hasta el toque «Es correcto»', () {
+      var e = conv().decir('cuarenta mil pesos de la camioneta').estado;
+      final id = e.borradores.single.id;
+      e = e.conAvisos([aviso(id, TipoAviso.montoAtipico)]);
+      expect(e.puedeGuardar, isFalse);
+      final g = e.decir('guardar');
+      expect(g.accion, AccionDeTurno.ninguna);
+      expect(g.avisos, [AvisoDeTurno.guardarBloqueadoPorAvisos]);
+      expect(g.frase, FraseFija.revisaCampoAmbar);
+      e = e.reconocer(id, TipoAviso.montoAtipico);
+      expect(e.decir('guardar').accion, AccionDeTurno.guardarTodo);
+    });
+
+    test('con posible duplicado no guarda hasta «Es otro»', () {
+      var e = conv().decir('cien de gasolina').estado;
+      final id = e.borradores.single.id;
+      e = e.conAvisos([aviso(id, TipoAviso.posibleDuplicado)]);
+      expect(e.decir('guardar').accion, AccionDeTurno.ninguna);
+      e = e.reconocer(id, TipoAviso.posibleDuplicado);
+      expect(e.decir('guardar').accion, AccionDeTurno.guardarTodo);
+    });
+
+    test('el límite de tarjeta no se acepta con ningún toque ni voz', () {
+      var e = conv().decir('cien de gasolina con la Nu').estado;
+      final id = e.borradores.single.id;
+      e = e.conAvisos([aviso(id, TipoAviso.noCabeEnTarjeta)]);
+      expect(e.puedeGuardar, isFalse);
+      final g = e.decir('guardar');
+      expect(g.accion, AccionDeTurno.ninguna);
+      expect(g.frase, FraseFija.noCabeEnTarjeta);
+      e = e.reconocer(id, TipoAviso.noCabeEnTarjeta);
+      expect(e.puedeGuardar, isFalse, reason: 'no se puede aceptar');
+      // Quitar la tarjeta sí lo resuelve.
+      e = e.quitar(id).conAvisos(const []);
+      expect(e.borradores, isEmpty);
+    });
+
+    test('sin tarjetas, «guardar» no hace nada', () {
+      expect(conv().decir('guardar').accion, AccionDeTurno.ninguna);
+    });
+  });
+
+  group('prueba 20: «borra el último gasto»', () {
+    test('propone anular solo el último de esta sesión', () {
+      final t = conv(guardados: ['m1', 'm2']).decir('borra el último gasto');
+      expect(t.accion, AccionDeTurno.proponerAnularUltimo);
+      expect(t.movimientoAAnular, 'm2');
+      expect(t.estado.borradores, isEmpty, reason: 'no crea tarjetas');
+    });
+
+    test('sin nada guardado: «No hay nada que borrar en esta sesión»', () {
+      final t = conv().decir('borra el último gasto');
+      expect(t.accion, AccionDeTurno.ninguna);
+      expect(t.avisos, [AvisoDeTurno.nadaQueBorrar]);
+    });
+
+    test('lo guardado entra a la lista de la sesión', () {
+      var e = conv().decir('cien de gasolina').estado;
+      final id = e.borradores.single.id;
+      e = e.alGuardar();
+      expect(e.borradores, isEmpty);
+      expect(e.guardados, [id]);
+      expect(e.decir('anula el último gasto').movimientoAAnular, id);
+    });
+  });
+
+  group('comandos cerrados', () {
+    test('cancelar vacía la lista', () {
+      final t = conv().decir('cien de gasolina').estado.decir('cancelar');
+      expect(t.accion, AccionDeTurno.cancelar);
+      expect(t.estado.borradores, isEmpty);
+    });
+
+    test('quita el segundo', () {
+      final e = conv().decir('cien de gasolina y ochenta de tortillas').estado;
+      final t = e.decir('quita el segundo');
+      expect(t.estado.borradores.length, 1);
+      expect(t.estado.borradores.single.monto.valor, 10000);
+      expect(e.decir('quita el quinto').avisos, [
+        AvisoDeTurno.respuestaNoEntendida,
+      ]);
+    });
+
+    test('cámbialo a ayer', () {
+      final t = conv()
+          .decir('cien de gasolina')
+          .estado
+          .decir('cámbialo a ayer');
+      expect(t.estado.borradores.single.fecha.valor, Fecha(2026, 12, 10));
+    });
+
+    test('el segundo es en efectivo', () {
+      final e = conv()
+          .decir('cien de gasolina con la Nu y ochenta de tortillas con la Nu')
+          .estado;
+      final t = e.decir('el segundo es en efectivo');
+      expect(
+        [for (final b in t.estado.borradores) b.cuenta.valor],
+        [nu, efectivo],
+      );
+    });
+
+    test('deshacer pide anular el último lote guardado', () {
+      expect(conv().decir('deshacer').accion, AccionDeTurno.ninguna);
+      expect(
+        conv(guardados: ['m1']).decir('deshacer').accion,
+        AccionDeTurno.deshacerLote,
+      );
+    });
+
+    test('frases fijas de los avisos', () {
+      expect(conv().decir('buenos días').frase, FraseFija.noEntendi);
+      expect(
+        conv().decir('deposité tres mil en BBVA').frase,
+        FraseFija.esoNoPorVoz,
+      );
+      expect(
+        conv().decir('deposité tres mil en BBVA').montoNoSoportado,
+        300000,
+      );
+      expect(conv().decir('cien de gasolina').frase, FraseFija.reviseYGuarda);
+    });
+  });
+
+  group('el libro representado', () {
+    test('pide motivo y bloquea guardar hasta tenerlo', () {
+      final ctx = contextoDeAna(
+        libros: [librosVoz[0], librosVoz[1], librosVoz[3]],
+        personas: const [PersonaDelHogar(id: 'ana', nombre: 'Ana')],
+      );
+      var t = Conversacion.nueva(ctx).decir('cien de pan con la cuenta papá');
+      expect(t.estado.siguientePregunta!.tipo, TipoPreguntaVoz.motivo);
+      expect(t.frase, isNull, reason: 'el motivo no tiene frase fija');
+      expect(t.estado.decir('guardar').accion, AccionDeTurno.ninguna);
+      t = t.estado.decir('x');
+      expect(t.avisos, [AvisoDeTurno.respuestaNoEntendida]);
+      t = t.estado.decir('Compra para la despensa de la casa de Papá');
+      expect(t.estado.borradores.single.motivo.valor, isNotNull);
+      expect(t.estado.decir('guardar').accion, AccionDeTurno.guardarTodo);
+    });
+  });
+}
