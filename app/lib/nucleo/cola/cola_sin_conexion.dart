@@ -48,6 +48,11 @@ import 'package:flutter/foundation.dart' show debugPrint;
 import 'package:uuid/uuid.dart';
 
 import '../base_local/base_local.dart';
+import 'contrato_transferencias.dart'
+    show
+        TipoColaTransferencias,
+        motivoTransferenciaExpirada,
+        plazoPropuestaTransferencia;
 import '../sesion/sesion.dart' show ErrorSesion;
 
 /// Lo que responde el servidor a un envío.
@@ -880,7 +885,17 @@ class ColaSinConexion {
           // dependencias.
           ? politica.intentosParaAcumular(plazoMaximo)
           : intentosMaximosPorDependencia;
-      if (resultado == ResultadoEnvio.reintentar && intento >= limite) {
+      final plazoPropio = _plazoPropioDe(registro.tipo);
+      if (plazoPropio != null && resultado == ResultadoEnvio.reintentar) {
+        // T-A1: los fallos de red o del servidor de este tipo se rigen por el
+        // plazo de tiempo, no por un tope de intentos (sin señal un fin de
+        // semana no debe agotarlos). Al vencer, pasa a "Por revisar" con un
+        // texto fijo, sin números ni códigos.
+        if (ahora.difference(registro.creadoEn) > plazoPropio) {
+          resultado = ResultadoEnvio.rechazado;
+          error = _motivoDePlazoVencido(registro.tipo);
+        }
+      } else if (resultado == ResultadoEnvio.reintentar && intento >= limite) {
         // Demasiados intentos sin una respuesta clara: que lo vea la persona.
         resultado = ResultadoEnvio.rechazado;
         // Un motivo ya redactado para la persona (FN001) va tal cual: no se
@@ -938,6 +953,16 @@ class ColaSinConexion {
 
     return _Conteo(enviados, reintentos, rechazados);
   }
+
+  /// Tipos cuyos reintentos por red o servidor se rigen por un plazo de tiempo
+  /// y no por [intentosMaximos].
+  static Duration? _plazoPropioDe(String tipo) =>
+      tipo == TipoColaTransferencias.proponer
+      ? plazoPropuestaTransferencia
+      : null;
+
+  static String _motivoDePlazoVencido(String tipo) =>
+      motivoTransferenciaExpirada;
 
   int _nivelDelEnviador(String tipo) {
     final enviador = _enviador;

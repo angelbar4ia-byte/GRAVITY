@@ -33,6 +33,7 @@ import 'package:gravity/modulos/finanzas/voz/reconocedor/reconocedor_voz.dart';
 import 'package:gravity/nucleo/base_local/base_local.dart';
 import 'package:gravity/nucleo/cola/cola_sin_conexion.dart';
 import 'package:gravity/nucleo/cola/enviador_supabase.dart';
+import 'package:gravity/nucleo/cola/contrato_transferencias.dart' show motivoTransferenciaExpirada;
 import 'package:gravity/nucleo/contratos/dispositivo.dart';
 import 'package:gravity/nucleo/contratos/roles.dart';
 import 'package:gravity/nucleo/sesion/servicio_sesion_demostracion.dart';
@@ -245,7 +246,7 @@ void main() {
     });
 
     test(
-      'HALLAZGO T-A1 sin señal, la propuesta no se rinde a las pocas horas: '
+      'T-A1 sin señal, la propuesta no se rinde a las pocas horas: '
       'el plazo prometido es de 7 días, no de 20 intentos (~10 h)',
       () async {
         servidor.caido = true;
@@ -267,11 +268,24 @@ void main() {
               '(${reg.intentos} intentos, «${reg.ultimoError}») y el plazo decidido era de 7 días',
         );
       },
-      tags: 'hallazgo',
     );
 
     test(
-      'HALLAZGO T-A2 al agotar los intentos, el motivo que lee la persona es '
+      'T-A1 pasados los 7 días sin señal, la propuesta pasa a «Por revisar» '
+      'con el texto fijo de la propuesta vencida',
+      () async {
+        servidor.caido = true;
+        await repo.enviarPropuesta(_propuesta(ahora), intentarYa: false);
+        ahora = ahora.add(const Duration(days: 7, minutes: 1));
+        await cola.procesar();
+        final reg = (await cola.registros()).single;
+        expect(reg.estado, EstadoPendiente.rechazado);
+        expect(reg.ultimoError, motivoTransferenciaExpirada);
+      },
+    );
+
+    test(
+      'T-A2 al agotar los intentos, el motivo que lee la persona es '
       'el texto técnico de la cola («Falló N veces…»), no un motivo fijo',
       () async {
         servidor.caido = true;
@@ -288,11 +302,10 @@ void main() {
         );
         expect(reg.ultimoError ?? '', isNot(contains('Falló')));
       },
-      tags: 'hallazgo',
     );
 
     test(
-      'HALLAZGO T-M4 «Por revisar» nombra la propuesta con el código del tipo '
+      'T-M4 «Por revisar» nombra la propuesta con el código del tipo '
       '(finanzas.transferencia.proponer), no con palabras',
       () async {
         servidor.caido = true;
@@ -300,7 +313,6 @@ void main() {
         final reg = (await cola.registros()).single;
         expect(descripcionRegistro(reg), isNot(contains('finanzas.')));
       },
-      tags: 'hallazgo',
     );
   });
 
@@ -463,17 +475,16 @@ void main() {
     });
 
     test(
-      'HALLAZGO T-M6 el CI no corre las pruebas de los paquetes de dominio '
+      'T-M6 el CI no corre las pruebas de los paquetes de dominio '
       '(finanzas, alimentación, hábitos): la voz y el límite viven ahí',
       () {
         final t = flujo.readAsStringSync();
         expect(t, contains('dart test'));
       },
-      tags: 'hallazgo',
     );
 
     test(
-      'HALLAZGO T-B3 el paso «Compilar Windows» carga los secretos en su '
+      'T-B3 el paso «Compilar Windows» carga los secretos en su '
       'entorno en cualquier rama (la condición de rama solo está en el script)',
       () {
         final lineas = flujo.readAsLinesSync();
@@ -498,7 +509,6 @@ void main() {
               'desde un workflow_dispatch en una rama cualquiera',
         );
       },
-      tags: 'hallazgo',
     );
   });
 }

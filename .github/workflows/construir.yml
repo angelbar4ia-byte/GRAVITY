@@ -28,6 +28,16 @@ jobs:
       - run: flutter pub get
       - run: flutter analyze
       - run: flutter test --exclude-tags hallazgo
+      # Los paquetes de dominio (la voz de Finanzas, el límite de tarjeta,
+      # Alimentación, Hábitos) viven fuera de `app`: sin esto nadie los prueba.
+      - name: Pruebas de los paquetes de dominio
+        working-directory: .
+        run: |
+          set -e
+          for p in finanzas_dominio alimentacion_dominio habitos_dominio; do
+            echo "== $p =="
+            (cd "paquetes/$p" && dart pub get && dart test --exclude-tags hallazgo)
+          done
 
   android:
     needs: pruebas
@@ -222,8 +232,10 @@ jobs:
         id: compilar
         shell: bash
         env:
-          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
-          SUPABASE_ANON_KEY: ${{ secrets.SUPABASE_ANON_KEY }}
+          # La condición de rama va aquí: en otra rama el proceso ni siquiera
+          # recibe los valores.
+          SUPABASE_URL: ${{ (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/claude/zen-pasteur-b0jblz') && secrets.SUPABASE_URL || '' }}
+          SUPABASE_ANON_KEY: ${{ (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/claude/zen-pasteur-b0jblz') && secrets.SUPABASE_ANON_KEY || '' }}
           RAMA_CON_CLAVES: ${{ github.ref == 'refs/heads/main' || github.ref == 'refs/heads/claude/zen-pasteur-b0jblz' }}
         run: |
           D=()
