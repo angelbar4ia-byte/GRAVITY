@@ -122,7 +122,7 @@ void main() {
       );
       expect(g.monto, 10000);
       expect(find.textContaining('Deshacer'), findsWidgets);
-      await tester.tap(find.textContaining('Deshacer').first);
+      await tester.tap(find.byType(SnackBarAction));
       await tester.pump(const Duration(milliseconds: 300));
       await tester.pump(const Duration(milliseconds: 300));
       expect(

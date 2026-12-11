@@ -522,6 +522,7 @@ class RepositorioTransferenciasSupabase implements RepositorioTransferencias {
     required this.cola,
     required this.personaId,
     this.esperaSubida = const Duration(milliseconds: 1500),
+    this.esperaLecturaDeEstado = const Duration(seconds: 2),
     Fecha Function()? hoy,
   }) : _hoy = hoy ?? (() => Fecha.deDateTime(DateTime.now()));
 
@@ -535,6 +536,9 @@ class RepositorioTransferenciasSupabase implements RepositorioTransferencias {
 
   /// Cuánto se espera el envío inmediato antes de dejarlo en la cola.
   final Duration esperaSubida;
+
+  /// Plazo de la lectura del estado real tras subir la propuesta.
+  final Duration esperaLecturaDeEstado;
   final Fecha Function() _hoy;
 
   @override
@@ -613,12 +617,18 @@ class RepositorioTransferenciasSupabase implements RepositorioTransferencias {
 
   Future<EstadoTransferencia> _estadoReal(String id) async {
     try {
-      final filas = await fuente.leer('fin_transferencias');
+      // Con plazo: si la lectura no contesta, la propuesta ya subió y la
+      // pantalla no se queda en «guardando».
+      final filas = await fuente
+          .leer('fin_transferencias')
+          .timeout(esperaLecturaDeEstado);
       for (final f in filas) {
         if ('${f['id']}' == id) {
           return EstadoTransferencia.desdeTexto(f['estado'] as String?);
         }
       }
+    } on TimeoutException {
+      // Sin respuesta a tiempo: se supone que sigue pendiente del receptor.
     } catch (_) {
       // Sin lectura: se supone que sigue pendiente del receptor.
     }

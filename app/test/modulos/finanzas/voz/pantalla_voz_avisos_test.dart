@@ -180,7 +180,7 @@ void main() {
       expect(o.origen, OrigenOcurrencia.compromiso);
       expect(find.textContaining('Pago fijo marcado como cumplido'),
           findsOneWidget);
-      await tester.tap(find.textContaining('Deshacer').first);
+      await tester.tap(find.byType(SnackBarAction));
       await _p(tester);
       final despues = repo.datos.ocurrencias.single;
       expect(despues.estado, EstadoOcurrencia.esperada);

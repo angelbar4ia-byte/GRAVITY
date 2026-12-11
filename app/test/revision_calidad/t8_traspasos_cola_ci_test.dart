@@ -317,7 +317,7 @@ void main() {
   });
 
   test(
-    'HALLAZGO T-M5 enviarPropuesta no se cuelga si, ya subida, la lectura del '
+    'T-M5 enviarPropuesta no se cuelga si, ya subida, la lectura del '
     'estado real nunca contesta (la pantalla se queda en «guardando»)',
     () async {
       final base = BaseLocal.enMemoria();
@@ -341,7 +341,6 @@ void main() {
         completes,
       );
     },
-    tags: 'hallazgo',
   );
 
   // ================================================================= PANTALLA
@@ -376,6 +375,10 @@ void main() {
         final gasto = repo.datos.movimientos.firstWhere(
           (m) => m.via == ViaCaptura.voz && m.tipo == TipoMovimiento.gasto,
         );
+        // El aviso «Guardado · Deshacer» tapa el botón de enviar: se espera a
+        // que se vaya para que el toque del enviar no caiga sobre él.
+        await tester.pump(const Duration(seconds: 7));
+        await tester.pump(const Duration(seconds: 1));
         await _decir(tester, 'deshacer');
         expect(
           repo.datos.movimientos.where((m) => m.anulaA == gasto.id),
