@@ -72,7 +72,9 @@ class DiasEnMes {
 List<DiasEnMes> diasPorMes(Semana semana) {
   final lista = <DiasEnMes>[];
   for (final d in semana.dias) {
-    if (lista.isNotEmpty && lista.last.anio == d.anio && lista.last.mes == d.mes) {
+    if (lista.isNotEmpty &&
+        lista.last.anio == d.anio &&
+        lista.last.mes == d.mes) {
       final u = lista.removeLast();
       lista.add(DiasEnMes(u.anio, u.mes, u.dias + 1));
     } else {
@@ -149,7 +151,11 @@ List<Semana> semanasQueTocanElMes(int anio, int mes) {
   final primero = Fecha(anio, mes, 1);
   final ultimo = primero.ultimoDiaDelMes;
   final semanas = <Semana>[];
-  for (var s = Semana.de(primero); !s.inicio.despuesDe(ultimo); s = s.siguiente) {
+  for (
+    var s = Semana.de(primero);
+    !s.inicio.despuesDe(ultimo);
+    s = s.siguiente
+  ) {
     semanas.add(s);
   }
   return semanas;
@@ -311,9 +317,7 @@ PresupuestoDelMes presupuestoDelMes({
     ];
     final plan = armarPlanSemanal(
       semana: semana,
-      ingresos: [
-        for (final i in ingresos) ?i.planEn(semana),
-      ],
+      ingresos: [for (final i in ingresos) ?i.planEn(semana)],
       partidas: partidas,
       deudas: [
         for (final d in deudas)
@@ -360,9 +364,7 @@ PresupuestoDelMes presupuestoDelMes({
       mes: (anio: anio, mes: mes),
       inhabiles: inhabiles,
     ),
-    cruces: List.unmodifiable([
-      for (final s in semanas) ?cruceDeMes(s),
-    ]),
+    cruces: List.unmodifiable([for (final s in semanas) ?cruceDeMes(s)]),
     promedio: planDeReferencia?.enPeriodo(TipoPeriodo.mes),
   );
 }

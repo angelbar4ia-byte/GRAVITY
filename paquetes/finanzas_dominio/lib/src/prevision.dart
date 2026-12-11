@@ -302,8 +302,7 @@ Fecha vencimientoAjustado(
 /// Ejemplo (P1): semana 1 y vencimiento en la semana 12 → 12 (las
 /// aportaciones son las semanas 1 a 12). El pago llega en la semana `n`.
 int semanasRestantes(Fecha hoy, Fecha vencimientoAjustado) {
-  final n =
-      Semana.de(hoy).semanasHasta(Semana.de(vencimientoAjustado)) + 1;
+  final n = Semana.de(hoy).semanasHasta(Semana.de(vencimientoAjustado)) + 1;
   return n < 1 ? 1 : n;
 }
 
@@ -539,9 +538,7 @@ List<SemanaProyectada> proyectarAportaciones({
   }
   final inhabiles = calendario ?? CalendarioFijo.vacio;
   final porId = {for (final g in gastos) g.id: g};
-  final filas = [
-    for (var i = 0; i < semanas; i++) <String, int>{},
-  ];
+  final filas = [for (var i = 0; i < semanas; i++) <String, int>{}];
   for (final s in sobresAbiertos.where((s) => s.abierto)) {
     final gasto = porId[s.gastoId];
     if (gasto == null || !gasto.activo) continue;

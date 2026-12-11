@@ -40,9 +40,7 @@ const int semanasParaPromediarImprevistos = 8;
 int? promedioRealDeImprevistos(Iterable<int> gastoSemanal) {
   final lista = gastoSemanal.toList();
   if (lista.length < semanasParaPromediarImprevistos) return null;
-  final ultimas = lista.sublist(
-    lista.length - semanasParaPromediarImprevistos,
-  );
+  final ultimas = lista.sublist(lista.length - semanasParaPromediarImprevistos);
   return dividirRedondeando(
     ultimas.fold(0, (t, g) => t + g),
     semanasParaPromediarImprevistos,

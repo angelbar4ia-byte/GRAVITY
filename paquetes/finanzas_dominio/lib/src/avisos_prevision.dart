@@ -92,11 +92,9 @@ List<AvisoPorEmitir> avisosDePrevision({
     }
     // Vence: el aviso más cercano que ya tocó y el pago aún no llega.
     if (hoy.despuesDe(e.vencimientoAjustado)) continue;
-    final fechas =
-        [
-          for (final s in semanasDeAviso)
-            e.vencimientoAjustado.sumarDias(-7 * s),
-        ]..sort();
+    final fechas = [
+      for (final s in semanasDeAviso) e.vencimientoAjustado.sumarDias(-7 * s),
+    ]..sort();
     Fecha? toca;
     for (final f in fechas) {
       if (!f.despuesDe(hoy)) toca = f;

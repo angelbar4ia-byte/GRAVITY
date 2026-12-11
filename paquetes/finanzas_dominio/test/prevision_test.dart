@@ -96,11 +96,13 @@ void main() {
         for (final s in sobres)
           if (s.gastoId != 'agua')
             s.copiar(
-              apartadoInicial: 8 * switch (s.gastoId) {
-                'predial' => 13000,
-                'refrendo' => 6500,
-                _ => 20800,
-              },
+              apartadoInicial:
+                  8 *
+                  switch (s.gastoId) {
+                    'predial' => 13000,
+                    'refrendo' => 6500,
+                    _ => 20800,
+                  },
             ),
       ];
       final nuevaAgua = sobreDe(agua, id: 's-agua-2', ciclo: 2);
@@ -116,17 +118,20 @@ void main() {
   });
 
   group('P3b: ciclos de 52 y de 53 semanas', () {
-    test('52 semanas: cada semana es monto ÷ 52 y el ciclo suma el objetivo', () {
-      final g = gastoPrevisible('g', 'Gasto', 156000, lunesDeLaSemana(52));
-      final proy = proyectarAportaciones(
-        desde: semana1Previsibles,
-        semanas: 52,
-        gastos: [g],
-        sobresAbiertos: [sobreDe(g)],
-      );
-      expect(totales(proy), everyElement(3000));
-      expect(totales(proy).fold<int>(0, (a, b) => a + b), 156000);
-    });
+    test(
+      '52 semanas: cada semana es monto ÷ 52 y el ciclo suma el objetivo',
+      () {
+        final g = gastoPrevisible('g', 'Gasto', 156000, lunesDeLaSemana(52));
+        final proy = proyectarAportaciones(
+          desde: semana1Previsibles,
+          semanas: 52,
+          gastos: [g],
+          sobresAbiertos: [sobreDe(g)],
+        );
+        expect(totales(proy), everyElement(3000));
+        expect(totales(proy).fold<int>(0, (a, b) => a + b), 156000);
+      },
+    );
 
     test('53 semanas: entre monto ÷ 53 y monto ÷ 52, suma exacta', () {
       // Vence el domingo 10/ene/2027 (semana del lunes 4) y su siguiente ciclo
@@ -274,38 +279,40 @@ void main() {
       );
     });
 
-    test('con el motor: el sobregasto lo absorbe el remanente, no lo protegido',
-        () {
-      // 5.6 bis sin la reserva de \$30.00 y con el predial como sobre.
-      final partidas = [
-        for (final p in partidasEjemplo)
-          if (p.id != 'placas-predial') p,
-        gastos.first.partida('s-predial', 13000),
-      ];
-      final plan = planEjemplo(partidas: partidas);
-      final cierre = cerrarSemana(
-        plan,
-        ingresoReal: plan.ingreso,
-        gastadoPorPartida: gastoSegunPlan(plan, {'s-predial': 5000}),
-      );
-      expect(cierre.remanenteReal, plan.remanente - 5000);
-      expect(cierre.abonoDiferido, 0);
-      expect(cierre.partidasPasadas.single.partida.id, 's-predial');
-      // Ningún gasto protegido se reduce ni se pasa.
-      for (final p in cierre.partidas.where((p) => p.partida.protegida)) {
-        expect(p.sobregasto, 0);
-        expect(p.gastado, p.asignado);
-      }
-    });
+    test(
+      'con el motor: el sobregasto lo absorbe el remanente, no lo protegido',
+      () {
+        // 5.6 bis sin la reserva de \$30.00 y con el predial como sobre.
+        final partidas = [
+          for (final p in partidasEjemplo)
+            if (p.id != 'placas-predial') p,
+          gastos.first.partida('s-predial', 13000),
+        ];
+        final plan = planEjemplo(partidas: partidas);
+        final cierre = cerrarSemana(
+          plan,
+          ingresoReal: plan.ingreso,
+          gastadoPorPartida: gastoSegunPlan(plan, {'s-predial': 5000}),
+        );
+        expect(cierre.remanenteReal, plan.remanente - 5000);
+        expect(cierre.abonoDiferido, 0);
+        expect(cierre.partidasPasadas.single.partida.id, 's-predial');
+        // Ningún gasto protegido se reduce ni se pasa.
+        for (final p in cierre.partidas.where((p) => p.partida.protegida)) {
+          expect(p.sobregasto, 0);
+          expect(p.gastado, p.asignado);
+        }
+      },
+    );
 
     test('la vista de flujo muestra el pago completo en su semana', () {
-      final ev = eventoDeFlujoDelPago(
-        gastos.first,
-        Fecha(2027, 3, 22),
-        156000,
-      );
+      final ev = eventoDeFlujoDelPago(gastos.first, Fecha(2027, 3, 22), 156000);
       expect(ev.monto, -156000);
-      final f = flujoPorSemana([ev], desde: Fecha(2027, 3, 22), hasta: Fecha(2027, 3, 28));
+      final f = flujoPorSemana(
+        [ev],
+        desde: Fecha(2027, 3, 22),
+        hasta: Fecha(2027, 3, 28),
+      );
       expect(f.single.salidas, 156000);
     });
   });
@@ -333,46 +340,50 @@ void main() {
       expect(ev.aportacionNecesaria, 12000); // 156,000 ÷ 13
     });
 
-    test('con un día inhábil agregado al calendario pasa al siguiente hábil',
-        () {
-      final cal = CalendarioFijo([Fecha(2027, 3, 29)]);
-      final ev = evaluarSobre(
-        gasto: predial,
-        sobre: sobre,
-        hoy: Fecha(2027, 1, 4),
-        aportaciones: const [],
-        calendario: cal,
-      );
-      expect(ev.vencimientoAjustado, Fecha(2027, 3, 30));
-    });
+    test(
+      'con un día inhábil agregado al calendario pasa al siguiente hábil',
+      () {
+        final cal = CalendarioFijo([Fecha(2027, 3, 29)]);
+        final ev = evaluarSobre(
+          gasto: predial,
+          sobre: sobre,
+          hoy: Fecha(2027, 1, 4),
+          aportaciones: const [],
+          calendario: cal,
+        );
+        expect(ev.vencimientoAjustado, Fecha(2027, 3, 30));
+      },
+    );
 
-    test('un inhábil cambia la semana de pago y la aportación sube de semana',
-        () {
-      final viernes = gastoPrevisible(
-        'v',
-        'Viernes',
-        156000,
-        Fecha(2027, 4, 2), // viernes de la semana 13
-      );
-      final cal = CalendarioFijo([Fecha(2027, 4, 2)]);
-      final sin = evaluarSobre(
-        gasto: viernes,
-        sobre: sobreDe(viernes),
-        hoy: Fecha(2027, 1, 4),
-        aportaciones: const [],
-      );
-      final con = evaluarSobre(
-        gasto: viernes,
-        sobre: sobreDe(viernes),
-        hoy: Fecha(2027, 1, 4),
-        aportaciones: const [],
-        calendario: cal,
-      );
-      expect(sin.semanasRestantes, 13);
-      expect(con.vencimientoAjustado, Fecha(2027, 4, 5));
-      expect(con.semanasRestantes, 14);
-      expect(con.aportacionNecesaria, 11143); // techo de 156,000 ÷ 14
-    });
+    test(
+      'un inhábil cambia la semana de pago y la aportación sube de semana',
+      () {
+        final viernes = gastoPrevisible(
+          'v',
+          'Viernes',
+          156000,
+          Fecha(2027, 4, 2), // viernes de la semana 13
+        );
+        final cal = CalendarioFijo([Fecha(2027, 4, 2)]);
+        final sin = evaluarSobre(
+          gasto: viernes,
+          sobre: sobreDe(viernes),
+          hoy: Fecha(2027, 1, 4),
+          aportaciones: const [],
+        );
+        final con = evaluarSobre(
+          gasto: viernes,
+          sobre: sobreDe(viernes),
+          hoy: Fecha(2027, 1, 4),
+          aportaciones: const [],
+          calendario: cal,
+        );
+        expect(sin.semanasRestantes, 13);
+        expect(con.vencimientoAjustado, Fecha(2027, 4, 5));
+        expect(con.semanasRestantes, 14);
+        expect(con.aportacionNecesaria, 11143); // techo de 156,000 ÷ 14
+      },
+    );
 
     test('la regla «sin cambio» no mueve el vencimiento', () {
       final g = gastoPrevisible(
@@ -406,27 +417,29 @@ void main() {
         ),
     ];
 
-    test('a 10 semanas, apartado de 20 × \$208.00: pide \$268.00 (+\$60.00)',
-        () {
-      final ev = evaluarSobre(
-        gasto: seguro,
-        sobre: sobreDe(seguro, id: 's-seguro'),
-        hoy: lunesDeLaSemana(21),
-        aportaciones: aportaciones,
-        asignadoEstaSemana: 20800,
-      );
-      expect(ev.saldoApartado, 416000);
-      expect(ev.semanasRestantes, 10);
-      expect(ev.estado, EstadoDerivadoDelSobre.noAlcanza);
-      final aviso = ev.aviso!;
-      expect(aviso.aportacionNecesaria, 26800); // (6,840 − 4,160) ÷ 10
-      expect(aviso.aportacionActual, 20800);
-      expect(aviso.diferencia, 6000);
-      expect(aviso.opciones, hasLength(4));
-      for (final o in aviso.opciones) {
-        expect(o.texto, isNotEmpty);
-      }
-    });
+    test(
+      'a 10 semanas, apartado de 20 × \$208.00: pide \$268.00 (+\$60.00)',
+      () {
+        final ev = evaluarSobre(
+          gasto: seguro,
+          sobre: sobreDe(seguro, id: 's-seguro'),
+          hoy: lunesDeLaSemana(21),
+          aportaciones: aportaciones,
+          asignadoEstaSemana: 20800,
+        );
+        expect(ev.saldoApartado, 416000);
+        expect(ev.semanasRestantes, 10);
+        expect(ev.estado, EstadoDerivadoDelSobre.noAlcanza);
+        final aviso = ev.aviso!;
+        expect(aviso.aportacionNecesaria, 26800); // (6,840 − 4,160) ÷ 10
+        expect(aviso.aportacionActual, 20800);
+        expect(aviso.diferencia, 6000);
+        expect(aviso.opciones, hasLength(4));
+        for (final o in aviso.opciones) {
+          expect(o.texto, isNotEmpty);
+        }
+      },
+    );
 
     test('la semana no activada se calcula fresca y no queda corta', () {
       final ev = evaluarSobre(
@@ -493,15 +506,11 @@ void main() {
         EstadoDerivadoDelSobre.noAlcanza,
       );
       expect(
-        ev(lunesDeLaSemana(1), sobre: s.copiar(apartadoInicial: 120000))
-            .estado,
+        ev(lunesDeLaSemana(1), sobre: s.copiar(apartadoInicial: 120000)).estado,
         EstadoDerivadoDelSobre.cubierto,
       );
       // El día del pago y falta: no alcanza.
-      expect(
-        ev(lunesDeLaSemana(10)).estado,
-        EstadoDerivadoDelSobre.noAlcanza,
-      );
+      expect(ev(lunesDeLaSemana(10)).estado, EstadoDerivadoDelSobre.noAlcanza);
       // Ya pasó el día: vencido sin pagar (aun si estuviera cubierto).
       expect(
         ev(lunesDeLaSemana(10).sumarDias(1)).estado,
@@ -527,8 +536,10 @@ void main() {
         EstadoDerivadoDelSobre.pagado,
       );
       expect(
-        ev(lunesDeLaSemana(12), sobre: s.copiar(estado: EstadoDelSobre.cancelado))
-            .estado,
+        ev(
+          lunesDeLaSemana(12),
+          sobre: s.copiar(estado: EstadoDelSobre.cancelado),
+        ).estado,
         EstadoDerivadoDelSobre.cancelado,
       );
     });
@@ -669,8 +680,13 @@ void main() {
       );
       expect(sem.vencimientoDelCiclo(2), Fecha(2028, 2, 29));
       expect(sem.vencimientoDelCiclo(3), Fecha(2028, 8, 31));
-      final unico = gastoPrevisible('u', 'Único', 1000, Fecha(2027, 1, 1),
-          ciclo: null);
+      final unico = gastoPrevisible(
+        'u',
+        'Único',
+        1000,
+        Fecha(2027, 1, 1),
+        ciclo: null,
+      );
       expect(unico.vencimientoDelCiclo(1), Fecha(2027, 1, 1));
       expect(() => unico.vencimientoDelCiclo(2), throwsArgumentError);
       expect(() => g.vencimientoDelCiclo(0), throwsArgumentError);
@@ -705,15 +721,22 @@ void main() {
     });
 
     test('gasto dado de baja no aporta; el horizonte se acota', () {
-      final g = gastoPrevisible('g', 'Baja', 30000, lunesDeLaSemana(3),
-          activo: false);
+      final g = gastoPrevisible(
+        'g',
+        'Baja',
+        30000,
+        lunesDeLaSemana(3),
+        activo: false,
+      );
       expect(
-        totales(proyectarAportaciones(
-          desde: semana1Previsibles,
-          semanas: 3,
-          gastos: [g],
-          sobresAbiertos: [sobreDe(g)],
-        )),
+        totales(
+          proyectarAportaciones(
+            desde: semana1Previsibles,
+            semanas: 3,
+            gastos: [g],
+            sobresAbiertos: [sobreDe(g)],
+          ),
+        ),
         [0, 0, 0],
       );
       expect(
@@ -745,10 +768,13 @@ void main() {
       expect(d.disponible, 330000);
     });
 
-    test('la partida del sobre entra al plan como reserva con su aportación', () {
-      final p = gastos.first.partida('s-predial', 13000);
-      expect(p.tipo, TipoPartida.reserva);
-      expect(p.equivalente.semanal, 13000);
-    });
+    test(
+      'la partida del sobre entra al plan como reserva con su aportación',
+      () {
+        final p = gastos.first.partida('s-predial', 13000);
+        expect(p.tipo, TipoPartida.reserva);
+        expect(p.equivalente.semanal, 13000);
+      },
+    );
   });
 }

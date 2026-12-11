@@ -918,13 +918,13 @@ PropuestaRecortes proponerRecortes(
 
   final candidatas =
       estado
-            .where(
-              (e) =>
-                  !e.partida.protegida &&
-                  !e.partida.esImprevistos &&
-                  margen(e) > 0,
-            )
-            .toList()
+          .where(
+            (e) =>
+                !e.partida.protegida &&
+                !e.partida.esImprevistos &&
+                margen(e) > 0,
+          )
+          .toList()
         ..sort((a, b) {
           final p = b.partida.prioridad.index.compareTo(
             a.partida.prioridad.index,

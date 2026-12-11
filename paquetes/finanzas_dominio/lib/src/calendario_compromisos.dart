@@ -24,13 +24,7 @@ const int semanasDelCalendario = 13;
 
 /// Qué es un renglón del calendario (se muestra con texto e icono, no solo con
 /// color).
-enum TipoDeRenglon {
-  ingreso,
-  compromiso,
-  reserva,
-  abono,
-  vencimientoDeSobre,
-}
+enum TipoDeRenglon { ingreso, compromiso, reserva, abono, vencimientoDeSobre }
 
 /// Un renglón con fecha de una semana del calendario.
 class RenglonDeCalendario {
@@ -191,10 +185,14 @@ List<FilaDeCalendario> calendarioDeSemanas({
     return t != 0 ? t : a.nombre.compareTo(b.nombre);
   });
 
-  final flujo = flujoPorSemana([
-    for (final r in renglones)
-      EventoFlujo(r.fecha, r.entra ? r.monto : -r.monto, r.nombre),
-  ], desde: desde, hasta: hasta);
+  final flujo = flujoPorSemana(
+    [
+      for (final r in renglones)
+        EventoFlujo(r.fecha, r.entra ? r.monto : -r.monto, r.nombre),
+    ],
+    desde: desde,
+    hasta: hasta,
+  );
 
   var saldo = saldoInicial;
   final filas = <FilaDeCalendario>[];

@@ -45,7 +45,10 @@ void main() {
     expect(GrupoCompromiso.deClave(null), GrupoCompromiso.otro);
     expect(GrupoCompromiso.deClave('inventado'), GrupoCompromiso.otro);
     expect(GrupoCompromiso.deClave('seguro'), GrupoCompromiso.seguros);
-    expect(GrupoCompromiso.deClave('suscripcion'), GrupoCompromiso.suscripciones);
+    expect(
+      GrupoCompromiso.deClave('suscripcion'),
+      GrupoCompromiso.suscripciones,
+    );
   });
 
   group('«Vivienda y servicios» del ejemplo (5.6 bis, punto 5)', () {
@@ -57,17 +60,16 @@ void main() {
     test('juntas suman \$2,192.31 por semana y \$9,500.00 al mes', () {
       final t = totalesPorGrupo(fijos);
       final vivienda = t.firstWhere((g) => g.grupo == GrupoCompromiso.vivienda);
-      final servicios = t.firstWhere((g) => g.grupo == GrupoCompromiso.servicios);
+      final servicios = t.firstWhere(
+        (g) => g.grupo == GrupoCompromiso.servicios,
+      );
       expect(vivienda.semanal, 184615); // renta \$1,846.15
       expect(servicios.semanal, 10385 + 6923 + 9231 + 8077); // \$346.16
       expect(vivienda.semanal + servicios.semanal, 219231); // \$2,192.31
       expect(vivienda.mensualPromedio, 800000);
       expect(servicios.mensualPromedio, 45000 + 30000 + 40000 + 35000);
       // \$9,500.00 y no \$9,500.01 como daría «semanal × 52 ÷ 12».
-      expect(
-        vivienda.mensualPromedio + servicios.mensualPromedio,
-        950000,
-      );
+      expect(vivienda.mensualPromedio + servicios.mensualPromedio, 950000);
       expect(
         dividirRedondeando(219231 * 52, 12),
         950001,
@@ -149,10 +151,7 @@ void main() {
       final placas = compromisosEjemplo().firstWhere(
         (c) => c.id == 'placas-predial',
       );
-      final t = totalesPorGrupo(
-        [placas],
-        mes: (anio: 2026, mes: 10),
-      ).single;
+      final t = totalesPorGrupo([placas], mes: (anio: 2026, mes: 10)).single;
       expect(t.enElMes, 0);
       expect(t.sinFecha, [placas]);
     });

@@ -138,8 +138,12 @@ List<Sobre> sobresEjemplo() => [
   _s('salud', 'Salud', 30000),
   _s('limpieza', 'Limpieza', 15000),
   _s('cuidado-personal', 'Cuidado personal', 15000),
-  _s('entretenimiento', 'Entretenimiento', 25000,
-      prioridad: Prioridad.discrecional),
+  _s(
+    'entretenimiento',
+    'Entretenimiento',
+    25000,
+    prioridad: Prioridad.discrecional,
+  ),
   _s('vestimenta', 'Vestimenta', 20000, prioridad: Prioridad.discrecional),
 ];
 
