@@ -6,8 +6,8 @@
 
 ## ADVERTENCIAS (léelas antes de empezar)
 
-1. **La app de Play lleva otra firma que la que tienes instalada.** Android no deja instalar una encima de la otra: hay que **desinstalar la actual**. Desinstalar borra los datos locales. **ANTES:** abre la app, espera a que la cola sin conexión quede vacía y sincronizada (sin pendientes ni «Por revisar»), con señal. Si queda algo en la cola y desinstalas, **se pierde**. Los datos ya sincronizados vuelven al iniciar sesión.
-2. **Las migraciones de Supabase se siguen aplicando a mano**, con `docs/DESPLIEGUE_NUBE.md`, **antes** de instalar la versión de la app que las necesite. Play no toca tu base. La última migración hoy es `20261174000000_alimentacion_fijar_libro_casa.sql`.
+1. **La app de Play lleva otra firma que la que tienes instalada.** Android no deja instalar una encima de la otra: hay que **desinstalar la actual**. Desinstalar borra los datos locales: **se pierden solo los datos que no estén sincronizados** (lo que sigue en la cola o solo vive en el equipo). **ANTES:** abre la app, espera a que la cola sin conexión quede vacía y sincronizada (sin pendientes ni «Por revisar»), con señal. Si queda algo en la cola y desinstalas, **se pierde**. Los datos ya sincronizados vuelven al iniciar sesión.
+2. **Las migraciones de Supabase se siguen aplicando a mano**, con `docs/DESPLIEGUE_NUBE.md`, **antes** de instalar la versión de la app que las necesite. Play no toca tu base. La última migración que existe hoy es `20261176000000_alimentacion_unidades_manojo_bolsa_rollo.sql` (vienen en camino la `20261177` y la `20261178`; todavía no existen: no las esperes ni las des por aplicadas hasta que se entreguen).
 3. **Cuentas nuevas de Play:** *no verificado*, pero puede que Google exija una prueba cerrada (con cierto número de probadores durante cierto tiempo) antes de dejarte pasar a producción. No lo necesitas para la prueba interna. Revisa los requisitos vigentes en tu Play Console.
 4. **Windows no usa Play.** La laptop sigue por su camino actual (`flutter build windows --release`, ver `docs/DESPLIEGUE_NUBE.md`).
 5. **Nunca compartas la llave de subida, sus contraseñas ni su base64 en el chat ni en git.** Guárdala tú (gestor de contraseñas y una copia aparte). Si la pierdes, Play permite pedir un restablecimiento de la llave de subida (no verificado el trámite exacto), pero evítalo.
@@ -91,3 +91,13 @@ Nota: el flujo pasa `SUPABASE_URL` y `SUPABASE_ANON_KEY` (llave publicable, nunc
 3. **Si no existe o no la eliges:** Play firmará con su propia llave, la firma será distinta a la del APK de Releases y **cambiar de fuente puede exigir desinstalar** (con las mismas precauciones: cola sin conexión vacía antes).
 4. Cambia de fuente en un solo momento: instala desde Play, comprueba, y quita el repositorio de Obtainium para que no ofrezca actualizaciones cruzadas.
 5. Las migraciones de Supabase siguen siendo a mano, base primero y app después.
+
+
+## Declaración de seguridad de datos y permisos (micrófono)
+
+- El APK/.aab **de release** ya **no declara `RECORD_AUDIO`**: solo lo declara el manifiesto de depuración (`app/android/app/src/debug/AndroidManifest.xml`), porque el micrófono de release está apagado hasta que el dueño apruebe la prueba de piso V0 (el plugin `speech_to_text` no lo declara por su cuenta; se verificó en su manifiesto). Aun así, en Play Console responde la declaración de datos con lo que la app **puede** hacer cuando V0 se apruebe, y revisa el manifiesto fusionado del .aab (Play Console › Cobertura de dispositivos / Permisos) antes de enviar.
+- Al aprobar V0 hay que **volver a declarar** `RECORD_AUDIO` en `app/android/app/src/main/AndroidManifest.xml` (y quitar la guarda de depuración del dictado); si no, el dictado fallaría en release.
+
+## Protección de los secretos del CI (paso del dueño)
+
+El flujo `construir.yml` solo corre `android-play` y `release-apk` en `main` y pasa cada secreto únicamente al paso que lo usa; las acciones de terceros van fijadas por SHA. Falta **un paso tuyo**: en GitHub › Settings › Environments, crea el Environment **`produccion`**, restringido a la rama `main` (Deployment branches), con revisores si quieres; mueve ahí los 6 secretos (`ANDROID_KEYSTORE_BASE64`, `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS`, `ANDROID_KEY_PASSWORD`, `SUPABASE_URL`, `SUPABASE_ANON_KEY`) y avisa para agregar `environment: produccion` a esos dos trabajos. No está activado: en repositorios privados sin plan de pago los Environments pueden no estar disponibles, y activarlo antes de que existan los secretos ahí rompería la compilación firmada. `release-apk` además exige `SUPABASE_URL` y `SUPABASE_ANON_KEY`: sin ellos no publica un APK de demostración.

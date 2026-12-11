@@ -2,7 +2,7 @@
 library;
 
 import 'package:flutter/foundation.dart'
-    show TargetPlatform, defaultTargetPlatform, kIsWeb;
+    show TargetPlatform, defaultTargetPlatform, kDebugMode, kIsWeb;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../../app/dispositivo.dart' show tipoDispositivoProvider;
@@ -19,9 +19,12 @@ import '../reconocedor/reconocedor_voz.dart';
 /// Para la prueba de piso, el APK de DEPURACIÓN del CI se compila con
 /// `--dart-define=GRAVITY_PRUEBA_DICTADO=true` (autorizado por el dueño el
 /// 11/dic/2026). Los APK y .aab FIRMADOS nunca llevan esa definición: el
-/// micrófono sigue apagado en ellos hasta que el dueño apruebe V0.
+/// micrófono sigue apagado en ellos hasta que el dueño apruebe V0. Además, la
+/// definición solo cuenta en compilaciones de depuración (`kDebugMode`): una
+/// compilación `release` con el define puesto por error NO abre la compuerta.
 const bool _pruebaDeDictado = bool.fromEnvironment('GRAVITY_PRUEBA_DICTADO');
-final dictadoAprobadoPorV0Provider = Provider<bool>((ref) => _pruebaDeDictado);
+final dictadoAprobadoPorV0Provider =
+    Provider<bool>((ref) => kDebugMode && _pruebaDeDictado);
 
 /// `true` en la **tablet pública de la casa**: sin micrófono ni voz de salida
 /// (respuesta del dueño, 11/dic/2026: «La tablet pública no pero la personal

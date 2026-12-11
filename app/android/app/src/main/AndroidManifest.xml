@@ -14,9 +14,10 @@
     <!-- Cámara solo para escanear códigos de barras; se pide al tocar
          "Escanear", no al abrir la app. -->
     <uses-permission android:name="android.permission.CAMERA"/>
-    <!-- Dictado (Fase 8): el micrófono se pide al tocar el micrófono del panel
-         de conversación, no al abrir la app. -->
-    <uses-permission android:name="android.permission.RECORD_AUDIO"/>
+    <!-- RECORD_AUDIO (dictado, Fase 8) NO se declara aquí: mientras el
+         micrófono de release esté apagado (V0 sin aprobar), solo lo declara
+         src/debug/AndroidManifest.xml. Al aprobar V0, moverlo de vuelta aquí
+         (docs/PRUEBA_PISO_DICTADO.md). -->
     <!-- La foto de recibos usa la cámara (mismo permiso), solo al tocar
          "Fotografiar recibo". -->
     <!-- Sin respaldo automático de Android (revisión de la Fase 0, I9): la

@@ -466,7 +466,7 @@ El intérprete **solo conoce** las cuentas, libros y personas que la persona **p
 | **Persona bajo cuidado** | No usa la app (D5) |
 | **Papá desconectado (D32)** | El libro de Papá, sus cuentas, albaceas y la palabra «papá» como destino **no se ofrecen** mientras el interruptor esté apagado; la lista de cuentas del intérprete se arma **sin** ellas. Al reactivarlo, vuelven |
 | **Libro de Papá reactivado** | Cada movimiento pide **motivo** y va en nombre del titular (`_quien`, `servicio_finanzas.dart:186-201`): la voz pide el motivo con una pregunta más antes de poder guardar |
-| **Tablet pública y modo Casa** | Sin registro financiero; con nombre + PIN, micrófono sí y **voz de salida no**, y se descarta lo no guardado al vencer los 2 minutos (D14) |
+| **Tablet pública y modo Casa** | Sin registro financiero y **sin micrófono ni voz de salida** (respuesta del dueño, 11/dic/2026: la tablet pública no; la tablet personal sí, con la misma puerta estricta del teléfono); se descarta lo no guardado al vencer los 2 minutos (D14) |
 | **Teléfono perdido o bloqueado** | Mismo bloqueo que el resto de Finanzas (PIN/huella); el reconocimiento no funciona sin la sesión abierta |
 | **Otras personas escuchando** | El micrófono recoge a quien esté cerca: la voz **no identifica** a nadie (D5); quien tiene la sesión es quien registra. El aviso «Lo que digas aquí lo puede oír quien esté cerca» sale **la primera vez** |
 

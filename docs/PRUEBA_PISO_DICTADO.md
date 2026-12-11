@@ -8,7 +8,7 @@ Qué NO prueba: dinero real. El APK de depuración arranca en modo demostración
 
 1. **Versión de Android.** Ajustes › Acerca del teléfono › Información de software › Versión de Android. Debe ser **13 o mayor**. Si es menor, el micrófono no abre (así está diseñado) y la prueba termina aquí: avísame.
 2. **Modelo de dictado sin conexión.** Ajustes › Administración general › Idioma › Teclado en pantalla › Dictado por voz de Google (el nombre exacto cambia según el teléfono; si no lo encuentras, dime qué ves) › Reconocimiento de voz sin conexión › **Español (México)** › instalar.
-3. **APK de prueba.** En GitHub: Actions › la última ejecución de «Construir app» › Artifacts › `gravity-android-demo` (es el APK de depuración, con el dictado encendido solo para esta prueba). Instálalo encima o junto a tu app. No lo mezcles con tus datos reales: abre la demostración.
+3. **APK de prueba.** En GitHub: Actions › la última ejecución de «Construir app» › Artifacts › `gravity-android-demo` (es el APK de depuración, con el dictado encendido solo para esta prueba). Tiene el mismo `applicationId` que tu app: **no puede convivir** con ella ni se instala encima si la firma es distinta (el APK de depuración va firmado con otra llave). Para probar, **desinstala antes** la app real (se pierden los datos locales no sincronizados: deja la cola vacía y con señal antes) o usa un teléfono de prueba. No lo mezcles con tus datos reales: abre la demostración.
 
 ## Pasos (unos 30 minutos)
 

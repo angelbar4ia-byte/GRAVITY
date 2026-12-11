@@ -19,8 +19,8 @@ jobs:
       run:
         working-directory: app
     steps:
-      - uses: actions/checkout@v4
-      - uses: subosito/flutter-action@v2
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2
         with:
           flutter-version: 3.47.7
           channel: stable
@@ -36,12 +36,12 @@ jobs:
       run:
         working-directory: app
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-java@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3 # v4
         with:
           distribution: temurin
           java-version: 17
-      - uses: subosito/flutter-action@v2
+      - uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2
         with:
           flutter-version: 3.47.7
           channel: stable
@@ -49,7 +49,7 @@ jobs:
       - run: flutter pub get
       # Solo el APK de depuración enciende el dictado para la prueba de piso (V0).
       - run: flutter build apk --debug --dart-define=GRAVITY_PRUEBA_DICTADO=true
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: gravity-android-demo
           path: app/build/app/outputs/flutter-apk/app-debug.apk
@@ -61,26 +61,32 @@ jobs:
   # secretos de firma. No publica en Play: el .aab se sube a mano
   # (docs/DESPLIEGUE_PLAY_STORE.md). Este trabajo solo tiene lectura.
   # SUPABASE_URL y SUPABASE_ANON_KEY (llave publicable, nunca service_role) son
-  # opcionales: sin ellos la app compila en modo demostración.
+  # opcionales para el .aab (sin ellos compila en modo demostración), pero
+  # release-apk exige ambos y no publica un APK de demostración.
   android-play:
     needs: pruebas
-    if: github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && github.ref == 'refs/heads/main')
+    if: github.ref == 'refs/heads/main' && (github.event_name == 'workflow_dispatch' || github.event_name == 'push')
+    # PASO DEL DUEÑO: crear el Environment protegido `produccion` (Settings >
+    # Environments), restringido a la rama main, mover ahí los 6 secretos y
+    # entonces agregar `environment: produccion` aquí y en release-apk
+    # (docs/DESPLIEGUE_PLAY_STORE.md). No se activa aún para no romper este CI.
     runs-on: ubuntu-latest
     defaults:
       run:
         working-directory: app
     outputs:
       listo: ${{ steps.firma.outputs.listo }}
-    env:
-      SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
-      SUPABASE_ANON_KEY: ${{ secrets.SUPABASE_ANON_KEY }}
-      KS_B64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
-      KS_PASS: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
-      KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
-      KEY_PASS: ${{ secrets.ANDROID_KEY_PASSWORD }}
+      supabase: ${{ steps.firma.outputs.supabase }}
     steps:
-      - name: Revisar secretos de firma
+      - name: Revisar secretos
         id: firma
+        env:
+          KS_B64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          KS_PASS: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          KEY_PASS: ${{ secrets.ANDROID_KEY_PASSWORD }}
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_ANON_KEY: ${{ secrets.SUPABASE_ANON_KEY }}
         run: |
           if [ -n "$KS_B64" ] && [ -n "$KS_PASS" ] && [ -n "$KEY_ALIAS" ] && [ -n "$KEY_PASS" ]; then
             echo "listo=true" >> "$GITHUB_OUTPUT"
@@ -88,14 +94,22 @@ jobs:
             echo "listo=false" >> "$GITHUB_OUTPUT"
             echo "Faltan secretos de firma: se omite el paquete para Play."
           fi
-      - uses: actions/checkout@v4
+          if [ -n "$SUPABASE_URL" ] && [ -n "$SUPABASE_ANON_KEY" ]; then
+            echo "supabase=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "supabase=false" >> "$GITHUB_OUTPUT"
+            echo "Sin claves de Supabase: el paquete sería de demostración."
+          fi
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         if: steps.firma.outputs.listo == 'true'
-      - uses: actions/setup-java@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3 # v4
         if: steps.firma.outputs.listo == 'true'
         with:
           distribution: temurin
           java-version: 17
-      - uses: subosito/flutter-action@v2
+      - uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2
         if: steps.firma.outputs.listo == 'true'
         with:
           flutter-version: 3.47.7
@@ -103,6 +117,11 @@ jobs:
           cache: true
       - name: Preparar llave de subida
         if: steps.firma.outputs.listo == 'true'
+        env:
+          KS_B64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          KS_PASS: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          KEY_PASS: ${{ secrets.ANDROID_KEY_PASSWORD }}
         run: |
           umask 077
           echo "$KS_B64" | base64 -d > "$RUNNER_TEMP/subida.jks"
@@ -114,38 +133,37 @@ jobs:
           } > android/key.properties
       - if: steps.firma.outputs.listo == 'true'
         run: flutter pub get
-      - name: Preparar claves de Supabase (sin mostrar valores)
-        if: steps.firma.outputs.listo == 'true'
-        run: |
-          if [ -n "$SUPABASE_URL" ] && [ -n "$SUPABASE_ANON_KEY" ]; then
-            echo "defines=1" >> "$GITHUB_ENV"
-            echo "Claves de Supabase presentes: compilación real."
-          else
-            echo "Sin claves de Supabase: modo demostración."
-          fi
       - name: Compilar appbundle
         if: steps.firma.outputs.listo == 'true'
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_ANON_KEY: ${{ secrets.SUPABASE_ANON_KEY }}
+          BUILD_NUMBER: ${{ github.run_number }}
         run: |
           D=()
-          if [ "${defines:-}" = "1" ]; then D=("--dart-define=SUPABASE_URL=$SUPABASE_URL" "--dart-define=SUPABASE_ANON_KEY=$SUPABASE_ANON_KEY"); fi
-          flutter build appbundle --release --build-number=${{ github.run_number }} "${D[@]}"
+          if [ -n "$SUPABASE_URL" ] && [ -n "$SUPABASE_ANON_KEY" ]; then D=("--dart-define=SUPABASE_URL=$SUPABASE_URL" "--dart-define=SUPABASE_ANON_KEY=$SUPABASE_ANON_KEY"); fi
+          flutter build appbundle --release --build-number="$BUILD_NUMBER" "${D[@]}"
       - name: Compilar APK para Releases
         if: steps.firma.outputs.listo == 'true'
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_ANON_KEY: ${{ secrets.SUPABASE_ANON_KEY }}
+          BUILD_NUMBER: ${{ github.run_number }}
         run: |
           D=()
-          if [ "${defines:-}" = "1" ]; then D=("--dart-define=SUPABASE_URL=$SUPABASE_URL" "--dart-define=SUPABASE_ANON_KEY=$SUPABASE_ANON_KEY"); fi
-          flutter build apk --release --build-number=${{ github.run_number }} "${D[@]}"
+          if [ -n "$SUPABASE_URL" ] && [ -n "$SUPABASE_ANON_KEY" ]; then D=("--dart-define=SUPABASE_URL=$SUPABASE_URL" "--dart-define=SUPABASE_ANON_KEY=$SUPABASE_ANON_KEY"); fi
+          flutter build apk --release --build-number="$BUILD_NUMBER" "${D[@]}"
           cp build/app/outputs/flutter-apk/app-release.apk build/gravity-android.apk
       - name: Borrar llave
         if: always() && steps.firma.outputs.listo == 'true'
         run: rm -f "$RUNNER_TEMP/subida.jks" android/key.properties
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         if: steps.firma.outputs.listo == 'true'
         with:
           name: gravity-android-play-aab
           path: app/build/app/outputs/bundle/release/app-release.aab
           retention-days: 30
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         if: steps.firma.outputs.listo == 'true'
         with:
           name: gravity-android-release-apk
@@ -156,27 +174,30 @@ jobs:
   # (docs/DESPLIEGUE_OBTAINIUM.md). Solo aquí hay permiso de escritura.
   release-apk:
     needs: android-play
-    if: needs.android-play.outputs.listo == 'true'
+    # Sin las claves de Supabase el APK sería de demostración: no se publica.
+    if: github.ref == 'refs/heads/main' && needs.android-play.outputs.listo == 'true' && needs.android-play.outputs.supabase == 'true'
     runs-on: ubuntu-latest
     permissions:
       contents: write
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           persist-credentials: false
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
         with:
           name: gravity-android-release-apk
       - name: Publicar Release
         env:
           GH_TOKEN: ${{ github.token }}
           RUN: ${{ github.run_number }}
+          ATTEMPT: ${{ github.run_attempt }}
         run: |
           VER=$(grep -m1 '^version:' app/pubspec.yaml | sed 's/version:[[:space:]]*//; s/+.*//')
           TAG="v${VER}+${RUN}"
+          if [ "$ATTEMPT" != "1" ]; then TAG="${TAG}.${ATTEMPT}"; fi
           gh release create "$TAG" gravity-android.apk \
             --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \
-            --title "GRAVITY ${VER} (compilación ${RUN})" \
+            --title "GRAVITY ${VER} (compilación ${RUN}, intento ${ATTEMPT})" \
             --notes "APK firmado para teléfono y tablet Android. Se instala con Obtainium (docs/DESPLIEGUE_OBTAINIUM.md). Commit ${GITHUB_SHA}."
 
   windows:
@@ -186,15 +207,15 @@ jobs:
       run:
         working-directory: app
     steps:
-      - uses: actions/checkout@v4
-      - uses: subosito/flutter-action@v2
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2
         with:
           flutter-version: 3.47.7
           channel: stable
           cache: true
       - run: flutter pub get
       - run: flutter build windows --release
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: gravity-windows-demo
           path: app/build/windows/x64/runner/Release
