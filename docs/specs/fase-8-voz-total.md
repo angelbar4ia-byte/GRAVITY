@@ -568,12 +568,12 @@ La transferencia entre personas **nunca la registra una sola persona** (`ESTRUCT
 
 ### 7.4 Límite de tarjeta (D35), sin excepciones
 
-La regla vigente: «una compra con tarjeta que excede lo disponible se bloquea **sin excepciones**; un abono sube lo disponible» (`DECISIONES.md:645`). La implementación revisa **solo `TipoMovimiento.gasto`** que sale de una tarjeta de crédito (`limite_tarjeta.dart:185-189`) y **no** revisa transferencias ni pagos (cabecera de `limite_tarjeta.dart:18-19`). Por eso, por voz:
+La regla vigente: «una compra con tarjeta que excede lo disponible se bloquea **sin excepciones**; un abono sube lo disponible» (`DECISIONES.md:645`). Decisión del dueño (11/dic/2026): la regla D35 **también** bloquea un retiro o una transferencia que **sale de una tarjeta de crédito** y excede lo disponible. En el dominio lo hace `esDisposicionConTarjeta` / `esCompraConTarjeta` (`limite_tarjeta.dart`) y lo repite el repositorio (`exigirLimiteDeTarjeta`); el servidor lo hace la migración `20261177` con el mismo mensaje (`FN001`). Por voz:
 
 | Caso | Regla |
 |---|---|
 | **Gasto con tarjeta** en el mismo lote | Sigue **igual** (`excesoDeCompras` junto con todo el lote; Guardar deshabilitado si una no cabe; botón único **Registrar pago**) |
-| **Retiro o transferencia con una tarjeta de crédito como ORIGEN** («saqué dos mil de la Nu en el cajero») | **No se registra por voz** (H3): sería **disposición de efectivo** con una tarjeta de crédito, que **no** pasa por la regla de límite. Frase fija `esoNoPorVoz` y se ofrece abrir la pantalla manual con el monto puesto. **Hasta que se cierre el hueco** (pregunta 15), la voz no lo ofrece |
+| **Retiro o transferencia con una tarjeta de crédito como ORIGEN** («saqué dos mil de la Nu en el cajero») | **No se registra por voz** (H3, `retiroDeTarjeta`): aunque el límite ya lo revisa, el libro hoy **rechaza** una transferencia de un pasivo a un activo (`fin_a_validar`, 22023), así que una disposición de efectivo con tarjeta no existe como movimiento. Aviso fijo y se ofrece lo manual. **Pendiente (backend/dueño):** si algún día el libro admite la disposición de efectivo, la voz podrá ofrecerla pasando por el mismo límite |
 | **Pago de una tarjeta con otra tarjeta de crédito** (origen = tarjeta) | **No se ofrece**: el origen de un pago debe ser una cuenta **líquida** (efectivo o banco) |
 | **Pago de tarjeta (abono)** | Es un `pagoDeuda`; sube lo disponible. En un **lote mixto** («pagué dos mil a la Nu y compré tres mil de tele con la Nu») la voz **ordena los pagos antes de las compras**, porque el servidor revisa **una por una** (`D36`: una compra encolada cuyo abono subió después se reintenta, pero el orden correcto evita el rechazo `FN001`). `excesoDeCompras` ya suma los abonos del lote (`limite_tarjeta.dart:321-326`) |
 | **Cargos del banco, intereses, importaciones** | Quedan fuera de la voz (como hoy) |
@@ -589,6 +589,29 @@ La regla vigente: «una compra con tarjeta que excede lo disponible se bloquea *
 5. **Libro solo-agregar:** ningún movimiento se borra; «Deshacer» es un **contraasiento con motivo** (`servicio_finanzas.dart:342-350`). Un movimiento **anulado** no vuelve a contar para el límite.
 6. **Libro representado:** pide **motivo** y va en nombre del titular (`_quien`), como el gasto (`fase-8-finanzas-registro-por-voz.md:468`).
 7. **`via = voz`** en cada movimiento (`ViaCaptura.voz`, `libro.dart:167`): requisito H6 (`armarMovimiento` con `via`).
+
+### 7.7 Estado de la implementación (11/dic/2026)
+
+**Hecho (dominio + app, probado con el reconocedor falso):**
+- `paquetes/finanzas_dominio/lib/src/voz/traspasos_voz.dart`: `interpretarTraspaso`, preguntas con botones (`sujetoDelDeposito`, `monto`, `origen`, `destino`, `subcuenta`), `revisarTraspasos` (D35 con `excesoDeCompras`, monto muy alto desde $100,000, atípico, posible duplicado en 10 minutos) y `movimientoDeTraspaso` (`via = voz`).
+- App: tarjeta `TarjetaTraspasoVoz` (monto grande y en letra, origen y destino en renglones con flecha, dirección en ámbar si el verbo fue ambiguo, avisos de segundo toque, bloqueo D35 con «Registrar pago», montos ocultos con S8) y `SesionVoz.confirmarTraspaso`.
+- **Un toque confirma; la voz no.** «Guardar», «confirmar» o «listo» solo llevan el foco al botón (`enfocarGuardar` / `enfocarConfirmar`).
+- «Depósito» ambiguo se pregunta; «me lo depositaron» pasa al ingreso extra ya existente (sin mover efectivo).
+- Entre personas **solo propone** (`RepositorioTransferencias.proponer`, `fin_proponer_transferencia`), con las tres rutas; a la casa pide la subcuenta con botones; **sin señal no envía ni encola** (`ErrorFinanzas.necesitaConexion`). «Papá» no existe: sin ruta ni nombre.
+- Movimientos propios: `ServicioFinanzas.registrarMovimiento(via: voz, id: …)`; el id se genera al armar la tarjeta, así que un doble toque no duplica. Pago de tarjeta = `pagoDeuda` líquida → pasivo.
+
+**Recortes de esta primera entrega (documentados, no inventados):**
+1. **Un traspaso por frase** (`unTraspasoPorFrase`). Un lote mixto (FT14: pago y compra en la misma frase) **no** se admite: se dicen por separado; el límite se revisa igual en cada guardado.
+2. **La fecha es siempre hoy** (`traspasoSoloHoy`).
+3. **Ahorro** queda fuera (`ahorroNoPorVoz`).
+4. **Saldo negativo en ámbar (7.2, punto 8): no implementado**; sin función de saldo verificada.
+5. Un depósito, retiro o traspaso en un libro **representado** no se ofrece (Papá no existe para la voz).
+6. La confirmación del receptor de la propuesta sigue en la pantalla de Transferencias; la voz no la confirma.
+
+**Pendiente para backend / dueño (no se inventó nada):**
+- Disposición de efectivo con tarjeta de crédito (FT7): exige que `fin_a_validar` admita pasivo → activo; hoy responde 22023.
+- Propuesta sin señal: no hay respaldo en cola. Si el dueño quiere que se encole, hace falta una operación idempotente en el servidor (clave por propuesta); hoy se pide señal.
+- Mensaje `FN001` para retiros/transferencias desde tarjeta: la app usa el mismo texto que para gastos (`ExcesoDeLimite.texto`); una prueba lo compara con las migraciones `20261159` y `20261177`.
 
 ### 7.6 Casos de frase (hoy = viernes 11/dic/2026; cuentas inventadas: *Efectivo*, *BBVA Débito*, *Nu Débito*, *Nu Crédito*, *Compartida*)
 

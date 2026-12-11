@@ -350,10 +350,10 @@ Lo `probable` **no interrumpe**: se muestra en ámbar y se corrige con un toque.
 | Quién pagó | «¿Quién pagó?» | Miembros del libro | «Alex» |
 | Libro | «¿En cuál libro?» | Libros con escritura | nombre del libro |
 | Fecha | «¿Qué día fue?» | Hoy, ayer, antier, «Otro día» | «ayer», «el lunes» |
-| Confirmar | «Revisa y guarda.» | Guardar todo | «guardar», «listo» |
+| Confirmar | «Revisa y toca Guardar.» | Guardar todo | «guardar», «listo» (llevan el foco al botón; **no guardan**) |
 | Cerrar | — | — | «cancelar», «ya» |
 
-**Comandos de voz permitidos (lista cerrada):** *guardar* (equivale al botón, pero **solo si no hay nada en rojo ni avisos pendientes**; con avisos pide el toque), *cancelar*, *quita el segundo*, *deshacer*, *cámbialo a ayer*, *el segundo es en efectivo*, *borra el último gasto*. **«Guardar» dicho en voz no salta los avisos de monto atípico ni duplicado ni el de límite de tarjeta**; la voz no autoriza (D8) lo que pide un toque deliberado.
+**Comandos de voz permitidos (lista cerrada):** *guardar*, *guarda*, *guardar todo* y *listo* (**no guardan**: llevan el foco al botón «Guardar todo» y avisan «Revisa y toca Guardar»; **el guardado exige siempre un toque**, decisión del dueño del 11/dic/2026, sin importar si hay avisos), *cancelar*, *quita el segundo*, *deshacer*, *cámbialo a ayer*, *el segundo es en efectivo*, *borra el último gasto*. **«Guardar» dicho en voz no guarda ni salta los avisos de monto atípico ni duplicado ni el de límite de tarjeta**; la voz no autoriza (D8) lo que pide un toque deliberado.
 
 **Lo que dice la pantalla puede llevar cifras y nombres** (es la pantalla del dueño de los datos, con los montos ocultos cuando corresponde); **lo que dice la voz, no** (5.3).
 
@@ -582,7 +582,7 @@ Convenciones: dominio con `dart test` en `paquetes/finanzas_dominio`; app con `f
 | 16 | Ambigüedad | Solo se pregunta lo faltante; lo `probable` no interrumpe | F2 y F8 sin pregunta; F9 con una sola |
 | 17 | Ambigüedad | Orden fijo de preguntas (monto → cuenta → libro → quién pagó → categoría → fecha) | Respetado |
 | 18 | Conversación | Responder «con la Nu», «efectivo», «la primera», «ayer» | La tarjeta se completa; no se pide otra vez |
-| 19 | Conversación | Comando «guardar» con una tarjeta roja, con atípico, o con duplicado | **No guarda**; pide el toque |
+| 19 | Conversación | Comando «guardar» / «guarda todo» / «listo» (con o sin avisos) | **Nunca guarda**; el foco va al botón y se pide el toque (decisión del dueño, 11/dic/2026) |
 | 20 | Conversación | Comando «borra el último gasto» | Propone anular solo el último de la persona en esta sesión; contraasiento al confirmar |
 | 21 | Límite | Dos compras que caben solas y no juntas con la misma tarjeta | La segunda marcada «No cabe»; Guardar todo deshabilitado |
 | 22 | Límite | Un abono previo levanta el bloqueo | Se puede guardar |
