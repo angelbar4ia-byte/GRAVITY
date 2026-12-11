@@ -566,7 +566,7 @@ String? _motivoDeTiendaOUnidad(String funcion, String? mensaje) {
   }
   if (_tiene(mensaje, 'la unidad debe ser')) {
     return 'La unidad no es una de las que acepta el servidor (kg, g, l, ml, '
-        'pieza, paquete, caja, botella, lata o docena). Elige otra y vuelve '
+        'pieza, paquete, caja, botella, lata, docena, manojo, bolsa o rollo). Elige otra y vuelve '
         'a intentarlo.';
   }
   if (_tiene(mensaje, 'la tienda')) {

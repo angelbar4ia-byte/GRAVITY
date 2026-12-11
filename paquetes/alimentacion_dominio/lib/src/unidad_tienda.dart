@@ -7,7 +7,7 @@
 ///   (las mismas reglas del servidor). El servidor distingue «Bodega» de
 ///   «bodega»; la app **compara** con [claveDeTienda] y, al capturar, reutiliza
 ///   la escritura ya usada ([tiendaCanonica]).
-/// - **Unidad:** conjunto cerrado de diez ([UnidadCompra]). Solo `kg`↔`g` y
+/// - **Unidad:** conjunto cerrado de trece ([UnidadCompra]). Solo `kg`↔`g` y
 ///   `l`↔`ml` se convierten; el resto se compara dentro de la misma unidad.
 /// - Nada de aquí llega a la voz, a la IA, a la bitácora ni a Finanzas (D3, D6).
 library;
@@ -31,7 +31,7 @@ enum FamiliaUnidad {
   otra,
 }
 
-/// Las diez unidades que acepta el servidor.
+/// Las trece unidades que acepta el servidor (migración `20261176`).
 enum UnidadCompra {
   kg('kg', 'Kilo (kg)', 'kg', 'kg', FamiliaUnidad.masa, 1000),
   g('g', 'Gramo (g)', 'g', 'g', FamiliaUnidad.masa, 1),
@@ -42,7 +42,10 @@ enum UnidadCompra {
   caja('caja', 'Caja', 'caja', 'cajas', FamiliaUnidad.otra, 1),
   botella('botella', 'Botella', 'botella', 'botellas', FamiliaUnidad.otra, 1),
   lata('lata', 'Lata', 'lata', 'latas', FamiliaUnidad.otra, 1),
-  docena('docena', 'Docena', 'docena', 'docenas', FamiliaUnidad.otra, 1);
+  docena('docena', 'Docena', 'docena', 'docenas', FamiliaUnidad.otra, 1),
+  manojo('manojo', 'Manojo', 'manojo', 'manojos', FamiliaUnidad.otra, 1),
+  bolsa('bolsa', 'Bolsa', 'bolsa', 'bolsas', FamiliaUnidad.otra, 1),
+  rollo('rollo', 'Rollo', 'rollo', 'rollos', FamiliaUnidad.otra, 1);
 
   const UnidadCompra(
     this.codigo,
@@ -74,7 +77,7 @@ enum UnidadCompra {
       '${cantidadMilesimas == milesimasPorUnidad ? singular : plural}';
 
   /// La unidad de [codigo] (minúsculas y sin espacios de sobra), o `null` si
-  /// es `null`, está vacío o no es de las diez.
+  /// es `null`, está vacío o no es de las trece.
   static UnidadCompra? deCodigo(String? codigo) {
     if (codigo == null) return null;
     final c = codigo.trim().toLowerCase();

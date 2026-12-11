@@ -165,21 +165,24 @@ void main() {
       }
     });
 
-    test('el dueño y la pareja eligen el libro de la casa (ali_fijar_libro_casa); '
-        'nadie más', () {
-      const quienes = {CuentaAlimentacion.dueno, CuentaAlimentacion.pareja};
-      for (final c in CuentaAlimentacion.values) {
-        expect(
-          p(c).puedeElegirLibroDeLaCasa,
-          quienes.contains(c),
-          reason: '$c',
-        );
-        expect(
-          p(c, papa: true).puedeElegirLibroDeLaCasa,
-          quienes.contains(c),
-          reason: '$c con Papá',
-        );
-      }
-    });
+    test(
+      'el dueño y la pareja eligen el libro de la casa (ali_fijar_libro_casa); '
+      'nadie más',
+      () {
+        const quienes = {CuentaAlimentacion.dueno, CuentaAlimentacion.pareja};
+        for (final c in CuentaAlimentacion.values) {
+          expect(
+            p(c).puedeElegirLibroDeLaCasa,
+            quienes.contains(c),
+            reason: '$c',
+          );
+          expect(
+            p(c, papa: true).puedeElegirLibroDeLaCasa,
+            quienes.contains(c),
+            reason: '$c con Papá',
+          );
+        }
+      },
+    );
   });
 }

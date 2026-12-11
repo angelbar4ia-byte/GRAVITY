@@ -4,7 +4,7 @@
 /// - **Tienda:** texto de hasta 60 caracteres, opcional. Debajo salen, como
 ///   sugerencia, las tiendas **ya usadas** (la misma tienda no se parte en dos
 ///   por una mayúscula: la comparación ignora mayúsculas y acentos).
-/// - **Unidad:** selector de las diez unidades del servidor; «Sin unidad» es
+/// - **Unidad:** selector de las trece unidades del servidor; «Sin unidad» es
 ///   la primera y la de por omisión.
 /// - Dejarlos vacíos es lo normal: no estorban y no bloquean nada.
 /// - Nada de aquí sale de la app (D3, D6): solo sirve para comparar precios.

@@ -13,7 +13,7 @@
 ///   11/dic/2026; especificación, sección 19) cada producto se parte en
 ///   [GrupoDePrecios] comparables: «por kilo» (`kg` y `g`, 1 kg = 1000 g), «por
 ///   litro» (`l` y `ml`), una misma unidad (`pieza`, `paquete`, `caja`,
-///   `botella`, `lata`, `docena`: **no se convierten entre sí**) y «sin unidad»
+///   `botella`, `lata`, `docena`, `manojo`, `bolsa`, `rollo`: **no se convierten entre sí**) y «sin unidad»
 ///   (como se escribió). Dentro de cada grupo se compara entre tiendas: precio
 ///   comparable mínimo, máximo y promedio por tienda y la tienda más barata, solo
 ///   con datos reales (sin tienda no hay comparación; una sola tienda no es
@@ -72,7 +72,7 @@ enum BaseDeComparacion {
   porLitro,
 
   /// Una unidad que no se convierte (pieza, paquete, caja, botella, lata,
-  /// docena): solo se compara con ella misma.
+  /// docena, manojo, bolsa, rollo): solo se compara con ella misma.
   mismaUnidad,
 
   /// Compras sin unidad: el precio tal como se escribió.
@@ -97,6 +97,9 @@ class PrecioEnTienda {
   final List<CompraDeProducto> compras;
 
   int get ultimoCentavos => compras.first.precioComparableCentavos;
+
+  /// Fecha de la compra más reciente en esta tienda.
+  DateTime get ultimaFecha => compras.first.fecha;
   int get minimoCentavos => compras
       .map((c) => c.precioComparableCentavos)
       .reduce((a, b) => a < b ? a : b);
@@ -161,8 +164,11 @@ class GrupoDePrecios {
   /// Compras de este grupo sin tienda: no entran a la comparación.
   int get sinTienda => compras.length - conTienda;
 
-  /// Una fila por tienda, de la más barata a la más cara (por promedio
-  /// comparable; empate: último precio más bajo, luego por nombre).
+  /// Una fila por tienda con compras comparables en este grupo, de menor a
+  /// mayor **último precio comparable** (lo que costó la compra más reciente en
+  /// esa tienda). Empate: menor promedio, luego por nombre. Cada fila trae su
+  /// último precio y fecha, mínimo y máximo vistos. Nunca hay una tienda sin
+  /// compras.
   List<PrecioEnTienda> get tiendas {
     final porClave = <String, List<CompraDeProducto>>{};
     for (final c in compras) {
@@ -179,28 +185,30 @@ class GrupoDePrecios {
         ),
     ];
     r.sort((a, b) {
-      var c = a.promedioCentavos.compareTo(b.promedioCentavos);
-      if (c == 0) c = a.ultimoCentavos.compareTo(b.ultimoCentavos);
+      var c = a.ultimoCentavos.compareTo(b.ultimoCentavos);
+      if (c == 0) c = a.promedioCentavos.compareTo(b.promedioCentavos);
       return c != 0 ? c : a.clave.compareTo(b.clave);
     });
     return r;
   }
 
-  /// La tienda más barata por promedio comparable. `null` si hay menos de dos
-  /// tiendas con datos o si todas promedian lo mismo: no hay con qué comparar.
+  /// La tienda más barata: la de menor **último precio comparable** (decisión
+  /// del dueño, 11/dic/2026; no el promedio). `null` si hay menos de dos
+  /// tiendas con datos o si la de menor precio empata con otra: no hay una
+  /// única más barata que inventar.
   PrecioEnTienda? get tiendaMasBarata {
     final t = tiendas;
     if (t.length < 2) return null;
-    return t.first.promedioCentavos == t.last.promedioCentavos ? null : t.first;
+    return t[0].ultimoCentavos == t[1].ultimoCentavos ? null : t.first;
   }
 
-  /// Cuánto más cara promedia la tienda más cara que la más barata (en precio
-  /// comparable). `null` si no hay [tiendaMasBarata].
+  /// Cuánto más cara es, por último precio comparable, la tienda más cara que
+  /// la más barata. `null` si no hay [tiendaMasBarata].
   int? get diferenciaEntreTiendasCentavos {
     final t = tiendas;
     return tiendaMasBarata == null
         ? null
-        : t.last.promedioCentavos - t.first.promedioCentavos;
+        : t.last.ultimoCentavos - t.first.ultimoCentavos;
   }
 }
 

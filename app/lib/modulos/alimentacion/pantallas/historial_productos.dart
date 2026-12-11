@@ -303,29 +303,33 @@ class _GrupoDePrecios extends StatelessWidget {
               fuerte: true,
             ),
           if (tiendas.isNotEmpty) ...[
-            _linea(context, 'Por tienda', fuerte: true),
+            _linea(
+              context,
+              'Por tienda (por su último precio, de menor a mayor)',
+              fuerte: true,
+            ),
             for (final t in tiendas)
-              _linea(
-                context,
-                '${t.nombre}${barata != null && t.clave == barata.clave ? ' (la más barata)' : ''}'
-                ' · promedio ${pesosTexto(ocultos, t.promedioCentavos)}$por'
-                ' · última ${pesosTexto(ocultos, t.ultimoCentavos)}'
-                ' · ${t.compras.length} ${t.compras.length == 1 ? 'compra' : 'compras'}'
-                '${t.compras.length > 1 ? ' · de ${pesosTexto(ocultos, t.minimoCentavos)} a ${pesosTexto(ocultos, t.maximoCentavos)}' : ''}',
-                key: ValueKey('tienda-$llave-${t.clave}'),
+              _TiendaDelGrupo(
+                llave: llave,
+                tienda: t,
+                esBarata: barata != null && t.clave == barata.clave,
+                por: por,
+                ocultos: ocultos,
               ),
             if (barata != null && g.diferenciaEntreTiendasCentavos != null)
               _linea(
                 context,
-                'Comprar en ${barata.nombre} ahorra, en promedio, '
+                'Por su último precio, comprar en ${barata.nombre} cuesta '
                 '${pesosTexto(ocultos, g.diferenciaEntreTiendasCentavos!)}$por '
-                'frente a la tienda más cara.',
+                'menos que en la tienda más cara. Revisa el mínimo y el '
+                'máximo: una oferta de un día puede no repetirse.',
                 key: ValueKey('ahorro-$llave'),
               )
             else if (tiendas.length > 1)
               _linea(
                 context,
-                'Las tiendas promedian lo mismo: no hay una más barata.',
+                'Las dos tiendas más baratas costaron lo mismo la última vez: '
+                'no hay una sola más barata.',
               ),
             if (g.sinTienda > 0)
               _linea(
@@ -355,5 +359,67 @@ class _GrupoDePrecios extends StatelessWidget {
         ' × $cantidad'
         '${c.comercio == null ? '' : ' · ${c.comercio}'}'
         '${convertida ? ' (= ${pesosTexto(ocultos, c.precioComparableCentavos)}${_porBase(g)})' : ''}';
+  }
+}
+
+/// Una tienda del grupo: último precio y fecha, y el mínimo y el máximo vistos.
+/// Se lee como un solo elemento y el texto baja de renglón (letra grande).
+class _TiendaDelGrupo extends StatelessWidget {
+  const _TiendaDelGrupo({
+    required this.llave,
+    required this.tienda,
+    required this.esBarata,
+    required this.por,
+    required this.ocultos,
+  });
+
+  final String llave;
+  final dom.PrecioEnTienda tienda;
+  final bool esBarata;
+  final String por;
+  final bool ocultos;
+
+  @override
+  Widget build(BuildContext context) {
+    final v = ValoresDiseno.de(context);
+    final t = tienda;
+    final n = t.compras.length;
+    final titulo = '${t.nombre}${esBarata ? ' (la más barata)' : ''}';
+    final ultimo = 'Último ${pesosTexto(ocultos, t.ultimoCentavos)}$por · '
+        '${_fecha(t.ultimaFecha)}';
+    final rango = n > 1
+        ? 'Visto de ${pesosTexto(ocultos, t.minimoCentavos)} a '
+              '${pesosTexto(ocultos, t.maximoCentavos)}$por · $n compras'
+        : '1 compra';
+    return Padding(
+      key: ValueKey('tienda-$llave-${t.clave}'),
+      padding: const EdgeInsets.symmetric(vertical: 4),
+      child: Semantics(
+        container: true,
+        label: '$titulo. $ultimo. $rango.'.replaceAll(montoOculto, 'monto oculto'),
+        excludeSemantics: true,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Text(
+              titulo,
+              style: v.lectura(
+                tamano: 14,
+                color: v.textoFuerte,
+                peso: FontWeight.w600,
+              ),
+            ),
+            LineaConMontos(
+              ultimo,
+              estilo: v.lectura(tamano: 14, color: v.textoFuerte),
+            ),
+            LineaConMontos(
+              rango,
+              estilo: v.lectura(tamano: 14, color: v.textoTenue),
+            ),
+          ],
+        ),
+      ),
+    );
   }
 }

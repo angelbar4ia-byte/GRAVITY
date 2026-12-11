@@ -72,16 +72,18 @@ void main() {
     expect(h.promedioCentavos, 6350);
   });
 
-  test('la fecha y quién compró se conservan; el mismo día se ordena por id',
-      () {
-    final h = historialPorProducto([
-      _item('a', 'Tortillas', precio: 2400, por: _luis),
-      _item('b', 'Tortillas', precio: 2500),
-    ]).single;
-    expect(h.compras.map((c) => c.itemId), ['b', 'a']);
-    expect(h.compras.last.compradoPorId, _luis);
-    expect(h.ultima.fecha, DateTime(2026, 12, 2, 10));
-  });
+  test(
+    'la fecha y quién compró se conservan; el mismo día se ordena por id',
+    () {
+      final h = historialPorProducto([
+        _item('a', 'Tortillas', precio: 2400, por: _luis),
+        _item('b', 'Tortillas', precio: 2500),
+      ]).single;
+      expect(h.compras.map((c) => c.itemId), ['b', 'a']);
+      expect(h.compras.last.compradoPorId, _luis);
+      expect(h.ultima.fecha, DateTime(2026, 12, 2, 10));
+    },
+  );
 
   test('los productos salen con la compra más reciente primero', () {
     final h = historialPorProducto([

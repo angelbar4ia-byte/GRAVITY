@@ -152,7 +152,7 @@ void main() {
   });
 
   group('unidad', () {
-    test('son diez, con el código que acepta el servidor', () {
+    test('son trece, con el código que acepta el servidor', () {
       expect(UnidadCompra.values.map((u) => u.codigo), [
         'kg',
         'g',
@@ -164,7 +164,11 @@ void main() {
         'botella',
         'lata',
         'docena',
+        'manojo',
+        'bolsa',
+        'rollo',
       ]);
+      expect(UnidadCompra.values, hasLength(13));
     });
 
     test('deCodigo: minúsculas y recortada; lo desconocido es nulo', () {
@@ -509,12 +513,202 @@ void main() {
       expect(bodega.ultimoCentavos, 3000);
       final mercado = g.tiendas.firstWhere((t) => t.clave == 'mercado');
       expect(mercado.promedioCentavos, 2900);
-      // Empate en promedio: gana el último precio más bajo.
-      expect(g.tiendas.first.clave, 'mercado');
-      // Mismo promedio en todas: no hay una «más barata» que inventar.
-      expect(g.tiendaMasBarata, isNull);
-      expect(g.diferenciaEntreTiendasCentavos, isNull);
+      // Se ordena por ÚLTIMO precio: Mercado $29.00 antes que bodega $30.00,
+      // aunque ambas promedien lo mismo.
+      expect(g.tiendas.map((t) => t.clave), ['mercado', 'bodega']);
+      expect(g.tiendas.first.ultimaFecha, DateTime(2026, 12, 5));
+      expect(g.tiendaMasBarata!.nombre, 'Mercado');
+      expect(g.diferenciaEntreTiendasCentavos, 100);
     });
+
+    test('la más barata es por ÚLTIMO precio, no por promedio', () {
+      final g = historialPorProducto([
+        // Sol: 50.00 y luego 30.00 (promedio 40.00, último 30.00).
+        _comprado(
+          '1',
+          'Arroz',
+          precio: 5000,
+          cuando: DateTime(2026, 12, 1),
+          tienda: 'Sol',
+          unidad: UnidadCompra.kg,
+        ),
+        _comprado(
+          '2',
+          'Arroz',
+          precio: 3000,
+          cuando: DateTime(2026, 12, 8),
+          tienda: 'Sol',
+          unidad: UnidadCompra.kg,
+        ),
+        // Luna: 35.00 una vez (promedio 35.00, último 35.00).
+        _comprado(
+          '3',
+          'Arroz',
+          precio: 3500,
+          cuando: DateTime(2026, 12, 5),
+          tienda: 'Luna',
+          unidad: UnidadCompra.kg,
+        ),
+      ]).single.grupos.single;
+      expect(g.tiendaMasBarata!.nombre, 'Sol');
+      expect(g.tiendas.map((t) => t.nombre), ['Sol', 'Luna']);
+      final sol = g.tiendas.first;
+      expect(sol.ultimoCentavos, 3000);
+      expect(sol.promedioCentavos, 4000);
+      expect(sol.minimoCentavos, 3000);
+      expect(sol.maximoCentavos, 5000);
+      expect(g.diferenciaEntreTiendasCentavos, 500);
+    });
+
+    test('una oferta vieja no corona: lo último que costó manda', () {
+      final g = historialPorProducto([
+        _comprado(
+          '1',
+          'Atún',
+          precio: 1800,
+          cuando: DateTime(2026, 11, 1),
+          tienda: 'Sol',
+        ),
+        _comprado(
+          '2',
+          'Atún',
+          precio: 2600,
+          cuando: DateTime(2026, 12, 8),
+          tienda: 'Sol',
+        ),
+        _comprado(
+          '3',
+          'Atún',
+          precio: 2200,
+          cuando: DateTime(2026, 12, 2),
+          tienda: 'Luna',
+        ),
+      ]).single.grupos.single;
+      expect(g.tiendaMasBarata!.nombre, 'Luna');
+      final sol = g.tiendas.last;
+      expect(sol.minimoCentavos, 1800);
+      expect(sol.maximoCentavos, 2600);
+    });
+
+    test('varias tiendas, de menor a mayor último precio; empate: sin única '
+        'más barata', () {
+      final g = historialPorProducto([
+        _comprado(
+          '1',
+          'Pan',
+          precio: 2000,
+          cuando: DateTime(2026, 12, 1),
+          tienda: 'C',
+        ),
+        _comprado(
+          '2',
+          'Pan',
+          precio: 1500,
+          cuando: DateTime(2026, 12, 2),
+          tienda: 'A',
+        ),
+        _comprado(
+          '3',
+          'Pan',
+          precio: 1800,
+          cuando: DateTime(2026, 12, 3),
+          tienda: 'B',
+        ),
+        _comprado(
+          '4',
+          'Pan',
+          precio: 1500,
+          cuando: DateTime(2026, 12, 4),
+          tienda: 'D',
+        ),
+      ]).single.grupos.single;
+      expect(g.tiendas.map((t) => t.nombre), ['A', 'D', 'B', 'C']);
+      expect(g.tiendaMasBarata, isNull, reason: 'A y D empatan');
+      final h2 = historialPorProducto([
+        _comprado(
+          '1',
+          'Pan',
+          precio: 1500,
+          cuando: DateTime(2026, 12, 1),
+          tienda: 'A',
+        ),
+        _comprado(
+          '2',
+          'Pan',
+          precio: 1500,
+          cuando: DateTime(2026, 12, 2),
+          tienda: 'B',
+        ),
+      ]).single.grupos.single;
+      expect(h2.tiendaMasBarata, isNull);
+      expect(h2.diferenciaEntreTiendasCentavos, isNull);
+    });
+
+    test(
+      'manojo, bolsa y rollo no se convierten entre sí ni a otra unidad',
+      () {
+        final h = historialPorProducto([
+          _comprado(
+            '1',
+            'Cilantro',
+            precio: 500,
+            cuando: DateTime(2026, 12, 1),
+            unidad: UnidadCompra.manojo,
+          ),
+          _comprado(
+            '2',
+            'Cilantro',
+            precio: 900,
+            cuando: DateTime(2026, 12, 2),
+            unidad: UnidadCompra.bolsa,
+          ),
+          _comprado(
+            '3',
+            'Cilantro',
+            precio: 700,
+            cuando: DateTime(2026, 12, 3),
+            unidad: UnidadCompra.rollo,
+          ),
+          _comprado(
+            '4',
+            'Cilantro',
+            precio: 400,
+            cuando: DateTime(2026, 12, 4),
+            unidad: UnidadCompra.pieza,
+          ),
+        ]).single;
+        expect(h.grupos, hasLength(4));
+        expect(h.grupos.map((g) => g.unidad), [
+          UnidadCompra.pieza,
+          UnidadCompra.rollo,
+          UnidadCompra.bolsa,
+          UnidadCompra.manojo,
+        ]);
+        expect(
+          h.grupos.every((g) => g.base == BaseDeComparacion.mismaUnidad),
+          isTrue,
+        );
+        expect(h.grupos.map((g) => g.compras.single.precioComparableCentavos), [
+          400,
+          700,
+          900,
+          500,
+        ]);
+        for (final u in [
+          UnidadCompra.manojo,
+          UnidadCompra.bolsa,
+          UnidadCompra.rollo,
+        ]) {
+          expect(u.seConvierte, isFalse);
+          expect(u.factorABase, 1);
+          expect(u.familia, FamiliaUnidad.otra);
+        }
+        expect(UnidadCompra.manojo.etiquetaCantidad(2500), '2.5 manojos');
+        expect(UnidadCompra.bolsa.etiquetaCantidad(1000), '1 bolsa');
+        expect(UnidadCompra.deCodigo(' ROLLO '), UnidadCompra.rollo);
+        expect(UnidadCompra.deCodigo('manojos'), isNull);
+      },
+    );
 
     test('una sola tienda no es «la más barata»', () {
       final g = historialPorProducto([
