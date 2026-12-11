@@ -1275,9 +1275,9 @@ class _PreguntaCrearLibro extends StatelessWidget {
                 spacing: 8,
                 children: [
                   if (puedeCrear)
-                    FilledButton(
+                    const FilledButton(
                       key: ValueKey('voz-crear-libro-crear'),
-                      onPressed: () {},
+                      onPressed: null,
                       style: ButtonStyle(
                         minimumSize: WidgetStatePropertyAll(
                           Size(zonaTactilMinima, zonaTactilMinima),
