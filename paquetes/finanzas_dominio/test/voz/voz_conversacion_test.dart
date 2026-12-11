@@ -281,13 +281,21 @@ void main() {
 
     test('frases fijas de los avisos', () {
       expect(conv().decir('buenos días').frase, FraseFija.noEntendi);
+      // Decisión del dueño (11/dic/2026): los depósitos, retiros,
+      // transferencias y pagos de tarjeta ya se registran por voz (con un
+      // toque de confirmación); antes aquí se rechazaban. Lo que sigue sin
+      // soportarse (un préstamo o hipoteca) conserva la frase fija.
       expect(
-        conv().decir('deposité tres mil en BBVA').frase,
+        conv().decir('pagué la hipoteca mil pesos').frase,
         FraseFija.esoNoPorVoz,
       );
       expect(
-        conv().decir('deposité tres mil en BBVA').montoNoSoportado,
-        300000,
+        conv().decir('pagué la hipoteca mil pesos').montoNoSoportado,
+        100000,
+      );
+      expect(
+        conv().decir('deposité tres mil en BBVA Débito').frase,
+        FraseFija.traspasoListo,
       );
       expect(conv().decir('cien de gasolina').frase, FraseFija.reviseYGuarda);
     });

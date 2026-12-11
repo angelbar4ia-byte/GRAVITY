@@ -270,8 +270,11 @@ void main() {
   });
 
   group('prueba 39: la voz de salida solo dice frases fijas', () {
-    test('son las 15 de 5.3', () {
-      expect(FraseFija.values.length, 15);
+    test('son las 15 de 5.3, más 1 de «guardar» por toque y 7 de traspasos', () {
+      // 15 de 5.3 + `tocaGuardar` (decisión del dueño, 11/dic/2026: la voz no
+      // guarda) + 7 de depósitos, retiros, transferencias y pagos de tarjeta
+      // (voz total, 7): todas fijas, sin cifras ni nombres.
+      expect(FraseFija.values.length, 23);
     });
 
     test('ninguna lleva dígitos, números en palabras ni \$', () {
@@ -299,13 +302,17 @@ void main() {
       expect(fraseDePregunta(TipoPreguntaVoz.motivo), isNull);
     });
 
-    test('solo guardado y sinSenal anuncian el resultado', () {
+    test('solo guardado, sinSenal y propuestaEnviada anuncian el resultado', () {
       expect(
         [
           for (final f in FraseFija.values)
             if (f.anunciaResultado) f,
         ],
-        [FraseFija.guardado, FraseFija.sinSenal],
+        unorderedEquals([
+          FraseFija.guardado,
+          FraseFija.sinSenal,
+          FraseFija.propuestaEnviada,
+        ]),
       );
     });
 

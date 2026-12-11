@@ -525,11 +525,13 @@ class Conversacion {
     if (comando != null) return comando;
 
     // Depósito, retiro, transferencia o pago de tarjeta: una tarjeta propia
-    // que se confirma sola, con un toque.
-    final traspaso = interpretarTraspaso(ctx, tokens);
-    if (traspaso != null) return _conTraspaso(traspaso);
+    // que se confirma sola, con un toque. Una respuesta corta («yo», «de
+    // BBVA», «mil doscientos») contesta la pregunta pendiente; una frase con
+    // monto es un traspaso nuevo.
     final dePregunta = siguientePreguntaDeTraspaso;
-    if (dePregunta != null) {
+    if (dePregunta != null &&
+        (dePregunta.tipo == PreguntaDeTraspaso.monto ||
+            !_traeMonto(t))) {
       final b = traspasos.firstWhere((x) => x.id == dePregunta.traspasoId);
       final r = responderTraspasoHablado(ctx, b, tokens);
       if (r != null) {
@@ -548,6 +550,8 @@ class Conversacion {
         );
       }
     }
+    final traspaso = interpretarTraspaso(ctx, tokens);
+    if (traspaso != null) return _conTraspaso(traspaso);
 
     final pregunta = siguientePregunta;
     if (pregunta != null) {
@@ -605,6 +609,9 @@ class Conversacion {
           : fraseDePreguntaDeTraspaso(sig.tipo),
     );
   }
+
+  bool _traeMonto(List<String> t) =>
+      encontrarMontos(t).any((m) => !m.rechazado);
 
   bool _soloMontos(List<String> t) {
     final montos = encontrarMontos(t);

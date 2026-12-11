@@ -379,6 +379,14 @@ ResultadoTraspaso? interpretarTraspaso(
   }
   if (tipo == null) return null;
 
+  // «Papá» no existe para la voz (D32): ni como destino, ni su cuenta.
+  if (tiene('papa')) {
+    return _rechazo(
+      AvisoDeTurno.sinRutaEntrePersonas,
+      encontrarMontos(t).where((m) => !m.rechazado).firstOrNull?.centavos,
+    );
+  }
+
   // Montos y fecha.
   final montos = encontrarMontos(t);
   final reservados = <int>{
@@ -409,7 +417,7 @@ ResultadoTraspaso? interpretarTraspaso(
   if (tipo == TipoTraspaso.pagoTarjeta) {
     final comoDestino = menciones.any(
       (m) =>
-          !m.esOrigen &&
+          !_origenDePago(m) &&
           _idsDeTipo(ctx, m, {TipoCuenta.tarjeta}).isNotEmpty,
     );
     if (!comoDestino && !_palabraTarjetaDeDestino(t)) return null;
@@ -532,9 +540,7 @@ ResultadoTraspaso? interpretarTraspaso(
           if (!m.esOrigen && _idsDeTipo(ctx, m, {TipoCuenta.banco}).isNotEmpty)
             m,
       ];
-      if (menciones.any(
-        (m) => _idsDeTipo(ctx, m, {TipoCuenta.tarjeta}).isNotEmpty && !m.esOrigen,
-      )) {
+      if (menciones.any((m) => !m.esOrigen && _soloTarjeta(ctx, m))) {
         return _rechazo(AvisoDeTurno.destinoTarjeta, primerMonto);
       }
       CampoVoz<String> destino;
@@ -654,7 +660,7 @@ ResultadoTraspaso? interpretarTraspaso(
       final tarjetaM = menciones
           .where(
             (m) =>
-                !m.esOrigen &&
+                !_origenDePago(m) &&
                 _idsDeTipo(ctx, m, {TipoCuenta.tarjeta}).isNotEmpty,
           )
           .firstOrNull;
@@ -689,6 +695,15 @@ ResultadoTraspaso? interpretarTraspaso(
   }
 }
 
+/// La mención nombra solo tarjetas de crédito (ninguna cuenta líquida).
+bool _soloTarjeta(ContextoDeVoz ctx, _Mencion m) =>
+    _idsDeTipo(ctx, m, {TipoCuenta.tarjeta}).isNotEmpty &&
+    _idsDeTipo(ctx, m, {TipoCuenta.efectivo, TipoCuenta.banco}).isEmpty;
+
+/// En un pago, la mención sale de «con» o «desde»; cualquier otra (a, de, la…)
+/// es la tarjeta que se paga.
+bool _origenDePago(_Mencion m) => m.marca == 'con' || m.marca == 'desde';
+
 bool _tocaToken(List<String> t, _Mencion m, String palabra) {
   for (var i = m.inicio; i < m.fin; i++) {
     if (t[i] == palabra) return true;
@@ -705,9 +720,9 @@ bool _palabraTarjetaDeDestino(List<String> t) {
     while (j >= 0 && articulos.contains(t[j])) {
       j--;
     }
-    if (j >= 0 && (_pagar.contains(t[j]) || t[j] == 'a' || t[j] == 'al')) {
-      return true;
-    }
+    // «con la tarjeta», «en la tarjeta», «desde la tarjeta»: es el origen o el
+    // lugar de un gasto, no la tarjeta que se paga.
+    if (j >= 0 && !{'con', 'en', 'desde', 'por'}.contains(t[j])) return true;
   }
   return false;
 }
