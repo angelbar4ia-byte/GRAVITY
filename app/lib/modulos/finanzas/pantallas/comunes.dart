@@ -735,9 +735,16 @@ const mensajeErrorInesperado =
 /// texto fijo y al registro técnico va solo el tipo del error, sin cifras.
 String mensajeDeError(Object error) {
   if (error is ErrorFinanzas) return error.mensaje;
-  debugPrint('Error no previsto en Finanzas (${error.runtimeType}).');
+  // Finanzas no escribe en logs por su cuenta (prueba 4 de f1_g5_d3): el
+  // detalle sale solo por este gancho, que la app conecta a su registro
+  // técnico, y lleva únicamente el tipo del error.
+  alRegistrarErrorInesperado?.call('Error no previsto (${error.runtimeType}).');
   return mensajeErrorInesperado;
 }
+
+/// Gancho del registro técnico de errores no previstos de Finanzas. Recibe
+/// solo un texto sin cifras ni datos de la persona. Sin conectar, no hace nada.
+void Function(String detalle)? alRegistrarErrorInesperado;
 
 /// Ejecuta [accion] y avisa del error (sin lanzar).
 Future<bool> intentar(

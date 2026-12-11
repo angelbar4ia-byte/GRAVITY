@@ -7,7 +7,6 @@ import 'package:finanzas_dominio/finanzas_dominio.dart'
     show
         CalendarioConfig,
         Compromiso,
-        Fecha,
         Frecuencia,
         ModoArrastre,
         Prioridad,
@@ -24,7 +23,6 @@ import 'package:finanzas_dominio/finanzas_dominio.dart'
         TipoPartida;
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:gravity/diseno/diseno.dart' show montosVisiblesProvider;
 import 'package:gravity/modulos/finanzas/casos_uso/servicio_finanzas.dart';
 import 'package:gravity/modulos/finanzas/datos/demostracion.dart';
 import 'package:gravity/modulos/finanzas/datos/repositorio.dart';

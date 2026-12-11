@@ -353,7 +353,7 @@ Lo `probable` **no interrumpe**: se muestra en ámbar y se corrige con un toque.
 | Confirmar | «Revisa y toca Guardar.» | Guardar todo | «guardar», «listo» (llevan el foco al botón; **no guardan**) |
 | Cerrar | — | — | «cancelar», «ya» |
 
-**Comandos de voz permitidos (lista cerrada):** *guardar*, *guarda*, *guardar todo* y *listo* (**no guardan**: llevan el foco al botón «Guardar todo» y avisan «Revisa y toca Guardar»; **el guardado exige siempre un toque**, decisión del dueño del 11/dic/2026, sin importar si hay avisos), *cancelar*, *quita el segundo*, *deshacer*, *cámbialo a ayer*, *el segundo es en efectivo*, *borra el último gasto*. **«Guardar» dicho en voz no guarda ni salta los avisos de monto atípico ni duplicado ni el de límite de tarjeta**; la voz no autoriza (D8) lo que pide un toque deliberado.
+**Comandos de voz permitidos (lista cerrada):** *guardar*, *guarda*, *guardar todo*, *listo* y *confirmar* (**no guardan**: llevan el foco al botón «Guardar todo» y avisan «Revisa y toca Guardar»; **el guardado exige siempre un toque**, decisión del dueño del 11/dic/2026, sin importar si hay avisos), *cancelar* (el «ya» suelto ya no cancela: es una palabra de uso común), *quita el segundo*, *deshacer* (**no anula**: lleva el foco al botón «Deshacer lo último»; el contraasiento exige el toque, igual que «guardar»), *cámbialo a ayer*, *el segundo es en efectivo*, *borra el último gasto*. **«Guardar» dicho en voz no guarda ni salta los avisos de monto atípico ni duplicado ni el de límite de tarjeta**; la voz no autoriza (D8) lo que pide un toque deliberado.
 
 **Lo que dice la pantalla puede llevar cifras y nombres** (es la pantalla del dueño de los datos, con los montos ocultos cuando corresponde); **lo que dice la voz, no** (5.3).
 
