@@ -773,6 +773,47 @@ paths:
           $ref: '#/components/responses/ResultadoHerramienta'
         '404':
           $ref: '#/components/responses/HerramientaNoDisponible'
+  /herramientas/finanzas.abrir_presupuesto:
+    servers: *servidorHerramientas
+    post:
+      tags: [Herramientas de GRAVITY]
+      operationId: herramientaFinanzasAbrirPresupuesto
+      summary: finanzas.abrir_presupuesto · Abrir Presupuesto
+      description: >-
+        Abre Finanzas › Presupuesto (`/finanzas/presupuesto`), la sección donde se arma el presupuesto del libro. Solo navega: los
+        montos se ven en la pantalla y nunca van a la IA ni a la voz (D3, D6). Órdenes: "presupuesto", "abre presupuesto", "mi
+        presupuesto". La sección solo existe en la laptop; en el teléfono la ruta vuelve al inicio de Finanzas.
+      x-roles: [dueno, coadministrador]
+      x-escribe: false
+      x-solo-local: true
+      x-fase: 8
+      requestBody:
+        $ref: '#/components/requestBodies/PeticionHerramienta'
+      responses:
+        '200':
+          $ref: '#/components/responses/ResultadoHerramienta'
+        '404':
+          $ref: '#/components/responses/HerramientaNoDisponible'
+  /herramientas/finanzas.abrir_arranque:
+    servers: *servidorHerramientas
+    post:
+      tags: [Herramientas de GRAVITY]
+      operationId: herramientaFinanzasAbrirArranque
+      summary: finanzas.abrir_arranque · Abrir Presupuesto › Primera vez
+      description: >-
+        Abre Presupuesto › Primera vez (el antiguo asistente de arranque). Solo navega: no escribe ni dice cifras. Solo en la laptop.
+        Órdenes: "arranque", "abre arranque", "primera vez", "asistente de arranque".
+      x-roles: [dueno, coadministrador]
+      x-escribe: false
+      x-solo-local: true
+      x-fase: 8
+      requestBody:
+        $ref: '#/components/requestBodies/PeticionHerramienta'
+      responses:
+        '200':
+          $ref: '#/components/responses/ResultadoHerramienta'
+        '404':
+          $ref: '#/components/responses/HerramientaNoDisponible'
   /herramientas/finanzas.resumen_semana:
     servers: *servidorHerramientas
     post:
@@ -7890,6 +7931,42 @@ paths:
           $ref: '#/components/responses/Prohibido'
         '409':
           $ref: '#/components/responses/ConflictoFinanzas'
+  /rest/v1/rpc/fin_prevision_texto_valido:
+    post:
+      tags: [Base de datos · Finanzas]
+      operationId: finPrevisionTextoValido
+      summary: ¿Es válido este nombre de gasto previsible? (auxiliar)
+      description: >-
+        Auxiliar puro que usa la restricción del nombre de `fin_gastos_previsibles`: verdadero si el texto, ya recortado, mide de 1 a
+        `p_maximo` (80 por omisión) caracteres, sin caracteres de control ni invisibles (ceros de ancho, marcas de dirección, guion
+        suave, rellenos) y no es solo de espacios (también U+00A0 o U+3000). Se concede a `authenticated` porque la restricción corre con
+        los permisos de quien escribe; el cliente normalmente no la necesita. No lee ni escribe tablas.
+      x-roles: [dueno, coadministrador]
+      x-escribe: false
+      x-solo-local: true
+      x-fase: 8
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [p_texto]
+              properties:
+                p_texto: {type: [string, 'null']}
+                p_maximo: {type: integer, minimum: 1, default: 80}
+            example:
+              p_texto: Predial (ejemplo)
+      responses:
+        '200':
+          description: Verdadero o falso.
+          content:
+            application/json:
+              schema:
+                type: boolean
+              example: true
+        '401':
+          $ref: '#/components/responses/SinSesion'
   /rest/v1/rpc/fin_prevision_apartado:
     post:
       tags: [Base de datos · Finanzas]

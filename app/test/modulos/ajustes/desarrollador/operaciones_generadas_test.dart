@@ -44,6 +44,10 @@ const _rpcDeLectura = {
   'finSoloLectura',
   'finPuedeSalir',
   'finAdultosConFinanzas',
+  // Fase 8, sección Presupuesto (migraciones 20261181 y 20261183): el saldo apartado
+  // se calcula y el validador de nombres es una función pura; no escriben.
+  'finPrevisionApartado',
+  'finPrevisionTextoValido',
   // Fase 8 (migración 20261132): rango del periodo y aportación calculada; no
   // escriben (la aportación solo lee y suma).
   'finPeriodoRango',
@@ -193,6 +197,8 @@ void main() {
         const {
               'habitos.abrir_entrenamiento',
               'habitos.abrir_bicicleta',
+              'finanzas.abrir_presupuesto',
+              'finanzas.abrir_arranque',
             }.contains(h.nombre)
             ? 8
             : h.nombre.startsWith('finanzas.') &&

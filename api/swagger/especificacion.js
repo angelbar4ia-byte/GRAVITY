@@ -1,7 +1,7 @@
 // GENERADO por api/generar_dart.mjs a partir de api/openapi.yaml. No se edita a mano.
 // Permite abrir Swagger UI con doble clic (file://), donde el navegador no deja leer
 // ../openapi.yaml. Servida por http, la página lee openapi.yaml directamente.
-// huella: fnv1a32:5efc363f
+// huella: fnv1a32:ff9bdd7b
 window.ESPECIFICACION_GRAVITY = {
   "openapi": "3.1.0",
   "info": {
@@ -348,6 +348,84 @@ window.ESPECIFICACION_GRAVITY = {
         "x-escribe": false,
         "x-solo-local": true,
         "x-fase": 1,
+        "requestBody": {
+          "$ref": "#/components/requestBodies/PeticionHerramienta"
+        },
+        "responses": {
+          "200": {
+            "$ref": "#/components/responses/ResultadoHerramienta"
+          },
+          "404": {
+            "$ref": "#/components/responses/HerramientaNoDisponible"
+          }
+        }
+      }
+    },
+    "/herramientas/finanzas.abrir_presupuesto": {
+      "servers": [
+        {
+          "url": "http://127.0.0.1:{puerto}",
+          "description": "Propuesta para la Fase 6: GRAVITY en la laptop atiende las herramientas para el puente de casa. En la Fase 0 se ejecutan dentro de la app, sin red.",
+          "variables": {
+            "puerto": {
+              "default": "8787"
+            }
+          }
+        }
+      ],
+      "post": {
+        "tags": [
+          "Herramientas de GRAVITY"
+        ],
+        "operationId": "herramientaFinanzasAbrirPresupuesto",
+        "summary": "finanzas.abrir_presupuesto · Abrir Presupuesto",
+        "description": "Abre Finanzas › Presupuesto (`/finanzas/presupuesto`), la sección donde se arma el presupuesto del libro. Solo navega: los montos se ven en la pantalla y nunca van a la IA ni a la voz (D3, D6). Órdenes: \"presupuesto\", \"abre presupuesto\", \"mi presupuesto\". La sección solo existe en la laptop; en el teléfono la ruta vuelve al inicio de Finanzas.",
+        "x-roles": [
+          "dueno",
+          "coadministrador"
+        ],
+        "x-escribe": false,
+        "x-solo-local": true,
+        "x-fase": 8,
+        "requestBody": {
+          "$ref": "#/components/requestBodies/PeticionHerramienta"
+        },
+        "responses": {
+          "200": {
+            "$ref": "#/components/responses/ResultadoHerramienta"
+          },
+          "404": {
+            "$ref": "#/components/responses/HerramientaNoDisponible"
+          }
+        }
+      }
+    },
+    "/herramientas/finanzas.abrir_arranque": {
+      "servers": [
+        {
+          "url": "http://127.0.0.1:{puerto}",
+          "description": "Propuesta para la Fase 6: GRAVITY en la laptop atiende las herramientas para el puente de casa. En la Fase 0 se ejecutan dentro de la app, sin red.",
+          "variables": {
+            "puerto": {
+              "default": "8787"
+            }
+          }
+        }
+      ],
+      "post": {
+        "tags": [
+          "Herramientas de GRAVITY"
+        ],
+        "operationId": "herramientaFinanzasAbrirArranque",
+        "summary": "finanzas.abrir_arranque · Abrir Presupuesto › Primera vez",
+        "description": "Abre Presupuesto › Primera vez (el antiguo asistente de arranque). Solo navega: no escribe ni dice cifras. Solo en la laptop. Órdenes: \"arranque\", \"abre arranque\", \"primera vez\", \"asistente de arranque\".",
+        "x-roles": [
+          "dueno",
+          "coadministrador"
+        ],
+        "x-escribe": false,
+        "x-solo-local": true,
+        "x-fase": 8,
         "requestBody": {
           "$ref": "#/components/requestBodies/PeticionHerramienta"
         },
@@ -12145,6 +12223,68 @@ window.ESPECIFICACION_GRAVITY = {
           },
           "409": {
             "$ref": "#/components/responses/ConflictoFinanzas"
+          }
+        }
+      }
+    },
+    "/rest/v1/rpc/fin_prevision_texto_valido": {
+      "post": {
+        "tags": [
+          "Base de datos · Finanzas"
+        ],
+        "operationId": "finPrevisionTextoValido",
+        "summary": "¿Es válido este nombre de gasto previsible? (auxiliar)",
+        "description": "Auxiliar puro que usa la restricción del nombre de `fin_gastos_previsibles`: verdadero si el texto, ya recortado, mide de 1 a `p_maximo` (80 por omisión) caracteres, sin caracteres de control ni invisibles (ceros de ancho, marcas de dirección, guion suave, rellenos) y no es solo de espacios (también U+00A0 o U+3000). Se concede a `authenticated` porque la restricción corre con los permisos de quien escribe; el cliente normalmente no la necesita. No lee ni escribe tablas.",
+        "x-roles": [
+          "dueno",
+          "coadministrador"
+        ],
+        "x-escribe": false,
+        "x-solo-local": true,
+        "x-fase": 8,
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "p_texto"
+                ],
+                "properties": {
+                  "p_texto": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "p_maximo": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "default": 80
+                  }
+                }
+              },
+              "example": {
+                "p_texto": "Predial (ejemplo)"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Verdadero o falso.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "boolean"
+                },
+                "example": true
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/SinSesion"
           }
         }
       }
@@ -37041,4 +37181,4 @@ window.ESPECIFICACION_GRAVITY = {
     }
   }
 };
-window.HUELLA_ESPECIFICACION_GRAVITY = 'fnv1a32:5efc363f';
+window.HUELLA_ESPECIFICACION_GRAVITY = 'fnv1a32:ff9bdd7b';

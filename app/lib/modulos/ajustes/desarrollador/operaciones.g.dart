@@ -5,7 +5,7 @@ import '../../../nucleo/contratos/roles.dart';
 import 'operacion_api.dart';
 
 /// Huella de api/openapi.yaml con la que se generó este archivo.
-const huellaEspecificacion = 'fnv1a32:5efc363f';
+const huellaEspecificacion = 'fnv1a32:ff9bdd7b';
 
 /// Versión de la especificación (info.version).
 const versionEspecificacion = '0.20.0';
@@ -93,6 +93,28 @@ const gruposOperaciones = <GrupoOperaciones>[
         escribe: false,
         soloLocal: true,
         fase: 1,
+      ),
+      OperacionApi(
+        id: 'herramientaFinanzasAbrirPresupuesto',
+        metodo: MetodoHttp.post,
+        ruta: '/herramientas/finanzas.abrir_presupuesto',
+        resumen: 'finanzas.abrir_presupuesto · Abrir Presupuesto',
+        descripcion: 'Abre Finanzas › Presupuesto (`/finanzas/presupuesto`), la sección donde se arma el presupuesto del libro. Solo navega: los montos se ven en la pantalla y nunca van a la IA ni a la voz (D3, D6). Órdenes: "presupuesto", "abre presupuesto", "mi presupuesto". La sección solo existe en la laptop; en el teléfono la ruta vuelve al inicio de Finanzas.',
+        roles: {Rol.dueno, Rol.coadministrador},
+        escribe: false,
+        soloLocal: true,
+        fase: 8,
+      ),
+      OperacionApi(
+        id: 'herramientaFinanzasAbrirArranque',
+        metodo: MetodoHttp.post,
+        ruta: '/herramientas/finanzas.abrir_arranque',
+        resumen: 'finanzas.abrir_arranque · Abrir Presupuesto › Primera vez',
+        descripcion: 'Abre Presupuesto › Primera vez (el antiguo asistente de arranque). Solo navega: no escribe ni dice cifras. Solo en la laptop. Órdenes: "arranque", "abre arranque", "primera vez", "asistente de arranque".',
+        roles: {Rol.dueno, Rol.coadministrador},
+        escribe: false,
+        soloLocal: true,
+        fase: 8,
       ),
       OperacionApi(
         id: 'herramientaFinanzasResumenSemana',
@@ -1642,6 +1664,17 @@ const gruposOperaciones = <GrupoOperaciones>[
         descripcion: 'Deja el gasto inactivo y cancela su sobre abierto; las semanas ya cerradas y sus aportaciones no se tocan. **Idempotente**. Solo quien administra el libro: `42501` a los demás y a un gasto inexistente. Tras la baja, su nombre queda libre para un gasto nuevo.',
         roles: {Rol.dueno, Rol.coadministrador},
         escribe: true,
+        soloLocal: true,
+        fase: 8,
+      ),
+      OperacionApi(
+        id: 'finPrevisionTextoValido',
+        metodo: MetodoHttp.post,
+        ruta: '/rest/v1/rpc/fin_prevision_texto_valido',
+        resumen: '¿Es válido este nombre de gasto previsible? (auxiliar)',
+        descripcion: 'Auxiliar puro que usa la restricción del nombre de `fin_gastos_previsibles`: verdadero si el texto, ya recortado, mide de 1 a `p_maximo` (80 por omisión) caracteres, sin caracteres de control ni invisibles (ceros de ancho, marcas de dirección, guion suave, rellenos) y no es solo de espacios (también U+00A0 o U+3000). Se concede a `authenticated` porque la restricción corre con los permisos de quien escribe; el cliente normalmente no la necesita. No lee ni escribe tablas.',
+        roles: {Rol.dueno, Rol.coadministrador},
+        escribe: false,
         soloLocal: true,
         fase: 8,
       ),
