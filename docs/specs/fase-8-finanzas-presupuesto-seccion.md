@@ -446,7 +446,7 @@ El orden respeta «especificación antes que código; pruebas en verde antes de 
 | **3** | Menú y rutas: entrada `presupuesto`, redirección de `arranque`, proveedor único de `hoy` (`Reloj`) si no existe, catálogo de avisos nuevos y su texto | plataforma | Chico | 0 |
 | **4** | App A: sección con Hoy, Armar (pasos 1, 2, 4, 5, 6 y resumen), «Primera vez», Mes y grupo en el compromiso | finanzas | Medio | 1, 2 (solo 180), 3 |
 | **5** | App B: sobres de pagos grandes (paso 3), pagar desde el sobre, convertir una reserva, Imprevistos, Calendario y avisos `sobre_no_alcanza` y `sobre_vence` | finanzas | Grande | 1, 2 (181 a 185), 3, 4 |
-| **6** | Opcional: tarjeta «Hoy» solo lectura en la Semana del teléfono | finanzas | Chico | 4 y pregunta 6 |
+| **6** | Teléfono: tarjeta «Hoy» solo lectura en la Semana y, **por decisión del dueño (12/dic/2026, cambio sobre D4), crear conceptos de pago o presupuesto y editar montos en el teléfono** (hoy no construido; las rutas del teléfono no cambian hasta esta etapa) | finanzas | Medio | 4 y pregunta 6 |
 | **7** | Cierre: accesibilidad (48 dp, 360 dp con letra al 200 %, cuatro estilos), rendimiento, revisión de calidad, actualización de `ROADMAP.md` y `DECISIONES.md` por el arquitecto | calidad y arquitecto | Chico | 4, 5 |
 
 Hecho cuando: `dart test` en verde en `paquetes/finanzas_dominio`, `flutter analyze && flutter test` en `app`, las pruebas SQL en verde con `supabase/tests/correr.sh`, y la sección probada por el dueño en su laptop (nada se probó en aparato real: la medición y la captura de pantalla de Windows siguen pendientes, ver riesgos).
@@ -491,3 +491,7 @@ Cada una trae mi recomendación; si no responde, se construye con ella.
 - **plataforma:** entrada de menú y redirección de `arranque`, proveedor único de «hoy», catálogo de avisos (títulos de 40 caracteres o menos, sin dígitos), confirmación de la copia local en lectura sin conexión.
 - **finanzas (importador de datos):** columna opcional «Grupo» en la hoja de compromisos (pregunta aparte si el dueño la quiere).
 - **arquitecto:** integrar, hacer commit, y registrar en `DECISIONES.md` las decisiones nuevas de esta especificación una vez aprobada (cada punto de la sección 12 que el dueño responda). Esta especificación **no edita** `DECISIONES.md` ni `ROADMAP.md`.
+
+## 15. Estado de la etapa 4 (construida, 12/dic/2026)
+
+Construido en `app/lib/modulos/finanzas`: pestañas Hoy, Armar (pasos 1, 2, 4, 5, 6, resumen, «Lo que falta» y «Activar semana»), Primera vez (el asistente de arranque dentro de la sección), Mes (Mensual | Semanal, reparto por días) y el grupo en el compromiso (con sugerencia por categoría que la persona confirma). Quedan como «Próximamente» (etapa 5): el paso 3, Imprevistos con su categoría, el Calendario de 13 semanas y los avisos `sobre_*`. La ruta provisional `/finanzas/presupuesto/asistente` y el marcador se retiraron; `/finanzas/arranque` redirige a `?pestana=primera-vez`. Sin conexión, quien administra ve la nota y no los botones (en lugar de botones desactivados).

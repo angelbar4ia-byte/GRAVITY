@@ -569,6 +569,9 @@ void main() {
           dispositivo: TipoDispositivo.laptop,
           sesion: dueno,
         );
+        // La sección Presupuesto tiene pestañas arriba: ventana alta para que todo
+        // quede a la vista sin desplazar.
+        _alto(tester);
         await _ir(tester, RutasDeHerramientas.primeraVezFinanzas);
         _contenedor(tester)
             .read(libroElegidoProvider.notifier)

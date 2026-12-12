@@ -7,12 +7,10 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:gravity/app/app_gravity.dart';
 import 'package:gravity/diseno/diseno.dart';
-import 'package:gravity/diseno/proveedores.dart' show RelojFijo;
 import 'package:gravity/modulos/finanzas/datos/demostracion.dart';
 import 'package:gravity/modulos/finanzas/datos/repositorio_memoria.dart';
 import 'package:gravity/modulos/finanzas/estado/presupuesto_armar.dart';
 import 'package:gravity/modulos/finanzas/estado/proveedores.dart';
-import 'package:gravity/modulos/finanzas/finanzas.dart';
 import 'package:gravity/nucleo/contratos/dispositivo.dart';
 import 'package:gravity/nucleo/contratos/roles.dart';
 import 'package:gravity/nucleo/herramientas/navegacion.dart'
