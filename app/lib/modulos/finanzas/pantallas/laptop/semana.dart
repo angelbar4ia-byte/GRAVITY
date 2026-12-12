@@ -161,7 +161,10 @@ class _SemanaState extends ConsumerState<_Semana> {
                   value: TipoPeriodo.quincena,
                   label: Text('Quincena'),
                 ),
-                ButtonSegment(value: TipoPeriodo.mes, label: Text('Mes')),
+                ButtonSegment(
+                  value: TipoPeriodo.mes,
+                  label: Text('Mes (promedio)'),
+                ),
               ],
               selected: {_periodo},
               onSelectionChanged: (s) => setState(() => _periodo = s.first),

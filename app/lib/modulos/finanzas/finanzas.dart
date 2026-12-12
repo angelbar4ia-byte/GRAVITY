@@ -40,9 +40,8 @@ import 'estado/proveedores_fase2.dart'
 import 'pantallas/laptop/ajustes.dart';
 import 'importacion_pdf/ruta_importar_estado_cuenta_pdf.dart'
     show rutaDeImportarEstadoCuentaPdf;
-import '../../app/presupuesto/pantalla_presupuesto_marcador.dart';
 import '../../nucleo/herramientas/navegacion.dart' show RutasDeHerramientas;
-import 'pantallas/laptop/arranque.dart';
+import 'pantallas/laptop/presupuesto.dart';
 import 'pantallas/laptop/categorias.dart';
 import 'pantallas/laptop/compromisos.dart';
 import 'pantallas/laptop/cuentas.dart';
@@ -240,20 +239,12 @@ List<RouteBase> rutasFinanzas() => [
     path: 'vista-papa',
     pageBuilder: _pagina((_) => const PantallaPedirVistaPapa()),
   ),
-  // Fase 8: Presupuesto (marcador hasta la etapa 4). Solo laptop; el teléfono
-  // lo tendrá cuando `presupuestoEnTelefonoListo` pase a `true`.
+  // Fase 8: sección Presupuesto (Hoy, Armar, Primera vez, Mes). Solo laptop;
+  // el teléfono lo tendrá en la etapa 6 (decisión del dueño, 12/dic/2026).
   GoRoute(
     path: SeccionFinanzas.presupuesto.segmento,
     redirect: _soloEnLaptop,
-    pageBuilder: _pagina((_) => const PantallaPresupuestoMarcador()),
-    routes: [
-      // El asistente de la Fase 1 sigue usable hasta la etapa 4.
-      GoRoute(
-        path: 'asistente',
-        metadata: exigeAccion(Accion.administrar),
-        pageBuilder: _pagina((_) => const PantallaArranque()),
-      ),
-    ],
+    pageBuilder: _pagina((_) => const PantallaPresupuesto()),
   ),
   // El asistente de arranque ahora es Presupuesto › Primera vez.
   GoRoute(
@@ -268,7 +259,6 @@ List<RouteBase> rutasFinanzas() => [
           ? RutasDeHerramientas.primeraVezFinanzas
           : Rutas.finanzas;
     },
-    pageBuilder: _pagina((_) => const PantallaArranque()),
   ),
   _soloLaptop(SeccionFinanzas.importar, (_) => const PantallaImportar()),
   // Estados de cuenta en PDF (Fase 8): solo laptop y quien escribe.
