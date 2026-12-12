@@ -59,6 +59,7 @@ import 'pantallas/registro/hoja_recibo.dart';
 import 'pantallas/telefono/fase2_telefono.dart';
 import 'voz/pantallas/pantalla_registrar_por_voz.dart';
 import 'pantallas/telefono/pantallas_telefono.dart';
+import 'pantallas/telefono/presupuesto_telefono.dart';
 import 'pantallas/transferencias/aportacion_casa.dart';
 import 'pantallas/transferencias/transferencias.dart';
 import 'pantallas/vista_papa/pedir_vista_papa.dart';
@@ -239,12 +240,26 @@ List<RouteBase> rutasFinanzas() => [
     path: 'vista-papa',
     pageBuilder: _pagina((_) => const PantallaPedirVistaPapa()),
   ),
-  // Fase 8: sección Presupuesto (Hoy, Armar, Primera vez, Mes). Solo laptop;
-  // el teléfono lo tendrá en la etapa 6 (decisión del dueño, 12/dic/2026).
+  // Fase 8: sección Presupuesto (Hoy, Armar, Primera vez, Mes) en la laptop; en
+  // el teléfono, la versión acotada de la etapa 6 (decisión del dueño,
+  // 12/dic/2026: crear y editar compromisos y montos, sin bajas ni sobres de
+  // pagos grandes). La tablet de la casa vuelve al inicio.
   GoRoute(
     path: SeccionFinanzas.presupuesto.segmento,
-    redirect: _soloEnLaptop,
-    pageBuilder: _pagina((_) => const PantallaPresupuesto()),
+    redirect: (context, estado) =>
+        ProviderScope.containerOf(
+              context,
+              listen: false,
+            ).read(tipoDispositivoProvider) ==
+            TipoDispositivo.tablet
+        ? Rutas.finanzas
+        : null,
+    pageBuilder: _pagina(
+      (_) => const _SegunDispositivo(
+        laptop: PantallaPresupuesto(),
+        telefono: PantallaPresupuestoTelefono(),
+      ),
+    ),
   ),
   // El asistente de arranque ahora es Presupuesto › Primera vez.
   GoRoute(
@@ -272,15 +287,6 @@ Page<void> Function(BuildContext, GoRouterState) _pagina(
 ) =>
     (context, estado) =>
         NoTransitionPage<void>(key: estado.pageKey, child: pantalla(context));
-
-/// Redirección de las secciones que solo existen en la laptop.
-String? _soloEnLaptop(BuildContext context, GoRouterState estado) {
-  final dispositivo = ProviderScope.containerOf(
-    context,
-    listen: false,
-  ).read(tipoDispositivoProvider);
-  return esFinanzasCompleto(dispositivo) ? null : Rutas.finanzas;
-}
 
 /// Sección que solo existe en la laptop (D4). En el teléfono y la tablet
 /// regresa al inicio del módulo. Las de configuración exigen administrar.

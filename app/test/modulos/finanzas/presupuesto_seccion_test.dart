@@ -379,7 +379,7 @@ void main() {
       expect(find.textContaining('Semana '), findsWidgets);
     });
 
-    testWidgets('el teléfono, la tablet y la cuidadora no ven Presupuesto', (
+    testWidgets('el teléfono no arma ni lleva el asistente de arranque', (
       tester,
     ) async {
       await montarFinanzasConTamano(
@@ -387,14 +387,18 @@ void main() {
         dispositivo: TipoDispositivo.telefono,
         tamano: const Size(360, 800),
       );
+      // Etapa 6: el teléfono sí tiene su Presupuesto acotado (ver
+      // presupuesto_telefono_test.dart); el asistente sigue solo en la laptop.
       for (final r in [
-        '/finanzas/presupuesto',
         '/finanzas/arranque',
         RutasDeHerramientas.primeraVezFinanzas,
       ]) {
         await irA(tester, r);
         expect(_camino(tester), '/finanzas', reason: r);
       }
+      await irA(tester, '/finanzas/presupuesto');
+      expect(_k('presupuesto-telefono'), findsOneWidget);
+      expect(_k('presupuesto-pestanas'), findsNothing);
     });
 
     testWidgets('la tablet de la casa no ve Presupuesto', (tester) async {

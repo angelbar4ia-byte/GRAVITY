@@ -124,6 +124,7 @@ class _EditorCalendarioState extends State<EditorCalendario> {
     children: [
       DropdownButtonFormField<FormaPago>(
         key: const ValueKey('calendario-forma'),
+        isExpanded: true,
         initialValue: _forma,
         decoration: const InputDecoration(labelText: 'Cada cuándo'),
         items: const [
@@ -152,6 +153,7 @@ class _EditorCalendarioState extends State<EditorCalendario> {
       ),
       if (_forma == FormaPago.semanal)
         DropdownButtonFormField<int>(
+          isExpanded: true,
           initialValue: _diaSemana,
           decoration: const InputDecoration(labelText: 'Día'),
           items: [
@@ -211,6 +213,7 @@ class _EditorCalendarioState extends State<EditorCalendario> {
         ),
       if (_forma == FormaPago.cadaMeses)
         DropdownButtonFormField<int>(
+          isExpanded: true,
           initialValue: _intervalo,
           decoration: const InputDecoration(labelText: 'Cada cuántos meses'),
           items: const [
@@ -226,6 +229,7 @@ class _EditorCalendarioState extends State<EditorCalendario> {
         ),
       DropdownButtonFormField<ReglaDiaInhabil>(
         key: const ValueKey('calendario-regla'),
+        isExpanded: true,
         initialValue: _regla,
         decoration: InputDecoration(
           labelText: 'Si cae en fin de semana o festivo',
@@ -815,9 +819,18 @@ Widget campoCategoria(
 }
 
 class DialogoCompromiso extends ConsumerStatefulWidget {
-  const DialogoCompromiso({super.key, required this.contexto, this.compromiso});
+  const DialogoCompromiso({
+    super.key,
+    required this.contexto,
+    this.compromiso,
+    this.conBaja = true,
+  });
 
   final ContextoFinanzas contexto;
+
+  /// `false` en el teléfono (decisión del dueño, 12/dic/2026): ahí se crea y
+  /// se edita, pero pausar, reanudar y dar de baja se hacen solo en la laptop.
+  final bool conBaja;
 
   /// Un compromiso existente para editarlo, pausarlo o darlo de baja.
   final Compromiso? compromiso;
@@ -870,7 +883,7 @@ class _DialogoCompromisoState extends ConsumerState<DialogoCompromiso> {
     return _DialogoForma(
       titulo: existente == null ? 'Nuevo compromiso' : 'Cambiar compromiso',
       forma: _forma,
-      accionesExtra: existente == null
+      accionesExtra: existente == null || !widget.conBaja
           ? const []
           : accionesDeConfiguracion(
               context,
@@ -1039,10 +1052,23 @@ class _DialogoCompromisoState extends ConsumerState<DialogoCompromiso> {
 // ------------------------------------------------------------------- sobre
 
 class DialogoSobre extends ConsumerStatefulWidget {
-  const DialogoSobre({super.key, required this.contexto, this.sobre});
+  const DialogoSobre({
+    super.key,
+    required this.contexto,
+    this.sobre,
+    this.conBaja = true,
+    this.soloMonto = false,
+  });
 
   final ContextoFinanzas contexto;
   final Sobre? sobre;
+
+  /// `false` en el teléfono: la baja de una partida se hace solo en la laptop.
+  final bool conBaja;
+
+  /// Edita solo el monto por semana de [sobre] (teléfono, decisión del dueño
+  /// del 12/dic/2026); lo demás de la partida se conserva tal cual.
+  final bool soloMonto;
 
   @override
   ConsumerState<DialogoSobre> createState() => _DialogoSobreState();
@@ -1082,10 +1108,36 @@ class _DialogoSobreState extends ConsumerState<DialogoSobre> {
   @override
   Widget build(BuildContext context) {
     final c = widget.contexto;
+    final soloMonto = widget.soloMonto && widget.sobre != null;
+    if (soloMonto) {
+      return _DialogoForma(
+        titulo: 'Cambiar monto',
+        forma: _forma,
+        campos: [
+          Padding(
+            padding: const EdgeInsets.only(bottom: 8),
+            child: Text(
+              widget.sobre!.nombre,
+              key: const ValueKey('sobre-nombre-fijo'),
+            ),
+          ),
+          CampoMonto(
+            key: const ValueKey('sobre-monto'),
+            controlador: _monto,
+            etiqueta: 'Monto por semana',
+          ),
+        ],
+        alGuardar: () => ref
+            .read(servicioFinanzasProvider)
+            .guardarSobre(
+              widget.sobre!.copiar(montoSemanal: centavosDeTexto(_monto.text)!),
+            ),
+      );
+    }
     return _DialogoForma(
       titulo: widget.sobre == null ? 'Nuevo sobre semanal' : 'Cambiar sobre',
       forma: _forma,
-      accionesExtra: widget.sobre == null
+      accionesExtra: widget.sobre == null || !widget.conBaja
           ? const []
           : accionesDeConfiguracion(
               context,
