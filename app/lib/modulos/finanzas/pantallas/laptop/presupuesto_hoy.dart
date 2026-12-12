@@ -14,6 +14,7 @@ import 'package:go_router/go_router.dart';
 import '../../../../diseno/diseno.dart';
 import '../../estado/presupuesto_armar.dart';
 import '../../estado/proveedores.dart';
+import '../../estado/proveedores_prevision.dart';
 import '../comunes.dart';
 import 'marco_laptop.dart';
 import 'presupuesto.dart' show PestanaPresupuesto, puedeEditarPresupuesto;
@@ -26,15 +27,28 @@ class PestanaHoy extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final c = contexto;
-    final resumen = resumenDeArmar(c.datos, c.libroId, c.hoy);
+    final prevision = ref.watch(previsionDelLibroProvider(c.libroId));
+    final resumen = resumenDeArmar(
+      c.datos,
+      c.libroId,
+      c.hoy,
+      prevision: prevision,
+    );
     final vista = resumen.vista;
-    final plan = planDeHoyDeLibro(c.datos, c.libroId, c.hoy, vista);
+    final plan = planDeHoyDeLibro(
+      c.datos,
+      c.libroId,
+      c.hoy,
+      vista,
+      prevision: prevision,
+    );
     final mes = presupuestoDelMesDeLibro(
       c.datos,
       c.libroId,
       c.hoy.anio,
       c.hoy.mes,
       c.hoy,
+      prevision: prevision,
     );
     final ocultos = ref.watch(montosOcultosProvider);
     return ContenidoLaptop(

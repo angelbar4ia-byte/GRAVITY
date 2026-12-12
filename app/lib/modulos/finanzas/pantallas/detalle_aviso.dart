@@ -38,6 +38,27 @@ class DetalleAvisoFinanzas extends ConsumerWidget {
         );
       }
     }
+    // Pagos grandes (sobre_no_alcanza y sobre_vence): frase fija, sin cifras
+    // ni nombres; el detalle se ve en Presupuesto, dentro de la app.
+    for (final t in dom.TipoAvisoPrevision.values) {
+      if (aviso.tipo == t.tipoDeAlerta.clave) {
+        return Column(
+          key: ValueKey('detalle-aviso-${t.tipoDeAlerta.clave}'),
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(t.frase),
+            TextButton(
+              key: const ValueKey('detalle-aviso-abrir'),
+              style: TextButton.styleFrom(minimumSize: const Size(48, 48)),
+              onPressed: () => context.go(
+                '${Rutas.finanzas}/presupuesto?pestana=armar',
+              ),
+              child: const Text('Abrir en Finanzas'),
+            ),
+          ],
+        );
+      }
+    }
     final datos = ref.watch(cargaFinanzasProvider).value?.datos;
     final ocultos = ref.watch(montosOcultosProvider);
     if (datos == null) return const _SinDetalle();

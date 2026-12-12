@@ -155,6 +155,7 @@ class _FormaState extends ConsumerState<FormaDialogo> {
           ),
         ),
       ),
+      actionsOverflowDirection: VerticalDirection.up,
       actions: [
         TextButton(
           onPressed: () => Navigator.pop(context),

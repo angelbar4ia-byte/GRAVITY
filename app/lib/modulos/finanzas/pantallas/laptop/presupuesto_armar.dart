@@ -14,11 +14,15 @@ import 'package:go_router/go_router.dart';
 import '../../../../diseno/diseno.dart';
 import '../../estado/presupuesto_armar.dart';
 import '../../estado/proveedores.dart';
+import '../../estado/proveedores_prevision.dart';
 import '../comunes.dart';
 import 'dialogos_config.dart';
 import 'marco_laptop.dart';
 import 'presupuesto.dart' show puedeEditarPresupuesto;
 import 'presupuesto_grupos.dart';
+import 'presupuesto_imprevistos.dart';
+import 'presupuesto_paso.dart';
+import 'presupuesto_sobres.dart';
 
 class PestanaArmar extends ConsumerStatefulWidget {
   const PestanaArmar({super.key, required this.contexto});
@@ -81,13 +85,19 @@ class _PestanaArmarState extends ConsumerState<PestanaArmar> {
   @override
   Widget build(BuildContext context) {
     final c = widget.contexto;
-    final r = resumenDeArmar(c.datos, c.libroId, c.hoy);
+    final prevision = ref.watch(previsionDelLibroProvider(c.libroId));
+    final r = resumenDeArmar(
+      c.datos,
+      c.libroId,
+      c.hoy,
+      prevision: prevision,
+    );
     final editar = puedeEditarPresupuesto(c);
     final ocultos = ref.watch(montosOcultosProvider);
     final pasos = <Widget>[
       _PasoIngresos(contexto: c, resumen: r, editar: editar),
       _PasoCompromisos(contexto: c, resumen: r, editar: editar),
-      _PasoProximamente(paso: r.paso(ClavePaso.sobres)),
+      PasoSobres(contexto: c, resumen: r, editar: editar),
       _PasoVariables(
         contexto: c,
         resumen: r,
@@ -199,121 +209,36 @@ class _CascadaDelPlan extends StatelessWidget {
                 ),
                 DatoConMonto('Techo de presupuesto', p.techo),
                 DatoConMonto('Meta de remanente', p.metaRemanente),
-                if (!p.dentroDelTecho)
+                if (resumen.cascada.aportacion > 0) ...[
+                  const EtiquetaPanel('Con tus pagos grandes'),
+                  DatoConMonto(
+                    'Apartas para pagos grandes',
+                    resumen.cascada.aportacion,
+                  ),
+                  DatoConMonto(
+                    'Presupuesto con pagos grandes',
+                    resumen.cascada.presupuesto,
+                  ),
+                  DatoConMonto(
+                    'Remanente con pagos grandes',
+                    resumen.cascada.remanente,
+                    signo: true,
+                  ),
+                ],
+                if (resumen.cascada.pasaDelTecho)
                   Wrap(
                     key: const ValueKey('armar-pasa-del-techo'),
                     crossAxisAlignment: WrapCrossAlignment.center,
                     children: [
                       const Icon(Icons.warning_amber_rounded, size: 18),
                       const Text(' Pasa del techo por '),
-                      Monto(p.presupuesto - p.techo),
+                      Monto(resumen.cascada.exceso),
                     ],
                   ),
               ],
             ),
     );
   }
-}
-
-// ---------------------------------------------------------- tarjeta de paso
-
-class _ChipDePaso extends StatelessWidget {
-  const _ChipDePaso(this.paso);
-
-  final PasoDeArmar paso;
-
-  @override
-  Widget build(BuildContext context) {
-    final (icono, estado) = switch (paso.estado) {
-      EstadoDePaso.listo => (Icons.check_circle_outline, EstadoSemaforo.verde),
-      EstadoDePaso.falta => (Icons.error_outline, EstadoSemaforo.rojo),
-      EstadoDePaso.revisa => (
-        Icons.warning_amber_rounded,
-        EstadoSemaforo.ambar,
-      ),
-      EstadoDePaso.proximamente => (Icons.schedule, EstadoSemaforo.ambar),
-    };
-    final v = ValoresDiseno.de(context);
-    final color = paso.estado == EstadoDePaso.proximamente
-        ? v.textoTenue
-        : estado.color(v);
-    return Row(
-      key: ValueKey('armar-chip-${paso.clave.name}'),
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        Icon(icono, size: 18, color: color),
-        const SizedBox(width: 4),
-        Flexible(
-          child: Text(
-            paso.estado.texto,
-            style: TextStyle(color: color, fontWeight: FontWeight.w600),
-          ),
-        ),
-      ],
-    );
-  }
-}
-
-class _TarjetaPaso extends StatelessWidget {
-  const _TarjetaPaso({
-    required this.paso,
-    required this.hijos,
-    this.total,
-    this.etiquetaTotal,
-  });
-
-  final PasoDeArmar paso;
-  final List<Widget> hijos;
-  final int? total;
-  final String? etiquetaTotal;
-
-  @override
-  Widget build(BuildContext context) => Semantics(
-    container: true,
-    label: paso.etiquetaSemantica,
-    child: TarjetaModulo(
-      key: ValueKey('armar-paso-${paso.clave.name}'),
-      titulo: '${paso.clave.numero}. ${paso.clave.titulo}',
-      accion: _ChipDePaso(paso),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          if (total != null)
-            DatoConMonto(etiquetaTotal ?? 'Por semana', total!),
-          if (paso.nota != null && paso.estado != EstadoDePaso.listo)
-            Padding(
-              padding: const EdgeInsets.only(bottom: 4),
-              child: Text(
-                paso.nota!,
-                key: ValueKey('armar-nota-${paso.clave.name}'),
-              ),
-            ),
-          ...hijos,
-        ],
-      ),
-    ),
-  );
-}
-
-ButtonStyle get _min48 =>
-    TextButton.styleFrom(minimumSize: const Size(48, 48));
-
-class _PasoProximamente extends StatelessWidget {
-  const _PasoProximamente({required this.paso});
-
-  final PasoDeArmar paso;
-
-  @override
-  Widget build(BuildContext context) => _TarjetaPaso(
-    paso: paso,
-    hijos: const [
-      Text(
-        'Próximamente: predial, refrendo y seguros anuales se apartan semana a '
-        'semana. Mientras tanto, tus reservas siguen en Compromisos fijos.',
-        key: ValueKey('armar-sobres-proximamente'),
-      ),
-    ],
-  );
 }
 
 // ------------------------------------------------------------ 1. ingresos
@@ -340,7 +265,7 @@ class _PasoIngresos extends StatelessWidget {
       c.hoy.mes,
       c.hoy,
     );
-    return _TarjetaPaso(
+    return TarjetaDePaso(
       paso: resumen.paso(ClavePaso.ingresos),
       total: resumen.plan.ingreso,
       etiquetaTotal: 'Ingreso por semana',
@@ -392,7 +317,7 @@ class _PasoIngresos extends StatelessWidget {
                       if (i.vigenciaActual != null)
                         TextButton(
                           key: ValueKey('armar-ingreso-neto-${i.id}'),
-                          style: _min48,
+                          style: botonMin48,
                           onPressed: () => showDialog<void>(
                             context: context,
                             builder: (_) =>
@@ -402,7 +327,7 @@ class _PasoIngresos extends StatelessWidget {
                         ),
                       TextButton(
                         key: ValueKey('armar-ingreso-editar-${i.id}'),
-                        style: _min48,
+                        style: botonMin48,
                         onPressed: () => showDialog<void>(
                           context: context,
                           builder: (_) =>
@@ -473,7 +398,7 @@ class _PasoCompromisos extends ConsumerWidget {
               case final g?)
             (x, g),
     ];
-    return _TarjetaPaso(
+    return TarjetaDePaso(
       paso: resumen.paso(ClavePaso.compromisos),
       total: total,
       etiquetaTotal: 'Compromisos por semana',
@@ -499,7 +424,7 @@ class _PasoCompromisos extends ConsumerWidget {
                 Text('${x.nombre} → ${g.etiqueta}'),
                 TextButton(
                   key: ValueKey('armar-sugerencia-usar-${x.id}'),
-                  style: _min48,
+                  style: botonMin48,
                   onPressed: () => intentar(
                     context,
                     () => ref
@@ -605,7 +530,7 @@ class _PasoVariables extends ConsumerWidget {
           ajustables[i].origen.id: partes[i],
       };
     }
-    return _TarjetaPaso(
+    return TarjetaDePaso(
       paso: resumen.paso(ClavePaso.variables),
       total: totalVariables,
       hijos: [
@@ -628,15 +553,7 @@ class _PasoVariables extends ConsumerWidget {
                     ),
                   ),
           ),
-        if (!partidas.any((p) => p.partida.esImprevistos))
-          const Padding(
-            padding: EdgeInsets.symmetric(vertical: 4),
-            child: Text(
-              'Imprevistos (un colchón para lo que no esperabas): '
-              'próximamente.',
-              key: ValueKey('armar-imprevistos-proximamente'),
-            ),
-          ),
+        TarjetaImprevistos(contexto: c, resumen: resumen, editar: editar),
         if (editar)
           Wrap(
             spacing: 8,
@@ -705,7 +622,7 @@ class _Deshacer extends StatelessWidget {
       Text(texto, key: const ValueKey('armar-hecho')),
       TextButton(
         key: const ValueKey('armar-deshacer'),
-        style: _min48,
+        style: botonMin48,
         onPressed: tocando ? null : alDeshacer,
         child: const Text('Deshacer'),
       ),
@@ -779,7 +696,7 @@ class _FilaVariable extends StatelessWidget {
           if (editar && alEditar != null)
             TextButton(
               key: ValueKey('armar-editar-${sobre?.id}'),
-              style: _min48,
+              style: botonMin48,
               onPressed: alEditar,
               child: const Text('Editar'),
             ),
@@ -807,7 +724,7 @@ class _PasoDeudas extends StatelessWidget {
     final orden = ordenDeAbonoExtra([
       for (final d in deudas) d.plan(saldo: saldoDeDeuda(c.datos, d)),
     ]);
-    return _TarjetaPaso(
+    return TarjetaDePaso(
       paso: resumen.paso(ClavePaso.deudas),
       total: resumen.plan.deudaPlaneada,
       etiquetaTotal: 'Abonos por semana',
@@ -882,7 +799,7 @@ class _PasoRemanente extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final c = contexto;
     final p = resumen.plan;
-    final exceso = p.presupuesto - p.techo;
+    final exceso = resumen.cascada.exceso;
     final propuesta = p.ingreso > 0 && exceso > 0
         ? proponerRecortes(exceso, [
             for (final r in p.partidas)
@@ -892,17 +809,23 @@ class _PasoRemanente extends ConsumerWidget {
     final aplicables = propuesta == null
         ? null
         : recortesAplicables(propuesta, c.datos.sobresDe(c.libroId));
-    return _TarjetaPaso(
+    return TarjetaDePaso(
       paso: resumen.paso(ClavePaso.remanente),
       hijos: [
         if (p.ingreso <= 0)
           const Text('Agrega un ingreso para ver tu plan.')
         else ...[
-          DatoConMonto('Remanente planeado', p.remanente, signo: true),
+          DatoConMonto(
+            'Remanente planeado',
+            resumen.cascada.remanente,
+            signo: true,
+          ),
           DatoConMonto('Meta de remanente', p.metaRemanente),
           DatoConMonto('Techo de presupuesto', p.techo),
           Text(
-            'Remanente ${formatearPuntosBase(p.tasaRemanentePuntosBase)} '
+            'Remanente ${formatearPuntosBase(
+              proporcionEnPuntosBase(resumen.cascada.remanente, p.ingreso),
+            )} '
             '(meta ${formatearPuntosBase(p.parametros.metaRemanentePuntosBase, decimales: 0)}). '
             'Primero se paga deuda y después se ahorra.',
           ),

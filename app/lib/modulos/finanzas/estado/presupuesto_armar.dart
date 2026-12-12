@@ -10,8 +10,10 @@ import 'package:finanzas_dominio/finanzas_dominio.dart'
     hide Semaforo, formatearCentavos, TipoLibro, puntosBaseEnCien;
 import 'package:finanzas_dominio/finanzas_dominio.dart' as dom show Semaforo;
 
+import 'presupuesto_prevision.dart';
+
 /// Los seis pasos de Armar, en orden. El tercero (sobres de pagos grandes) es
-/// de la etapa 5: hoy solo se anuncia como «Próximamente».
+/// opcional: sin pagos grandes no «Falta», se queda en «Opcional».
 enum ClavePaso {
   ingresos('Ingresos'),
   compromisos('Compromisos fijos'),
@@ -32,7 +34,9 @@ enum EstadoDePaso {
   listo('Listo'),
   falta('Falta'),
   revisa('Revisa'),
-  proximamente('Próximamente');
+
+  /// Solo el paso 3: no es obligatorio.
+  opcional('Opcional');
 
   const EstadoDePaso(this.texto);
 
@@ -49,7 +53,7 @@ class PasoDeArmar {
   /// pantalla con su botón de «ocultar montos»).
   final String? nota;
 
-  /// «Paso 3 de 6, Sobres de pagos grandes, Próximamente» para el lector de
+  /// «Paso 3 de 6, Sobres de pagos grandes, Revisa» para el lector de
   /// pantalla.
   String get etiquetaSemantica =>
       'Paso ${clave.numero} de ${ClavePaso.values.length}, ${clave.titulo}, '
@@ -80,6 +84,9 @@ class ResumenDeArmar {
     required this.faltas,
     required this.compromisosEnOtro,
     required this.semanaActivada,
+    required this.prevision,
+    required this.cascada,
+    this.reservasDobles = const [],
   });
 
   final Semana semana;
@@ -91,6 +98,15 @@ class ResumenDeArmar {
   /// Otro»).
   final int compromisosEnOtro;
   final bool semanaActivada;
+
+  /// Los sobres de pagos grandes evaluados a hoy.
+  final ResumenDePrevision prevision;
+
+  /// La cascada con lo que se aparta para los pagos grandes.
+  final CascadaConPrevision cascada;
+
+  /// Reservas que cuentan doble con un pago grande.
+  final List<Compromiso> reservasDobles;
 
   /// El plan con la configuración de hoy (lo que se activaría).
   PlanSemanal get plan => vista.planConfiguracion.plan;
@@ -125,12 +141,22 @@ List<Ingreso> ingresosVigentes(DatosFinanzas d, String libroId, Fecha hoy) => [
     if (_vigente(estadoDeIngreso(i, hoy))) i,
 ];
 
-/// Arma el resumen de Armar para [libroId] en la semana de [hoy].
-ResumenDeArmar resumenDeArmar(DatosFinanzas d, String libroId, Fecha hoy) {
+/// Arma el resumen de Armar para [libroId] en la semana de [hoy]. [prevision]
+/// son los pagos grandes del libro (sin ellos, el paso 3 queda «Opcional»).
+ResumenDeArmar resumenDeArmar(
+  DatosFinanzas d,
+  String libroId,
+  Fecha hoy, {
+  PrevisionDelLibro prevision = PrevisionDelLibro.vacia,
+}) {
   final semana = Semana.de(hoy);
   final vista = vistaSemana(d, libroId, semana, hoy: hoy);
   final plan = vista.planConfiguracion.plan;
   final activada = d.semanaGuardada(libroId, semana) != null;
+  final resPrev = resumenDePrevision(d, prevision, libroId, hoy);
+  final cascada = CascadaConPrevision(plan, resPrev.aportacionSemanal);
+  final dobles = reservasDobles(d, prevision, libroId, hoy);
+  final anulados = pagosAnulados(d, prevision);
 
   // 1. Ingresos.
   final ingresos = ingresosVigentes(d, libroId, hoy);
@@ -209,6 +235,14 @@ ResumenDeArmar resumenDeArmar(DatosFinanzas d, String libroId, Fecha hoy) {
       EstadoDePaso.revisa,
       nota: 'Una partida ya pasó de su monto esta semana.',
     );
+  } else if (sobreImprevistos(d, libroId) == null) {
+    variablesPaso = const PasoDeArmar(
+      ClavePaso.variables,
+      EstadoDePaso.revisa,
+      nota:
+          'Imprevistos sin activar: un colchón para lo que no esperabas '
+          '(es una sugerencia, no obliga).',
+    );
   } else {
     variablesPaso = const PasoDeArmar(
       ClavePaso.variables,
@@ -237,13 +271,13 @@ ResumenDeArmar resumenDeArmar(DatosFinanzas d, String libroId, Fecha hoy) {
       EstadoDePaso.falta,
       nota: 'Agrega un ingreso para ver tu plan.',
     );
-  } else if (!plan.dentroDelTecho) {
+  } else if (cascada.pasaDelTecho) {
     remanentePaso = const PasoDeArmar(
       ClavePaso.remanente,
       EstadoDePaso.revisa,
       nota: 'El presupuesto pasa del techo.',
     );
-  } else if (plan.remanente < plan.metaRemanente) {
+  } else if (cascada.remanente < plan.metaRemanente) {
     remanentePaso = const PasoDeArmar(
       ClavePaso.remanente,
       EstadoDePaso.revisa,
@@ -253,14 +287,54 @@ ResumenDeArmar resumenDeArmar(DatosFinanzas d, String libroId, Fecha hoy) {
     remanentePaso = const PasoDeArmar(ClavePaso.remanente, EstadoDePaso.listo);
   }
 
+  // 3. Sobres de pagos grandes: opcional, nunca «Falta».
+  final PasoDeArmar sobresPaso;
+  if (!resPrev.hay) {
+    sobresPaso = const PasoDeArmar(
+      ClavePaso.sobres,
+      EstadoDePaso.opcional,
+      nota:
+          'Opcional: aparta semana a semana lo que llega una o dos veces al '
+          'año (predial, seguros, refrendo).',
+    );
+  } else if (resPrev.hayNoAlcanza) {
+    sobresPaso = const PasoDeArmar(
+      ClavePaso.sobres,
+      EstadoDePaso.revisa,
+      nota: 'Un pago grande no alcanza con lo que apartas.',
+    );
+  } else if (resPrev.hayVencidos) {
+    sobresPaso = const PasoDeArmar(
+      ClavePaso.sobres,
+      EstadoDePaso.revisa,
+      nota: 'Un pago grande ya venció sin registrarse.',
+    );
+  } else if (dobles.isNotEmpty) {
+    sobresPaso = const PasoDeArmar(
+      ClavePaso.sobres,
+      EstadoDePaso.revisa,
+      nota: 'Una reserva y un pago grande podrían estar contando doble.',
+    );
+  } else if (anulados.isNotEmpty) {
+    sobresPaso = const PasoDeArmar(
+      ClavePaso.sobres,
+      EstadoDePaso.revisa,
+      nota: 'Se anuló el gasto de un pago: revisa si lo deshaces.',
+    );
+  } else if (resPrev.hayCercanos()) {
+    sobresPaso = const PasoDeArmar(
+      ClavePaso.sobres,
+      EstadoDePaso.revisa,
+      nota: 'Un pago grande vence en 4 semanas o menos.',
+    );
+  } else {
+    sobresPaso = const PasoDeArmar(ClavePaso.sobres, EstadoDePaso.listo);
+  }
+
   final pasos = [
     ingresosPaso,
     compromisosPaso,
-    const PasoDeArmar(
-      ClavePaso.sobres,
-      EstadoDePaso.proximamente,
-      nota: 'Llega en la siguiente entrega.',
-    ),
+    sobresPaso,
     variablesPaso,
     deudasPaso,
     remanentePaso,
@@ -286,12 +360,39 @@ ResumenDeArmar resumenDeArmar(DatosFinanzas d, String libroId, Fecha hoy) {
         'sin-variables',
         'Agrega al menos una partida variable (comida, transporte…).',
       ),
-    if (plan.ingreso > 0 && !plan.dentroDelTecho)
+    if (resPrev.hayNoAlcanza)
+      const FaltaDeArmar(
+        ClavePaso.sobres,
+        'sobre-no-alcanza',
+        'Un pago grande no alcanza: sube lo que apartas, cambia su fecha o '
+            'recorta otra partida.',
+      ),
+    if (resPrev.hayVencidos)
+      const FaltaDeArmar(
+        ClavePaso.sobres,
+        'sobre-vencido',
+        'Un pago grande ya venció: registra su pago o ajusta su fecha.',
+      ),
+    if (anulados.isNotEmpty)
+      const FaltaDeArmar(
+        ClavePaso.sobres,
+        'pago-anulado',
+        'Se anuló el gasto de un pago grande: deshaz el pago para volver a '
+            'apartar.',
+      ),
+    if (dobles.isNotEmpty)
+      const FaltaDeArmar(
+        ClavePaso.sobres,
+        'reserva-doble',
+        'Una reserva cuenta doble con un pago grande: conviértela o dala de '
+            'baja.',
+      ),
+    if (cascada.pasaDelTecho)
       FaltaDeArmar(
         ClavePaso.remanente,
         'sobre-el-techo',
         'El presupuesto pasa del techo por',
-        monto: plan.presupuesto - plan.techo,
+        monto: cascada.exceso,
       ),
     if (enOtro > 0)
       FaltaDeArmar(
@@ -310,6 +411,9 @@ ResumenDeArmar resumenDeArmar(DatosFinanzas d, String libroId, Fecha hoy) {
     faltas: List.unmodifiable(faltas),
     compromisosEnOtro: enOtro,
     semanaActivada: activada,
+    prevision: resPrev,
+    cascada: cascada,
+    reservasDobles: dobles,
   );
 }
 
@@ -322,14 +426,15 @@ String textoRevisaEnOtro(int n) =>
 /// El presupuesto del mes calendario [anio]/[mes] de un libro: ingresos y
 /// pagos con su fecha real, y las semanas repartidas por días. Las semanas ya
 /// activadas aportan su foto; las demás, el plan que se armaría hoy. Los
-/// sobres de pagos grandes llegan en la etapa 5 (hoy no hay aportaciones).
+/// sobres de pagos grandes aportan lo que piden por semana desde hoy.
 PresupuestoDelMes presupuestoDelMesDeLibro(
   DatosFinanzas d,
   String libroId,
   int anio,
   int mes,
-  Fecha hoy,
-) {
+  Fecha hoy, {
+  PrevisionDelLibro prevision = PrevisionDelLibro.vacia,
+}) {
   final fotos = <Fecha, Map<String, int>>{
     for (final s in d.semanas)
       if (s.libroId == libroId)
@@ -346,6 +451,7 @@ PresupuestoDelMes presupuestoDelMesDeLibro(
     compromisos: d.compromisosDe(libroId),
     sobres: d.sobresDe(libroId),
     deudas: d.deudasDe(libroId),
+    previsionPorSemana: previsionPorSemana(prevision, d, libroId, hoy),
     asignadoPorSemana: fotos,
     calendario: d.calendario,
     parametros: d.parametrosDe(libroId).plan,
@@ -359,8 +465,9 @@ PlanDeHoy planDeHoyDeLibro(
   DatosFinanzas d,
   String libroId,
   Fecha hoy,
-  VistaSemana vista,
-) {
+  VistaSemana vista, {
+  PrevisionDelLibro prevision = PrevisionDelLibro.vacia,
+}) {
   final avances = <AvanceDeSobre>[
     for (final p in vista.real.partidas)
       if (p.partida.tipo == TipoPartida.variable)
@@ -389,6 +496,7 @@ PlanDeHoy planDeHoyDeLibro(
         if (deuda.activa) deuda,
     ],
     avances: avances,
+    previsiones: prevision.previsiones,
     calendario: d.calendario,
   );
 }

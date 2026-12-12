@@ -133,6 +133,14 @@ abstract final class ClavesId {
       'corte-conciliado:$deudaId:$fechaCorte:$via:$comparables:'
       '$lineasSinCapturar:${previoId ?? 'inicio'}';
 
+  /// El pago grande que nace de convertir una reserva (una conversión por
+  /// reserva: repetir el toque o reintentar sin señal no crea otro gasto).
+  static String previsionDeReserva(String reservaId) =>
+      'prevision-de-reserva:$reservaId';
+
+  /// El sobre de Imprevistos de un libro (uno solo activo por libro).
+  static String imprevistos(String libroId) => 'imprevistos:$libroId';
+
   /// Un día inhábil del hogar (único `(hogar_id, fecha)`).
   static String diaInhabil(String hogarId, String fecha) =>
       '$hogarId:dia-inhabil:$fecha';

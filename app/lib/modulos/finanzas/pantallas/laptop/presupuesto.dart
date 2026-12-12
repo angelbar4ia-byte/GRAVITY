@@ -1,7 +1,7 @@
 /// Sección «Presupuesto» de la laptop (Fase 8, etapa 4;
 /// `docs/specs/fase-8-finanzas-presupuesto-seccion.md`, secciones 5.1 a 5.4):
 /// las pestañas **Hoy**, **Armar**, **Primera vez** (el asistente de
-/// arranque), **Mes** y **Calendario** (esta última llega en la etapa 5).
+/// arranque), **Mes** y **Calendario**.
 ///
 /// - La pestaña sale de la ruta (`?pestana=`), así «Primera vez» se abre con
 ///   `/finanzas/presupuesto?pestana=primera-vez` y los enlaces y la orden de
@@ -27,6 +27,7 @@ import 'arranque.dart';
 import 'marco_laptop.dart';
 import 'presupuesto_armar.dart';
 import 'presupuesto_hoy.dart';
+import 'presupuesto_calendario.dart';
 import 'presupuesto_mes.dart';
 
 /// Las pestañas de la sección, con el valor que lleva la ruta.
@@ -158,37 +159,12 @@ class CuerpoPresupuesto extends StatelessWidget {
                       mensaje: 'Solo quien lleva este libro lo configura.',
                     ),
             PestanaPresupuesto.mes => PestanaMes(contexto: c),
-            PestanaPresupuesto.calendario => const _Proximamente(
-              key: ValueKey('presupuesto-calendario'),
-              icono: Icons.event_note_outlined,
-              mensaje: 'Calendario de 13 semanas: próximamente.',
-              detalle:
-                  'Aquí verás, semana por semana, lo que entra, lo que sale '
-                  'y los pagos grandes que se acercan.',
-            ),
+            PestanaPresupuesto.calendario => PestanaCalendario(contexto: c),
           },
         ),
       ],
     );
   }
-}
-
-/// Estado vacío «Próximamente» de lo que llega en la etapa 5.
-class _Proximamente extends StatelessWidget {
-  const _Proximamente({
-    super.key,
-    required this.icono,
-    required this.mensaje,
-    required this.detalle,
-  });
-
-  final IconData icono;
-  final String mensaje;
-  final String detalle;
-
-  @override
-  Widget build(BuildContext context) =>
-      EstadoVacio(icono: icono, mensaje: mensaje, detalle: detalle);
 }
 
 class _Pestanas extends StatelessWidget {

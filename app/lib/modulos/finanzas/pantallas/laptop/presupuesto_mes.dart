@@ -13,6 +13,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../../diseno/diseno.dart';
 import '../../estado/presupuesto_armar.dart';
 import '../../estado/proveedores.dart';
+import '../../estado/proveedores_prevision.dart';
 import '../comunes.dart';
 import 'marco_laptop.dart';
 import 'presupuesto_grupos.dart';
@@ -43,7 +44,14 @@ class _PestanaMesState extends ConsumerState<PestanaMes> {
   Widget build(BuildContext context) {
     final c = widget.contexto;
     final d = c.datos;
-    final mes = presupuestoDelMesDeLibro(d, c.libroId, _anio, _mes, c.hoy);
+    final mes = presupuestoDelMesDeLibro(
+      d,
+      c.libroId,
+      _anio,
+      _mes,
+      c.hoy,
+      prevision: ref.watch(previsionDelLibroProvider(c.libroId)),
+    );
     final sinIngresos = ingresosVigentes(d, c.libroId, c.hoy).isEmpty;
     final esHoy = _anio == c.hoy.anio && _mes == c.hoy.mes;
     final nombre = nombreDelMes(_mes);

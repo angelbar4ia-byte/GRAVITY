@@ -1193,8 +1193,13 @@ class _DialogoSobreState extends ConsumerState<DialogoSobre> {
                 protegida: _protegida,
                 prioridad: _prioridad,
                 pisoMinimo: centavosDeTexto(_piso.text) ?? 0,
-                modoArrastre: _arrastre,
+                // Imprevistos conserva su rol y siempre devuelve lo no gastado
+                // al remanente (spec 4.7).
+                modoArrastre: widget.sobre?.esImprevistos ?? false
+                    ? ModoArrastre.alRemanente
+                    : _arrastre,
                 activo: widget.sobre?.activo ?? true,
+                rol: widget.sobre?.rol ?? RolSobre.normal,
               ),
             );
       },
