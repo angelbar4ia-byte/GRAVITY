@@ -6,6 +6,7 @@ import 'configuracion.dart';
 import 'libro.dart';
 import 'libros.dart';
 import 'plan_guardado.dart';
+import 'prevision.dart';
 import 'semana.dart';
 
 /// Todo lo de Finanzas que una persona puede ver en su hogar (lo que entrega
@@ -40,6 +41,13 @@ class DatosFinanzas {
   /// Resúmenes sin cifras de cada conciliación de un corte.
   final List<CorteConciliado> cortesConciliados;
 
+  /// Gastos de pagos grandes (previsión) y sus sobres: son configuración del
+  /// plan, como los compromisos. Entran al plan semanal con su aportación
+  /// (origen `prevision`). Quien arma [DatosFinanzas] los trae del repositorio
+  /// de previsión; vacíos, el plan queda como antes.
+  final List<GastoPrevisible> gastosPrevisibles;
+  final List<SobrePrevision> sobresPrevision;
+
   DatosFinanzas({
     List<Libro> libros = const [],
     List<ParametrosFinanzas> parametros = const [],
@@ -63,7 +71,11 @@ class DatosFinanzas {
     List<RetiroAhorro> retiros = const [],
     List<VinculoEstadoCuenta> vinculosEstadoCuenta = const [],
     List<CorteConciliado> cortesConciliados = const [],
-  }) : msi = List.unmodifiable(msi),
+    List<GastoPrevisible> gastosPrevisibles = const [],
+    List<SobrePrevision> sobresPrevision = const [],
+  }) : gastosPrevisibles = List.unmodifiable(gastosPrevisibles),
+       sobresPrevision = List.unmodifiable(sobresPrevision),
+       msi = List.unmodifiable(msi),
        estadosDeCuenta = List.unmodifiable(estadosDeCuenta),
        bolsas = List.unmodifiable(bolsas),
        aportaciones = List.unmodifiable(aportaciones),
@@ -111,7 +123,11 @@ class DatosFinanzas {
     List<RetiroAhorro>? retiros,
     List<VinculoEstadoCuenta>? vinculosEstadoCuenta,
     List<CorteConciliado>? cortesConciliados,
+    List<GastoPrevisible>? gastosPrevisibles,
+    List<SobrePrevision>? sobresPrevision,
   }) => DatosFinanzas(
+    gastosPrevisibles: gastosPrevisibles ?? this.gastosPrevisibles,
+    sobresPrevision: sobresPrevision ?? this.sobresPrevision,
     vinculosEstadoCuenta: vinculosEstadoCuenta ?? this.vinculosEstadoCuenta,
     cortesConciliados: cortesConciliados ?? this.cortesConciliados,
     msi: msi ?? this.msi,
@@ -135,6 +151,40 @@ class DatosFinanzas {
     importaciones: importaciones ?? this.importaciones,
     movimientos: movimientos ?? this.movimientos,
   );
+
+  // ---------------------------------------------------------------- previsión
+
+  /// El gasto previsible [id], si existe.
+  GastoPrevisible? gastoPrevisible(String id) {
+    for (final g in gastosPrevisibles) {
+      if (g.id == id) return g;
+    }
+    return null;
+  }
+
+  /// El sobre de previsión [id] (de cualquier ciclo), si existe.
+  SobrePrevision? sobrePrevision(String id) {
+    for (final s in sobresPrevision) {
+      if (s.id == id) return s;
+    }
+    return null;
+  }
+
+  /// Los sobres abiertos de gastos activos de [libroId], con su gasto, en un
+  /// orden estable (por id de sobre).
+  List<({GastoPrevisible gasto, SobrePrevision sobre})> previsionesAbiertasDe(
+    String libroId,
+  ) {
+    final r = <({GastoPrevisible gasto, SobrePrevision sobre})>[];
+    for (final g in gastosPrevisibles) {
+      if (g.libroId != libroId || !g.activo) continue;
+      for (final s in sobresPrevision) {
+        if (s.gastoId == g.id && s.abierto) r.add((gasto: g, sobre: s));
+      }
+    }
+    r.sort((a, b) => a.sobre.id.compareTo(b.sobre.id));
+    return r;
+  }
 
   // ----------------------------------------------------------------- libros
 
