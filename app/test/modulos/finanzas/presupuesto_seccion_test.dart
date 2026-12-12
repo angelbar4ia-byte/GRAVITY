@@ -123,7 +123,7 @@ void main() {
   });
 
   group('Armar', () {
-    testWidgets('los seis pasos con su estado; el 3 es Próximamente', (
+    testWidgets('los seis pasos con su estado; el 3 es opcional', (
       tester,
     ) async {
       await _montar(tester);
@@ -132,19 +132,15 @@ void main() {
         expect(_k('armar-paso-${p.name}'), findsOneWidget, reason: p.name);
         expect(_k('armar-chip-${p.name}'), findsOneWidget);
       }
-      expect(_k('armar-sobres-proximamente'), findsOneWidget);
+      // El paso 3 ya no es «Próximamente»: es opcional y vive aquí.
+      expect(find.text('Próximamente'), findsNothing);
+      expect(_k('sobres-nuevo'), findsOneWidget);
       expect(
         find.descendant(
           of: _k('armar-chip-sobres'),
-          matching: find.text('Próximamente'),
+          matching: find.text('Opcional'),
         ),
         findsOneWidget,
-      );
-      expect(
-        find.bySemanticsLabel(
-          'Paso 3 de 6, Sobres de pagos grandes, Próximamente',
-        ),
-        findsWidgets,
       );
       // Cascada fija a la derecha en una ventana ancha.
       expect(_k('armar-cascada-fija'), findsOneWidget);
@@ -196,7 +192,7 @@ void main() {
       await _tab(tester, 'armar');
       expect(find.textContaining('Bien'), findsWidgets);
       expect(find.byIcon(Icons.check_circle_outline), findsWidgets);
-      expect(_k('armar-imprevistos-proximamente'), findsOneWidget);
+      expect(_k('imprevistos-inactivo'), findsOneWidget);
       expect(_k('armar-sugerir-techo'), findsWidgets);
     });
 
@@ -375,11 +371,12 @@ void main() {
       expect(_k('presupuesto-primera-vez-sin-permiso'), findsOneWidget);
     });
 
-    testWidgets('Calendario es Próximamente y no rompe', (tester) async {
+    testWidgets('Calendario muestra 13 semanas y no rompe', (tester) async {
       await _montar(tester);
       await _tab(tester, 'calendario');
       expect(_k('presupuesto-calendario'), findsOneWidget);
-      expect(find.textContaining('próximamente'), findsOneWidget);
+      expect(find.textContaining('próximamente'), findsNothing);
+      expect(find.textContaining('Semana '), findsWidgets);
     });
 
     testWidgets('el teléfono, la tablet y la cuidadora no ven Presupuesto', (

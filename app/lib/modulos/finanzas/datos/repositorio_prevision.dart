@@ -166,7 +166,7 @@ class RepositorioPrevisionEnMemoria implements RepositorioPrevision {
     DatosPrevision datos = DatosPrevision.vacio,
     this.datosDeFinanzas,
     this.puede,
-  }) : _datos = datos;
+  }) : _datos = datos; // ignore: prefer_initializing_formals
 
   /// Lo de Finanzas (movimientos, semanas, cuentas) para validar el pago y
   /// calcular el apartado igual que el servidor.

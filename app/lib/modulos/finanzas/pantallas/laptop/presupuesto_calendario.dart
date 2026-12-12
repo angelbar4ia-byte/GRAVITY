@@ -139,16 +139,16 @@ class _Semana extends StatelessWidget {
                       key: ValueKey('calendario-esta-semana'),
                     ),
                   if (f.renglones.isNotEmpty) ...[
-                    Row(
-                      mainAxisSize: MainAxisSize.min,
+                    Wrap(
+                      crossAxisAlignment: WrapCrossAlignment.center,
                       children: [
                         const Icon(Icons.south_west, size: 16),
                         const Text(' Entra '),
                         Monto(f.entra),
                       ],
                     ),
-                    Row(
-                      mainAxisSize: MainAxisSize.min,
+                    Wrap(
+                      crossAxisAlignment: WrapCrossAlignment.center,
                       children: [
                         const Icon(Icons.north_east, size: 16),
                         const Text(' Sale '),
