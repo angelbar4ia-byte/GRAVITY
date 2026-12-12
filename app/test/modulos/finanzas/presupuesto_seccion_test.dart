@@ -1,7 +1,7 @@
 // Fase 8, etapa 4: la sección Presupuesto de la laptop (Hoy, Armar, Primera
 // vez, Mes), permisos, estados y accesibilidad. Datos de ejemplo inventados.
 import 'package:finanzas_dominio/finanzas_dominio.dart'
-    show Fecha, GrupoCompromiso, Semana;
+    show GrupoCompromiso, Semana;
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
