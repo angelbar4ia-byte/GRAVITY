@@ -256,8 +256,11 @@ List<ConversionDeReserva> conversionesPosibles(
   Fecha hoy,
 ) => [
   for (final c in d.compromisosDe(libroId))
+    // Una reserva ya dada de baja (por ejemplo, recién convertida) no se
+    // vuelve a ofrecer: evita convertirla dos veces.
     if (c.tipo == TipoCompromiso.reserva &&
         c.activo &&
+        c.hasta == null &&
         (estadoDeCompromiso(c, hoy) == EstadoDeConfiguracion.vigente ||
             estadoDeCompromiso(c, hoy) == EstadoDeConfiguracion.terminaPronto))
       proponerConversion(c, hoy: hoy, calendario: d.calendario),
@@ -272,6 +275,7 @@ List<Compromiso> reservasDobles(
 ) => posiblesDobleConteo([
   for (final c in d.compromisosDe(libroId))
     if (c.tipo == TipoCompromiso.reserva &&
+        c.hasta == null &&
         (estadoDeCompromiso(c, hoy) == EstadoDeConfiguracion.vigente ||
             estadoDeCompromiso(c, hoy) == EstadoDeConfiguracion.terminaPronto))
       c,
