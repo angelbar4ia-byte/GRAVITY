@@ -24,9 +24,12 @@ import '../datos/demostracion.dart';
 import '../datos/fuente_cambios_finanzas.dart';
 import '../datos/fuente_tablas.dart';
 import '../datos/permisos_libro.dart';
+import '../datos/prevision_en_datos.dart';
 import '../datos/repositorio.dart';
+import '../datos/repositorio_prevision.dart' show DatosPrevision;
 import '../datos/repositorio_memoria.dart';
 import '../datos/repositorio_supabase.dart';
+import 'proveedores_prevision.dart' show previsionGuardadaProvider;
 import 'sincronia_finanzas.dart';
 
 /// Hoy (fecha local), según el reloj de la app. Cambia solo al cambiar el día.
@@ -498,6 +501,23 @@ final esMaestraFinanzasProvider = Provider<bool>(
       ),
 );
 
+/// Lee los pagos grandes sin romper si aún no hay sesión (pruebas que montan
+/// solo una hoja): sin ellos el plan queda como antes.
+DatosPrevision _previsionOVacia(Ref ref, {required bool vigilar}) {
+  try {
+    return vigilar
+        ? ref.watch(previsionGuardadaProvider)
+        : ref.read(previsionGuardadaProvider);
+  } on ProviderException {
+    return DatosPrevision.vacio;
+  }
+}
+
+/// Guarda la última unión de Finanzas con los pagos grandes del contexto.
+final _fusionDelContextoProvider = Provider<FusionDePrevision>(
+  (ref) => FusionDePrevision(),
+);
+
 final contextoFinanzasProvider = Provider<AsyncValue<ContextoFinanzas>>((ref) {
   try {
     final sesion = ref.watch(sesionEfectivaProvider);
@@ -506,6 +526,8 @@ final contextoFinanzasProvider = Provider<AsyncValue<ContextoFinanzas>>((ref) {
     final elegido = ref.watch(libroElegidoProvider);
     final maestra = ref.watch(esMaestraFinanzasProvider);
     final papa = ref.watch(modoPapaConectadoProvider);
+    final prevision = _previsionOVacia(ref, vigilar: true);
+    final fusion = ref.read(_fusionDelContextoProvider);
     if (sesion == null) {
       return AsyncError(
         const ErrorFinanzas('Nadie ha entrado.'),
@@ -514,7 +536,12 @@ final contextoFinanzasProvider = Provider<AsyncValue<ContextoFinanzas>>((ref) {
     }
     return carga.whenData(
       (c) => ContextoFinanzas.armar(
-        carga: c,
+        // Los sobres de pagos grandes entran a `datos` para que el plan, la
+        // foto y el cierre los vean (una sola cascada).
+        carga: () {
+          final unido = fusion.aplicar(c.datos, prevision);
+          return identical(unido, c.datos) ? c : c.copiar(datos: unido);
+        }(),
         personaId: sesion.persona.id,
         rol: sesion.rol,
         hoy: hoy,
@@ -560,6 +587,9 @@ servicioFinanzasProvider = Provider<ServicioFinanzas>((ref) {
     // Tras guardar algo que cambia la semana: emitir (sin esperar) los avisos
     // de flujo negativo y abono bajo el mínimo.
     alCambiarLibro: (libroId) => unawaited(emisor.emitir(servicio, libroId)),
+    // Los pagos grandes se leen al momento de armar el plan (no se vigilan:
+    // el servicio es el mismo mientras cambian).
+    prevision: () => _previsionOVacia(ref, vigilar: false),
   );
   return servicio;
 });

@@ -149,12 +149,16 @@ ResumenDeArmar resumenDeArmar(
   Fecha hoy, {
   PrevisionDelLibro prevision = PrevisionDelLibro.vacia,
 }) {
+  d = conPrevisionDelLibro(d, prevision);
   final semana = Semana.de(hoy);
   final vista = vistaSemana(d, libroId, semana, hoy: hoy);
   final plan = vista.planConfiguracion.plan;
   final activada = d.semanaGuardada(libroId, semana) != null;
   final resPrev = resumenDePrevision(d, prevision, libroId, hoy);
-  final cascada = CascadaConPrevision(plan, resPrev.aportacionSemanal);
+  final cascada = CascadaConPrevision(
+    plan,
+    aportacionDePrevisionEnPlan(vista.planConfiguracion),
+  );
   final dobles = reservasDobles(d, prevision, libroId, hoy);
   final anulados = pagosAnulados(d, prevision);
 
@@ -435,11 +439,23 @@ PresupuestoDelMes presupuestoDelMesDeLibro(
   Fecha hoy, {
   PrevisionDelLibro prevision = PrevisionDelLibro.vacia,
 }) {
+  d = conPrevisionDelLibro(d, prevision);
   final fotos = <Fecha, Map<String, int>>{
     for (final s in d.semanas)
       if (s.libroId == libroId)
         s.semana.inicio: {for (final p in s.partidas) p.origenId: p.asignado},
   };
+  // Una semana activada ya trae lo que apartó (partidas `prevision` de su
+  // foto): esa es la que cuenta, no la proyección.
+  final previsto = {...previsionPorSemana(prevision, d, libroId, hoy)};
+  for (final s in d.semanas) {
+    if (s.libroId != libroId) continue;
+    final deSobres = s.partidas.where(
+      (p) => p.origen == OrigenPartida.prevision,
+    );
+    if (deSobres.isEmpty) continue;
+    previsto[s.semana.inicio] = deSobres.fold(0, (t, p) => t + p.asignado);
+  }
   return presupuestoDelMes(
     anio: anio,
     mes: mes,
@@ -451,7 +467,7 @@ PresupuestoDelMes presupuestoDelMesDeLibro(
     compromisos: d.compromisosDe(libroId),
     sobres: d.sobresDe(libroId),
     deudas: d.deudasDe(libroId),
-    previsionPorSemana: previsionPorSemana(prevision, d, libroId, hoy),
+    previsionPorSemana: previsto,
     asignadoPorSemana: fotos,
     calendario: d.calendario,
     parametros: d.parametrosDe(libroId).plan,

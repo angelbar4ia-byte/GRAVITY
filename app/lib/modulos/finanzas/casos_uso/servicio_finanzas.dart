@@ -10,7 +10,9 @@ import 'package:uuid/uuid.dart';
 
 import '../datos/ids.dart';
 import '../datos/permisos_libro.dart';
+import '../datos/prevision_en_datos.dart';
 import '../datos/repositorio.dart';
+import '../datos/repositorio_prevision.dart' show DatosPrevision;
 
 export '../datos/ids.dart' show ClavesId, idEstable;
 
@@ -59,6 +61,7 @@ class ServicioFinanzas {
     this.soloLectura = false,
     this.esDueno = false,
     this.alCambiarLibro,
+    this.prevision,
     DateTime Function()? reloj,
     String Function()? generarId,
   }) : _reloj = reloj ?? DateTime.now,
@@ -84,6 +87,12 @@ class ServicioFinanzas {
   /// anulación o un cierre. La app emite con él los avisos que solo ella sabe
   /// calcular (`fin_emitir_aviso`, Fase 4) sin frenar el guardado.
   final void Function(String libroId)? alCambiarLibro;
+
+  /// Los pagos grandes que se unen a lo de Finanzas para armar el plan (los
+  /// sobres abiertos entran como partidas `prevision`). Nulo = sin pagos
+  /// grandes.
+  final DatosPrevision Function()? prevision;
+  final _fusion = FusionDePrevision();
   final DateTime Function() _reloj;
   final String Function() _generarId;
 
@@ -107,7 +116,12 @@ class ServicioFinanzas {
     }
   }
 
-  DatosFinanzas get _d => repositorio.actual?.datos ?? DatosFinanzas.vacio;
+  DatosFinanzas get _d {
+    final base = repositorio.actual?.datos ?? DatosFinanzas.vacio;
+    final p = prevision;
+    return p == null ? base : _fusion.aplicar(base, p());
+  }
+
   DateTime get _ahora => _reloj();
   Fecha get hoy => Fecha.deDateTime(_reloj());
 

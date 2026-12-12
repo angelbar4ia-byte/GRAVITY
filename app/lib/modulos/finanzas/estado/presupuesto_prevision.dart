@@ -197,18 +197,26 @@ ResumenDePrevision resumenDePrevision(
   );
 }
 
-/// La cascada con lo que se aparta para los pagos grandes. Es aditiva: el
-/// techo no depende del presupuesto, así que basta sumar la aportación.
+/// La cascada con lo que se aparta para los pagos grandes.
+///
+/// El [plan] **ya incluye** la aportación de cada sobre como una partida más
+/// (`OrigenPartida.prevision`; ver `armarPlanDelLibro`), así que el
+/// presupuesto, el remanente y el techo salen de él tal cual. [aportacion] es
+/// solo el desglose para mostrar «de ello, pagos grandes»: no se suma otra vez
+/// (antes se sumaba aparte y la cascada contaba dos veces).
 class CascadaConPrevision {
   const CascadaConPrevision(this.plan, this.aportacion);
 
   final PlanSemanal plan;
+
+  /// Lo que el plan aparta esta semana para los pagos grandes (ya está en
+  /// [presupuesto]).
   final int aportacion;
 
-  int get presupuesto => plan.presupuesto + aportacion;
-  int get remanente => plan.remanente - aportacion;
+  int get presupuesto => plan.presupuesto;
+  int get remanente => plan.remanente;
 
-  /// Lo que se pasa del techo con los pagos grandes (0 si cabe).
+  /// Lo que se pasa del techo (0 si cabe).
   int get exceso {
     final e = presupuesto - plan.techo;
     return e > 0 ? e : 0;
@@ -216,6 +224,18 @@ class CascadaConPrevision {
 
   bool get pasaDelTecho => plan.ingreso > 0 && exceso > 0;
 }
+
+/// Lo que las partidas `prevision` de [plan] suman en la semana.
+int aportacionDePrevisionEnPlan(PlanDelLibro plan) => plan.plan.partidas
+    .where((r) => plan.info(r.origen.id).origen == OrigenPartida.prevision)
+    .fold(0, (t, r) => t + r.semanal);
+
+/// [d] con los pagos grandes de [p] si todavía no los trae (el contexto de la
+/// app ya los une; esto cubre a quien arma con datos sueltos). Idempotente.
+DatosFinanzas conPrevisionDelLibro(DatosFinanzas d, PrevisionDelLibro p) =>
+    d.gastosPrevisibles.isEmpty && p.gastos.isNotEmpty
+    ? d.copiar(gastosPrevisibles: p.gastos, sobresPrevision: p.sobres)
+    : d;
 
 /// Lo que se aparta por semana, de [desde] en adelante: para el mes real (las
 /// semanas anteriores a hoy no aportan).
