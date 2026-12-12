@@ -43,7 +43,7 @@ class ErrorPresupuestoSimple implements Exception {
 
 /// Nombre sin espacios de sobra: recorta y junta los espacios repetidos.
 String limpiarNombre(String nombre) =>
-    nombre.trim().replaceAll(RegExp(r'\s+'), ' ');
+    recortarEspacios(nombre.replaceAll(RegExp(r'[ \t\n\r\f\v]+'), ' '));
 
 /// Monto semanal de comida: desde la semana [semana] (lunes) vale [centavos],
 /// hasta que se fije otro.
@@ -177,13 +177,13 @@ class ItemLista {
     if (agregadoPorId.trim().isEmpty) {
       throw const ErrorPresupuestoSimple('Falta quién agregó el producto.');
     }
-    if (tieneInvisibles(nombre)) {
+    if (tieneControl(nombre)) {
       throw const ErrorPresupuestoSimple(
-        'El nombre del producto no lleva caracteres de control ni invisibles.',
+        'El nombre del producto no lleva caracteres de control.',
       );
     }
     final limpio = limpiarNombre(nombre);
-    if (limpio.isEmpty) {
+    if (limpio.isEmpty || !tieneCaracterVisible(limpio)) {
       throw const ErrorPresupuestoSimple('Escribe el nombre del producto.');
     }
     if (limpio.length > maxNombreProducto) {
@@ -740,17 +740,65 @@ SimulacionAgregado simularAgregar(
   );
 }
 
-/// Caracteres de control e invisibles que no se admiten en tiendas ni en
-/// nombres de producto (misma lista que la migración 20261178 del servidor).
+/// Rangos de invisibles sin glifo (misma lista que la migración
+/// 20261186 del servidor), sin los controles.
+const String _rangosInvisibles =
+    '\\u00AD\\u034F\\u061C\\u115F\\u1160\\u17B4\\u17B5\\u180B-\\u180F\\u200B-\\u200F'
+    '\\u2028-\\u202E\\u2060-\\u206F\\u2800\\u3164\\uFE00-\\uFE0F\\uFEFF\\uFFA0'
+    '\\uFFF9-\\uFFFB\\u{1BCA0}-\\u{1BCA3}\\u{1D173}-\\u{1D17A}\\u{E0001}'
+    '\\u{E0020}-\\u{E007F}\\u{E0100}-\\u{E01EF}';
+
+/// Espacios que se recortan y no cuentan como visibles.
+const String _rangosEspacios =
+    '\\u0020\\u00A0\\u1680\\u2000-\\u200A\\u202F\\u205F\\u3000';
+
+/// Marcas combinantes: solas no cuentan como visibles.
+const String _rangosMarcas =
+    '\\u0300-\\u036F\\u1AB0-\\u1AFF\\u1DC0-\\u1DFF\\u20D0-\\u20FF\\uFE20-\\uFE2F';
+
+const String _controles = '\\u0000-\\u0008\\u000E-\\u001F\\u007F-\\u009F';
+
+/// Control o invisible (la lista del servidor).
 final RegExp _invisibles = RegExp(
-  '[\\u0000-\\u0008\\u000E-\\u001F\\u007F-\\u009F\\u00AD\\u115F'
-  '\\u180E\\u200B-\\u200F\\u2028-\\u202E\\u2060-\\u2064'
-  '\\u2066-\\u2069\\u3164\\uFE0F\\uFEFF]',
+  '[$_controles$_rangosInvisibles]',
+  unicode: true,
+);
+
+/// Control (el nombre del producto solo rechaza estos).
+final RegExp _control = RegExp('[$_controles]', unicode: true);
+
+/// Carácter visible: ni espacio, ni marca, ni invisible, ni control.
+final RegExp _visible = RegExp(
+  '[^$_rangosEspacios$_rangosMarcas$_rangosInvisibles$_controles]',
+  unicode: true,
+);
+
+/// Espacios de los extremos que se recortan en la tienda.
+final RegExp _espaciosExtremos = RegExp(
+  '^[$_rangosEspacios]+|[$_rangosEspacios]+\$',
+  unicode: true,
 );
 
 /// `true` si [texto] trae control o invisibles (se revisa antes de juntar
 /// espacios, como el servidor).
 bool tieneInvisibles(String texto) => _invisibles.hasMatch(texto);
+
+/// `true` si [texto] trae caracteres de control.
+bool tieneControl(String texto) => _control.hasMatch(texto);
+
+/// `true` si [texto] trae al menos un carácter visible (fuera de espacios,
+/// marcas combinantes, invisibles y controles).
+bool tieneCaracterVisible(String texto) => _visible.hasMatch(texto);
+
+/// Recorta los espacios (también los no ASCII) de los extremos.
+String recortarEspacios(String texto) =>
+    texto.replaceAll(_espaciosExtremos, '');
+
+/// Clave de tienda: sin invisibles ni marcas combinantes, para comparar.
+String quitarMarcasEInvisibles(String texto) => texto.replaceAll(
+  RegExp('[$_rangosMarcas$_rangosInvisibles]', unicode: true),
+  '',
+);
 
 /// Nombre sin mayúsculas, acentos ni espacios de sobra, para detectar un
 /// producto repetido («Leche», «leche » y «LÉCHE» son el mismo). Acentos

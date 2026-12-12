@@ -14,7 +14,14 @@ library;
 
 import 'dinero.dart';
 import 'presupuesto_simple.dart'
-    show ErrorPresupuestoSimple, claveDeNombre, limpiarNombre, tieneInvisibles;
+    show
+        ErrorPresupuestoSimple,
+        claveDeNombre,
+        limpiarNombre,
+        quitarMarcasEInvisibles,
+        recortarEspacios,
+        tieneCaracterVisible,
+        tieneInvisibles;
 
 /// Largo máximo de la tienda (igual que `ali_lista_simple.comercio`).
 const int maxComercio = 60;
@@ -100,8 +107,8 @@ String? validarComercio(String? comercio) {
       'La tienda no lleva caracteres de control ni invisibles.',
     );
   }
-  final limpio = limpiarNombre(comercio);
-  if (limpio.isEmpty) {
+  final limpio = recortarEspacios(limpiarNombre(comercio));
+  if (limpio.isEmpty || !tieneCaracterVisible(limpio)) {
     throw const ErrorPresupuestoSimple(
       'Escribe el nombre de la tienda o déjalo sin indicar.',
     );
@@ -123,7 +130,8 @@ String? tiendaOpcional(String? escrito) {
 
 /// Tienda sin mayúsculas, acentos ni espacios de sobra, para comparar:
 /// «Bodega», «bodega » y «BODEGÁ» son la misma.
-String claveDeTienda(String tienda) => claveDeNombre(tienda);
+String claveDeTienda(String tienda) =>
+    claveDeNombre(quitarMarcasEInvisibles(tienda));
 
 /// Tienda con la escritura que ya se usó, si [escrita] es la misma que alguna
 /// de [usadas] (sin importar mayúsculas ni acentos); si no, la escrita
