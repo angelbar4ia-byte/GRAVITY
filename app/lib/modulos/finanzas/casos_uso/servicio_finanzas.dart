@@ -1315,6 +1315,60 @@ class ServicioFinanzas {
     return List.unmodifiable(hechos);
   }
 
+  /// Cambia el monto semanal de varios sobres a la vez (la sugerencia «hasta
+  /// el techo» del paso de partidas variables), **todo o nada**: si uno falla,
+  /// los que ya se habían guardado vuelven a como estaban. Devuelve los sobres
+  /// como estaban antes, para [deshacerRecortes]. El sobre de Imprevistos no
+  /// se toca por aquí.
+  Future<List<Sobre>> cambiarMontosDeSobres(
+    String libroId,
+    Map<String, int> montos,
+  ) async {
+    _exigirAdministrar(libroId);
+    final cambios = <Sobre>[];
+    for (final e in montos.entries) {
+      final antes = _sobre(e.key);
+      if (antes.libroId != libroId) {
+        throw const ErrorFinanzas('Ese sobre es de otro libro.');
+      }
+      if (antes.esImprevistos) {
+        throw const ErrorFinanzas(
+          'Imprevistos no se ajusta solo: cámbialo a mano.',
+        );
+      }
+      if (e.value < 0) {
+        throw const ErrorFinanzas('El monto no puede ser negativo.');
+      }
+      if (e.value < antes.pisoMinimo) {
+        throw const ErrorFinanzas(
+          'Un monto quedaría por debajo del piso mínimo del sobre.',
+        );
+      }
+      if (e.value != antes.montoSemanal) cambios.add(antes);
+    }
+    final hechos = <Sobre>[];
+    try {
+      for (final antes in cambios) {
+        await _configurar(
+          () => repositorio.guardarSobre(
+            antes.copiar(montoSemanal: montos[antes.id]),
+          ),
+        );
+        hechos.add(antes);
+      }
+    } catch (_) {
+      for (final antes in hechos.reversed) {
+        try {
+          await repositorio.guardarSobre(antes);
+        } catch (_) {
+          // Sin señal: la persona puede reintentar o deshacer.
+        }
+      }
+      rethrow;
+    }
+    return List.unmodifiable(hechos);
+  }
+
   /// Vuelve cada sobre a como estaba antes de [aplicarRecortes].
   Future<void> deshacerRecortes(List<Sobre> anteriores) async {
     if (anteriores.isEmpty) return;

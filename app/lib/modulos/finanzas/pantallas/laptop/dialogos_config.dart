@@ -11,6 +11,7 @@ import 'package:uuid/uuid.dart';
 
 import '../../casos_uso/sugerencias.dart';
 import '../../datos/repositorio.dart';
+import '../../estado/presupuesto_armar.dart' show grupoSugeridoParaCategoria;
 import '../../estado/proveedores.dart';
 import '../comunes.dart';
 
@@ -277,6 +278,8 @@ class _DialogoForma extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => AlertDialog(
+    // Con letra grande los botones se apilan: Guardar arriba de Cancelar.
+    actionsOverflowDirection: VerticalDirection.up,
     title: Text(titulo),
     content: SizedBox(
       width: 480,
@@ -840,6 +843,12 @@ class _DialogoCompromisoState extends ConsumerState<DialogoCompromiso> {
       const CalendarioConfig.mensual([1], regla: ReglaDiaInhabil.sinCambio);
   late bool _protegida = widget.compromiso?.protegida ?? false;
 
+  /// Grupo para mostrar y sumar (Fase 8). Un compromiso nuevo o uno que ya
+  /// existía queda en «Otro» hasta que la persona lo cambie: la app solo
+  /// **sugiere** según la categoría.
+  late GrupoCompromiso _grupo =
+      widget.compromiso?.grupo ?? GrupoCompromiso.otro;
+
   @override
   void dispose() {
     _nombre.dispose();
@@ -851,6 +860,9 @@ class _DialogoCompromisoState extends ConsumerState<DialogoCompromiso> {
   Widget build(BuildContext context) {
     final c = widget.contexto;
     final existente = widget.compromiso;
+    final sugerido = grupoSugeridoParaCategoria(
+      _categoria == null ? null : c.datos.arbol.porId(_categoria)?.nombre,
+    );
     final estado = existente == null
         ? null
         : estadoDeCompromiso(existente, c.hoy);
@@ -931,6 +943,35 @@ class _DialogoCompromisoState extends ConsumerState<DialogoCompromiso> {
                 v != null && (c.datos.arbol.porId(v)?.protegida ?? false);
           });
         }),
+        DropdownButtonFormField<GrupoCompromiso>(
+          key: const ValueKey('compromiso-grupo'),
+          initialValue: _grupo,
+          isExpanded: true,
+          decoration: const InputDecoration(labelText: 'Grupo'),
+          items: [
+            for (final g in GrupoCompromiso.values)
+              DropdownMenuItem(value: g, child: Text(g.etiqueta)),
+          ],
+          onChanged: (g) => setState(() => _grupo = g ?? _grupo),
+        ),
+        if (sugerido != null && sugerido != _grupo)
+          Align(
+            alignment: AlignmentDirectional.centerStart,
+            child: Wrap(
+              key: const ValueKey('compromiso-grupo-sugerencia'),
+              crossAxisAlignment: WrapCrossAlignment.center,
+              spacing: 8,
+              children: [
+                Text('Sugerencia por la categoría: ${sugerido.etiqueta}.'),
+                TextButton(
+                  key: const ValueKey('compromiso-grupo-usar'),
+                  style: TextButton.styleFrom(minimumSize: const Size(48, 48)),
+                  onPressed: () => setState(() => _grupo = sugerido),
+                  child: const Text('Usar'),
+                ),
+              ],
+            ),
+          ),
         SwitchListTile(
           contentPadding: EdgeInsets.zero,
           value: _protegida,
@@ -968,6 +1009,7 @@ class _DialogoCompromisoState extends ConsumerState<DialogoCompromiso> {
               prioridad: _categoria == existente.categoriaId
                   ? existente.prioridad
                   : categoria.prioridad,
+              grupo: _grupo,
             ),
           );
           return;
@@ -986,6 +1028,7 @@ class _DialogoCompromisoState extends ConsumerState<DialogoCompromiso> {
             protegida: _protegida,
             prioridad: categoria.prioridad,
             desde: Semana.de(c.hoy).inicio,
+            grupo: _grupo,
           ),
         );
       },
