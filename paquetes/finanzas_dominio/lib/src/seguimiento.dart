@@ -9,6 +9,7 @@ import 'indicadores.dart';
 import 'libro.dart';
 import 'plan_guardado.dart';
 import 'presupuesto.dart';
+import 'prevision.dart';
 import 'semana.dart';
 
 /// Seguimiento de la semana de un libro: arma el plan (desde la configuración
@@ -79,6 +80,45 @@ int? saldoDeDeuda(DatosFinanzas d, Deuda deuda) {
   return d.vista(deuda.libroId).saldo(cuentaId);
 }
 
+/// Saldo apartado de [sobre] **al empezar** [semana]: su apartado inicial más
+/// lo asignado a él en las semanas **cerradas** anteriores (no se guarda: se
+/// calcula; una semana que nunca se activó no suma).
+int saldoApartadoAlInicioDe(
+  DatosFinanzas d,
+  SobrePrevision sobre,
+  String libroId,
+  Semana semana,
+) => saldoApartado(sobre, [
+  for (final w in d.semanas)
+    if (w.libroId == libroId &&
+        w.estado == EstadoSemana.cerrada &&
+        w.semana.compareTo(semana) < 0)
+      for (final p in w.partidas)
+        if (p.origen == OrigenPartida.prevision && p.origenId == sobre.id)
+          AportacionDeSemana(
+            sobreId: sobre.id,
+            semana: w.semana,
+            asignado: p.asignado,
+            cerrada: true,
+          ),
+]);
+
+/// Lo que [sobre] pide apartar en [semana]: `techo((objetivo − apartado) ÷ n)`
+/// con `n` las semanas hasta su vencimiento ajustado (5.6 ter, punto 2).
+int aportacionDePrevisionEnSemana(
+  DatosFinanzas d,
+  GastoPrevisible gasto,
+  SobrePrevision sobre,
+  Semana semana,
+) {
+  final vence = vencimientoAjustado(gasto, sobre, d.calendario);
+  return aportacionSemanal(
+    objetivo: sobre.objetivo,
+    apartado: saldoApartadoAlInicioDe(d, sobre, gasto.libroId, semana),
+    semanasRestantes: semanasRestantes(semana.inicio, vence),
+  );
+}
+
 /// Arma el plan de [semana] del libro con su configuración vigente (5.6 bis,
 /// punto 4).
 PlanDelLibro armarPlanDelLibro(DatosFinanzas d, String libroId, Semana semana) {
@@ -107,6 +147,21 @@ PlanDelLibro armarPlanDelLibro(DatosFinanzas d, String libroId, Semana semana) {
       origenId: s.id,
       nombre: s.nombre,
       cuentaGastoId: s.cuentaGastoId,
+    );
+  }
+  // Pagos grandes (5.6 ter): la aportación de cada sobre abierto es un
+  // compromiso del presupuesto desde el primer día, aun con deuda.
+  for (final (:gasto, :sobre) in d.previsionesAbiertasDe(libroId)) {
+    final aporte = aportacionDePrevisionEnSemana(d, gasto, sobre, semana);
+    if (aporte <= 0) continue;
+    partidas.add(gasto.partida(sobre.id, aporte));
+    info[sobre.id] = InfoPartida(
+      partidaId: sobre.id,
+      origen: OrigenPartida.prevision,
+      origenId: sobre.id,
+      nombre: gasto.nombre,
+      cuentaGastoId: gasto.cuentaGastoId,
+      categoriaId: gasto.categoriaId,
     );
   }
   final deudas = <DeudaPlan>[];
@@ -154,6 +209,9 @@ PlanDelLibro planDesdeFoto(DatosFinanzas d, SemanaGuardada g) {
       for (final c in d.compromisos) {
         if (c.id == p.origenId) return c.nombre;
       }
+    } else if (p.origen == OrigenPartida.prevision) {
+      final gasto = d.gastoPrevisibleDeSobre(p.origenId);
+      if (gasto != null) return gasto.nombre;
     } else {
       for (final s in d.sobres) {
         if (s.id == p.origenId) return s.nombre;
@@ -163,6 +221,9 @@ PlanDelLibro planDesdeFoto(DatosFinanzas d, SemanaGuardada g) {
   }
 
   String? categoriaDe(PartidaSemana p) {
+    if (p.origen == OrigenPartida.prevision) {
+      return d.gastoPrevisibleDeSobre(p.origenId)?.categoriaId;
+    }
     if (p.origen != OrigenPartida.compromiso) return null;
     for (final c in d.compromisos) {
       if (c.id == p.origenId) return c.categoriaId;
@@ -295,6 +356,44 @@ GastoSemana gastoDeLaSemana(
       deltas[k] = (deltas[k] ?? 0) - m.monto;
     }
   }
+  // Pagos grandes pagados desde su sobre en esta semana (P4): el gasto se
+  // registró normal, pero cuenta contra la partida del sobre y **no** contra
+  // los sobres variables ni las demás partidas de su categoría.
+  final pagosDePrevision = <String, int>{};
+  final saldoInicialDe = <String, int>{};
+  final destinoDeSobrante = <String, DestinoDelSobrante>{};
+  for (final r in plan.plan.partidas) {
+    final info = plan.info(r.origen.id);
+    if (info.origen != OrigenPartida.prevision) continue;
+    final sobre = d.sobrePrevision(info.origenId);
+    final gasto = sobre == null ? null : d.gastoPrevisible(sobre.gastoId);
+    final movId = sobre?.pagoMovimientoId;
+    if (sobre == null ||
+        gasto == null ||
+        sobre.estado != EstadoDelSobre.pagado ||
+        movId == null) {
+      continue;
+    }
+    final m = vista.movimientos.where((x) => x.id == movId).firstOrNull;
+    if (m == null ||
+        !semana.contiene(m.fecha) ||
+        vista.estadoDe(m.id) != EstadoMovimiento.confirmado) {
+      continue;
+    }
+    final destino = vista.cuenta(m.cuentaDestinoId);
+    if (destino.clase == ClaseCuenta.gasto) {
+      final k = (destino.id, m.categoriaId);
+      deltas[k] = (deltas[k] ?? 0) - m.monto;
+    }
+    pagosDePrevision[r.origen.id] = m.monto;
+    saldoInicialDe[r.origen.id] = saldoApartadoAlInicioDe(
+      d,
+      sobre,
+      libroId,
+      semana,
+    );
+    destinoDeSobrante[r.origen.id] = gasto.sobranteA;
+  }
   int tomar(bool Function((String, String?) k) coincide) {
     var total = 0;
     for (final k in deltas.keys.where(coincide).toList()) {
@@ -336,6 +435,25 @@ GastoSemana gastoDeLaSemana(
     if (info.origen != OrigenPartida.sobre) continue;
     final cuenta = info.cuentaGastoId;
     porPartida[r.origen.id] = cuenta == null ? 0 : tomar((k) => k.$1 == cuenta);
+  }
+  // Pagos grandes: lo asignado se da por consumido (se apartó); solo cuenta la
+  // diferencia del pago contra lo apartado. Si sobró y el sobrante pasa al
+  // ciclo siguiente, esa diferencia **no** se libera al remanente.
+  for (final r in plan.plan.partidas) {
+    final info = plan.info(r.origen.id);
+    if (info.origen != OrigenPartida.prevision) continue;
+    final pago = pagosDePrevision[r.origen.id];
+    pagado[r.origen.id] = pago ?? 0;
+    if (pago == null) {
+      porPartida[r.origen.id] = r.semanal;
+      continue;
+    }
+    porPartida[r.origen.id] = efectoDelPagoDeSobre(
+      asignadoSemanal: r.semanal,
+      saldoAlInicioDeSemana: saldoInicialDe[r.origen.id]!,
+      montoPagado: pago,
+      sobranteA: destinoDeSobrante[r.origen.id]!,
+    ).gastoParaElCierre;
   }
   return GastoSemana(
     porPartida: porPartida,

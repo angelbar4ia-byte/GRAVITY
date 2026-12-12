@@ -170,6 +170,12 @@ class DatosFinanzas {
     return null;
   }
 
+  /// El gasto previsible al que pertenece el sobre [sobreId], si existe.
+  GastoPrevisible? gastoPrevisibleDeSobre(String sobreId) {
+    final s = sobrePrevision(sobreId);
+    return s == null ? null : gastoPrevisible(s.gastoId);
+  }
+
   /// Los sobres abiertos de gastos activos de [libroId], con su gasto, en un
   /// orden estable (por id de sobre).
   List<({GastoPrevisible gasto, SobrePrevision sobre})> previsionesAbiertasDe(
