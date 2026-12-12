@@ -246,14 +246,21 @@ List<RouteBase> rutasFinanzas() => [
   // pagos grandes). La tablet de la casa vuelve al inicio.
   GoRoute(
     path: SeccionFinanzas.presupuesto.segmento,
-    redirect: (context, estado) =>
-        ProviderScope.containerOf(
-              context,
-              listen: false,
-            ).read(tipoDispositivoProvider) ==
-            TipoDispositivo.tablet
-        ? Rutas.finanzas
-        : null,
+    redirect: (context, estado) {
+      final dispositivo = ProviderScope.containerOf(
+        context,
+        listen: false,
+      ).read(tipoDispositivoProvider);
+      return switch (dispositivo) {
+        TipoDispositivo.laptop => null,
+        // El teléfono no lleva pestañas ni el asistente de «Primera vez».
+        TipoDispositivo.telefono =>
+          estado.uri.queryParameters.containsKey('pestana')
+              ? Rutas.finanzas
+              : null,
+        TipoDispositivo.tablet => Rutas.finanzas,
+      };
+    },
     pageBuilder: _pagina(
       (_) => const _SegunDispositivo(
         laptop: PantallaPresupuesto(),

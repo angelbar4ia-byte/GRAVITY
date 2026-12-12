@@ -150,13 +150,16 @@ void main() {
       );
       for (final s in [
         SeccionFinanzas.cuentas,
-        SeccionFinanzas.presupuesto,
         SeccionFinanzas.arranque,
         SeccionFinanzas.ajustes,
       ]) {
         await _ir(tester, s.ruta);
         expect(_ubicacion(tester), Rutas.finanzas, reason: s.segmento);
       }
+      // Etapa 6: el teléfono tiene su Presupuesto acotado (sin pestañas).
+      await _ir(tester, SeccionFinanzas.presupuesto.ruta);
+      expect(_ubicacion(tester), SeccionFinanzas.presupuesto.ruta);
+      expect(find.byKey(const ValueKey('presupuesto-telefono')), findsOneWidget);
       await _ir(tester, SeccionFinanzas.movimientos.ruta);
       expect(_ubicacion(tester), SeccionFinanzas.movimientos.ruta);
     });
