@@ -17,6 +17,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:gravity/app/app_gravity.dart';
 import 'package:gravity/diseno/diseno.dart' show RelojFijo;
+import 'package:gravity/diseno/diseno.dart' show montosVisiblesProvider;
 import 'package:gravity/modulos/finanzas/casos_uso/servicio_finanzas.dart';
 import 'package:gravity/modulos/finanzas/casos_uso/servicio_prevision.dart';
 import 'package:gravity/modulos/finanzas/datos/demostracion.dart';
@@ -92,6 +93,7 @@ Future<_Mundo> _montar(
   tester.view.physicalSize = Size(tamano.width, 4000);
   await tester.pump();
   await avanzar(tester);
+  _c(tester).read(montosVisiblesProvider.notifier).fijar(true);
   _c(tester).read(libroElegidoProvider.notifier).elegir(libro);
   await avanzar(tester);
   return _Mundo(repo, prev);
@@ -301,6 +303,173 @@ void main() {
       expect(_k('sobre-baja-$id'), findsNothing);
       expect(_k('sobre-pagar-$id'), findsNothing);
       expect(_k('imprevistos-activar'), findsNothing);
+    });
+  });
+
+  group('Pruebas P1 a P9 del diseño (lo que se ve en la app)', () {
+    Future<void> crear(
+      WidgetTester tester,
+      _Mundo m,
+      String id,
+      String nombre,
+      int monto,
+      Fecha vence, {
+      int? ciclo = 12,
+      int apartado = 0,
+    }) async {
+      await _c(tester)
+          .read(servicioPrevisionProvider)
+          .crear(
+            gastoId: id,
+            libroId: _casa,
+            nombre: nombre,
+            cuentaGastoId: m.finanzas.datos.arbol
+                .buscar('Seguros, impuestos y trámites')!
+                .cuentaGastoId!,
+            monto: monto,
+            primerVencimiento: vence,
+            cicloMeses: ciclo,
+            apartadoInicial: apartado,
+          );
+      await avanzar(tester);
+    }
+
+    testWidgets('P1 y P3: el resumen dice \$500.50, luego \$190.00 y \$9,880', (
+      tester,
+    ) async {
+      final m = await _montar(tester);
+      await crear(tester, m, '00000000-0000-4000-8000-00000000b001', 'Predial',
+          156000, Fecha(2027, 1, 6));
+      await crear(tester, m, '00000000-0000-4000-8000-00000000b002', 'Agua',
+          78000, Fecha(2026, 12, 9));
+      await crear(tester, m, '00000000-0000-4000-8000-00000000b003', 'Refrendo',
+          130000, Fecha(2027, 3, 3));
+      await crear(tester, m, '00000000-0000-4000-8000-00000000b004', 'Seguro',
+          624000, Fecha(2027, 5, 12));
+      await _armar(tester);
+      final resumen = find.descendant(
+        of: _k('sobres-resumen'),
+        matching: find.byType(Text),
+      );
+      final texto = tester
+          .widgetList<Text>(resumen)
+          .map((t) => t.data ?? t.textSpan?.toPlainText() ?? '')
+          .join();
+      expect(texto, contains('500.50'));
+      expect(texto, contains('190.00'));
+      expect(texto, contains('9,880'));
+    });
+
+    testWidgets('P5: un vencimiento en sábado se muestra el lunes', (
+      tester,
+    ) async {
+      final m = await _montar(tester);
+      await crear(tester, m, '00000000-0000-4000-8000-00000000b005', 'Predial',
+          156000, Fecha(2027, 3, 27));
+      await _armar(tester);
+      expect(_k('sobre-movido-00000000-0000-4000-8000-00000000b005'),
+          findsOneWidget);
+      final t = tester.widget<Text>(
+        _k('sobre-vence-00000000-0000-4000-8000-00000000b005'),
+      );
+      expect(t.data, contains('29'));
+    });
+
+    testWidgets('P6: subir el seguro \$600 a 10 semanas da \$268.00 (+\$60.00)', (
+      tester,
+    ) async {
+      final m = await _montar(tester);
+      const id = '00000000-0000-4000-8000-00000000b006';
+      await crear(tester, m, id, 'Seguro', 624000, Fecha(2026, 12, 23),
+          apartado: 416000);
+      await _armar(tester);
+      await _tocar(tester, 'sobre-ajustar-$id');
+      await tester.enterText(_k('ajustar-monto'), '6840.00');
+      await tester.pump();
+      expect(find.textContaining('268.00'), findsWidgets);
+      expect(find.textContaining('60.00'), findsWidgets);
+      expect(_k('aviso-no-alcanza'), findsOneWidget);
+    });
+
+    testWidgets('P7: lo que se repitió se sugiere y descartarlo se recuerda', (
+      tester,
+    ) async {
+      final m = await _montar(tester);
+      // Una categoría nueva: sin compromiso ni sobre ligados.
+      final nueva = await _c(tester)
+          .read(servicioFinanzasProvider)
+          .crearCategoria(
+            nombre: 'Fiesta anual',
+            prioridad: Prioridad.deseable,
+            protegida: false,
+          );
+      final cat = nueva.id;
+      final servicio = _c(tester).read(servicioFinanzasProvider);
+      final cuenta = m.finanzas.cuentaDe(_casa, 'Efectivo de la casa').id;
+      await servicio.registrarGasto(
+        libroId: _casa,
+        cuentaOrigenId: cuenta,
+        fecha: Fecha(2025, 10, 5),
+        lineas: [LineaGasto(monto: 40000, categoriaId: cat)],
+      );
+      await servicio.registrarGasto(
+        libroId: _casa,
+        cuentaOrigenId: cuenta,
+        fecha: Fecha(2026, 10, 5),
+        lineas: [LineaGasto(monto: 42000, categoriaId: cat)],
+      );
+      await avanzar(tester);
+      await _armar(tester);
+      expect(_k('sugerencia-previsible-$cat-10'), findsOneWidget);
+      await _tocar(tester, 'sugerencia-descartar-$cat-10');
+      expect(_k('sugerencia-previsible-$cat-10'), findsNothing);
+    });
+
+    testWidgets('P8: \$1,476.92 no es grande; \$1,476.93 sí', (tester) async {
+      final m = await _montar(tester);
+      final servicio = _c(tester).read(servicioFinanzasProvider);
+      await _c(tester)
+          .read(servicioPrevisionProvider)
+          .activarImprevistos(_casa, monto: 36923);
+      await avanzar(tester);
+      final cat = m.finanzas.datos.arbol.buscar('Imprevistos')!.id;
+      final cuenta = m.finanzas.cuentaDe(_casa, 'Efectivo de la casa').id;
+      final chico = await servicio.registrarGasto(
+        libroId: _casa,
+        cuentaOrigenId: cuenta,
+        lineas: [LineaGasto(monto: 147692, categoriaId: cat)],
+      );
+      await _armar(tester);
+      expect(
+        _k('imprevisto-grande-${chico.movimientos.single.id}'),
+        findsNothing,
+      );
+      final grande = await servicio.registrarGasto(
+        libroId: _casa,
+        cuentaOrigenId: cuenta,
+        lineas: [LineaGasto(monto: 147693, categoriaId: cat)],
+      );
+      await avanzar(tester);
+      await _armar(tester);
+      expect(
+        _k('imprevisto-grande-${grande.movimientos.single.id}'),
+        findsOneWidget,
+      );
+    });
+
+    testWidgets('P9: Imprevistos devuelve lo no gastado al remanente', (
+      tester,
+    ) async {
+      final m = await _montar(tester);
+      await _c(tester)
+          .read(servicioPrevisionProvider)
+          .activarImprevistos(_casa, monto: 36923);
+      await avanzar(tester);
+      final s = m.finanzas.datos
+          .sobresDe(_casa)
+          .firstWhere((x) => x.rol == RolSobre.imprevistos);
+      expect(s.modoArrastre.name, 'alRemanente');
+      expect(s.montoSemanal, 36923);
     });
   });
 
