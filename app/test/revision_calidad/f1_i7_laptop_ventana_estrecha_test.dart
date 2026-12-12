@@ -54,7 +54,7 @@ void main() {
         tamano: const Size(1100, 900),
       );
       final errores = await recolectar(
-        () => irA(tester, RutasDeHerramientas.asistenteActualFinanzas),
+        () => irA(tester, RutasDeHerramientas.primeraVezFinanzas),
       );
       expect(
         errores.desbordes,

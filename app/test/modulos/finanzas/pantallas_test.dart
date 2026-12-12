@@ -170,11 +170,8 @@ void main() {
       );
       await _ir(tester, SeccionFinanzas.arranque.ruta);
       expect(_ubicacion(tester), SeccionFinanzas.presupuesto.ruta);
-      await _ir(tester, RutasDeHerramientas.asistenteActualFinanzas);
-      expect(
-        _ubicacion(tester),
-        RutasDeHerramientas.asistenteActualFinanzas,
-      );
+      await _ir(tester, RutasDeHerramientas.primeraVezFinanzas);
+      expect(_ubicacion(tester), SeccionFinanzas.presupuesto.ruta);
       expect(find.byKey(const ValueKey('arranque-pasos')), findsOneWidget);
     });
   });
@@ -549,7 +546,7 @@ void main() {
       tester,
     ) async {
       await _montar(tester, dispositivo: TipoDispositivo.laptop, sesion: dueno);
-      await _ir(tester, RutasDeHerramientas.asistenteActualFinanzas);
+      await _ir(tester, RutasDeHerramientas.primeraVezFinanzas);
       for (final paso in [
         '1. Libro y cuentas',
         '2. Ingresos',
@@ -572,7 +569,7 @@ void main() {
           dispositivo: TipoDispositivo.laptop,
           sesion: dueno,
         );
-        await _ir(tester, RutasDeHerramientas.asistenteActualFinanzas);
+        await _ir(tester, RutasDeHerramientas.primeraVezFinanzas);
         _contenedor(tester)
             .read(libroElegidoProvider.notifier)
             .elegir(IdsDemostracion.libroPapa);
@@ -673,7 +670,7 @@ void main() {
         sesion: dueno,
       );
       _alto(tester);
-      await _ir(tester, RutasDeHerramientas.asistenteActualFinanzas);
+      await _ir(tester, RutasDeHerramientas.primeraVezFinanzas);
       final libroId = _contenedor(tester)
           .read(contextoFinanzasProvider)
           .value!
