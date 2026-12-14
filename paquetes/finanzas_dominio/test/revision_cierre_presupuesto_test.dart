@@ -181,9 +181,11 @@ void main() {
       );
     }, tags: 'hallazgo');
 
-    // H-A3 (medio). El sobrante que usa el servidor excluye la aportación de la
-    // semana del pago; el dominio la incluye. Contrato roto (ver prueba SQL).
-    test('hallazgo H-A3: dominio y servidor deben dar el mismo sobrante al pagar', () {
+    // H-A3 (corregido en la migración 20261187). El servidor ya cuenta la aportación
+    // de la semana del pago (apartado de semanas cerradas + asignado en semanas
+    // abiertas hasta la fecha del pago), igual que el dominio. El contrato del lado
+    // del servidor lo fija supabase/tests/172_finanzas_prevision_vincular_acotado.sql.
+    test('H-A3: dominio y servidor dan el mismo sobrante al pagar', () {
       // Cerradas 143000 (11 semanas), última aportación 13000 en la semana del
       // pago; se paga 150000.
       final siguiente = sobreSiguiente(
@@ -193,9 +195,10 @@ void main() {
         montoPagado: 150000,
         nuevoId: 'n',
       );
-      final servidor = (143000 - 150000) < 0 ? 0 : 143000 - 150000; // fórmula de 20261183
+      // Fórmula del servidor desde 20261187: cerradas + asignado de la semana del pago.
+      final servidor = (143000 + 13000 - 150000) < 0 ? 0 : 143000 + 13000 - 150000;
       expect(siguiente.sobre!.apartadoInicial, 6000);
       expect(servidor, siguiente.sobre!.apartadoInicial);
-    }, tags: 'hallazgo');
+    });
   });
 }

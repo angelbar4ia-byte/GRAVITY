@@ -504,3 +504,10 @@ Construido en `app/lib/modulos/finanzas`: pestañas Hoy, Armar (pasos 1, 2, 4, 5
 
 **Pendientes de decisión del dueño:** si pausar y reanudar compromisos también van en el teléfono (hoy no), y si la partida Imprevistos se excluye del teléfono (hoy se puede editar su monto sin su tarjeta de confirmación). **No verificado:** nada en teléfono o emulador real, ni con TalkBack, ni contra un Supabase real.
 
+## 17. Correcciones del cierre (14/dic/2026)
+
+- **Sobrante del ciclo (H-A3 y S1):** el servidor calcula lo apartado al pagar como `fin_prevision_apartado` (apartado inicial más semanas cerradas) **más** lo asignado a ese sobre en las partidas `prevision` de semanas **no cerradas que empiezan en la fecha del pago o antes**, igual que `efectoDelPagoDeSobre` del dominio. Esto **sustituye** lo que decía la sección 8.3 (solo semanas cerradas). Migración `20261187`. Si la semana del pago ya está cerrada, su aportación ya está en el saldo y no se cuenta dos veces. El saldo que muestra la app sigue contando solo semanas cerradas.
+- **Vincular pago acotado (S2):** el movimiento debe caer entre vencimiento − 90 días y vencimiento + 90 días (sin ser anterior a la creación del sobre − 60 días ni al día siguiente del pago del ciclo anterior); el monto va de la décima parte a tres veces el objetivo del ciclo, y siempre positivo; un gasto previsible sin categoría exige el movimiento en su cuenta de gasto. Errores 22023 sin cifras. **Pendiente de confirmar por el dueño** (constantes de la migración).
+- **Pago en otra semana (H-A1):** `gastoDeLaSemana` reconoce el pago vinculado aunque la partida no esté en el plan de esa semana y no lo cuenta como gasto suelto; solo lo pagado de más sobre lo apartado entra en esa semana. Un pago muy anticipado sin apartado suficiente deja la diferencia como gasto suelto (decisión de diseño por confirmar).
+- **Abiertos:** H-A2 (vista Mes con una aportación que nunca se apartó, semana activada antes de crear el sobre) y H-R1 (una llamada al servidor por sobre en cada recarga); la app aún no traduce el 22023 de fecha o monto fuera de rango (muestra el mensaje genérico).
+
