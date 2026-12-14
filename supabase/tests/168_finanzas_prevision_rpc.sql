@@ -186,7 +186,7 @@ insert into public.fin_partidas_semana (hogar_id, semana_id, origen, origen_id, 
   ('b0000000-0000-4000-8000-000000000001', 'e6800000-0000-4000-8000-000000000001', 'prevision', md5('sobre_prevision:a1680000-0000-4000-8000-000000000001:1')::uuid, 'reserva', 3000),
   ('b0000000-0000-4000-8000-000000000001', 'e6800000-0000-4000-8000-000000000002', 'prevision', md5('sobre_prevision:a1680000-0000-4000-8000-000000000001:1')::uuid, 'reserva', 3000),
   ('b0000000-0000-4000-8000-000000000001', 'e6800000-0000-4000-8000-000000000003', 'prevision', md5('sobre_prevision:a1680000-0000-4000-8000-000000000001:1')::uuid, 'reserva', 9999),
-  ('b0000000-0000-4000-8000-000000000001', 'e6800000-0000-4000-8000-000000000001', 'prevision', md5('sobre_prevision:a1680000-0000-4000-8000-000000000003:1')::uuid, 'reserva', 700);
+  ('b0000000-0000-4000-8000-000000000001', 'e6800000-0000-4000-8000-000000000001', 'prevision', md5('sobre_prevision:a1680000-0000-4000-8000-000000000003:1')::uuid, 'reserva', 9700);
 create function pg_temp.cerrar(p_sem uuid) returns void language plpgsql as $$
 begin
   insert into public.fin_cierres (hogar_id, semana_id, version, ingreso_real, gasto_real, activos, pasivos, patrimonio, cerrado_por)
@@ -202,7 +202,7 @@ select pruebas.como_postgres();
 select pg_temp.cerrar('e6800000-0000-4000-8000-000000000002');
 select pruebas.como('ana@ejemplo.test');
 select pruebas.igual(public.fin_prevision_apartado(md5('sobre_prevision:a1680000-0000-4000-8000-000000000001:1')::uuid), 6000::bigint, '4: al cerrar la segunda, 6,000');
-select pruebas.igual(public.fin_prevision_apartado(md5('sobre_prevision:a1680000-0000-4000-8000-000000000003:1')::uuid), 700::bigint, '4: y el de otro sobre cuenta lo suyo (700)');
+select pruebas.igual(public.fin_prevision_apartado(md5('sobre_prevision:a1680000-0000-4000-8000-000000000003:1')::uuid), 9700::bigint, '4: y el de otro sobre cuenta lo suyo (9,700)');
 
 -- ---------------------------------------------------------------- 5: vincular el pago
 select pruebas.como('ana@ejemplo.test');
@@ -272,14 +272,14 @@ select pruebas.falla($$select public.fin_prevision_ajustar(md5('sobre_prevision:
 select pg_temp.mov('d1680000-0000-4000-8000-000000000006', 120000, 'c1000000-0000-4000-8000-000000000004', '2027-06-09');
 select pruebas.igual(public.fin_prevision_vincular_pago(md5('sobre_prevision:a1680000-0000-4000-8000-000000000002:1')::uuid, 'd1680000-0000-4000-8000-000000000006'),
   null::uuid, '5: un pago único no abre ciclo siguiente');
--- Sobrante a siguiente ciclo: despensa grande (3 meses, 90,000) con 700 aportados en semana cerrada, paga 500 con un movimiento NIETO de la categoría
-select pg_temp.mov('d1680000-0000-4000-8000-000000000007', 500, 'c1000000-0000-4000-8000-000000000003', '2027-04-02');
+-- Sobrante a siguiente ciclo: despensa grande (3 meses, 90,000) con 9,700 aportados en semana cerrada, paga 9,000 con un movimiento NIETO de la categoría
+select pg_temp.mov('d1680000-0000-4000-8000-000000000007', 9000, 'c1000000-0000-4000-8000-000000000003', '2027-04-02');
 select pruebas.igual(public.fin_prevision_vincular_pago(md5('sobre_prevision:a1680000-0000-4000-8000-000000000003:1')::uuid, 'd1680000-0000-4000-8000-000000000007'),
   md5('sobre_prevision:a1680000-0000-4000-8000-000000000003:2')::uuid, '5: un movimiento de una categoría NIETA (2 niveles) sí paga');
-select pruebas.igual((select apartado_inicial_centavos from public.fin_sobres_prevision where id = md5('sobre_prevision:a1680000-0000-4000-8000-000000000003:2')::uuid), 200::bigint,
-  '5: el sobrante (700 apartados − 500 pagados = 200) pasa al ciclo siguiente');
+select pruebas.igual((select apartado_inicial_centavos from public.fin_sobres_prevision where id = md5('sobre_prevision:a1680000-0000-4000-8000-000000000003:2')::uuid), 700::bigint,
+  '5: el sobrante (9,700 apartados − 9,000 pagados = 700) pasa al ciclo siguiente');
 select pruebas.ok((select vencimiento = '2027-07-01' from public.fin_sobres_prevision where id = md5('sobre_prevision:a1680000-0000-4000-8000-000000000003:2')::uuid), '5: el ciclo de 3 meses vence 3 meses después del ancla');
-select pruebas.igual(public.fin_prevision_apartado(md5('sobre_prevision:a1680000-0000-4000-8000-000000000003:2')::uuid), 200::bigint,
+select pruebas.igual(public.fin_prevision_apartado(md5('sobre_prevision:a1680000-0000-4000-8000-000000000003:2')::uuid), 700::bigint,
   '5: y el apartado del ciclo nuevo arranca con ese sobrante (se calcula, no se guarda)');
 
 -- ---------------------------------------------------------------- 6: deshacer el pago
@@ -325,7 +325,7 @@ insert into public.fin_partidas_semana (hogar_id, semana_id, origen, origen_id, 
 values ('b0000000-0000-4000-8000-000000000001', 'e6800000-0000-4000-8000-000000000004', 'prevision', md5('sobre_prevision:a1680000-0000-4000-8000-000000000003:2')::uuid, 'reserva', 50);
 select pg_temp.cerrar('e6800000-0000-4000-8000-000000000004');
 select pruebas.como('ana@ejemplo.test');
-select pruebas.ok(pruebas.registrar('anulacion', 'c2000000-0000-4000-8000-000000000010', 'c5000000-0000-4000-8000-000000000001', 500,
+select pruebas.ok(pruebas.registrar('anulacion', 'c2000000-0000-4000-8000-000000000010', 'c5000000-0000-4000-8000-000000000001', 9000,
     '2027-04-02', 'Se pagó de más (ejemplo)', 'd1680000-0000-4000-8000-000000000007') is not null, '6: se anula el pago de la despensa');
 select pruebas.falla($$select public.fin_prevision_deshacer_pago(md5('sobre_prevision:a1680000-0000-4000-8000-000000000003:1')::uuid)$$,
   '6: el ciclo siguiente ya tiene historia (aportaciones en semana cerrada): no se deshace', '55000');
@@ -376,8 +376,8 @@ create table trampa.fin_movimientos (like public.fin_movimientos);
 create table trampa.fin_sobres_prevision (like public.fin_sobres_prevision);
 select pruebas.como('ana@ejemplo.test');
 select set_config('search_path', 'trampa, public', true);
-select pruebas.ok(public.fin_prevision_apartado(md5('sobre_prevision:a1680000-0000-4000-8000-000000000003:2')::uuid) = 250,
-  '8: con un search_path alterado la función sigue leyendo las tablas de public (700-700... 200 de sobrante + 50 de la semana cerrada)');
+select pruebas.ok(public.fin_prevision_apartado(md5('sobre_prevision:a1680000-0000-4000-8000-000000000003:2')::uuid) = 750,
+  '8: con un search_path alterado la función sigue leyendo las tablas de public (9,700-9,000 = 700 de sobrante + 50 de la semana cerrada)');
 select set_config('search_path', '"$user", public', true);
 -- Sin deshacer de ajenos: el gasto del libro personal de Ana sigue intacto para Alex
 select pruebas.como('alex@ejemplo.test');

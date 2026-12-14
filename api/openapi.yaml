@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: GRAVITY · APIs del sistema
-  version: 0.20.0
+  version: 0.21.0
   summary: Herramientas de GRAVITY, base de datos, funciones del servidor y puente de casa (D16).
   description: |
     Especificación de las APIs de GRAVITY (decisión D16). Se consulta en la laptop, en
@@ -177,6 +177,15 @@ info:
     recibe nada. La bitácora de las dos tablas nuevas no guarda montos. Las RPC son `security definer` con `search_path` vacío
     y se conceden solo a `authenticated`. Nada se verificó contra un Supabase real; los códigos HTTP de las RPC nuevas
     (`42501`, `22023`, `23505`, `55000`) tampoco. Todo es solo local (D3, D6).
+
+    Fase 8, pagos grandes más acotados (hallazgos H-A3/S1 y S2 de la revisión de cierre; versión 0.21.0): la migración
+    `20261187` no cambia ninguna firma ni agrega operaciones; cambia lo que hace `finPrevisionVincularPago`. **(1)** El
+    sobrante que pasa al ciclo siguiente cuenta también la aportación de la semana del pago, igual que el dominio: lo apartado
+    es el apartado inicial más lo asignado al sobre en las semanas cerradas más lo asignado en las semanas aún abiertas que
+    empiezan en la fecha del pago o antes (antes se quedaba fuera y ese dinero desaparecía). **(2)** El movimiento que paga
+    debe, además, tener fecha entre 90 días antes y 90 días después del vencimiento del ciclo (sin ir antes de 60 días antes de
+    crearse el sobre ni del pago del ciclo anterior), un monto entre la décima parte y el triple del objetivo del ciclo, y, si el
+    gasto previsible no tiene categoría, ir a su cuenta de gasto. Todo `22023` con mensaje sin cifras. Es solo local (D3, D6).
 
     Las llaves (Supabase, Home Assistant) entran por `--dart-define` o archivos ignorados
     por git; nunca se escriben aquí.
@@ -7825,7 +7834,10 @@ paths:
         0), monto estimado)`, si `sobrante_a = siguiente_ciclo`). Responde el id del ciclo siguiente o nulo (pago único, o sin ciclo siguiente).
         **Idempotente**: la misma pareja devuelve el mismo ciclo siguiente sin duplicar. Quien **escribe** en el libro (no solo quien administra): `42501`
         a los demás y a un sobre inexistente o de otro libro. El movimiento debe ser un gasto confirmado, vigente (sin anulación), del libro del sobre y
-        de la categoría del gasto o de una hija (hasta dos niveles); si no, un solo `22023` genérico, sin revelar nada de otros libros. `23505` si ese
+        de la categoría del gasto o de una hija (hasta dos niveles; si el gasto previsible no tiene categoría, a su cuenta de gasto); si no, un solo `22023`
+        genérico, sin revelar nada de otros libros. Desde la 0.21.0 también exige fecha del movimiento entre 90 días antes y 90 días después del vencimiento
+        del ciclo (sin ir antes de 60 días antes de crearse el sobre ni del pago del ciclo anterior) y monto entre la décima parte y el triple del objetivo
+        (otros dos `22023`, sin cifras). El sobrante cuenta lo apartado en semanas cerradas más lo de las semanas abiertas hasta la del pago. `23505` si ese
         movimiento ya pagó otro sobre; `55000` si el sobre está cancelado o ya pagado con otro movimiento. Concurrencia: dos pagos simultáneos del mismo
         sobre se serializan (gana uno; el otro `55000`).
       x-roles: [dueno, coadministrador]

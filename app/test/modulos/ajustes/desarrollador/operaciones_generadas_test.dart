@@ -2217,16 +2217,16 @@ void main() {
       );
     });
 
-    test('la versión de la especificación es la 0.20.0 y lo dice', () {
+    test('la versión de la especificación es la 0.21.0 y lo dice', () {
       expect(
         yaml,
         startsWith(
-          'openapi: 3.1.0\ninfo:\n  title: GRAVITY · APIs del sistema\n  version: 0.20.0\n',
+          'openapi: 3.1.0\ninfo:\n  title: GRAVITY · APIs del sistema\n  version: 0.21.0\n',
         ),
       );
-      expect(versionEspecificacion, '0.20.0');
+      expect(versionEspecificacion, '0.21.0');
       final texto = _plano(yaml);
-      // La historia de la 0.12.0 a la 0.19.0 se conserva y la 0.20.0 la sigue.
+      // La historia de la 0.12.0 a la 0.20.0 se conserva y la 0.21.0 la sigue.
       expect(
         texto,
         contains(
@@ -2292,6 +2292,16 @@ void main() {
           'Fase 8, sección «Presupuesto» del servidor (etapa 2; versión 0.20.0)',
         ),
       );
+      // La 0.21.0 (migración 20261187): vincular el pago cuenta la semana del
+      // pago y acota fecha, monto y cuenta; sin operaciones ni firmas nuevas.
+      expect(
+        texto,
+        contains(
+          'Fase 8, pagos grandes más acotados (hallazgos H-A3/S1 y S2 de la '
+          'revisión de cierre; versión 0.21.0)',
+        ),
+      );
+      expect(texto, contains('entre 90 días antes y 90 días después'));
       expect(texto, contains('`finPrevisionCrear`'));
       expect(texto, contains('`finPrevisionApartado`'));
       expect(texto, contains('**no se guarda: se calcula**'));

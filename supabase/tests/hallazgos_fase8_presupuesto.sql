@@ -1,6 +1,6 @@
--- Hallazgos ABIERTOS de la revisión de cierre de «Presupuesto» (docs/revisiones/fase-8-finanzas-presupuesto-cierre.md).
--- No entra en la corrida normal (el nombre no empieza con NN_). Uso: bash supabase/tests/correr.sh hallazgos_fase8_presupuesto.sql
--- Sale con error mientras exista algún hallazgo ABIERTO (fallan a propósito). Todo inventado.
+-- Hallazgos de la revisión de cierre de «Presupuesto» (docs/revisiones/fase-8-finanzas-presupuesto-cierre.md): S1 y S2 CERRADOS por la migración 20261187.
+-- No entra en la corrida normal (el nombre no empieza con NN_); queda como regresión. Uso: bash supabase/tests/correr.sh hallazgos_fase8_presupuesto.sql
+-- Sale con error si algún hallazgo vuelve a quedar ABIERTO. Todo inventado.
 begin;
 create temporary table hallazgos (clave text primary key, abierto boolean, nota text) on commit drop;
 grant select, insert on hallazgos to authenticated, anon, service_role;
@@ -41,7 +41,7 @@ select public.fin_prevision_vincular_pago(md5('sobre_prevision:a9990000-0000-400
 select pruebas.como_postgres();
 
 insert into hallazgos
-select 'P8-S1 el sobrante del ciclo siguiente excluye la aportación de la semana del pago (sobran 6,000; el servidor deja ' ||
+select 'P8-S1 (cerrado) el sobrante del ciclo siguiente cuenta la aportación de la semana del pago (sobran 6,000; el servidor deja ' ||
        s.apartado_inicial_centavos || ')', s.apartado_inicial_centavos <> 6000, null
   from public.fin_sobres_prevision s where s.id = md5('sobre_prevision:a9990000-0000-4000-8000-000000000001:2')::uuid;
 
@@ -54,7 +54,7 @@ do $$ declare v_ok boolean := false; begin
     perform public.fin_prevision_vincular_pago(md5('sobre_prevision:a9990000-0000-4000-8000-000000000002:1')::uuid, 'd9990000-0000-4000-8000-000000000002');
     v_ok := true;
   exception when others then v_ok := false; end;
-  insert into hallazgos values ('P8-S2 vincular_pago acepta un gasto de 2020 por 1 centavo como pago de un sobre de 2027 (sin tope de fecha ni monto)', v_ok, null);
+  insert into hallazgos values ('P8-S2 (cerrado) vincular_pago rechaza un gasto de 2020 por 1 centavo como pago de un sobre de 2027 (sin tope de fecha ni monto)', v_ok, null);
 end $$;
 \o
 select pruebas.como_postgres();
