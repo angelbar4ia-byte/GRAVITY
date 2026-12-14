@@ -7,7 +7,7 @@
 /// - solo se ofrece el micrófono en Android 13 o más (API 33);
 /// - **en cada escucha** se pide `onDevice: true`;
 /// - antes de escuchar, `locales()` (con tiempo máximo de 2 s) debe listar
-///   `es_MX`;
+///   uno de [localesAceptados] (`es_MX` primero);
 /// - cualquier error de red o de idioma se trata como «sin modelo» y **nunca**
 ///   se reintenta con red: la sesión queda marcada hasta [liberar].
 ///
@@ -34,8 +34,14 @@ const int sdkMinimoDeDictadoLocal = 33;
 /// Tiempo máximo de `locales()` (8.4, punto 3): sin respuesta = sin modelo.
 const Duration tiempoMaximoDeLocales = Duration(seconds: 2);
 
-/// El idioma que se exige instalado sin conexión.
+/// El idioma preferido, instalado sin conexión.
 const String localeExigido = 'es_MX';
+
+/// Idiomas que se aceptan, en orden de preferencia (respuesta del dueño,
+/// 14/dic/2026: su teléfono solo trae «Español (EE. UU.)»). Nunca `es_ES`:
+/// el español de España confunde vocabulario. La puerta sigue siendo estricta:
+/// el modelo debe estar instalado sin conexión y se pide `onDevice: true`.
+const List<String> localesAceptados = ['es_MX', 'es_US', 'es_419'];
 
 /// Lo que necesita el adaptador del plugin (para poder probarlo sin teléfono).
 abstract interface class PuenteDictado {
@@ -151,6 +157,9 @@ class ReconocedorSpeechToText implements ReconocedorVoz {
   /// y se espera esto más; si sigue ocupado, la escucha termina con error.
   final Duration esperaTrasDetener;
   final PuenteDictado _puente;
+
+  /// El idioma elegido por la puerta (el de [localesAceptados] que haya).
+  String _localeElegido = localeExigido;
   final LectorDeSdkAndroid _sdk;
 
   bool _iniciado = false;
@@ -219,12 +228,14 @@ class ReconocedorSpeechToText implements ReconocedorVoz {
     }
     try {
       final ids = await _puente.locales().timeout(tiempoDeLocales);
-      if (!ids.any(_esEspanolMexico)) {
+      final elegido = _elegirLocale(ids);
+      if (elegido == null) {
         return const ResultadoPuerta(
           PuertaVoz.sinModeloLocal,
           MotivoSinModelo.sinEspanolMexico,
         );
       }
+      _localeElegido = elegido;
     } on TimeoutException {
       return const ResultadoPuerta(
         PuertaVoz.sinModeloLocal,
@@ -239,8 +250,17 @@ class ReconocedorSpeechToText implements ReconocedorVoz {
     return const ResultadoPuerta(PuertaVoz.listo);
   }
 
-  static bool _esEspanolMexico(String id) =>
-      id.replaceAll('-', '_').toLowerCase() == localeExigido.toLowerCase();
+  /// El primer idioma aceptado que el reconocedor dice tener, con el nombre
+  /// tal como lo da el plugin (para pasárselo igual a `escuchar`).
+  static String? _elegirLocale(List<String> ids) {
+    String normal(String id) => id.replaceAll('-', '_').toLowerCase();
+    for (final aceptado in localesAceptados) {
+      for (final id in ids) {
+        if (normal(id) == normal(aceptado)) return id;
+      }
+    }
+    return null;
+  }
 
   void _alErrorDelPlugin(String clave) {
     // El texto crudo del plugin se mapea a un código y se descarta (7.3).
@@ -344,7 +364,7 @@ class ReconocedorSpeechToText implements ReconocedorVoz {
         _flujo = c;
         await _puente.escuchar(
           soloLocal: true, // En cada escucha: 8.4, punto 6.
-          localeId: localeExigido,
+          localeId: _localeElegido,
           pausa: pausa,
           maximo: maximo,
           alResultado: (texto, esFinal) {
