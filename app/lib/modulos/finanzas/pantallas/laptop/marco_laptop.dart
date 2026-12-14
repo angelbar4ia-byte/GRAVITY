@@ -21,6 +21,11 @@ import '../sincronia_finanzas.dart';
 enum SeccionFinanzas {
   tablero('tablero', 'Tablero', Icons.dashboard_outlined),
   semana('semana', 'Semana', Icons.date_range_outlined),
+  presupuesto(
+    'presupuesto',
+    'Presupuesto',
+    Icons.account_balance_wallet_outlined,
+  ),
   movimientos('movimientos', 'Movimientos', Icons.receipt_long_outlined),
   cuentas('cuentas', 'Cuentas', Icons.account_balance_outlined),
   ingresos('ingresos', 'Ingresos', Icons.savings_outlined),
@@ -72,7 +77,11 @@ enum SeccionFinanzas {
   /// Si la sección aparece para el contexto (lo que es solo de configurar no
   /// se muestra a quien solo lee).
   bool visiblePara(ContextoFinanzas c) => switch (this) {
-    SeccionFinanzas.arranque => c.puedeAdministrar,
+    // Sale del menú (Fase 8): vive en Presupuesto › Primera vez y la ruta
+    // /finanzas/arranque redirige allá.
+    SeccionFinanzas.arranque => false,
+    // Quien lee el libro la ve (en lectura si no administra).
+    SeccionFinanzas.presupuesto => c.permiso.leer,
     SeccionFinanzas.importar => c.administraHogar && !c.permiso.comoMaestra,
     SeccionFinanzas.ajustes => c.puedeAdministrar || c.administraHogar,
     // Fugas y deuda buena o mala: solo quien lleva el libro (D5).

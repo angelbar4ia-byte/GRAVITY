@@ -1,5 +1,7 @@
 // Fase 8, bloque 1: transferencias con confirmación del receptor, aportación
 // de referencia y periodo configurable. Datos de ejemplo inventados.
+import 'dart:convert';
+
 import 'package:finanzas_dominio/finanzas_dominio.dart' show Fecha;
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -11,6 +13,29 @@ import 'package:gravity/modulos/finanzas/datos/transferencias.dart';
 import 'package:gravity/modulos/finanzas/estado/proveedores_transferencias.dart';
 import 'package:gravity/modulos/finanzas/pantallas/transferencias/aportacion_casa.dart';
 import 'package:gravity/modulos/finanzas/pantallas/transferencias/transferencias.dart';
+import 'package:gravity/nucleo/base_local/base_local.dart';
+import 'package:gravity/nucleo/cola/cola_sin_conexion.dart';
+
+/// Un enviador que da por enviado todo (la cola real, sin servidor).
+class _EnviadorAlegre implements Enviador {
+  @override
+  Future<ResultadoEnvio> enviar(PeticionEnvio peticion) async =>
+      ResultadoEnvio.enviado;
+}
+
+ColaSinConexion _colaAlegre() {
+  final base = BaseLocal.enMemoria();
+  addTearDown(base.close);
+  return ColaSinConexion(base: base, enviador: _EnviadorAlegre());
+}
+
+RepositorioTransferenciasSupabase _supabase(FuenteTablas fuente) =>
+    RepositorioTransferenciasSupabase(
+      fuente,
+      cola: _colaAlegre(),
+      personaId: 'ana',
+      hoy: () => Fecha(2026, 12, 11),
+    );
 
 final _dueno = IdsDemostracion.dueno;
 final _pareja = IdsDemostracion.pareja;
@@ -120,7 +145,7 @@ void main() {
 
     test('confirmar llama la RPC fin_responder_transferencia', () async {
       final fuente = FuenteTablasEnMemoria();
-      final repo = RepositorioTransferenciasSupabase(fuente);
+      final repo = _supabase(fuente);
       await repo.responder('t-1', AccionTransferencia.confirmar);
       await repo.responder('t-2', AccionTransferencia.rechazar);
       expect(fuente.llamadas.map((l) => l.$1).toSet(), {
@@ -150,6 +175,8 @@ void main() {
             parteTransferenciaProvider.overrideWithValue(
               ParteTransferencia.dueno,
             ),
+            cuentasParaProponerProvider.overrideWithValue(const []),
+            duenoQueRecibeProvider.overrideWithValue(null),
           ],
           child: MaterialApp(
             home: Scaffold(body: CuerpoTransferencias(personaId: _dueno)),
@@ -325,19 +352,35 @@ void main() {
 
     test('la RPC lleva p_subcuenta solo a la casa', () async {
       final fuente = FuenteTablasEnMemoria();
-      final repo = RepositorioTransferenciasSupabase(fuente);
+      final cola = _colaAlegre();
+      final repo = RepositorioTransferenciasSupabase(
+        fuente,
+        cola: cola,
+        personaId: 'ana',
+        hoy: () => Fecha(2026, 12, 11),
+      );
       await repo.proponer(
         ruta: RutaTransferencia.duenoACasa,
         montoCentavos: 500,
         subcuentaId: 's-1',
+        cuentaOrigenId: 'c-1',
       );
       await repo.proponer(
         ruta: RutaTransferencia.parejaADueno,
         montoCentavos: 500,
         subcuentaId: 's-1',
+        cuentaOrigenId: 'c-1',
+        destinoPersonaId: 'p-dueno',
       );
-      expect(fuente.llamadas[0].$2['p_subcuenta'], 's-1');
-      expect(fuente.llamadas[1].$2['p_subcuenta'], isNull);
+      final cargas = [
+        for (final r in await cola.registros())
+          (jsonDecode(r.carga) as Map).cast<String, Object?>(),
+      ];
+      expect(cargas[0]['p_subcuenta'], 's-1');
+      expect(cargas[0]['p_destino_persona'], isNull);
+      expect(cargas[1]['p_subcuenta'], isNull);
+      expect(cargas[1]['p_destino_persona'], 'p-dueno');
+      expect(cargas.every((c) => c['p_fecha'] == '2026-12-11'), isTrue);
     });
 
     test('el reparto por subcuenta suma 100% y no pasa de 100%', () {

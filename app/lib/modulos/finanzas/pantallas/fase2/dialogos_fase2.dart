@@ -155,6 +155,7 @@ class _FormaState extends ConsumerState<FormaDialogo> {
           ),
         ),
       ),
+      actionsOverflowDirection: VerticalDirection.up,
       actions: [
         TextButton(
           onPressed: () => Navigator.pop(context),
@@ -985,7 +986,7 @@ class _FichaState extends ConsumerState<DialogoImportarFicha> {
     } catch (e) {
       setState(() {
         _trabajando = false;
-        _error = '$e';
+        _error = mensajeDeError(e);
       });
     }
   }

@@ -20,6 +20,7 @@ import '../../../../nucleo/contratos/roles.dart';
 import '../../datos/vista_papa.dart';
 import '../../estado/proveedores_vista_papa.dart';
 import 'vista_temporal_papa.dart' show formatoContador;
+import '../comunes.dart' show mensajeDeError;
 
 /// Catálogo cerrado de textos de esta vista (D20): lo único que se dice del
 /// asunto en avisos y tarjetas. Sin dígitos, "\$" ni nombres propios.
@@ -67,7 +68,7 @@ class _EstadoTarjeta extends ConsumerState<TarjetaVistaPapaDueno> {
           .responder(s.id, accion);
       if (mounted) setState(() => _error = null);
     } catch (e) {
-      if (mounted) setState(() => _error = '$e');
+      if (mounted) setState(() => _error = mensajeDeError(e));
     }
   }
 

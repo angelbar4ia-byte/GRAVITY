@@ -15,6 +15,7 @@ import '../casos_uso/servicio_alimentacion.dart';
 import '../datos/perfiles.dart';
 import '../datos/modelos.dart';
 import '../estado/proveedores.dart';
+import '../estado/proveedores_presupuesto.dart' show servicioPresupuestoSimpleProvider;
 import 'selector_menu.dart';
 import 'tarjeta_presupuesto.dart';
 
@@ -38,6 +39,14 @@ class PantallaMenuSemana extends ConsumerWidget {
               tooltip: 'Plan familiar',
               onPressed: () => context.go('${Rutas.alimentacion}/plan'),
             ),
+          // El presupuesto de comida siempre a un toque, con o sin menú.
+          if (ref.watch(servicioPresupuestoSimpleProvider).puedeVer)
+            IconButton(
+              key: const ValueKey('menu-abrir-presupuesto'),
+              icon: const Icon(Icons.shopping_basket_outlined),
+              tooltip: 'Presupuesto de comida',
+              onPressed: () => context.go('${Rutas.alimentacion}/presupuesto'),
+            ),
           if (ref.watch(puedeEditarAlimentacionProvider))
             IconButton(
               icon: const Icon(Icons.upload_file_outlined),
@@ -56,11 +65,7 @@ class PantallaMenuSemana extends ConsumerWidget {
             ),
         ],
         cuerpo: menu == null
-            ? const EstadoVacio(
-                mensaje: 'No tienes menús para ver',
-                detalle: 'Pide al dueño que te dé acceso.',
-                icono: Icons.lock_outline,
-              )
+            ? const _SinMenu()
             : _CuerpoMenu(
                 menu: menu,
                 visibles: visibles,
@@ -69,6 +74,61 @@ class PantallaMenuSemana extends ConsumerWidget {
                 encabezado: const TarjetaPresupuestoComida(),
               ),
       ),
+    );
+  }
+}
+
+/// Cuerpo cuando esta cuenta no tiene ningún menú que ver. El presupuesto de
+/// comida **no** depende del menú: quien puede verlo lo ve igual (la tarjeta
+/// trae «Abrir la lista» y «Agregar a la lista»), y el vacío del menú queda
+/// como un renglón secundario. Quien no ve el presupuesto (cuidadora, tablet
+/// de la casa, familiar con Papá desconectado) solo ve el vacío de siempre.
+class _SinMenu extends ConsumerWidget {
+  const _SinMenu();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    if (!ref.watch(servicioPresupuestoSimpleProvider).puedeVer) {
+      return const EstadoVacio(
+        mensaje: 'No tienes menús para ver',
+        detalle: 'Pide al dueño que te dé acceso.',
+        icono: Icons.lock_outline,
+      );
+    }
+    return const _ConEncabezado(
+      encabezado: TarjetaPresupuestoComida(),
+      child: EstadoVacio(
+        mensaje: 'Sin menú todavía',
+        detalle:
+            'El presupuesto de comida funciona sin menú ni recetas. El menú '
+            'aparecerá cuando tengas acceso a uno.',
+        icono: Icons.restaurant_menu_outlined,
+      ),
+    );
+  }
+}
+
+/// [encabezado] (si lo hay) arriba y, debajo, un estado ([child]: cargando,
+/// error o vacío). Así ningún estado del menú esconde el presupuesto.
+class _ConEncabezado extends StatelessWidget {
+  const _ConEncabezado({required this.child, this.encabezado});
+  final Widget child;
+  final Widget? encabezado;
+
+  @override
+  Widget build(BuildContext context) {
+    final arriba = encabezado;
+    if (arriba == null) return child;
+    // El estado ocupa lo que queda de la pantalla y, si la letra grande lo
+    // pide, crece y la pantalla se desplaza: nunca se desborda.
+    return CustomScrollView(
+      slivers: [
+        SliverPadding(
+          padding: const EdgeInsets.all(16),
+          sliver: SliverToBoxAdapter(child: arriba),
+        ),
+        SliverFillRemaining(hasScrollBody: false, child: child),
+      ],
     );
   }
 }
@@ -136,16 +196,7 @@ class _CuerpoMenu extends ConsumerWidget {
             'El menú de la semana aparecerá cuando Alimentación esté activa en tu hogar.',
         icono: Icons.restaurant_menu_outlined,
       );
-      final arriba = encabezado;
-      if (arriba == null) return vacio;
-      // Sin menú, la tarjeta del presupuesto es lo principal de la pantalla.
-      return SingleChildScrollView(
-        padding: const EdgeInsets.all(16),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [arriba, vacio],
-        ),
-      );
+      return _ConEncabezado(encabezado: encabezado, child: vacio);
     }
     return Column(
       children: [
@@ -166,19 +217,31 @@ class _CuerpoMenu extends ConsumerWidget {
           child: ref
               .watch(platillosProvider)
               .when(
-                loading: () => const EstadoCargando(),
-                error: (_, _) => EstadoError(
-                  mensaje: 'No pudimos cargar los platillos.',
-                  alReintentar: () => ref.invalidate(platillosProvider),
+                loading: () => _ConEncabezado(
+                  encabezado: encabezado,
+                  child: const EstadoCargando(),
+                ),
+                error: (_, _) => _ConEncabezado(
+                  encabezado: encabezado,
+                  child: EstadoError(
+                    mensaje: 'No pudimos cargar los platillos.',
+                    alReintentar: () => ref.invalidate(platillosProvider),
+                  ),
                 ),
                 data: (platillos) => ref
                     .watch(menuSemanaProvider(menu))
                     .when(
-                      loading: () => const EstadoCargando(),
-                      error: (_, _) => EstadoError(
-                        mensaje: 'No pudimos cargar el menú.',
-                        alReintentar: () =>
-                            ref.invalidate(menuSemanaProvider(menu)),
+                      loading: () => _ConEncabezado(
+                        encabezado: encabezado,
+                        child: const EstadoCargando(),
+                      ),
+                      error: (_, _) => _ConEncabezado(
+                        encabezado: encabezado,
+                        child: EstadoError(
+                          mensaje: 'No pudimos cargar el menú.',
+                          alReintentar: () =>
+                              ref.invalidate(menuSemanaProvider(menu)),
+                        ),
                       ),
                       data: (m) => _ListaDias(
                         menu: menu,

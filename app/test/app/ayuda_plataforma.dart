@@ -55,11 +55,15 @@ Future<void> montarApp(
   /// Almacén del interruptor, para las pruebas que miran si se recuerda. Por
   /// omisión, uno en memoria con [papaConectado].
   AlmacenModoPapa? almacenPapa,
+
+  /// Tamaño lógico de la ventana desde el primer cuadro; por omisión, el del
+  /// [dispositivo] ([tamanoDe]).
+  Size? tamano,
   List<Override> extras = const [],
 }) async {
   final baseUsada = base ?? BaseLocal.enMemoria();
   if (base == null) addTearDown(baseUsada.close);
-  tester.view.physicalSize = tamanoDe(dispositivo);
+  tester.view.physicalSize = tamano ?? tamanoDe(dispositivo);
   tester.view.devicePixelRatio = 1;
   addTearDown(tester.view.reset);
   // "Reducir movimiento": el núcleo animado de GRAVITY se detiene y

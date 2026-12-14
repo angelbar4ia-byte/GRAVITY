@@ -17,6 +17,7 @@ library;
 import 'package:alimentacion_dominio/alimentacion_dominio.dart' as dom;
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 
 import '../../../app/pantallas/marco_pantalla.dart';
 import '../../../diseno/diseno.dart';
@@ -32,14 +33,28 @@ class PantallaPresupuesto extends ConsumerWidget {
   const PantallaPresupuesto({super.key});
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) => TemaModulo(
-    modulo: Modulo.alimentacion,
-    child: MarcoPantalla(
-      titulo: 'Presupuesto de comida',
-      rutaAnterior: Rutas.alimentacion,
-      cuerpo: const _Cuerpo(),
-    ),
-  );
+  Widget build(BuildContext context, WidgetRef ref) {
+    final servicio = ref.watch(servicioPresupuestoSimpleProvider);
+    return TemaModulo(
+      modulo: Modulo.alimentacion,
+      child: MarcoPantalla(
+        titulo: 'Presupuesto de comida',
+        rutaAnterior: Rutas.alimentacion,
+        acciones: [
+          // Precios de lo ya comprado, por producto (sección 18).
+          if (servicio.puedeVer && servicio.disponible)
+            IconButton(
+              key: const ValueKey('abrir-precios'),
+              icon: const Icon(Icons.price_change_outlined),
+              tooltip: 'Precios de lo que compras',
+              onPressed: () =>
+                  context.go('${Rutas.alimentacion}/presupuesto/precios'),
+            ),
+        ],
+        cuerpo: const _Cuerpo(),
+      ),
+    );
+  }
 }
 
 class _Cuerpo extends ConsumerWidget {
@@ -695,7 +710,10 @@ class _Renglon extends ConsumerWidget {
     final puedeEditar = permisos.puedeEditar(item, servicio.personaId);
     final puedeBorrar = permisos.puedeBorrar(item, servicio.personaId);
 
-    final cantidad = dom.cantidadATexto(item.cantidadMilesimas);
+    // Con unidad: «2.5 kg × $38.00 = $95.00»; sin ella, como siempre.
+    final cantidad = item.unidad?.etiquetaCantidad(item.cantidadMilesimas) ??
+        dom.cantidadATexto(item.cantidadMilesimas);
+    final tienda = item.comercio;
     final precio = item.precioUnitarioCentavos;
     final total = item.totalCentavos;
     final detalle = precio == null || total == null
@@ -741,6 +759,14 @@ class _Renglon extends ConsumerWidget {
                   detalle,
                   estilo: v.lectura(tamano: 14, color: v.texto),
                 ),
+                if (tienda != null) ...[
+                  SizedBox(height: e * 0.5),
+                  Text(
+                    key: ValueKey('tienda-${item.id}'),
+                    'Tienda: $tienda',
+                    style: v.lectura(tamano: 13, color: v.textoTenue),
+                  ),
+                ],
                 SizedBox(height: e * 0.5),
                 Text(
                   marcas.join(' · '),

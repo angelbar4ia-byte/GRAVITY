@@ -174,7 +174,7 @@ select pruebas.igual(
 select pruebas.igual(
   (select count(*)::int from pg_class c join pg_namespace n on n.oid = c.relnamespace
     where n.nspname = 'public' and c.relkind = 'r' and c.relname like 'fin\_%'),
-  50, 'Las 50 tablas de Finanzas (21 de la Fase 1, 5 de la Fase 2, 1 de la Fase 4, 6 del bloque 1, 2 del bloque 2, 4 del bloque 3, 6 del bloque 6, 2 de la dispersión de la fase 8, 1 de las decisiones del reparto de un ingreso anulado, F8-6.9, y 2 de la conciliación con el estado de cuenta, D36)');
+  52, 'Las 52 tablas de Finanzas (21 de la Fase 1, 5 de la Fase 2, 1 de la Fase 4, 6 del bloque 1, 2 del bloque 2, 4 del bloque 3, 6 del bloque 6, 2 de la dispersión de la fase 8, 1 de las decisiones del reparto de un ingreso anulado, F8-6.9, 2 de la conciliación con el estado de cuenta, D36, y 2 de los gastos previsibles y sus sobres de pagos grandes, fase 8 etapa 2)');
 select pruebas.igual(
   (select coalesce(string_agg(c.relname, ', ' order by c.relname), '')
      from pg_class c join pg_namespace n on n.oid = c.relnamespace

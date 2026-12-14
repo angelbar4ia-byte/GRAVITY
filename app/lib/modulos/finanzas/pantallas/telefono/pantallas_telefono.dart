@@ -11,6 +11,7 @@ import 'package:go_router/go_router.dart';
 
 import '../../../../app/pantallas/marco_pantalla.dart';
 import '../../../../diseno/diseno.dart';
+import '../../../../app/dispositivo.dart';
 import '../../../../nucleo/contratos/roles.dart';
 import '../../../../nucleo/contratos/rutas.dart';
 import '../../estado/proveedores.dart';
@@ -22,6 +23,7 @@ import '../fugas/tarjeta_revisa_cobro.dart';
 import '../tarjeta_ingreso_anulado.dart';
 import '../tarjeta_por_repartir.dart';
 import '../totales_movimientos.dart';
+import 'presupuesto_telefono.dart';
 
 /// Semana resumida (raíz de Finanzas en el teléfono y la tablet).
 class PantallaSemanaTelefono extends ConsumerWidget {
@@ -127,6 +129,11 @@ class _SemanaResumida extends ConsumerWidget {
             ],
           ),
         ),
+        // Presupuesto (etapa 6): solo en el teléfono, no en la tablet.
+        if (veLaTarjetaDePresupuesto(c, ref.watch(tipoDispositivoProvider))) ...[
+          hueco,
+          TarjetaHoyPresupuesto(contexto: c),
+        ],
         if (riesgo != null) ...[
           hueco,
           TarjetaModulo(

@@ -87,7 +87,7 @@ const int nivelVincularLote = 6;
 const String funcionRegistrarLote = 'ali_registrar_lote_simple';
 
 /// Códigos estables del cierre de la compra → la clave que el servidor pone en
-/// `message` (`supabase/migrations/20261172…`). La app reconoce el CÓDIGO; la
+/// `message` (`supabase/migrations/20261172…` y `20261174…`). La app reconoce el CÓDIGO; la
 /// clave solo sirve para que la prueba de contrato compruebe que siguen en la
 /// migración. Nunca se muestran.
 const Map<String, String> clavesDelCierreDeLote = {
@@ -123,6 +123,7 @@ class ContratoRpc {
     required this.obligatorios,
     this.opcionales = const {},
     this.exigidosPorLaApp = const {},
+    this.nulosPermitidos = const {},
     this.nivel = 0,
   });
 
@@ -139,6 +140,11 @@ class ContratoRpc {
   /// tenga valor por omisión (p. ej. `p_monto_esperado` del cierre de la
   /// compra: sin él no se sube). Deben estar en [opcionales].
   final Set<String> exigidosPorLaApp;
+
+  /// Parámetros de [obligatorios] que **siempre van en la carga pero pueden ir
+  /// en `null`** (el servidor no les da valor por omisión: omitirlos es
+  /// `PGRST202`; p. ej. `p_destino_persona` nulo = la casa).
+  final Set<String> nulosPermitidos;
 
   /// Nivel de subida (ver [nivelVincularLote]).
   final int nivel;
@@ -177,6 +183,10 @@ const Map<String, ContratoRpc> rpcsDePresupuesto = {
       'p_precio_unitario_centavos': 'bigint',
       'p_semana': 'date',
       'p_agregado_en': 'timestamptz',
+      // `20261175`: tienda y unidad opcionales. Un cuerpo anterior (sin ellos)
+      // sigue valiendo.
+      'p_comercio': 'text',
+      'p_unidad': 'text',
     },
   ),
   TipoColaPresupuesto.editarItem: ContratoRpc(
@@ -187,6 +197,10 @@ const Map<String, ContratoRpc> rpcsDePresupuesto = {
       'p_cantidad_milesimas': 'integer',
       'p_precio_unitario_centavos': 'bigint',
       'p_quitar_precio': 'boolean',
+      'p_comercio': 'text',
+      'p_unidad': 'text',
+      'p_quitar_comercio': 'boolean',
+      'p_quitar_unidad': 'boolean',
     },
   ),
   TipoColaPresupuesto.borrarItem: ContratoRpc(
@@ -200,6 +214,10 @@ const Map<String, ContratoRpc> rpcsDePresupuesto = {
       'p_precio_unitario_centavos': 'bigint',
       'p_cantidad_milesimas': 'integer',
       'p_comprado_en': 'timestamptz',
+      'p_comercio': 'text',
+      'p_unidad': 'text',
+      'p_quitar_comercio': 'boolean',
+      'p_quitar_unidad': 'boolean',
     },
   ),
   TipoColaPresupuesto.regresarItem: ContratoRpc(
@@ -230,6 +248,20 @@ const Map<String, ContratoRpc> rpcsDePresupuesto = {
     },
     exigidosPorLaApp: {'p_monto_esperado'},
   ),
+};
+
+/// `ali_fijar_libro_casa(p_hogar_id, p_libro_id) -> {libro_casa_id,
+/// ya_estaba}` (migración `20261174`): guarda el libro compartido de las
+/// compras de la casa. Dueño y pareja; `42501` a los demás y `22023` si el
+/// libro no es compartido activo del hogar. **No sube por la cola** (necesita
+/// señal, como una lectura; es idempotente): sección 17.3 de la especificación.
+const String funcionFijarLibroCasa = 'ali_fijar_libro_casa';
+
+/// Parámetros que manda la app a [funcionFijarLibroCasa] (todos obligatorios).
+/// Para la prueba de contrato.
+const Map<String, String> parametrosFijarLibroCasa = {
+  'p_hogar_id': 'uuid',
+  'p_libro_id': 'uuid',
 };
 
 /// Las funciones de **lectura** del servidor (no suben por la cola: necesitan
@@ -341,8 +373,8 @@ const motivoLoteMovimientoOtro =
     'Ese gasto ya existe en Finanzas con otro contenido o fue anulado. Cierra '
     'la compra otra vez: se registrará como un gasto nuevo.';
 const motivoLoteLibroSinElegir =
-    'El dueño todavía no elige el libro compartido de las compras de la casa. '
-    'Cuando lo elija, vuelve a cerrar la compra.';
+    'Falta elegir el libro compartido de las compras de la casa. Elígelo y '
+    'cierra la compra otra vez.';
 const motivoLoteCuentaInvalida =
     'La cuenta de pago no es una cuenta del libro de la casa o ya no está '
     'activa. Elige otra y cierra la compra otra vez.';
@@ -377,6 +409,10 @@ const List<String> fragmentosDelServidor = [
   'no se edita',
   'antes de haberlo agregado',
   'hasta 90 días atrás',
+  // Tienda y unidad (`20261175`).
+  'indica la tienda o la unidad',
+  'la tienda',
+  'la unidad debe ser',
 ];
 
 bool _tiene(String? mensaje, String fragmento) =>
@@ -521,8 +557,36 @@ TraduccionDeError? _traducirCierreDeLote(String codigo, String? mensaje) {
   return null;
 }
 
+/// Tienda o unidad que el servidor rechazó (`22023`, migración `20261175`):
+/// sin el texto del servidor ni lo que se escribió.
+String? _motivoDeTiendaOUnidad(String funcion, String? mensaje) {
+  const funciones = {
+    'ali_agregar_item_simple',
+    'ali_editar_item_simple',
+    'ali_marcar_item_simple',
+  };
+  if (!funciones.contains(funcion)) return null;
+  if (_tiene(mensaje, 'indica la tienda o la unidad')) {
+    return 'Este cambio pone y quita la tienda o la unidad al mismo tiempo. '
+        'Corrígelo y vuelve a intentarlo.';
+  }
+  if (_tiene(mensaje, 'la unidad debe ser')) {
+    return 'La unidad no es una de las que acepta el servidor (kg, g, l, ml, '
+        'pieza, paquete, caja, botella, lata, docena, manojo, bolsa o rollo). Elige otra y vuelve '
+        'a intentarlo.';
+  }
+  if (_tiene(mensaje, 'la tienda')) {
+    return 'El nombre de la tienda no cumple las reglas (de 1 a 60 letras, '
+        'sin caracteres raros). Corrígelo o déjalo vacío y vuelve a '
+        'intentarlo.';
+  }
+  return null;
+}
+
 String _motivoDe22023(String funcion, String? mensaje) {
   if (_tiene(mensaje, 'hasta 90 días atrás')) return motivoPresupuestoFecha;
+  final tienda = _motivoDeTiendaOUnidad(funcion, mensaje);
+  if (tienda != null) return tienda;
   switch (funcion) {
     case 'ali_fijar_monto_semanal':
       return 'El monto o la semana no cumplen las reglas (el monto va de '
@@ -562,8 +626,8 @@ String _motivoDe22023(String funcion, String? mensaje) {
           'anulación.';
     case 'ali_vincular_lote_simple':
       if (_tiene(mensaje, 'libro compartido de las compras de la casa')) {
-        return 'El dueño todavía no elige el libro compartido de las compras '
-            'de la casa. Cuando lo elija, vuelve a cerrar la compra.';
+        return 'Falta elegir el libro compartido de las compras de la casa. '
+            'Elígelo y vuelve a cerrar la compra.';
       }
       if (_tiene(mensaje, 'la suma de los productos')) {
         return 'La suma de los productos ya no es el monto del gasto '

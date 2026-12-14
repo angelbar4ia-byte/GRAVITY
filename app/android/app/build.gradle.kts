@@ -1,3 +1,5 @@
+import java.util.Properties
+
 plugins {
     id("com.android.application")
     // The Flutter Gradle Plugin must be applied after the Android and Kotlin Gradle plugins.
@@ -8,6 +10,15 @@ plugins {
 // app/google-services.json la app compila y Firebase queda apagado.
 if (file("google-services.json").exists()) {
     apply(plugin = "com.google.gms.google-services")
+}
+
+// Firma de lanzamiento (Play): se lee de app/android/key.properties, que NO
+// está en el repositorio (storeFile, storePassword, keyAlias, keyPassword).
+// Sin ese archivo, release cae a la firma de depuración.
+val keyPropertiesFile = rootProject.file("key.properties")
+val keyProperties = Properties()
+if (keyPropertiesFile.exists()) {
+    keyPropertiesFile.inputStream().use { keyProperties.load(it) }
 }
 
 android {
@@ -38,11 +49,27 @@ android {
         versionName = flutter.versionName
     }
 
+    signingConfigs {
+        if (keyPropertiesFile.exists()) {
+            create("release") {
+                // storeFile se resuelve relativo a app/android/app/ o es absoluto.
+                storeFile = file(keyProperties.getProperty("storeFile"))
+                storePassword = keyProperties.getProperty("storePassword")
+                keyAlias = keyProperties.getProperty("keyAlias")
+                keyPassword = keyProperties.getProperty("keyPassword")
+            }
+        }
+    }
+
     buildTypes {
         release {
-            // TODO: Add your own signing config for the release build.
-            // Signing with the debug keys for now, so `flutter run --release` works.
-            signingConfig = signingConfigs.getByName("debug")
+            // Con key.properties firma con la llave de subida; sin él, con la de
+            // depuración para que `flutter run --release` y el CI sin secretos sigan.
+            signingConfig = if (keyPropertiesFile.exists()) {
+                signingConfigs.getByName("release")
+            } else {
+                signingConfigs.getByName("debug")
+            }
             proguardFiles("proguard-rules.pro")
             // R8 (reducción de código) quitaba métodos que los plugins llaman por
             // nombre (p. ej. shared_preferences) y la app arrancaba en negro con

@@ -10,15 +10,26 @@ import 'package:uuid/uuid.dart';
 
 import '../datos/ids.dart';
 import '../datos/permisos_libro.dart';
+import '../datos/prevision_en_datos.dart';
 import '../datos/repositorio.dart';
+import '../datos/repositorio_prevision.dart' show DatosPrevision;
 
 export '../datos/ids.dart' show ClavesId, idEstable;
 
 /// Una línea de un gasto (un ticket con varios rubros se divide por líneas).
 class LineaGasto {
-  const LineaGasto({required this.monto, this.categoriaId, this.nota});
+  const LineaGasto({
+    required this.monto,
+    this.categoriaId,
+    this.nota,
+    this.id,
+  });
 
   final int monto;
+
+  /// Id del movimiento (el registro por voz lo genera al armar la tarjeta, así
+  /// un doble toque en Guardar no duplica). Nulo: se genera al guardar.
+  final String? id;
 
   /// Subcategoría o detalle; nula = "Por clasificar".
   final String? categoriaId;
@@ -50,6 +61,7 @@ class ServicioFinanzas {
     this.soloLectura = false,
     this.esDueno = false,
     this.alCambiarLibro,
+    this.prevision,
     DateTime Function()? reloj,
     String Function()? generarId,
   }) : _reloj = reloj ?? DateTime.now,
@@ -75,6 +87,12 @@ class ServicioFinanzas {
   /// anulación o un cierre. La app emite con él los avisos que solo ella sabe
   /// calcular (`fin_emitir_aviso`, Fase 4) sin frenar el guardado.
   final void Function(String libroId)? alCambiarLibro;
+
+  /// Los pagos grandes que se unen a lo de Finanzas para armar el plan (los
+  /// sobres abiertos entran como partidas `prevision`). Nulo = sin pagos
+  /// grandes.
+  final DatosPrevision Function()? prevision;
+  final _fusion = FusionDePrevision();
   final DateTime Function() _reloj;
   final String Function() _generarId;
 
@@ -98,7 +116,12 @@ class ServicioFinanzas {
     }
   }
 
-  DatosFinanzas get _d => repositorio.actual?.datos ?? DatosFinanzas.vacio;
+  DatosFinanzas get _d {
+    final base = repositorio.actual?.datos ?? DatosFinanzas.vacio;
+    final p = prevision;
+    return p == null ? base : _fusion.aplicar(base, p());
+  }
+
   DateTime get _ahora => _reloj();
   Fecha get hoy => Fecha.deDateTime(_reloj());
 
@@ -221,6 +244,44 @@ class ServicioFinanzas {
     String? comercio,
     bool cobroAutomatico = false,
   }) async {
+    final movimientos = armarGasto(
+      libroId: libroId,
+      cuentaOrigenId: cuentaOrigenId,
+      lineas: lineas,
+      fecha: fecha,
+      nota: nota,
+      motivo: motivo,
+      via: via,
+      comercio: comercio,
+      cobroAutomatico: cobroAutomatico,
+    );
+    final r = await repositorio.agregarMovimientos(movimientos);
+    _cambio([libroId]);
+    return ResultadoRegistro(movimientos, r);
+  }
+
+  /// Arma (sin guardar) los movimientos de un gasto con las **reglas únicas**
+  /// del libro: permiso, cuenta del libro, `_quien` y motivo del libro
+  /// representado, cuenta "Por clasificar", comercio limpio y `grupoId` solo en
+  /// tickets. Lo usan [registrarGasto] y el registro por voz
+  /// (`registrarLoteVoz`): las dos producen movimientos idénticos salvo `via`.
+  ///
+  /// [pagoPor] es quien pagó si no es quien captura (solo vale fuera del libro
+  /// representado, donde siempre va en nombre del titular). [grupoId] fija el
+  /// del ticket (por omisión se genera si hay más de una línea).
+  List<Movimiento> armarGasto({
+    required String libroId,
+    required String cuentaOrigenId,
+    required List<LineaGasto> lineas,
+    Fecha? fecha,
+    String? nota,
+    String? motivo,
+    ViaCaptura via = ViaCaptura.manual,
+    String? comercio,
+    bool cobroAutomatico = false,
+    String? pagoPor,
+    String? grupoId,
+  }) {
     _exigirEscribir(libroId);
     final comercioLimpio = _comercioLimpio(comercio);
     if (lineas.isEmpty || lineas.any((l) => l.monto <= 0)) {
@@ -234,8 +295,9 @@ class ServicioFinanzas {
       throw const ErrorFinanzas('Elige una cuenta de este libro para pagar.');
     }
     final quien = _quien(libroId, motivo);
+    _exigirQuienPagoValido(libroId, pagoPor, fecha ?? hoy);
     final porClasificar = _cuentaPorClasificar(libroId);
-    final grupo = lineas.length > 1 ? _generarId() : null;
+    final grupo = grupoId ?? (lineas.length > 1 ? _generarId() : null);
     final ahora = _ahora;
     final movimientos = <Movimiento>[];
     for (final l in lineas) {
@@ -247,14 +309,16 @@ class ServicioFinanzas {
       }
       movimientos.add(
         Movimiento(
-          id: _generarId(),
+          id: l.id ?? _generarId(),
           tipo: TipoMovimiento.gasto,
           fecha: fecha ?? hoy,
           registradoEn: ahora,
           cuentaOrigenId: cuentaOrigenId,
           cuentaDestinoId: cuentaGasto,
           monto: l.monto,
-          realizadoPor: quien.realizadoPor,
+          realizadoPor: quien.enNombreDe != null
+              ? quien.realizadoPor
+              : (pagoPor ?? quien.realizadoPor),
           registradoPor: personaId,
           via: via,
           categoriaId: l.categoriaId,
@@ -267,9 +331,24 @@ class ServicioFinanzas {
         ),
       );
     }
-    final r = await repositorio.agregarMovimientos(movimientos);
-    _cambio([libroId]);
-    return ResultadoRegistro(movimientos, r);
+    return movimientos;
+  }
+
+  /// V-B2: «quién pagó» debe ser quien captura o un miembro vigente del libro
+  /// (o su titular). En el libro representado se ignora (siempre va en nombre
+  /// del titular). Defensa en profundidad: la pantalla ya solo ofrece
+  /// miembros, pero una tarjeta armada por otro camino no puede nombrar a quien
+  /// no es del libro (por ejemplo, a Papá en el libro personal, D32).
+  void _exigirQuienPagoValido(String libroId, String? pagoPor, Fecha dia) {
+    if (pagoPor == null || pagoPor == personaId) return;
+    final libro = _libro(libroId);
+    if (libro.tipo == TipoLibro.representado) return;
+    final esMiembro =
+        pagoPor == libro.titularId ||
+        libro.miembros.any((m) => m.personaId == pagoPor && m.vigenteEn(dia));
+    if (!esMiembro) {
+      throw const ErrorFinanzas('Esa persona no es parte de este libro.');
+    }
   }
 
   /// Comercio opcional de un gasto (fugas silenciosas): sin espacios de más,
@@ -364,6 +443,33 @@ class ServicioFinanzas {
     String? nota,
     String? motivo,
   }) async {
+    final m = await armarIngresoExtra(
+      libroId: libroId,
+      monto: monto,
+      cuentaDestinoId: cuentaDestinoId,
+      fecha: fecha,
+      nota: nota,
+      motivo: motivo,
+    );
+    final r = await repositorio.agregarMovimientos([m]);
+    _cambio([libroId]);
+    return ResultadoRegistro([m], r);
+  }
+
+  /// Arma (sin guardar) un ingreso extra con las mismas reglas que
+  /// [registrarIngresoExtra]; el registro por voz lo guarda junto con el resto
+  /// del lote (una sola llamada al repositorio). [id] fija el id del
+  /// movimiento (idempotencia).
+  Future<Movimiento> armarIngresoExtra({
+    required String libroId,
+    required int monto,
+    required String cuentaDestinoId,
+    Fecha? fecha,
+    String? nota,
+    String? motivo,
+    ViaCaptura via = ViaCaptura.manual,
+    String? id,
+  }) async {
     _exigirEscribir(libroId);
     if (monto <= 0) {
       throw const ErrorFinanzas('Escribe un monto mayor que cero.');
@@ -376,8 +482,8 @@ class ServicioFinanzas {
     }
     final quien = _quien(libroId, motivo);
     final extras = await _cuentaExtras(libroId);
-    final m = Movimiento(
-      id: _generarId(),
+    return Movimiento(
+      id: id ?? _generarId(),
       tipo: TipoMovimiento.ingreso,
       fecha: fecha ?? hoy,
       registradoEn: _ahora,
@@ -386,13 +492,11 @@ class ServicioFinanzas {
       monto: monto,
       realizadoPor: quien.realizadoPor,
       registradoPor: personaId,
+      via: via,
       nota: _limpio(nota),
       motivo: _limpio(motivo),
       enNombreDe: quien.enNombreDe,
     );
-    final r = await repositorio.agregarMovimientos([m]);
-    _cambio([libroId]);
-    return ResultadoRegistro([m], r);
   }
 
   Future<String> _cuentaExtras(String libroId) async {
@@ -435,6 +539,8 @@ class ServicioFinanzas {
     String? categoriaId,
     String? nota,
     String? motivo,
+    ViaCaptura via = ViaCaptura.manual,
+    String? id,
   }) async {
     if (monto <= 0) {
       throw const ErrorFinanzas('Escribe un monto mayor que cero.');
@@ -469,7 +575,7 @@ class ServicioFinanzas {
         ? (realizadoPor: personaId, enNombreDe: null)
         : _quien(representado.id, motivo);
     final m = Movimiento(
-      id: _generarId(),
+      id: id ?? _generarId(),
       tipo: tipo,
       fecha: fecha ?? hoy,
       registradoEn: _ahora,
@@ -482,6 +588,7 @@ class ServicioFinanzas {
       nota: _limpio(nota),
       motivo: _limpio(motivo),
       enNombreDe: quien.enNombreDe,
+      via: via,
     );
     final r = await repositorio.agregarMovimientos([m]);
     _cambio(libros.cast<String>());
@@ -1014,7 +1121,275 @@ class ServicioFinanzas {
     if (sobre.montoSemanal < 0) {
       throw const ErrorFinanzas('El monto no puede ser negativo.');
     }
-    await repositorio.guardarSobre(sobre);
+    if (sobre.pisoMinimo > sobre.montoSemanal) {
+      throw const ErrorFinanzas(
+        'El piso mínimo no puede ser mayor que el monto por semana.',
+      );
+    }
+    await _configurar(() => repositorio.guardarSobre(sobre));
+  }
+
+  // ------------------------------------------- editar, pausar y dar de baja
+  //
+  // La configuración se corrige con su propia fila (no es el libro de
+  // movimientos). La baja **cierra la vigencia**: no borra nada. Un pago ya
+  // registrado por error se anula con contraasiento en Movimientos. Los
+  // errores salen siempre en español y sin códigos del servidor.
+
+  static const _mensajeNoSeGuardo =
+      'No se pudo guardar el cambio. No se perdió nada: revisa tu conexión e '
+      'inténtalo de nuevo.';
+
+  /// Ejecuta una escritura de configuración y la traduce a un mensaje claro.
+  Future<T> _configurar<T>(Future<T> Function() accion) async {
+    try {
+      return await accion();
+    } on ErrorFinanzas catch (e) {
+      if (e.sinConexion) rethrow;
+      if (e.codigoServidor == null) rethrow;
+      throw ErrorFinanzas(
+        e.codigoServidor == '42501'
+            ? 'No tienes permiso para cambiar esto en este libro.'
+            : _mensajeNoSeGuardo,
+      );
+    } on ArgumentError catch (e) {
+      throw ErrorFinanzas('${e.message}');
+    }
+  }
+
+  /// Último día en que algo dado de baja hoy todavía cuenta (ver
+  /// [ultimoDiaDeBaja]): con la semana ya activada rige desde la siguiente.
+  Fecha ultimoDiaDeBajaEn(String libroId) => ultimoDiaDeBaja(
+    Semana.de(hoy),
+    semanaActivada: _d.semanaGuardada(libroId, Semana.de(hoy)) != null,
+  );
+
+  Compromiso _compromiso(String id) =>
+      _d.compromisos.where((c) => c.id == id).firstOrNull ??
+      (throw const ErrorFinanzas('Ese compromiso ya no existe.'));
+
+  Ingreso _ingreso(String id) =>
+      _d.ingresos.where((i) => i.id == id).firstOrNull ??
+      (throw const ErrorFinanzas('Ese ingreso ya no existe.'));
+
+  Sobre _sobre(String id) =>
+      _d.sobres.where((s) => s.id == id).firstOrNull ??
+      (throw const ErrorFinanzas('Ese sobre ya no existe.'));
+
+  /// Guarda un compromiso editado (monto, frecuencia, fechas, categoría…).
+  Future<void> editarCompromiso(Compromiso editado) async {
+    _exigirAdministrar(editado.libroId);
+    final actual = _compromiso(editado.id);
+    if (editado.libroId != actual.libroId) {
+      throw const ErrorFinanzas('Ese compromiso es de otro libro.');
+    }
+    if (editado.nombre.trim().isEmpty) {
+      throw const ErrorFinanzas('Escribe un nombre.');
+    }
+    if (editado.monto <= 0) {
+      throw const ErrorFinanzas('Escribe un monto mayor que cero.');
+    }
+    await _configurar(() async {
+      editado.validar();
+      await repositorio.guardarCompromiso(editado);
+    });
+  }
+
+  Future<void> pausarCompromiso(String id) async {
+    final c = _compromiso(id);
+    _exigirAdministrar(c.libroId);
+    await _configurar(
+      () => repositorio.guardarCompromiso(compromisoPausado(c)),
+    );
+  }
+
+  Future<void> reanudarCompromiso(String id) async {
+    final c = _compromiso(id);
+    _exigirAdministrar(c.libroId);
+    await _configurar(
+      () => repositorio.guardarCompromiso(compromisoReanudado(c)),
+    );
+  }
+
+  /// Da de baja un compromiso: cierra su vigencia en [ultimoDiaDeBajaEn].
+  /// Lo ya gastado y los pagos registrados no se tocan.
+  Future<void> darDeBajaCompromiso(String id) async {
+    final c = _compromiso(id);
+    _exigirAdministrar(c.libroId);
+    await _configurar(
+      () => repositorio.guardarCompromiso(
+        compromisoDadoDeBaja(c, ultimoDiaDeBajaEn(c.libroId)),
+      ),
+    );
+  }
+
+  /// Cambia nombre, tipo, certeza, persona o cuenta de un ingreso (el neto y
+  /// las fechas van por [cambiarNeto] o [corregirIngreso]).
+  Future<void> editarIngreso(Ingreso editado) async {
+    _exigirAdministrar(editado.libroId);
+    _ingreso(editado.id);
+    if (editado.nombre.trim().isEmpty) {
+      throw const ErrorFinanzas('Escribe un nombre.');
+    }
+    await _configurar(() => repositorio.guardarIngreso(editado));
+  }
+
+  /// Corrige en su lugar la vigencia abierta (un error de captura). Para un
+  /// cambio real de sueldo usa [cambiarNeto].
+  Future<void> corregirIngreso(
+    String ingresoId, {
+    required int montoNeto,
+    required CalendarioConfig calendario,
+  }) async {
+    final i = _ingreso(ingresoId);
+    _exigirAdministrar(i.libroId);
+    if (montoNeto <= 0) {
+      throw const ErrorFinanzas('El neto debe ser mayor que cero.');
+    }
+    await _configurar(
+      () => repositorio.guardarIngreso(
+        i.conVigenciaCorregida(montoNeto: montoNeto, calendario: calendario),
+      ),
+    );
+  }
+
+  Future<void> pausarIngreso(String id) async {
+    final i = _ingreso(id);
+    _exigirAdministrar(i.libroId);
+    await _configurar(() => repositorio.guardarIngreso(i.copiar(activo: false)));
+  }
+
+  Future<void> reanudarIngreso(String id) async {
+    final i = _ingreso(id);
+    _exigirAdministrar(i.libroId);
+    await _configurar(
+      () => repositorio.guardarIngreso(
+        i.reanudar(vigenciaId: _generarId(), desde: hoy),
+      ),
+    );
+  }
+
+  /// Da de baja un ingreso: cierra su vigencia abierta y conserva el
+  /// historial. Los ingresos ya registrados no se tocan.
+  Future<void> darDeBajaIngreso(String id) async {
+    final i = _ingreso(id);
+    _exigirAdministrar(i.libroId);
+    await _configurar(
+      () => repositorio.guardarIngreso(i.conBaja(ultimoDiaDeBajaEn(i.libroId))),
+    );
+  }
+
+  /// Pausa o da de baja un sobre (no tiene fecha de fin: deja de entrar al
+  /// plan; sus gastos y las semanas ya activadas se conservan) o lo reactiva.
+  Future<void> activarSobre(String id, {required bool activo}) async {
+    final s = _sobre(id);
+    _exigirAdministrar(s.libroId);
+    await _configurar(
+      () => repositorio.guardarSobre(s.copiar(activo: activo)),
+    );
+  }
+
+  /// Aplica los recortes propuestos a los sobres, **todo o nada**: si uno
+  /// falla, los que ya se habían guardado vuelven a como estaban. Devuelve los
+  /// sobres como estaban antes, para [deshacerRecortes].
+  Future<List<Sobre>> aplicarRecortes(
+    String libroId,
+    RecortesAplicables recortes,
+  ) async {
+    _exigirAdministrar(libroId);
+    if (!recortes.hayQueAplicar) return const [];
+    // Con lo más reciente: si alguien cambió el sobre mientras tanto, no se
+    // recorta sobre una cifra vieja.
+    for (final c in recortes.cambios) {
+      final hoyMismo = _sobre(c.antes.id);
+      if (hoyMismo.montoSemanal != c.antes.montoSemanal ||
+          hoyMismo.activo != c.antes.activo) {
+        throw const ErrorFinanzas(
+          'Un sobre cambió mientras revisabas. Vuelve a abrir la revisión '
+          'para ver los recortes al día.',
+        );
+      }
+    }
+    final hechos = <Sobre>[];
+    try {
+      for (final c in recortes.cambios) {
+        await _configurar(() => repositorio.guardarSobre(c.despues));
+        hechos.add(c.antes);
+      }
+    } catch (_) {
+      for (final antes in hechos.reversed) {
+        try {
+          await repositorio.guardarSobre(antes);
+        } catch (_) {
+          // Sin señal: se avisa abajo; la persona puede reintentar o deshacer.
+        }
+      }
+      rethrow;
+    }
+    return List.unmodifiable(hechos);
+  }
+
+  /// Cambia el monto semanal de varios sobres a la vez (la sugerencia «hasta
+  /// el techo» del paso de partidas variables), **todo o nada**: si uno falla,
+  /// los que ya se habían guardado vuelven a como estaban. Devuelve los sobres
+  /// como estaban antes, para [deshacerRecortes]. El sobre de Imprevistos no
+  /// se toca por aquí.
+  Future<List<Sobre>> cambiarMontosDeSobres(
+    String libroId,
+    Map<String, int> montos,
+  ) async {
+    _exigirAdministrar(libroId);
+    final cambios = <Sobre>[];
+    for (final e in montos.entries) {
+      final antes = _sobre(e.key);
+      if (antes.libroId != libroId) {
+        throw const ErrorFinanzas('Ese sobre es de otro libro.');
+      }
+      if (antes.esImprevistos) {
+        throw const ErrorFinanzas(
+          'Imprevistos no se ajusta solo: cámbialo a mano.',
+        );
+      }
+      if (e.value < 0) {
+        throw const ErrorFinanzas('El monto no puede ser negativo.');
+      }
+      if (e.value < antes.pisoMinimo) {
+        throw const ErrorFinanzas(
+          'Un monto quedaría por debajo del piso mínimo del sobre.',
+        );
+      }
+      if (e.value != antes.montoSemanal) cambios.add(antes);
+    }
+    final hechos = <Sobre>[];
+    try {
+      for (final antes in cambios) {
+        await _configurar(
+          () => repositorio.guardarSobre(
+            antes.copiar(montoSemanal: montos[antes.id]),
+          ),
+        );
+        hechos.add(antes);
+      }
+    } catch (_) {
+      for (final antes in hechos.reversed) {
+        try {
+          await repositorio.guardarSobre(antes);
+        } catch (_) {
+          // Sin señal: la persona puede reintentar o deshacer.
+        }
+      }
+      rethrow;
+    }
+    return List.unmodifiable(hechos);
+  }
+
+  /// Vuelve cada sobre a como estaba antes de [aplicarRecortes].
+  Future<void> deshacerRecortes(List<Sobre> anteriores) async {
+    if (anteriores.isEmpty) return;
+    _exigirAdministrar(anteriores.first.libroId);
+    for (final antes in anteriores.reversed) {
+      await _configurar(() => repositorio.guardarSobre(antes));
+    }
   }
 
   Future<void> guardarDeuda(Deuda deuda) async {
@@ -1466,8 +1841,10 @@ class ServicioFinanzas {
   Future<void> marcarIngreso(
     String libroId,
     Vencimiento v,
-    EstadoOcurrencia estado,
-  ) async {
+    EstadoOcurrencia estado, {
+    String? movimientoId,
+    bool limpiarMovimiento = false,
+  }) async {
     _exigirEscribir(libroId);
     // Si dos pagos del mismo ingreso caen el mismo día (30 y último en
     // febrero; M4), la ocurrencia (única por fecha programada) vale los dos.
@@ -1494,8 +1871,23 @@ class ServicioFinanzas {
               o.fechaProgramada == v.fecha.programada,
         )
         .firstOrNull;
+    final nuevoMovimiento = limpiarMovimiento
+        ? null
+        : (movimientoId ?? existente?.movimientoId);
     await repositorio.guardarOcurrencia(
-      existente?.conEstado(estado) ??
+      (existente == null
+              ? null
+              : Ocurrencia(
+                  id: existente.id,
+                  libroId: existente.libroId,
+                  origen: existente.origen,
+                  origenId: existente.origenId,
+                  fechaProgramada: existente.fechaProgramada,
+                  fechaAjustada: existente.fechaAjustada,
+                  montoEsperado: existente.montoEsperado,
+                  estado: estado,
+                  movimientoId: nuevoMovimiento,
+                )) ??
           Ocurrencia(
             id: idEstable(
               ClavesId.ocurrencia(
@@ -1512,7 +1904,38 @@ class ServicioFinanzas {
             fechaAjustada: v.fecha.ajustada,
             montoEsperado: montoEsperado,
             estado: estado,
+            movimientoId: nuevoMovimiento,
           ),
     );
   }
+
+  /// Vincula un gasto ya guardado con un pago fijo (Compromiso) de la semana:
+  /// la ocurrencia queda **cumplida** con el id del movimiento. No toca el
+  /// libro de movimientos (solo agregar): la ocurrencia es el estado del
+  /// vencimiento, el mismo que marca hoy la revisión semanal de la laptop. El
+  /// movimiento debe existir ya en el servidor (la ocurrencia lo referencia).
+  Future<void> vincularPagoFijo(
+    String libroId,
+    Vencimiento v, {
+    required String movimientoId,
+  }) async {
+    if (v.origen != OrigenOcurrencia.compromiso) {
+      throw const ErrorFinanzas('Solo se vincula un pago fijo.');
+    }
+    await marcarIngreso(
+      libroId,
+      v,
+      EstadoOcurrencia.cumplida,
+      movimientoId: movimientoId,
+    );
+  }
+
+  /// Deshace [vincularPagoFijo]: el vencimiento vuelve a «esperada».
+  Future<void> desvincularPagoFijo(String libroId, Vencimiento v) =>
+      marcarIngreso(
+        libroId,
+        v,
+        EstadoOcurrencia.esperada,
+        limpiarMovimiento: true,
+      );
 }

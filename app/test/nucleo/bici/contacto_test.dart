@@ -244,7 +244,7 @@ void main() {
         'RECEIVE_BOOT_COMPLETED',
         'VIBRATE',
         'CAMERA',
-        'RECORD_AUDIO',
+        // RECORD_AUDIO solo está en src/debug mientras V0 no se apruebe.
       });
     });
 

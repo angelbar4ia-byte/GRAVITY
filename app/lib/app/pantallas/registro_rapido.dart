@@ -16,6 +16,7 @@ ValueKey<String> llaveRegistro(TipoRegistro tipo) =>
 
 /// Contenido del registro [tipo] (cada módulo pone el suyo).
 Widget contenidoDeRegistro(TipoRegistro tipo) => switch (tipo) {
+  TipoRegistro.voz => pantallaRegistrarPorVoz(),
   TipoRegistro.gasto => hojaRegistrarGasto(),
   TipoRegistro.ingresoExtra => hojaIngresoExtra(),
   TipoRegistro.habito => hojaHabito(),
@@ -26,6 +27,22 @@ Widget contenidoDeRegistro(TipoRegistro tipo) => switch (tipo) {
 /// Abre el registro de [opcion] en una hoja inferior (teléfono y tablet).
 Future<void> abrirRegistro(BuildContext context, OpcionRegistrar opcion) {
   final contenido = contenidoDeRegistro(opcion.tipo);
+  if (registroEnPantallaCompleta(opcion.tipo)) {
+    // «Registrar por voz»: pantalla completa dentro de PantallaSegura (sin
+    // capturas, I11), por encima de la barra de pestañas.
+    return Navigator.of(context, rootNavigator: true).push(
+      MaterialPageRoute<void>(
+        fullscreenDialog: true,
+        builder: (contexto) => PantallaSegura(
+          activa: true,
+          child: KeyedSubtree(
+            key: llaveRegistro(opcion.tipo),
+            child: contenido,
+          ),
+        ),
+      ),
+    );
+  }
   return showModalBottomSheet<void>(
     context: context,
     isScrollControlled: true,
@@ -36,6 +53,32 @@ Future<void> abrirRegistro(BuildContext context, OpcionRegistrar opcion) {
     builder: (contexto) => PantallaSegura(
       activa: true,
       child: KeyedSubtree(key: llaveRegistro(opcion.tipo), child: contenido),
+    ),
+  );
+}
+
+/// Ctrl + Mayús + N en la laptop: «Escribir una frase» (no hay micrófono en
+/// Windows hoy). Mismo intérprete, tarjetas y preguntas, en un diálogo de hasta
+/// 720 dp de ancho (no los 520 de [abrirRegistroEnDialogo]).
+Future<void> abrirRegistroPorVozEnDialogo(BuildContext context) {
+  final contenido = contenidoDeRegistro(TipoRegistro.voz);
+  return showDialog<void>(
+    context: context,
+    builder: (contexto) => Dialog(
+      clipBehavior: Clip.antiAlias,
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 720, maxHeight: 760),
+        child: Material(
+          type: MaterialType.transparency,
+          child: PantallaSegura(
+            activa: true,
+            child: KeyedSubtree(
+              key: llaveRegistro(TipoRegistro.voz),
+              child: contenido,
+            ),
+          ),
+        ),
+      ),
     ),
   );
 }

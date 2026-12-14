@@ -651,7 +651,7 @@ class _Error extends ConsumerWidget {
           : 'No se pudo cargar Finanzas.',
       detalle: sinConexion
           ? 'Conéctate una vez para traer tus cuentas y categorías.'
-          : '$error',
+          : mensajeDeError(error),
       textoAccion: 'Reintentar',
       alAccionar: () => ref.read(cargaFinanzasProvider.notifier).recargar(),
     );
@@ -722,11 +722,29 @@ void avisarError(BuildContext context, Object error) {
     avisarLimiteExcedido(context, error);
     return;
   }
-  avisar(
-    context,
-    error is ErrorFinanzas ? error.mensaje : 'No se pudo: $error',
-  );
+  avisar(context, mensajeDeError(error));
 }
+
+/// Texto fijo para un error que no es de Finanzas.
+const mensajeErrorInesperado =
+    'No se pudo completar. No se perdió nada: inténtalo de nuevo.';
+
+/// El texto que ve la persona. Un [ErrorFinanzas] ya trae su mensaje en
+/// español y sin códigos; cualquier otro error (base local, red, formato)
+/// puede traer SQL, montos o cuentas, así que **nunca** se interpola: sale un
+/// texto fijo y al registro técnico va solo el tipo del error, sin cifras.
+String mensajeDeError(Object error) {
+  if (error is ErrorFinanzas) return error.mensaje;
+  // Finanzas no escribe en logs por su cuenta (prueba 4 de f1_g5_d3): el
+  // detalle sale solo por este gancho, que la app conecta a su registro
+  // técnico, y lleva únicamente el tipo del error.
+  alRegistrarErrorInesperado?.call('Error no previsto (${error.runtimeType}).');
+  return mensajeErrorInesperado;
+}
+
+/// Gancho del registro técnico de errores no previstos de Finanzas. Recibe
+/// solo un texto sin cifras ni datos de la persona. Sin conectar, no hace nada.
+void Function(String detalle)? alRegistrarErrorInesperado;
 
 /// Ejecuta [accion] y avisa del error (sin lanzar).
 Future<bool> intentar(

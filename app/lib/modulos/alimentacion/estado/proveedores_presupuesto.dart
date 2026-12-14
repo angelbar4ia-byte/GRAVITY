@@ -103,6 +103,13 @@ final vistaPresupuestoProvider = FutureProvider.autoDispose
       return ref.watch(servicioPresupuestoSimpleProvider).vista(semana);
     });
 
+/// Historial de precios por producto de la lista simple (sección 18).
+final historialProductosProvider =
+    FutureProvider.autoDispose<List<dom.HistorialProducto>>((ref) {
+      ref.watch(versionPresupuestoProvider);
+      return ref.watch(servicioPresupuestoSimpleProvider).historialDeProductos();
+    });
+
 /// La vista de una semana del monto de **una persona** (solo lo que ella agregó
 /// y su propio monto). Misma vida que [vistaPresupuestoProvider].
 final vistaPresupuestoDePersonaProvider = FutureProvider.autoDispose
@@ -118,8 +125,8 @@ final vistaPresupuestoDePersonaProvider = FutureProvider.autoDispose
 
 /// El libro de la casa de Alimentación (`ali_ajustes.libro_casa_id`): leerlo,
 /// elegirlo la primera vez que se cierra una compra y cambiarlo. **Es el que
-/// reutiliza Ajustes de Finanzas** para cambiarlo. Solo el dueño lo guarda; la
-/// pareja y la cuenta maestra lo leen.
+/// reutiliza Ajustes de Finanzas** para cambiarlo. El dueño y la pareja lo
+/// guardan (`ali_fijar_libro_casa`); la cuenta maestra lo lee.
 final servicioLibroCasaProvider = Provider<ServicioLibroCasa>(
   (ref) => ServicioLibroCasa(
     ref.watch(repositorioPresupuestoSimpleProvider).libros,

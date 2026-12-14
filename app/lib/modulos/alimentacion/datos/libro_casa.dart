@@ -12,6 +12,12 @@
 /// Aclaración: la categoría «Alimentación» es una cuenta `de_gasto` que vive
 /// **dentro** de un libro; lo que se elige es el libro.
 ///
+/// Quién lo guarda: el **dueño y la pareja**, en cualquier momento, con la
+/// función `ali_fijar_libro_casa` del servidor (migración `20261174`). Además,
+/// al cerrar la compra el servidor usa y guarda solo el **único** libro
+/// compartido activo del hogar; con cero o varios y ninguno guardado responde
+/// `AL007` y la app deja elegir ([ErrorLibroCasaPorElegir]).
+///
 /// Este archivo solo define lo que el servidor devuelve y escribe. No hay
 /// dinero aquí: solo nombres de libros (nunca saldos). Sin red, sin voz y sin
 /// IA (D3, D6): la versión de Supabase vive en `app/alimentacion/` por la
@@ -27,10 +33,44 @@ class LibroCasaAlimentacion {
   final String nombre;
 }
 
+/// El servidor cerró la puerta del cierre con `AL007`: no hay libro de la casa
+/// guardado y no hay **un único** libro compartido activo. La persona elige el
+/// libro (selector con [opciones]), se guarda con `ali_fijar_libro_casa` y el
+/// cierre se reintenta con el **mismo** [movimientoId].
+///
+/// Es un [dom.ErrorPresupuestoSimple]: quien no lo reconozca muestra su
+/// [mensaje] en español (nunca el texto del servidor).
+class ErrorLibroCasaPorElegir extends dom.ErrorPresupuestoSimple {
+  const ErrorLibroCasaPorElegir({
+    required this.movimientoId,
+    required this.cuentaPagoId,
+    this.opciones = const [],
+  }) : super(
+         'Falta elegir el libro de la casa para registrar la compra. Elige '
+         'uno de los libros compartidos.',
+       );
+
+  /// El movimiento del cierre que el servidor rechazó (se reintenta con él).
+  final String movimientoId;
+
+  /// La cuenta de pago con la que se pidió el cierre.
+  final String cuentaPagoId;
+
+  /// Los libros compartidos entre los que se puede elegir.
+  final List<LibroCasaAlimentacion> opciones;
+
+  ErrorLibroCasaPorElegir conOpciones(List<LibroCasaAlimentacion> libros) =>
+      ErrorLibroCasaPorElegir(
+        movimientoId: movimientoId,
+        cuentaPagoId: cuentaPagoId,
+        opciones: libros,
+      );
+}
+
 /// Quién lee y guarda el libro de la casa. Misma interfaz para la memoria y
-/// para Supabase. Quién puede guardarlo lo hace cumplir el servidor (RLS de
-/// `ali_ajustes`: solo el dueño); el servicio también lo revisa para no
-/// ofrecer lo que no corresponde.
+/// para Supabase. Quién puede guardarlo lo hace cumplir el servidor
+/// (`ali_fijar_libro_casa`: dueño y pareja); el servicio también lo revisa para
+/// no ofrecer lo que no corresponde.
 abstract interface class RepositorioLibroCasa {
   /// `false` donde no hay servidor todavía (sesión real sin repositorio).
   bool get disponible;
@@ -43,7 +83,8 @@ abstract interface class RepositorioLibroCasa {
 
   /// Guarda [libroId] como el libro de la casa (`ali_ajustes.libro_casa_id`).
   /// El servidor solo acepta un libro compartido activo del hogar y solo del
-  /// dueño. Lanza `ErrorPresupuestoSimple` con el motivo en español.
+  /// dueño o la pareja (`ali_fijar_libro_casa`; sin señal no se guarda). Lanza
+  /// `ErrorPresupuestoSimple` con el motivo en español.
   Future<void> elegir(String libroId);
 }
 

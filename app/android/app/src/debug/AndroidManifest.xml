@@ -4,4 +4,7 @@
          to allow setting breakpoints, to provide hot reload, etc.
     -->
     <uses-permission android:name="android.permission.INTERNET"/>
+    <!-- Dictado de la prueba de piso (V0): solo en depuración. El release no
+         declara el micrófono mientras V0 no esté aprobada. -->
+    <uses-permission android:name="android.permission.RECORD_AUDIO"/>
 </manifest>

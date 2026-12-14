@@ -18,6 +18,7 @@ enum SeccionAjustes {
   notificaciones,
   habitos,
   desarrollador,
+  acerca,
 }
 
 class InfoSeccionAjustes {
@@ -90,6 +91,12 @@ const Map<SeccionAjustes, InfoSeccionAjustes> infoSecciones = {
     descripcion: 'APIs del sistema con Swagger UI',
     icono: Icons.code,
     segmento: 'desarrollador',
+  ),
+  SeccionAjustes.acerca: InfoSeccionAjustes(
+    titulo: 'Acerca de',
+    descripcion: 'Qué es GRAVITY y las licencias de lo que lleva dentro',
+    icono: Icons.info_outline,
+    segmento: 'acerca',
   ),
 };
 

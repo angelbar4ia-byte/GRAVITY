@@ -4,7 +4,6 @@
 /// con redondeo explícito (hacia abajo; el sobrante no se reparte).
 library;
 
-import 'categorias.dart';
 import 'datos_finanzas.dart';
 import 'fecha.dart';
 import 'libro.dart';

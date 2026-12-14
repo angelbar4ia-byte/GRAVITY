@@ -4,7 +4,8 @@
 ///
 /// Reglas de la hoja (especificación, secciones 2 y 6):
 /// - Menos de 10 segundos para agregar: nombre, cantidad (1 por omisión) y
-///   precio **opcional** («lo pongo después»).
+///   precio **opcional** («lo pongo después»). La tienda y la unidad también
+///   son opcionales (sección 19): vacías no estorban y se mandan como `null`.
 /// - Nunca se bloquea nada. Si la lista pasa del monto se **dice** antes de
 ///   confirmar, con dos botones del mismo peso: «Agregar de todos modos» y
 ///   «Revisar la lista». Sin «Cancelar» alarmante ni rojo.
@@ -25,6 +26,7 @@ import '../casos_uso/servicio_presupuesto_simple.dart';
 import '../datos/libro_casa.dart';
 import '../datos/modelos.dart' show CuentaPago;
 import '../estado/proveedores_presupuesto.dart';
+import 'campos_tienda_unidad.dart';
 import 'presupuesto_comun.dart';
 
 Future<T?> _hoja<T>(BuildContext context, Widget cuerpo) =>
@@ -126,6 +128,10 @@ class _HojaProductoState extends ConsumerState<HojaProducto> {
         ? ''
         : centavosAEditable(widget.item!.precioUnitarioCentavos!),
   );
+  late final TextEditingController _tienda = TextEditingController(
+    text: widget.item?.comercio ?? '',
+  );
+  late dom.UnidadCompra? _unidad = widget.item?.unidad;
   String? _error;
   bool _guardando = false;
 
@@ -136,6 +142,7 @@ class _HojaProductoState extends ConsumerState<HojaProducto> {
     _nombre.dispose();
     _cantidad.dispose();
     _precio.dispose();
+    _tienda.dispose();
     super.dispose();
   }
 
@@ -149,6 +156,9 @@ class _HojaProductoState extends ConsumerState<HojaProducto> {
     try {
       final cantidad = cantidadObligatoria(_cantidad.text);
       final precio = precioOpcional(_precio.text);
+      // Vacío es «sin tienda» (se manda null, nunca ''); si antes tenía una,
+      // se pide quitarla.
+      final tienda = _tienda.text.trim().isEmpty ? null : _tienda.text;
       final guardado = _editando
           ? await servicio.editar(
               widget.item!.id,
@@ -156,12 +166,18 @@ class _HojaProductoState extends ConsumerState<HojaProducto> {
               cantidadMilesimas: cantidad,
               precioUnitarioCentavos: precio,
               quitarPrecio: precio == null && widget.item!.tienePrecio,
+              comercio: tienda,
+              unidad: _unidad,
+              quitarComercio: tienda == null && widget.item!.comercio != null,
+              quitarUnidad: _unidad == null && widget.item!.unidad != null,
             )
           : await servicio.agregar(
               nombre: _nombre.text,
               cantidadMilesimas: cantidad,
               precioUnitarioCentavos: precio,
               semanaVista: widget.vista.semana,
+              comercio: tienda,
+              unidad: _unidad,
             );
       ref.read(versionPresupuestoProvider.notifier).state++;
       if (mounted) Navigator.pop(context, guardado);
@@ -262,6 +278,18 @@ class _HojaProductoState extends ConsumerState<HojaProducto> {
             errorMaxLines: 3,
           ),
           onChanged: (_) => setState(() => _error = null),
+        ),
+        const SizedBox(height: 12),
+        CamposTiendaUnidad(
+          llaveTienda: const ValueKey('campo-tienda'),
+          llaveUnidad: const ValueKey('campo-unidad'),
+          tienda: _tienda,
+          unidad: _unidad,
+          alCambiarTienda: () => setState(() => _error = null),
+          alCambiarUnidad: (u) => setState(() {
+            _unidad = u;
+            _error = null;
+          }),
         ),
         if (total != null) ...[
           const SizedBox(height: 8),
@@ -392,6 +420,12 @@ class _HojaMarcarState extends ConsumerState<HojaMarcar> {
         ? ''
         : centavosAEditable(widget.item.precioUnitarioCentavos!),
   );
+  // La tienda y la unidad planeadas (si las hay) se ofrecen ya puestas; la
+  // persona pone las reales del ticket.
+  late final TextEditingController _tienda = TextEditingController(
+    text: widget.item.comercio ?? '',
+  );
+  late dom.UnidadCompra? _unidad = widget.item.unidad;
   String? _error;
   bool _guardando = false;
 
@@ -399,6 +433,7 @@ class _HojaMarcarState extends ConsumerState<HojaMarcar> {
   void dispose() {
     _cantidad.dispose();
     _precio.dispose();
+    _tienda.dispose();
     super.dispose();
   }
 
@@ -410,10 +445,16 @@ class _HojaMarcarState extends ConsumerState<HojaMarcar> {
       _error = null;
     });
     try {
+      // Vacío es «sin tienda»: se manda null (nunca ''), o se pide quitarla.
+      final tienda = _tienda.text.trim().isEmpty ? null : _tienda.text;
       final comprado = await servicio.marcarComprado(
         widget.item.id,
         cantidadMilesimas: cantidadObligatoria(_cantidad.text),
         precioUnitarioCentavos: precioOpcional(_precio.text),
+        comercio: tienda,
+        unidad: _unidad,
+        quitarComercio: tienda == null && widget.item.comercio != null,
+        quitarUnidad: _unidad == null && widget.item.unidad != null,
       );
       ref.read(versionPresupuestoProvider.notifier).state++;
       if (mounted) Navigator.pop(context, comprado);
@@ -474,6 +515,20 @@ class _HojaMarcarState extends ConsumerState<HojaMarcar> {
             helperMaxLines: 2,
           ),
           onChanged: (_) => setState(() => _error = null),
+        ),
+        const SizedBox(height: 12),
+        CamposTiendaUnidad(
+          llaveTienda: const ValueKey('marcar-tienda'),
+          llaveUnidad: const ValueKey('marcar-unidad'),
+          tienda: _tienda,
+          unidad: _unidad,
+          ayuda: 'Dónde lo compraste. Sirve para comparar precios entre '
+              'tiendas; no sale de la app.',
+          alCambiarTienda: () => setState(() => _error = null),
+          alCambiarUnidad: (u) => setState(() {
+            _unidad = u;
+            _error = null;
+          }),
         ),
         if (total != null) ...[
           const SizedBox(height: 8),
@@ -681,6 +736,38 @@ class _HojaCierreState extends ConsumerState<HojaCierre> {
   String? _error;
   bool _guardando = false;
 
+  /// El servidor respondió `AL007` (no hay libro guardado ni un único
+  /// compartido): se muestra el selector y, al confirmar, se guarda la elección
+  /// con `ali_fijar_libro_casa` y se reintenta el cierre con el mismo
+  /// movimiento.
+  ErrorLibroCasaPorElegir? _reintento;
+
+  /// Los libros del selector de `AL007`: los que trajo el error o, si no
+  /// llegaron, los que lee el servicio.
+  Future<OpcionesCierreCompra> _opcionesParaElegir(
+    ErrorLibroCasaPorElegir e,
+  ) async {
+    var libros = e.opciones;
+    if (libros.isEmpty) {
+      libros = (await ref
+              .read(servicioPresupuestoSimpleProvider)
+              .libroCasa
+              .situacion())
+          .opciones;
+    }
+    return OpcionesCierreCompra(
+      libro: null,
+      cuentas: const [],
+      situacion: SituacionLibroCasa(
+        estado: libros.isEmpty
+            ? EstadoLibroCasa.sinLibros
+            : EstadoLibroCasa.variosSinElegir,
+        opciones: libros,
+        puedeElegir: true,
+      ),
+    );
+  }
+
   void _elegirLibro(String? id) {
     if (id == null) return;
     setState(() {
@@ -708,11 +795,25 @@ class _HojaCierreState extends ConsumerState<HojaCierre> {
         cuentaPagoId: _cuentaId ?? '',
         confirmado: widget.vista.lote,
         libroId: _libroId,
+        reintento: _reintento,
       );
       ref.read(versionPresupuestoProvider.notifier).state++;
       // El libro quedó guardado: Ajustes de Finanzas lo vuelve a leer.
       ref.invalidate(libroCasaProvider);
       if (mounted) Navigator.pop(context, r);
+    } on ErrorLibroCasaPorElegir catch (e) {
+      // `AL007`: se deja elegir el libro (selector) y se reintenta el cierre.
+      if (mounted) {
+        setState(() {
+          _guardando = false;
+          _error = null;
+          _reintento = e;
+          _libroId = null;
+          _cuentaId = null;
+          _cuentasDelLibro = null;
+          _opciones = _opcionesParaElegir(e);
+        });
+      }
     } catch (e) {
       // Un rechazo del servidor (un precio cambió, un producto ya no está
       // comprado…) llega con su motivo y no deja nada registrado: se corrige
@@ -834,6 +935,18 @@ class _HojaCierreState extends ConsumerState<HojaCierre> {
     final libros = o.librosPorElegir;
     final elegido = libros.where((l) => l.id == _libroId).firstOrNull;
     return [
+      if (_reintento != null) ...[
+        KeyedSubtree(
+          key: const ValueKey('aviso-libro-sin-elegir'),
+          child: _texto(
+            context,
+            'Falta elegir el libro de la casa para registrar esta compra. No '
+            'se registró nada todavía.',
+            tenue: false,
+          ),
+        ),
+        const SizedBox(height: 8),
+      ],
       _texto(
         context,
         'Tu hogar tiene varios libros compartidos. Elige cuál es el libro de '
@@ -904,9 +1017,12 @@ class _HojaCierreState extends ConsumerState<HojaCierre> {
             ..add(
               OutlinedButton(
                 onPressed: () => setState(() {
-                  _opciones = ref
-                      .read(servicioPresupuestoSimpleProvider)
-                      .opcionesDeCierre();
+                  final r = _reintento;
+                  _opciones = r != null
+                      ? _opcionesParaElegir(r)
+                      : ref
+                            .read(servicioPresupuestoSimpleProvider)
+                            .opcionesDeCierre();
                 }),
                 child: const Text('Reintentar'),
               ),
@@ -932,9 +1048,9 @@ class _HojaCierreState extends ConsumerState<HojaCierre> {
               ),
             );
           } else if (o.seGuardaAlCerrar && !o.puedeGuardarLibro) {
-            // La pareja o la cuenta maestra no pueden dejar guardado el libro
-            // (solo el dueño, por la RLS de `ali_ajustes`).
-            children.add(_soloAviso(mensajeSoloElDuenoElige));
+            // Quien no puede dejar guardado el libro (`ali_fijar_libro_casa`
+            // es del dueño y la pareja) lo ve explicado, no un error.
+            children.add(_soloAviso(mensajeNoEligeElLibro));
           } else if (o.hayQueElegirLibro) {
             children.addAll(_elegirElLibro(o));
           } else {

@@ -48,8 +48,9 @@ void main() {
 
     test('todo tipo tiene severidad y canal, y la lista es la de la especificación', () {
       expect(titulosDeAviso.keys.toSet(), severidadDeAviso.keys.toSet());
-      // 35 + los dos de la conciliación con el estado de cuenta (D36).
-      expect(titulosDeAviso, hasLength(37));
+      // 35 + los dos de la conciliación con el estado de cuenta (D36) + los dos
+      // de pagos grandes (sobre_vence y sobre_no_alcanza).
+      expect(titulosDeAviso, hasLength(39));
       // H-08: los cuatro avisos de fugas y deuda, con la severidad del servidor.
       expect(severidadDeAviso['deuda_se_volvio_mala'], SeveridadAviso.critica);
       expect(severidadDeAviso['fuga_por_reconocer'], SeveridadAviso.importante);

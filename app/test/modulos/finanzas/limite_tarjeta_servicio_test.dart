@@ -2,6 +2,8 @@
 // docs/specs/fase-8-finanzas-limite-y-totales.md): la compra con tarjeta que
 // supera lo disponible NO se registra; un abono la habilita; el límite solo se
 // cambia en la ficha. Datos de ejemplo inventados (nunca cifras reales).
+import 'dart:io';
+
 import 'package:finanzas_dominio/finanzas_dominio.dart'
     hide Semaforo, formatearCentavos, TipoLibro, puntosBaseEnCien;
 import 'package:finanzas_dominio/finanzas_dominio.dart'
@@ -77,6 +79,79 @@ void main() {
 
   int? disponible(Deuda t) =>
       disponibleDeTarjeta(repo.datos, t.cuentaPasivoId!)?.disponible;
+
+  group('Retiro o transferencia desde una tarjeta (D35, 11/dic/2026)', () {
+    // Hoy el libro rechaza una transferencia de pasivo a activo antes de llegar
+    // al límite (como `fin_a_validar` en el servidor: 22023). El límite es la
+    // segunda capa: se prueba la regla que ambos repositorios llaman
+    // (`exigirLimiteDeTarjeta`) con el movimiento ya armado.
+    Movimiento retiro(Deuda t, int monto, {String id = 'retiro'}) => Movimiento(
+      id: id,
+      tipo: TipoMovimiento.transferencia,
+      fecha: hoyDePrueba,
+      registradoEn: DateTime.utc(2026, 12, 11, 12),
+      cuentaOrigenId: t.cuentaPasivoId!,
+      cuentaDestinoId: repo.cuentaDe(libro, 'Mi banco').id,
+      monto: monto,
+      realizadoPor: dueno.persona.id,
+    );
+
+    test('lo que excede lo disponible se bloquea; igual cabe', () async {
+      final t = await tarjeta(limite: 100000, saldo: 30000);
+      expect(
+        () => exigirLimiteDeTarjeta(repo.datos, [retiro(t, 70001)]),
+        throwsA(
+          isA<ErrorLimiteTarjeta>()
+              .having((e) => e.exceso.disponible, 'disponible', 70000)
+              .having((e) => e.mensaje, 'mensaje', ExcesoDeLimite.texto),
+        ),
+      );
+      exigirLimiteDeTarjeta(repo.datos, [retiro(t, 70000)]);
+    });
+
+    test('un abono del mismo lote lo habilita', () async {
+      final t = await tarjeta(limite: 100000, saldo: 100000);
+      expect(
+        () => exigirLimiteDeTarjeta(repo.datos, [retiro(t, 1)]),
+        throwsA(isA<ErrorLimiteTarjeta>()),
+      );
+      final abono = Movimiento(
+        id: 'abono',
+        tipo: TipoMovimiento.pagoDeuda,
+        fecha: hoyDePrueba,
+        registradoEn: DateTime.utc(2026, 12, 11, 12),
+        cuentaOrigenId: repo.cuentaDe(libro, 'Mi banco').id,
+        cuentaDestinoId: t.cuentaPasivoId!,
+        monto: 5000,
+        realizadoPor: dueno.persona.id,
+      );
+      exigirLimiteDeTarjeta(repo.datos, [abono, retiro(t, 5000)]);
+      expect(
+        () => exigirLimiteDeTarjeta(repo.datos, [abono, retiro(t, 5001)]),
+        throwsA(isA<ErrorLimiteTarjeta>()),
+      );
+    });
+
+    test('el mensaje es el mismo que el hint de FN001 en el servidor', () {
+      // Coordinado con la migración 20261177 (retiros y transferencias) y con
+      // 20261159 (gastos): una sola frase, sin cifras.
+      final dirs = [
+        Directory('../supabase/migrations'),
+        Directory('supabase/migrations'),
+      ];
+      final dir = dirs.firstWhere((d) => d.existsSync());
+      final sql = [
+        for (final f in dir.listSync().whereType<File>())
+          if (f.path.contains('20261159') || f.path.contains('20261177'))
+            f.readAsStringSync(),
+      ];
+      expect(sql, isNotEmpty);
+      for (final t in sql) {
+        expect(t, contains(ExcesoDeLimite.texto));
+        expect(t, contains('FN001'));
+      }
+    });
+  });
 
   group('Compra contra lo disponible', () {
     test('A1 el disponible sale exacto en centavos (límite − saldo)', () async {

@@ -15,6 +15,7 @@ import '../../nucleo/contratos/rutas.dart';
 import '../../nucleo/permisos/permisos.dart';
 import '../../nucleo/sesion/proveedores_sesion.dart';
 import '../../nucleo/tablet/controlador_tablet.dart';
+import 'acerca/pantalla_acerca.dart';
 import 'apariencia/pantalla_apariencia.dart';
 import 'copias/pantalla_copias.dart';
 import 'dispositivos/pantalla_dispositivos.dart';
@@ -37,6 +38,7 @@ Widget pantallaDeSeccion(SeccionAjustes seccion) => switch (seccion) {
   SeccionAjustes.copias => const PantallaCopias(),
   SeccionAjustes.notificaciones => const PantallaNotificaciones(),
   SeccionAjustes.habitos => const PantallaHabitosAjustes(),
+  SeccionAjustes.acerca => const PantallaAcerca(),
   SeccionAjustes.desarrollador => MarcoPantalla(
     titulo: infoSecciones[SeccionAjustes.desarrollador]!.titulo,
     rutaAnterior: Rutas.ajustes,

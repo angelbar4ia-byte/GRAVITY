@@ -20,6 +20,7 @@ Si no hay receta, se puede llevar un **presupuesto de alimentación simple**:
 **No entra (queda como está):**
 - La **lista por ingrediente** que sale del menú (`ali_compras`, por cuenta y pasillo) sigue su camino. Esta lista es **otra**: sin catálogo de ingredientes, sin menú, sin receta, sin despensa.
 - Los **precios base supuestos** y el **historial de precios** del catálogo (Fase 7) no se tocan; la lista simple no los usa ni los alimenta.
+  > **REEMPLAZADO por orden del dueño (11/dic/2026), sección 18:** los **precios base supuestos** y el historial por **ingrediente** del catálogo (Fase 7) siguen sin tocarse, pero lo que se compra en la lista simple **sí** deja su precio en un historial comparable **por producto**. Esa historia vive aparte (se calcula de la propia lista) y no se mezcla con el de Fase 7.
 - Nada de Papá: la lista es **del hogar**. Las compras de Papá siguen su flujo con el albacea (D19, D28) y quedan ocultas mientras el interruptor esté apagado.
 - Sin IA, sin bocinas con dinero, sin red para consultar precios, sin lector de código en esta tanda.
 
@@ -56,6 +57,7 @@ Todo en centavos (`int`); cantidades en **milésimas** (`int`; 1 unidad = 1000) 
 | `agregadoPorId`, `agregadoEn` | quién y cuándo; **solo atribución**, no da propiedad del gasto |
 | `comprado`, `compradoEn`, `compradoPorId` | los tres a la vez o ninguno |
 | `movimientoId` | `null` mientras no exista decisión sobre Finanzas (sección 4); si algún día se registra, la compra ya no se regresa |
+| `comercio`, `unidad` | **Opcionales (sección 19, 11/dic/2026):** tienda (1 a 60 caracteres) y unidad (una de diez). `null` en lo anterior |
 
 **Cálculos** (regla de redondeo R1 de Finanzas: al centavo más cercano, medios lejos de cero)
 - **Total de un renglón** = `R1(precioUnitario × cantidadMilesimas / 1000)`. El total de la lista es la **suma de los renglones ya redondeados** (como un ticket).
@@ -299,6 +301,8 @@ Lo que cambió en la app (la sección 14.1 describía el cierre en dos pasos; es
 
 > Cierra el pendiente de la sección 13.2, punto 5 («falta que alguien defina quién fija el libro de la casa»), con la decisión del dueño del 11/dic/2026 (`docs/DECISIONES.md`, «Decisiones del dueño tras el PR #5», punto 2): se combinan los tres caminos. **(a)** Con **un único libro compartido** en el hogar, se usa ese. **(b)** Con **varios**, Alimentación **pregunta al cerrar la primera compra** y lo elegido queda guardado. **(c)** Se puede **cambiar después en Ajustes de Finanzas**. La categoría «Alimentación» es una cuenta de tipo `de_gasto` dentro de un libro; lo que se elige es **el libro compartido**.
 
+> **Nota (sección 17):** lo que sigue es la descripción original. Hoy la tarjeta usa el servicio de Alimentación (sin lector propio), el dueño **y la pareja** cambian el libro con `ali_fijar_libro_casa`, y el texto de solo lectura es «Solo lectura: lo cambian el dueño y la pareja» (la cuenta maestra sigue en solo lectura). Los huecos 1 de 15.3 y 15.2.1 quedaron resueltos.
+
 ### 15.1 Lo que se construyó (solo la parte (c), en la carpeta de Finanzas)
 
 - **Pantalla:** Finanzas › Ajustes › tarjeta «Libro de la casa para la comida» (`app/lib/modulos/finanzas/pantallas/laptop/libro_casa_alimentacion.dart`). Muestra el libro elegido (o «Todavía no hay un libro elegido»), la lista de libros compartidos vigentes donde la persona escribe (nombre y quiénes lo llevan; ni saldos ni montos) y, ya elegido, «Sin elegir» (Alimentación vuelve a preguntar al cerrar la compra). **Solo el dueño cambia**; la pareja y la cuenta maestra lo ven con «Solo lectura: lo cambia el dueño». No se dibuja para el familiar, la cuidadora ni Casa. Al abrir Ajustes se vuelve a leer lo del servidor.
@@ -347,23 +351,216 @@ Lo que cambió en la app (la sección 14.1 describía el cierre en dos pasos; es
 
 La categoría «Alimentación» es una cuenta `de_gasto` dentro de un libro; **se elige el libro** (un libro compartido y activo).
 
-1. **Un único libro compartido:** se usa solo y se **guarda** al confirmar el primer cierre (el servidor exige el libro guardado: `AL007`). La hoja lo dice.
+1. **Un único libro compartido:** se usa solo y se **guarda** al confirmar el primer cierre. La hoja lo dice. (Desde la `20261174` el servidor también lo usa y lo guarda él mismo; ver la sección 17.)
 2. **Varios:** la hoja pregunta con una lista («Libro de la casa»), carga las cuentas de pago de ese libro y, al confirmar, guarda la elección y registra el gasto en él.
 3. **Cambiarlo después:** `ServicioLibroCasa.cambiar(libroId)`, reutilizable por Ajustes de Finanzas.
 4. **Nombres reutilizables** (exportados por `app/lib/modulos/alimentacion/alimentacion.dart`): `servicioLibroCasaProvider` (`ServicioLibroCasa`: `situacion()`, `usarParaLaCompra({libroId})`, `cambiar(libroId)`), `libroCasaProvider` (`SituacionLibroCasa`; tras `cambiar` hacer `ref.invalidate(libroCasaProvider)`), `EstadoLibroCasa`, `LibroCasaAlimentacion`. El repositorio del servidor vive en `app/lib/app/alimentacion/repositorio_libro_casa_servidor.dart`.
-5. **Quién puede guardarlo: solo el dueño** (política de `ali_ajustes`). La pareja y la cuenta maestra ven un aviso («Solo el dueño deja guardado el libro de la casa…») y no se envía nada; si el libro ya está guardado, la pareja cierra normal.
+5. ~~**Quién puede guardarlo: solo el dueño** (política de `ali_ajustes`). La pareja y la cuenta maestra ven un aviso («Solo el dueño deja guardado el libro de la casa…») y no se envía nada.~~ **Reemplazado por la sección 17:** el dueño y la pareja lo guardan con `ali_fijar_libro_casa`; ya no hay aviso de que la pareja no puede.
 
 ### 16.4 Huecos del servidor (para backend; sin migraciones en esta tanda)
 
 | # | Hueco | Recomendación |
 |---|---|---|
-| 1 | La pareja no puede guardar `libro_casa_id` (la política de escritura de `ali_ajustes` es solo del dueño) y **tampoco hay función** para ello: si el dueño no ha cerrado ninguna compra ni lo ha elegido, la pareja no puede cerrar compras. | Función `ali_fijar_libro_casa(p_hogar_id, p_libro_id)` `SECURITY DEFINER` para dueño y pareja que valide libro compartido y activo del hogar y que quien llama escribe en él. |
-| 2 | Con **un único** libro compartido, el servidor sigue exigiendo el libro guardado antes del cierre. | Que `ali_registrar_lote_simple` use ese único libro cuando `libro_casa_id` es nulo (y lo guarde), así la pareja también cierra la primera compra. |
-| 3 | La escritura de `ali_ajustes` es directa y **no pasa por la cola**: sin señal no se guarda y se avisa. | Aceptable (acción rara). Con la función del punto 1 se podría encolar. |
+| 1 | ~~La pareja no puede guardar `libro_casa_id`~~ **Resuelto con la migración `20261174` (`ali_fijar_libro_casa`, dueño y pareja); la app ya la usa (sección 17).** | — |
+| 2 | ~~Con **un único** libro compartido, el servidor exige el libro guardado antes del cierre.~~ **Resuelto con la `20261174`:** el cierre usa y guarda el único libro compartido activo; con cero o varios y ninguno guardado, `AL007`. | — |
+| 3 | La elección del libro **no pasa por la cola**: sin señal no se guarda y se avisa. | **Sigue abierto a propósito (sección 17.3):** no se creó un tipo de cola; hace falta conexión para elegir el libro. |
 | 4 | Fase 7: `ali_marcar_comprada` (compras de la casa) también se beneficia del libro guardado. | Sin cambio. |
 
-**Coordinación con Finanzas (sección 15.2):** hoy hay dos lectores de `ali_ajustes` (el de Finanzas y el de Alimentación); ambos leen y escriben la misma fila. Recomendación: que Ajustes de Finanzas use `servicioLibroCasaProvider`/`libroCasaProvider` o que, tras cambiar, invalide el otro provider; a decidir por el arquitecto.
+**Coordinación con Finanzas (sección 15.2):** ~~hoy hay dos lectores de `ali_ajustes`~~ **Resuelto:** la tarjeta de Ajustes de Finanzas ya usa `servicioLibroCasaProvider`/`libroCasaProvider` de Alimentación (no hay otro lector) y, al cambiar el libro, invalida `libroCasaProvider`.
 
 ### 16.5 Qué no se verificó
 
 Nada corrió contra un Supabase real; la escritura directa de `ali_ajustes` y las lecturas por persona se probaron contra el servidor simulado, cuyas reglas se tomaron de las migraciones. No se probaron lector de pantalla ni dispositivos reales.
+
+## 17. La pareja también fija el libro de la casa y el cierre usa el único libro compartido (agente alimentacion, 11/dic/2026)
+
+> Decisión del dueño (10/dic/2026), con la migración ya verificada `20261174000000_alimentacion_fijar_libro_casa.sql` (`supabase/README.md`, sección de la `20261174`; prueba `supabase/tests/160_alimentacion_fijar_libro_casa.sql`). No se agregaron paquetes ni permisos. **Cierra el hueco de la pareja** de las secciones 15.3 (1) y 16.4 (1 y 2).
+
+### 17.1 Qué cambió en el servidor y qué usa la app
+
+- **`ali_fijar_libro_casa(p_hogar_id, p_libro_id) -> {libro_casa_id, ya_estaba}`:** el dueño y la pareja la llaman en cualquier momento (fijar o cambiar). `42501` a cualquier otro rol (familiar con o sin Papá, Casa, cuidadora, cuenta maestra); `22023` si el libro no es compartido, activo y del hogar. Idempotente (`ya_estaba`). La escritura directa de `ali_ajustes` sigue siendo solo del dueño y **la app ya no la usa**.
+- **`ali_registrar_lote_simple`** (misma firma): con `libro_casa_id` nulo usa y guarda el **único** libro compartido activo del hogar; con cero o varios y ninguno guardado responde **`AL007`** (ahora: «no hay libro guardado y no hay un único compartido»). Quien cierra debe escribir en ese libro (`42501` si no).
+- **En la app:** `RepositorioLibroCasaServidor.elegir` llama a la función (`fuente.rpc(funcionFijarLibroCasa, …)`); `ServicioLibroCasa.cambiar` / `usarParaLaCompra` la usan para el dueño **y la pareja** (`PermisosPresupuestoSimple.puedeElegirLibroDeLaCasa` ahora es dueño o pareja; la cuenta maestra no). Mensajes en español, sin texto del servidor: `42501` → «Solo el dueño o la pareja eligen el libro de la casa.»; `22023` → «Ese libro no es un libro compartido activo del hogar.»; sin señal → «Sin conexión: elegir el libro de la casa necesita señal…». Se quitó el aviso de que la pareja no puede guardar el libro.
+- **Contrato:** `funcionFijarLibroCasa` y `parametrosFijarLibroCasa` en `app/lib/nucleo/cola/contrato_alimentacion.dart`; la prueba de contrato lee la migración `20261174` (firma, `jsonb`, `SECURITY DEFINER`, concesión solo a `authenticated`, `42501` y `22023`, `AL007`) y comprueba que la app no escribe `ali_ajustes` directo. `ali_libro_casa_unico` es un auxiliar del servidor que la app **no** llama.
+
+### 17.2 `AL007` al cerrar una compra
+
+Si el servidor responde `AL007`, el cierre queda en «Por revisar» con el motivo («Falta elegir el libro compartido de las compras de la casa. Elígelo y cierra la compra otra vez.»), y el repositorio lanza `ErrorLibroCasaPorElegir` (lleva el `movimientoId`, la cuenta pedida y los libros compartidos). La hoja «Registrar la compra en Finanzas» muestra el aviso «Falta elegir el libro de la casa…» y el **selector de libros compartidos**; al confirmar guarda la elección con la función y **reintenta el cierre con el mismo `p_movimiento_id`** (se reactiva el mismo registro de la cola; no se duplica). Si la persona eligió otra cuenta de pago (por ejemplo, de otro libro), el intento anterior se descarta y el cierre lleva un movimiento nuevo. Funciona igual para el dueño y para la pareja. Con la regla del servidor, el camino normal sigue siendo: libro guardado, o el único compartido (se guarda solo), o la pregunta con varios antes de enviar nada; `AL007` es la red de seguridad cuando la vista de la app y la del servidor no coinciden.
+
+### 17.3 Sin conexión (hueco documentado, sin tipo nuevo de cola)
+
+Elegir o cambiar el libro **necesita señal**: no hay un tipo de cola para `ali_fijar_libro_casa`. Sin conexión se avisa («Sin conexión: elegir el libro de la casa necesita señal. Inténtalo de nuevo cuando vuelva.»), no se guarda nada y el cierre rechazado por `AL007` sigue en «Por revisar» (nada queda pendiente de subir). Con señal se elige y el cierre se reintenta. Es lo mismo que pasaba con la escritura directa. **Hueco:** una elección hecha sin señal se pierde (hay que repetirla); la función es idempotente, así que encolarla sería seguro si el dueño lo pide (tipo de cola `alimentacion.presupuesto.fijar_libro_casa`, nivel 0, antes del cierre).
+
+### 17.4 Ajustes de Finanzas
+
+La tarjeta «Libro de la casa para la comida» sigue siendo la de `app/lib/modulos/finanzas/pantallas/laptop/libro_casa_alimentacion.dart` y usa el servicio de Alimentación; no hay otro lector del libro. El dueño **y la pareja** eligen; la cuenta maestra lo ve («Solo lectura: lo cambian el dueño y la pareja»). Al cambiar se invalida `libroCasaProvider`.
+
+### 17.5 Pruebas
+
+`paquetes/alimentacion_dominio/test/permisos_test.dart` (dueño y pareja sí; maestra, familiar con y sin Papá, cuidadora y Casa no); `app/test/nucleo/cola/contrato_presupuesto_test.dart` (contrato de la `20261174`); `app/test/nucleo/cola/repositorio_presupuesto_servidor_test.dart` (servidor simulado con las reglas de la migración: dueño y pareja guardan, cambian y repiten; familiar, Casa, cuidadora y maestra reciben `42501` traducido; `22023`; `AL007` con selector y mismo movimiento; otra cuenta, nuevo movimiento; sin señal); `app/test/modulos/alimentacion/presupuesto_persona_libro_test.dart` y `presupuesto_pantalla_test.dart` (servicio y hoja, incluido el selector tras `AL007` a 360 dp con letra 2.0 en Futurista, Glass, Bento y Sport, de día y de noche); `app/test/modulos/finanzas/libro_casa_alimentacion_test.dart` (la pareja cambia; la maestra no; se invalida `libroCasaProvider`).
+
+### 17.6 Qué no se verificó
+
+Nada corrió contra un Supabase real (solo el servidor HTTP simulado, con las reglas leídas de la migración). Lo que la prueba SQL `160` cubre en el servidor no se repite aquí. Falta una prueba en dispositivo real y con lector de pantalla del selector tras `AL007`.
+
+### 17.7 Pregunta pendiente para el dueño (de backend)
+
+¿La pareja puede **cambiar** un libro que ya eligió el dueño, o solo elegirlo cuando está vacío? Hoy puede cambiarlo (la app lo permite porque el servidor lo permite); si debe ser solo-si-está-vacío es un cambio de una línea en `ali_fijar_libro_casa` y la app tendría que mostrar el libro como solo lectura para la pareja cuando ya hay uno guardado.
+
+## 18. El presupuesto siempre a la vista y el precio de lo comprado queda para comparar (agente alimentacion, 11/dic/2026)
+
+> Queja del dueño (11/dic/2026), con la app nueva y las migraciones aplicadas hasta la `20261173`/`74`: (1) no veía el presupuesto de comida ni cómo crear la lista de compras; (2) quiere que el precio de lo que compra en la lista simple **quede para comparar después**. **Sin migración, sin paquetes y sin permisos nuevos.** Reemplaza lo que decían la sección 1 («no alimenta el historial») y la sección 2 («si no hay menú, la tarjeta y la lista son la pantalla») donde el código no lo cumplía.
+
+### 18.1 Por qué no se veía (causa)
+
+`PantallaMenuSemana` solo pintaba `TarjetaPresupuestoComida` como encabezado del cuerpo del menú. Si la cuenta no tenía ningún menú, se mostraba solo «No tienes menús para ver»; y con sesión real, si los platillos o el menú **cargaban** o **fallaban**, el estado de carga o de error ocupaba toda la pantalla. En esos tres casos el presupuesto desaparecía, contra la decisión de que sirva **sin recetas ni menús**. Las pruebas montaban la tarjeta sola, por eso no lo detectaron.
+
+### 18.2 Cómo se llega ahora (teléfono, tablet y laptop; mismo código)
+
+- **Raíz de Alimentación (`/alimentacion`):** la tarjeta «Presupuesto de comida» sale **siempre** arriba para quien puede verla, también con el menú cargando, con error de menú o platillos, o sin ningún menú (el vacío del menú pasa a renglón secundario: «Sin menú todavía. El presupuesto de comida funciona sin menú ni recetas.»).
+- **Tarjeta:** «Abrir la lista» (a `/alimentacion/presupuesto`), **«Agregar a la lista»** (abre la hoja de nombre, cantidad y precio opcional, sin pasar por la lista; solo para quien puede agregar) y «Fijar monto» (si no hay monto y se puede fijar).
+- **Barra de la raíz:** icono «Presupuesto de comida» (canasta) a un toque, junto a los de menú; no sale a quien no ve el presupuesto.
+- **Pantalla del presupuesto:** «Agregar a la lista» sigue abajo; tocar un renglón pendiente abre «Marcar comprado» con el **precio y la cantidad reales del ticket**; «Deshacer» a la vista. Nueva acción en la barra: **«Precios de lo que compras»**.
+- **Quién lo ve (sin cambios, sección 5):** dueño y pareja con cifras y agregan; cuenta maestra con cifras y solo lectura (sin «Agregar a la lista»); familiar solo con Papá conectado (D32), solo el indicador «Cabe / Ya casi / Se pasó» y puede agregar; cuidadora, tablet de la casa y familiar con Papá desconectado: ni tarjeta, ni icono, ni ruta (la pantalla dice «Esta lista no está disponible para tu cuenta»).
+
+### 18.3 Historial de precios por producto (decisión)
+
+- **Forma elegida (la más simple y segura):** **no se guarda una segunda copia.** El historial se **calcula** de los renglones **comprados con precio** de `ali_lista_simple`, que ya existen en el servidor con su RLS de la sección 5. Quien ve la lista ve el historial; nadie ve más de lo que ya veía; ningún precio sale de la app ni llega a la voz o a la IA (D3, D6). Regresar una compra a pendiente o corregir su precio **corrige el historial solo** (no hay copia que se desfase). Corresponde a «solo-agregar» en espíritu: nada se reescribe, solo se lee.
+- **Por qué no usar `ali_precios_historial` (Fase 7):** esa tabla exige un `ingrediente_id` del catálogo (llave foránea) y una compra del menú; la lista simple no tiene catálogo. Forzarlo obligaría a inventar ingredientes o a una migración con riesgo de mezclar dos listas y de contar doble. **Queda sin tocar.**
+- **Agrupar:** por **nombre normalizado** (`claveDeNombre`: sin mayúsculas, acentos ni espacios de sobra). «Leche», «leche » y «LÉCHE» son el mismo producto. No se agrupan sinónimos («jitomate» y «tomate rojo») ni se adivina la unidad.
+- **Qué se guarda por compra:** fecha (`comprado_en`), precio **unitario** tal como se escribió, cantidad y quién compró. ~~**Tienda/comercio: no existe** en la lista simple, por lo que no se muestra ni se inventa (pregunta 18-A).~~ **Reemplazado por la sección 19:** la tienda y la unidad ya existen (opcionales) y se comparan.
+- **Dominio:** `historialPorProducto(items)` → `HistorialProducto` (`ultimoCentavos`, `anterior`, `cambioCentavos`, `minimoCentavos`, `maximoCentavos`, `promedioCentavos` con R1, compras de la más reciente a la más antigua). Ignora pendientes y renglones sin precio.
+- **App:** `ServicioPresupuestoSimple.historialDeProductos()` (exige `puedeVerLista`); `historialProductosProvider`; pantalla `PantallaPreciosProductos` en `/alimentacion/presupuesto/precios` («Precios de lo que compras»): por producto, «Última: $X · Subió/Bajó $Y» y, al abrirlo, más barato, promedio, más caro y cada compra con fecha. Con los montos ocultos no sale una cifra. ~~La pantalla avisa que el precio es por unidad escrita y que la lista no guarda unidad ni tienda.~~ **Reemplazado por la sección 19:** la pantalla compara por tienda y «por kilo» o «por litro» cuando hay tienda o unidad, y se ve como antes cuando no las hay.
+- **Límites que se dicen:** compara el precio unitario capturado; ~~si el mismo nombre se compró «por kilo» y «por pieza», la comparación es del usuario~~ (con unidad, la sección 19 separa lo comparable de lo que no). No hay alerta de alza ni gráfica en esta tanda.
+
+### 18.4 Pruebas
+
+`paquetes/alimentacion_dominio/test/historial_producto_test.dart` (agrupa por nombre normalizado; ignora pendientes y sin precio; último, cambio, mínimo, máximo y promedio R1; orden; regresar a pendiente lo saca). `app/test/modulos/alimentacion/presupuesto_entrada_test.dart`: sin menú (dueño, pareja, maestra, familiar con Papá; cuidadora, Casa y familiar sin Papá no ven nada), menú que falla o que carga, agregar desde la tarjeta, comprar con precio real y verlo en «Precios», comparación, montos ocultos, acceso por rol a los precios y 360 dp con letra 2.0 en los cuatro estilos, de día y de noche.
+
+### 18.5 Qué no se verificó
+
+Nada se probó en aparato (teléfono, tablet o laptop) ni contra un Supabase real. El enrutado (`context.go` a `presupuesto` y `presupuesto/precios`) no tiene prueba con `GoRouter` real; sí la tienen las pantallas y la visibilidad por rol. La causa en el teléfono del dueño se **dedujo del código**; si ve algo distinto (por ejemplo, una versión instalada anterior a esta tanda), hay que confirmar con la app nueva.
+
+### 18.6 Preguntas para el dueño
+
+- **18-A. Tienda o comercio — RESUELTA el 11/dic/2026: sí (sección 19).** ¿quieres guardar **dónde** compraste cada producto? Hoy la lista no lo guarda. Hacerlo es una migración pequeña (columna opcional `comercio` de hasta 60 caracteres en `ali_lista_simple`, con la misma RLS, y un campo opcional en «Marcar comprado»); la propongo para la siguiente tanda **solo si la pides**, porque el precio por comercio es lo que más sirve para comparar.
+- **18-B. Unidad — RESUELTA el 11/dic/2026: sí (sección 19).** ¿agregamos una unidad opcional (kg, pieza, litro) para comparar «por kilo»? Mismo costo que 18-A.
+
+## 19. Tienda y unidad opcionales: comparar entre tiendas y «por kilo» (agente alimentacion, 11/dic/2026)
+
+> **Decisión del dueño (11/dic/2026)** sobre las preguntas 18-A y 18-B: la lista de compras simple guarda, sin obligación, **dónde** se compró (tienda) y **en qué unidad** está el precio. Servidor ya hecho y verificado: migración `20261175000000_alimentacion_lista_comercio_unidad.sql` (`supabase/README.md`; prueba `161_…`), API 0.17.0. **Sin paquetes ni permisos nuevos; sin migración nueva.** Datos de prueba inventados.
+
+### 19.1 Qué reemplaza esta sección
+
+| Dónde | Decía | Ahora |
+|---|---|---|
+| Sección 18.3, «Qué se guarda por compra» | La tienda no existe en la lista simple | Existe (opcional) y se muestra solo si la persona la anotó; nunca se inventa |
+| Sección 18.3, pantalla de precios | «La lista no guarda la unidad ni la tienda: compara con tu criterio» | La pantalla compara por tienda y por kilo/litro cuando hay datos; el aviso ahora explica cómo activarlo |
+| Sección 18.3, «Límites» | Mezclar «por kilo» y «por pieza» era cosa del usuario | Con unidad, cada una se compara solo con lo que sí es comparable |
+| Sección 18.6, 18-A y 18-B | Preguntas abiertas | Resueltas: sí |
+| Secciones 1 y 17 (historial «solo por nombre») | Producto = nombre normalizado | **Sigue igual** (el producto sigue agrupándose por nombre); lo nuevo es que dentro de cada producto se parte en grupos comparables |
+
+Lo demás de las secciones 17 y 18 no cambia (roles, cierre de compra, libro de la casa, montos).
+
+### 19.2 Reglas de los campos (las mismas del servidor)
+
+- **Tienda (`comercio`):** opcional; 1 a 60 caracteres tras recortar y juntar espacios (un tabulador o salto entre palabras cuenta como espacio); sin caracteres de control ni invisibles (ceros de ancho, marcas de dirección, `U+FEFF`). **Texto vacío o solo espacios no es nulo**: la app manda `null` (o no manda el parámetro) cuando la persona no escribió nada, **nunca `''`**; si lo manda, el servidor responde `22023`. El dominio rechaza lo inválido con el mismo mensaje antes de encolar nada.
+- **Unidad (`unidad`):** opcional; conjunto cerrado de diez *(reemplazado por trece en la sección 20)*: `kg`, `g`, `l`, `ml`, `pieza`, `paquete`, `caja`, `botella`, `lata`, `docena` (en la app: «Kilo (kg)», «Gramo (g)», «Litro (l)», «Mililitro (ml)», «Pieza», «Paquete», «Caja», «Botella», «Lata», «Docena»; la primera opción del selector es «Sin unidad»). Significa «unidad del precio y de la cantidad» (2.5 kg a $38/kg).
+- **Conservar, cambiar, quitar:** `null` conserva lo que había; un valor lo reemplaza; para vaciar un campo ya guardado la app manda `p_quitar_comercio` / `p_quitar_unidad = true` (la hoja lo hace sola cuando la persona deja vacío un campo que tenía). Poner y quitar el mismo campo a la vez es `22023` (el dominio lo rechaza antes de encolar).
+- **Un comprado no cambia de tienda ni de unidad** (como no cambia de precio): se regresa a pendiente primero (regresar las conserva). Volver a marcar con **los mismos** datos es idempotente (`ya_estaba`); con otra tienda u otra unidad el servidor da `22023 «El producto ya está comprado»`.
+- **Mayúsculas:** el servidor distingue «Bodega» de «bodega». La app lo resuelve de dos maneras: (1) **al capturar**, si lo escrito es la misma tienda que una ya usada (sin importar mayúsculas, acentos ni espacios) se manda con **la escritura ya usada** (`tiendaCanonica`), así una tienda no se parte en dos; (2) **al comparar**, la clave es `claveDeTienda` (sin mayúsculas, acentos ni espacios de sobra), de modo que aun lo ya guardado como «Bodega» y «bodega» se junta.
+
+### 19.3 Dominio (`paquetes/alimentacion_dominio`)
+
+- `UnidadCompra` (diez valores; **trece desde la sección 20**): `codigo`, `nombre`, `singular`, `plural`, `familia` (`masa`, `volumen`, `otra`) y `factorABase`; `UnidadCompra.deCodigo` (minúsculas, recortada; lo desconocido es `null`); `etiquetaCantidad` («2.5 kg», «1 pieza», «3 piezas»).
+- `validarComercio`, `tiendaOpcional`, `claveDeTienda`, `tiendaCanonica`, `tiendasUsadas(items)` (las tiendas ya usadas, la de uso más reciente primero, sin repetir) y `maxComercio = 60`.
+- `ItemLista` lleva `comercio` y `unidad`; `editar` y `marcarComprado` aceptan `comercio`, `unidad`, `quitarComercio` y `quitarUnidad`.
+- **Comparación (`historial_producto.dart`):** `CompraDeProducto` lleva `comercio` y `unidad`; `HistorialProducto.grupos` parte las compras de un producto en `GrupoDePrecios`:
+  - **«Por kilo»:** `kg` y `g` juntos (1 kg = 1000 g). **«Por litro»:** `l` y `ml` juntos (1 l = 1000 ml). El precio comparable de una compra en `g` o `ml` es `precio × 1000` por kilo o litro: exacto en centavos, sin decimales.
+  - **Misma unidad:** `pieza`, `paquete`, `caja`, `botella`, `lata` y `docena` **no se convierten entre sí ni a otra cosa** (nunca se divide una docena entre 12): cada una es su propio grupo.
+  - **Sin unidad:** las compras sin unidad forman su grupo («precio como lo escribiste», como hasta hoy) y **no se mezclan** con las que sí la tienen.
+  - Dentro de cada grupo: último precio, cambio contra la compra anterior, mínimo, máximo y promedio (R1) **comparables**; y `tiendas`: una fila por tienda (`PrecioEnTienda`) con mínimo, máximo, promedio, último y número de compras, de la más barata a la más cara por promedio (empate: último precio más bajo, luego nombre).
+  - **`tiendaMasBarata`** solo existe si hay **al menos dos tiendas** con datos y no promedian lo mismo; `diferenciaEntreTiendasCentavos` es lo que la más cara promedia de más. Las compras del grupo sin tienda **no entran** a la comparación (se cuentan: `sinTienda`). No se inventa nada: una tienda sola nunca es «la más barata», una compra sin precio nunca entra.
+  - `HistorialProducto.tieneTiendaOUnidad` dice si hay que mostrar por grupos; si es `false` la pantalla se ve **exactamente como en la sección 18**.
+- «Más barata» se decidía por el **promedio** de la tienda. **Reemplazado en la sección 20: ahora es por el último precio comparable.**
+
+### 19.4 App
+
+- **Campos opcionales** (`CamposTiendaUnidad`, `pantallas/campos_tienda_unidad.dart`): «Tienda (opcional)» con **sugerencias** (hasta cinco chips de las tiendas ya usadas, filtradas por lo que se escribe, sin repetir «Bodega» y «bodega»; tocar una la pone) y «Unidad (opcional)» con selector de las diez *(trece desde la sección 20)*. Salen en **«Agregar a la lista»** / «Editar producto» y, sobre todo, en **«Marcar comprado»**, junto a la cantidad y el precio reales del ticket, ya puestas con lo planeado si el producto lo traía. Dejarlas vacías es lo normal y no estorba.
+- **Servicio y repositorios:** `ServicioPresupuestoSimple.agregar/editar/marcarComprado` aceptan `comercio` y `unidad` (y `quitar*` en editar y marcar); `tiendasUsadas()` para las sugerencias (exige poder ver la lista). El repositorio del servidor manda `p_comercio` y `p_unidad` solo cuando hay valor, y `p_quitar_*` solo cuando se vacía; el repositorio en memoria aplica las mismas reglas del dominio. Lee `comercio` y `unidad` de `ali_lista_simple`; una unidad desconocida se ignora sin tirar el renglón.
+- **Lista del presupuesto:** un renglón con unidad muestra «2.5 kg × $38.00 = $95.00» y, con tienda, una línea «Tienda: Bodega»; sin ellas, igual que antes.
+- **«Precios de lo que compras»:** si el producto no tiene tienda ni unidad, **se ve como hoy**. Si las tiene: el subtítulo dice «Última: $40.00 por kilo en Mercado · Bajó $1.00»; al abrirlo hay un bloque por grupo comparable («Por kilo», «Por litro», «Por pieza (no se convierte a otras unidades)», «Sin unidad (precio como lo escribiste)») con más barato / promedio / más caro, «Por tienda» (la más barata marcada y cuánto ahorra frente a la más cara), el aviso «N compras sin tienda no entran a la comparación» y cada compra con su fecha, precio por unidad, cantidad con unidad, tienda y, si se pesó en gramos o mililitros, su equivalente («= $40.00 por kilo»). Con los montos ocultos no se ve una cifra; la tienda sí, porque no es dinero.
+- **Cola sin conexión:** `p_comercio`, `p_unidad`, `p_quitar_comercio` y `p_quitar_unidad` son parámetros **opcionales** del contrato de `agregar`, `editar` y `marcar`; los cuerpos ya encolados (sin ellos) **siguen valiendo** y pueden convivir en la misma cola con los nuevos. Lo encolado se ve al instante en la lista (con su tienda y unidad) aunque no haya señal. Los `22023` nuevos se traducen a un motivo en español **sin lo escrito ni el texto del servidor** (tienda inválida, unidad fuera del conjunto, poner y quitar a la vez); «ya está comprado» conserva su motivo.
+- **Emulador del servidor de las pruebas** (`app/test/nucleo/cola/servidor_presupuesto_simulado.dart`, el que atiende `ali_*_item_simple`; `postgrest_simulado.dart` es el genérico y no simula estas funciones): replica las reglas de la `20261175` (normalización y límite de la tienda, control e invisibles, unidad cerrada y en minúsculas, vacío = `22023`, poner y quitar a la vez = `22023`, conservar con `null`, quitar con `p_quitar_*`, comprado inmutable con idempotencia exacta, «Bodega» ≠ «bodega»). Las firmas salen de la propia migración (`firmas_presupuesto.dart` ahora lee también la `20261175`).
+
+### 19.5 Quién ve y quién escribe (sin cambios; sección 5)
+
+La tienda y la unidad **no tienen permisos propios**: las ve y las escribe quien ya podía ver o escribir la lista (el servidor lo hace cumplir con la misma RLS y las mismas funciones). Dueño y pareja: ven, agregan, editan, marcan y comparan. Cuenta maestra: ve (renglones y precios por tienda) y no escribe. Familiar con Papá conectado: ve la lista y los precios por tienda, agrega con tienda y unidad y edita los suyos; **no marca**. Cuidadora, tablet de la casa y familiar con Papá desconectado: **ni los campos, ni las tiendas, ni los precios** (la pantalla dice «Esta lista no está disponible para tu cuenta»).
+
+### 19.6 Privacidad (D3, D6)
+
+- **Tienda, unidad y precios nunca van** a la IA, a la voz, a la bitácora ni a los avisos: ningún archivo de voz, asistente, herramientas o puente a las bocinas importa el presupuesto (la guardia estática lo sigue comprobando), y la proyección sin dinero de la voz (`pendientesSinDinero`) no trae tienda ni unidad (con prueba).
+- **No pasan al movimiento de Finanzas:** el cierre de la compra (`ali_registrar_lote_simple`, sin cambios) no las manda ni las recibe; con prueba de que ni el gasto ni la llamada de cierre contienen el nombre de la tienda. «Por revisar» describe un cambio solo por el nombre del producto, sin tienda, unidad ni precio.
+- La tienda es un dato de comercio: **no sale de la app** y no se copia a ningún mensaje de error (los motivos son frases fijas).
+
+### 19.7 Pruebas (resultados reales en el reporte de la tanda)
+
+- **Dominio** (`paquetes/alimentacion_dominio/test/tienda_unidad_test.dart`): reglas de la tienda (60/61, vacía, solo espacios, control e invisibles, claves, canónica, tiendas usadas), las diez unidades, conservar/cambiar/quitar, poner y quitar a la vez, comprado inmutable, regresar conserva, voz sin tienda, y la comparación (sin datos igual que antes; kg↔g y l↔ml; docena y pieza aparte; sin unidad aparte; tiendas, promedio R1, empate, una sola tienda, compras sin tienda).
+- **Cola con cuerpos viejos y nuevos** (`app/test/nucleo/cola/cola_tienda_unidad_test.dart`) y **de punta a punta** (`repositorio_tienda_unidad_test.dart`): contra las firmas de la migración, nunca `''`, la tienda reutilizada, editar/quitar, marcar con tienda y unidad, sin señal, cuerpo viejo ya encolado, `22023`, comprado inmutable e idempotente, rol por rol, y que la tienda no llega a Finanzas ni a «Por revisar».
+- **Widgets** (`app/test/modulos/alimentacion/presupuesto_tienda_unidad_test.dart`): marcar, agregar y editar con los campos; sugerencias; precios con comparación; rol por rol; **360 dp con letra 2.0 en Futurista, Glass, Bento y Sport, de día y de noche**, sin desbordes.
+- `test/nucleo/cola/contrato_presupuesto_test.dart` ahora lee también la `20261175` (9 parámetros de `ali_agregar_item_simple`, los `p_quitar_*` y las columnas); `test/modulos/ajustes/desarrollador` comprueba la huella de `operaciones.g.dart`.
+
+### 19.8 Qué no se verificó y decisiones para el dueño
+
+- **No se verificó** contra un Supabase real ni en aparato (teléfono, tablet, laptop): solo contra el emulador, que replica la migración leyendo sus firmas y sus mensajes. La migración **no está aplicada a ninguna nube**. No se probó el teclado real con las sugerencias ni el selector con lector de pantalla.
+- **Decisión 19-A (RESUELTA el 11/dic/2026: por último precio; sección 20):** «la tienda más barata» se calculaba por **promedio** de la tienda dentro del grupo comparable. Alternativa: por **último precio** (lo que costaría hoy). ¿Cuál prefieres?
+- **Decisión 19-B:** las sugerencias salen de **todas** las tiendas ya usadas (hasta cinco). Si la lista crece, se puede limitar a las de los últimos 90 días.
+- **Decisión 19-C:** al marcar comprado, la unidad y la tienda **planeadas** salen puestas; se pueden cambiar o quitar con un toque. Si prefieres que el ticket siempre empiece vacío, es un cambio de dos líneas.
+- **Pregunta abierta de backend (no implementada):** poner la tienda en la nota del gasto de Finanzas sacaría un dato de comercio hacia el libro (D3): hoy **no**.
+
+## 20. Trece unidades y «la más barata» por último precio, con todas las tiendas a la vista (agente alimentacion, 11/dic/2026)
+
+> **Decisiones del dueño (11/dic/2026):** (a) la unidad pasa de diez a **trece**: se suman `manojo`, `bolsa` y `rollo`; (b) la tienda más barata de un producto se decide por el **último precio comparable** (ya no por promedio) y la pantalla muestra **todas** las tiendas con compras comparables. Servidor ya hecho y verificado: migración `20261176000000_alimentacion_unidades_manojo_bolsa_rollo.sql` (CHECK de la tabla y `ali8s_normalizar_unidad`), API 0.18.0, `operaciones.g.dart` regenerado. **Sin paquetes, permisos ni migraciones nuevas.** Datos de prueba inventados.
+
+### 20.1 Qué reemplaza esta sección
+
+| Dónde | Decía | Ahora |
+|---|---|---|
+| 19.2, 19.3 y 19.4 (conjunto de unidades) | Diez: kg, g, l, ml, pieza, paquete, caja, botella, lata, docena | **Trece:** se suman `manojo`, `bolsa`, `rollo` (en la app: «Manojo», «Bolsa», «Rollo») |
+| 19.3 (comparación) | Más barata por **promedio** de la tienda (desempate: último precio) | Más barata por **último precio comparable** de cada tienda |
+| 19.4 (pantalla de precios) | Una línea por tienda con «promedio … · última …» | **Un bloque por tienda**, todas, de menor a mayor último precio: último precio y fecha, y mínimo y máximo vistos |
+| 19.8, decisión 19-A | Pregunta abierta (promedio o último) | Resuelta: último |
+
+### 20.2 Unidades
+
+- Mensaje fijo del servidor para unidad inválida (código `22023`, sin cambio): «La unidad debe ser kg, g, l, ml, pieza, paquete, caja, botella, lata, docena, manojo, bolsa o rollo.» La app lo traduce a un motivo en español que lista las trece; nunca muestra lo escrito ni el texto del servidor.
+- Normalización igual a la del servidor: minúsculas y sin espacios alrededor (`' MANOJO '` es `manojo`); «manojos», «bolsas», «Rollo!» y cualquier otra variante fuera del conjunto es inválida (`UnidadCompra.deCodigo` da `null`; el servidor da `22023`).
+- **Sin conversión nueva:** `manojo`, `bolsa` y `rollo` no se convierten entre sí ni a otra unidad: cada una es su propio grupo, como `pieza` o `caja` (`FamiliaUnidad.otra`, `factorABase` 1). Solo `kg`↔`g` y `l`↔`ml` siguen convirtiéndose.
+- Cantidad: «1 manojo», «2.5 manojos», «1 bolsa», «3 rollos».
+
+### 20.3 La más barata es por último precio
+
+- Para cada tienda de un grupo comparable, su **último precio comparable** es el de su compra más reciente en ese grupo. `GrupoDePrecios.tiendas` ordena de **menor a mayor último precio** (empate: menor promedio; luego por nombre) y trae **todas** las tiendas con al menos una compra comparable de ese grupo (la misma tienda con otra mayúscula es una sola). No se muestran ni se inventan tiendas sin compras comparables; las compras sin tienda no entran (se cuentan).
+- `PrecioEnTienda` expone `ultimoCentavos`, `ultimaFecha`, `minimoCentavos`, `maximoCentavos`, `promedioCentavos` y las compras. El mínimo y el máximo sirven para notar una **oferta temporal**: una tienda que hoy cuesta \$8.00 pero se vio a \$3.00 lo muestra con «Visto de \$3.00 a \$8.00».
+- `tiendaMasBarata` es la de menor último precio; `null` si hay menos de dos tiendas **o si las dos de menor precio empatan** (no hay una única más barata; **criterio de esta tanda, ver 20.6**). `diferenciaEntreTiendasCentavos` es el último precio de la más cara menos el de la más barata.
+- La línea del producto cerrado («Última: … por kilo en Tienda») no cambia.
+
+### 20.4 Pantalla «Precios de lo que compras»
+
+- Cada tienda es un bloque de tres líneas: «**Tienda** (la más barata)», «Último \$39.00 por kilo · 05/12/2026» y «Visto de \$39.00 a \$42.00 por kilo · 2 compras» (o «1 compra»). El texto baja de renglón con letra grande.
+- Debajo: «Por su último precio, comprar en X cuesta \$N por kilo menos que en la tienda más cara. Revisa el mínimo y el máximo: una oferta de un día puede no repetirse.» Si las dos más baratas empatan: «Las dos tiendas más baratas costaron lo mismo la última vez: no hay una sola más barata.»
+- **Accesibilidad:** cada tienda se lee como **un solo elemento** («Sol. Último \$8.00 por manojo · 08/12/2026. Visto de \$3.00 a \$8.00 por manojo · 2 compras.»); con los montos ocultos no se ve ni se lee una cifra (se lee «monto oculto»; la tienda sí, porque no es dinero). La cabecera de cada producto y los campos de tienda y unidad miden 48 dp o más.
+- Sin tienda ni unidad la pantalla se ve exactamente como en la sección 18.
+
+### 20.5 Pruebas
+
+- Dominio (`paquetes/alimentacion_dominio/test/tienda_unidad_test.dart`): trece unidades, último contra promedio (la tienda con promedio más alto pero último más bajo gana), oferta vieja que no corona, varias tiendas ordenadas con empate, `manojo`/`bolsa`/`rollo` aparte, etiquetas y `deCodigo`.
+- Cola (`cola_tienda_unidad_test.dart`): las trece valen; el conjunto del CHECK de la migración `20261176` es el del dominio; normalización de mayúsculas y espacios; «manojos», «bolsas» y «Rollo!» dan `22023`; el emulador da el mismo mensaje fijo que la migración (leída del archivo). El emulador (`servidor_presupuesto_simulado.dart`) acepta las trece y usa el mensaje nuevo.
+- Widgets (`presupuesto_tienda_unidad_test.dart`): el selector ofrece las trece y guarda «Manojo»; precios con tres tiendas en orden, fechas, mínimo y máximo, y con la más barata por último precio; semántica de cada tienda; montos ocultos; **360 dp con letra 2.0 en Futurista, Glass, Bento y Sport, de día y de noche**, con un producto de tres tiendas (una de nombre larguísimo), sin desbordes y con objetivos de 48 dp.
+- `test/modulos/ajustes/desarrollador` comprueba la huella de `operaciones.g.dart`.
+
+### 20.6 Qué no se verificó y preguntas para el dueño
+
+- **No se verificó** contra un Supabase real ni en aparato; la migración `20261176` no está aplicada a ninguna nube. No se probó el selector con lector de pantalla real.
+- **Pregunta 20-A (criterio propio de esta tanda):** si dos tiendas empatan en el último precio más bajo, la app **no** corona ninguna (antes se desempataba por promedio y luego por nombre). ¿Prefieres que se marquen ambas como «las más baratas» o que se desempate?
+- **Pregunta 20-B:** con «último precio», una tienda que compraste hace meses puede aparecer como la más barata aunque hoy haya cambiado. ¿Quieres un aviso cuando su última compra tenga más de, digamos, 60 días? Hoy se muestra la fecha de cada tienda para que se note.

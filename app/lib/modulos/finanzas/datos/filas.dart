@@ -547,6 +547,8 @@ Map<String, Object?> filaCompromiso(
   'desde': c.desde == null ? null : fechaIso(c.desde!),
   'hasta': c.hasta == null ? null : fechaIso(c.hasta!),
   'activo': c.activo,
+  // Fase 8 (migración 20261180): el grupo solo clasifica para mostrar y sumar.
+  'grupo': c.grupo.clave,
 };
 
 Compromiso compromisoDeFila(Map<String, dynamic> f) => Compromiso(
@@ -566,6 +568,8 @@ Compromiso compromisoDeFila(Map<String, dynamic> f) => Compromiso(
   desde: fechaDe(f['desde']),
   hasta: fechaDe(f['hasta']),
   activo: booleano(f['activo'], true),
+  // Una fila sin `grupo` (cola vieja o copia local anterior) queda en «otro».
+  grupo: GrupoCompromiso.deClave(texto(f['grupo'])),
 );
 
 // ------------------------------------------------------------------ sobres
@@ -582,6 +586,8 @@ Map<String, Object?> filaSobre(Sobre s, {required String hogarId}) => {
   'piso_minimo_centavos': s.pisoMinimo,
   'modo_arrastre': nombreEnum(s.modoArrastre),
   'activo': s.activo,
+  // Fase 8 (migración 20261184): `normal` o `imprevistos`.
+  'rol': s.rol.clave,
 };
 
 Sobre sobreDeFila(Map<String, dynamic> f) => Sobre(
@@ -597,6 +603,7 @@ Sobre sobreDeFila(Map<String, dynamic> f) => Sobre(
       enumONulo(ModoArrastre.values, f['modo_arrastre']) ??
       ModoArrastre.arrastrar,
   activo: booleano(f['activo'], true),
+  rol: RolSobre.deClave(texto(f['rol'])),
 );
 
 // ------------------------------------------------------------------ deudas

@@ -204,7 +204,10 @@ void main() {
         expect(protector.segura, isFalse);
 
         final contexto = tester.element(find.byType(Scaffold).first);
-        final abierta = abrirRegistro(contexto, opcionesDeRegistro.first);
+        final abierta = abrirRegistro(
+          contexto,
+          opcionesDeRegistro.firstWhere((o) => o.tipo == TipoRegistro.gasto),
+        );
         await tester.pumpAndSettle();
         await controlador.aplicado;
         expect(find.byKey(llaveRegistro(TipoRegistro.gasto)), findsOneWidget);

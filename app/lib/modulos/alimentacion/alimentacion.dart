@@ -21,6 +21,7 @@ import 'pantallas/compras.dart';
 import 'pantallas/importar_recetas.dart';
 import 'pantallas/plan_familiar.dart';
 import 'pantallas/menu.dart';
+import 'pantallas/historial_productos.dart';
 import 'pantallas/presupuesto.dart';
 
 export 'estado/proveedores.dart'
@@ -32,7 +33,8 @@ export 'estado/proveedores.dart'
 
 export 'casos_uso/libro_casa.dart'
     show EstadoLibroCasa, ServicioLibroCasa, SituacionLibroCasa;
-export 'datos/libro_casa.dart' show LibroCasaAlimentacion;
+export 'datos/libro_casa.dart'
+    show ErrorLibroCasaPorElegir, LibroCasaAlimentacion;
 export 'estado/proveedores_presupuesto.dart'
     show
         libroCasaProvider,
@@ -56,6 +58,12 @@ List<RouteBase> rutasAlimentacion() => [
   GoRoute(
     path: 'presupuesto',
     pageBuilder: _pagina(() => const PantallaPresupuesto()),
+    routes: [
+      GoRoute(
+        path: 'precios',
+        pageBuilder: _pagina(() => const PantallaPreciosProductos()),
+      ),
+    ],
   ),
   GoRoute(
     path: 'importar-recetas',

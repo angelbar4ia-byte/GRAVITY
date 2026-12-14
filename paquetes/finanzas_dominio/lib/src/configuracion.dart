@@ -433,6 +433,84 @@ class Ingreso {
     vigencias: vigencias ?? this.vigencias,
   );
 
+  /// Cierra la vigencia abierta en [ultimoDia] (inclusive): el ingreso deja de
+  /// contar **después** de ese día y el historial queda intacto. Si la
+  /// vigencia abierta empieza después de [ultimoDia] (nunca llegó a regir), el
+  /// servidor no admite un `hasta` anterior al `desde`: se cierra en su propio
+  /// `desde` y el ingreso queda inactivo, para que no cuente nunca. Sin
+  /// vigencia abierta no hace nada.
+  Ingreso conBaja(Fecha ultimoDia) {
+    final abierta = vigenciaActual;
+    if (abierta == null) return this;
+    final nuncaRigio = ultimoDia.antesDe(abierta.desde);
+    return copiar(
+      activo: nuncaRigio ? false : activo,
+      vigencias: [
+        for (final v in vigencias)
+          v.id == abierta.id
+              ? v.cerrarEl(nuncaRigio ? abierta.desde : ultimoDia)
+              : v,
+      ],
+    );
+  }
+
+  /// Corrige **en su lugar** la vigencia abierta (un error de captura, no un
+  /// cambio real: para un cambio real usa [conNuevaVigencia]). Lanza
+  /// [ArgumentError] sin vigencia abierta o con un neto que no es positivo.
+  Ingreso conVigenciaCorregida({
+    required int montoNeto,
+    required CalendarioConfig calendario,
+  }) {
+    final abierta = vigenciaActual;
+    if (abierta == null) {
+      throw ArgumentError('Este ingreso no tiene una vigencia abierta');
+    }
+    if (montoNeto <= 0) {
+      throw ArgumentError('El neto debe ser mayor que cero');
+    }
+    return copiar(
+      vigencias: [
+        for (final v in vigencias)
+          v.id == abierta.id
+              ? VigenciaIngreso(
+                  id: v.id,
+                  ingresoId: v.ingresoId,
+                  montoNeto: montoNeto,
+                  calendario: calendario,
+                  desde: v.desde,
+                )
+              : v,
+      ],
+    );
+  }
+
+  /// Vuelve a activar un ingreso pausado o dado de baja. Si ya no tiene
+  /// vigencia abierta, abre una nueva con el último neto y calendario, que
+  /// empieza en [desde] (o el día después de que terminó la anterior, si fue
+  /// después). [vigenciaId] es el id de la vigencia nueva.
+  Ingreso reanudar({required String vigenciaId, required Fecha desde}) {
+    if (vigenciaActual != null) return copiar(activo: true);
+    if (vigencias.isEmpty) return copiar(activo: true);
+    final ultima = vigencias.last;
+    final fin = ultima.hasta;
+    final inicio = fin != null && !desde.despuesDe(fin)
+        ? fin.sumarDias(1)
+        : desde;
+    return copiar(
+      activo: true,
+      vigencias: [
+        ...vigencias,
+        VigenciaIngreso(
+          id: vigenciaId,
+          ingresoId: id,
+          montoNeto: ultima.montoNeto,
+          calendario: ultima.calendario,
+          desde: inicio,
+        ),
+      ],
+    );
+  }
+
   /// Cambia el neto o el calendario **desde** [desde]: cierra la vigencia
   /// abierta el día anterior y agrega una nueva (el historial no se toca).
   /// Lanza [ArgumentError] si la vigencia abierta no empieza antes.
@@ -476,6 +554,50 @@ class Ingreso {
 /// Tipo de compromiso (`fin_compromisos.tipo`).
 enum TipoCompromiso { fija, reserva }
 
+/// Grupo del compromiso (`fin_compromisos.grupo`, dominio
+/// `fin_grupo_compromiso`). **Cinco** grupos por decisión del dueño
+/// (12/dic/2026): vivienda, servicios, suscripciones, seguros y otro.
+///
+/// Es ortogonal a [TipoCompromiso]: solo clasifica para mostrar y sumar, no
+/// cambia ningún total de la cascada. Los compromisos que ya existían quedan
+/// en [otro]: no se adivina el grupo por el nombre ni por la categoría.
+enum GrupoCompromiso {
+  vivienda('vivienda', 'Vivienda'),
+  servicios('servicios', 'Servicios'),
+  suscripciones('suscripcion', 'Suscripciones'),
+  seguros('seguro', 'Seguros'),
+  otro('otro', 'Otro');
+
+  const GrupoCompromiso(this.clave, this.etiqueta);
+
+  /// Valor guardado en la base.
+  final String clave;
+
+  /// Nombre para mostrar.
+  final String etiqueta;
+
+  /// El grupo de una [clave] guardada; una clave desconocida cae en [otro].
+  static GrupoCompromiso deClave(String? clave) {
+    for (final g in values) {
+      if (g.clave == clave) return g;
+    }
+    return otro;
+  }
+}
+
+/// Papel de un sobre variable (`fin_sobres.rol`). Solo puede haber **un**
+/// sobre de [imprevistos] activo por libro.
+enum RolSobre {
+  normal('normal'),
+  imprevistos('imprevistos');
+
+  const RolSobre(this.clave);
+  final String clave;
+
+  static RolSobre deClave(String? clave) =>
+      clave == imprevistos.clave ? imprevistos : normal;
+}
+
 /// Gasto fijo o reserva de un libro (`fin_compromisos`): renta, servicios,
 /// placas, predial.
 class Compromiso {
@@ -501,6 +623,9 @@ class Compromiso {
   final Fecha? hasta;
   final bool activo;
 
+  /// Grupo para mostrar y sumar (por omisión, [GrupoCompromiso.otro]).
+  final GrupoCompromiso grupo;
+
   const Compromiso({
     required this.id,
     required this.libroId,
@@ -517,7 +642,44 @@ class Compromiso {
     this.desde,
     this.hasta,
     this.activo = true,
+    this.grupo = GrupoCompromiso.otro,
   });
+
+  /// Copia con cambios. [hasta] y [desde] solo cambian si se pasan; para
+  /// quitar el fin de la vigencia (reanudar) usa [sinHasta].
+  Compromiso copiar({
+    String? nombre,
+    TipoCompromiso? tipo,
+    String? cuentaGastoId,
+    String? categoriaId,
+    int? monto,
+    Frecuencia? frecuencia,
+    CalendarioConfig? calendario,
+    bool? protegida,
+    Prioridad? prioridad,
+    Fecha? desde,
+    Fecha? hasta,
+    bool sinHasta = false,
+    bool? activo,
+    GrupoCompromiso? grupo,
+  }) => Compromiso(
+    id: id,
+    libroId: libroId,
+    nombre: nombre ?? this.nombre,
+    tipo: tipo ?? this.tipo,
+    cuentaGastoId: cuentaGastoId ?? this.cuentaGastoId,
+    categoriaId: categoriaId ?? this.categoriaId,
+    monto: monto ?? this.monto,
+    frecuencia: frecuencia ?? this.frecuencia,
+    diasActivos: diasActivos,
+    calendario: calendario ?? this.calendario,
+    protegida: protegida ?? this.protegida,
+    prioridad: prioridad ?? this.prioridad,
+    desde: desde ?? this.desde,
+    hasta: sinHasta ? null : (hasta ?? this.hasta),
+    activo: activo ?? this.activo,
+    grupo: grupo ?? this.grupo,
+  );
 
   bool vigenteEn(Semana s) =>
       activo &&
@@ -595,6 +757,11 @@ class Sobre {
   final ModoArrastre modoArrastre;
   final bool activo;
 
+  /// [RolSobre.imprevistos]: el colchón del libro. Lo no gastado vuelve al
+  /// remanente (por eso su arrastre es siempre [ModoArrastre.alRemanente]) y
+  /// los recortes no lo tocan.
+  final RolSobre rol;
+
   const Sobre({
     required this.id,
     required this.libroId,
@@ -606,7 +773,13 @@ class Sobre {
     this.pisoMinimo = 0,
     this.modoArrastre = ModoArrastre.arrastrar,
     this.activo = true,
-  });
+    this.rol = RolSobre.normal,
+  }) : assert(
+         rol == RolSobre.normal || modoArrastre == ModoArrastre.alRemanente,
+         'Imprevistos siempre devuelve lo no gastado al remanente',
+       );
+
+  bool get esImprevistos => rol == RolSobre.imprevistos;
 
   PartidaPlan get partida => PartidaPlan.variable(
     id: id,
@@ -617,7 +790,41 @@ class Sobre {
     prioridad: prioridad,
     pisoMinimo: pisoMinimo,
     arrastre: modoArrastre,
+    esImprevistos: esImprevistos,
   );
+
+  /// Copia con cambios. Un sobre no tiene fecha de fin: «pausar» o «dar de
+  /// baja» es [activo] en falso (el historial vive en las fotos de las semanas
+  /// ya activadas y en el libro de movimientos, que no se tocan).
+  Sobre copiar({
+    String? cuentaGastoId,
+    String? nombre,
+    int? montoSemanal,
+    bool? protegida,
+    Prioridad? prioridad,
+    int? pisoMinimo,
+    ModoArrastre? modoArrastre,
+    bool? activo,
+    RolSobre? rol,
+  }) {
+    final nuevoRol = rol ?? this.rol;
+    return Sobre(
+      id: id,
+      libroId: libroId,
+      cuentaGastoId: cuentaGastoId ?? this.cuentaGastoId,
+      nombre: nombre ?? this.nombre,
+      montoSemanal: montoSemanal ?? this.montoSemanal,
+      protegida: protegida ?? this.protegida,
+      prioridad: prioridad ?? this.prioridad,
+      pisoMinimo: pisoMinimo ?? this.pisoMinimo,
+      // Imprevistos siempre devuelve lo no gastado al remanente.
+      modoArrastre: nuevoRol == RolSobre.imprevistos
+          ? ModoArrastre.alRemanente
+          : (modoArrastre ?? this.modoArrastre),
+      activo: activo ?? this.activo,
+      rol: nuevoRol,
+    );
+  }
 
   Sobre conMonto(int nuevo) => Sobre(
     id: id,
@@ -630,6 +837,7 @@ class Sobre {
     pisoMinimo: pisoMinimo,
     modoArrastre: modoArrastre,
     activo: activo,
+    rol: rol,
   );
 }
 

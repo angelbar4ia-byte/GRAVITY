@@ -40,7 +40,8 @@ import 'estado/proveedores_fase2.dart'
 import 'pantallas/laptop/ajustes.dart';
 import 'importacion_pdf/ruta_importar_estado_cuenta_pdf.dart'
     show rutaDeImportarEstadoCuentaPdf;
-import 'pantallas/laptop/arranque.dart';
+import '../../nucleo/herramientas/navegacion.dart' show RutasDeHerramientas;
+import 'pantallas/laptop/presupuesto.dart';
 import 'pantallas/laptop/categorias.dart';
 import 'pantallas/laptop/compromisos.dart';
 import 'pantallas/laptop/cuentas.dart';
@@ -56,7 +57,9 @@ import 'pantallas/reportes/vista_reportes.dart';
 import 'pantallas/registro/hoja_ingreso_extra.dart';
 import 'pantallas/registro/hoja_recibo.dart';
 import 'pantallas/telefono/fase2_telefono.dart';
+import 'voz/pantallas/pantalla_registrar_por_voz.dart';
 import 'pantallas/telefono/pantallas_telefono.dart';
+import 'pantallas/telefono/presupuesto_telefono.dart';
 import 'pantallas/transferencias/aportacion_casa.dart';
 import 'pantallas/transferencias/transferencias.dart';
 import 'pantallas/vista_papa/pedir_vista_papa.dart';
@@ -132,6 +135,12 @@ Widget hojaGastoDesdeRecibo(ReciboImagen recibo) =>
 
 /// Registro de un ingreso extra: monto → cuenta → fecha → Guardar.
 Widget hojaIngresoExtra() => const HojaIngresoExtra();
+
+/// «Registrar por voz» (Fase 8, registro de movimientos por voz, V2): pantalla
+/// completa con la línea de tiempo de tarjetas. La plataforma la abre desde el
+/// (+) del teléfono y de la tablet y, en la laptop, con Ctrl + Mayús + N («Escribir
+/// una frase»), siempre dentro de `PantallaSegura`.
+Widget pantallaRegistrarPorVoz() => const PantallaRegistrarPorVoz();
 
 /// `true` si [dispositivo] lleva Finanzas completo (D4: la laptop).
 bool esFinanzasCompleto(TipoDispositivo dispositivo) =>
@@ -231,7 +240,48 @@ List<RouteBase> rutasFinanzas() => [
     path: 'vista-papa',
     pageBuilder: _pagina((_) => const PantallaPedirVistaPapa()),
   ),
-  _soloLaptop(SeccionFinanzas.arranque, (_) => const PantallaArranque()),
+  // Fase 8: sección Presupuesto (Hoy, Armar, Primera vez, Mes) en la laptop; en
+  // el teléfono, la versión acotada de la etapa 6 (decisión del dueño,
+  // 12/dic/2026: crear y editar compromisos y montos, sin bajas ni sobres de
+  // pagos grandes). La tablet de la casa vuelve al inicio.
+  GoRoute(
+    path: SeccionFinanzas.presupuesto.segmento,
+    redirect: (context, estado) {
+      final dispositivo = ProviderScope.containerOf(
+        context,
+        listen: false,
+      ).read(tipoDispositivoProvider);
+      return switch (dispositivo) {
+        TipoDispositivo.laptop => null,
+        // El teléfono no lleva pestañas ni el asistente de «Primera vez».
+        TipoDispositivo.telefono =>
+          estado.uri.queryParameters.containsKey('pestana')
+              ? Rutas.finanzas
+              : null,
+        TipoDispositivo.tablet => Rutas.finanzas,
+      };
+    },
+    pageBuilder: _pagina(
+      (_) => const _SegunDispositivo(
+        laptop: PantallaPresupuesto(),
+        telefono: PantallaPresupuestoTelefono(),
+      ),
+    ),
+  ),
+  // El asistente de arranque ahora es Presupuesto › Primera vez.
+  GoRoute(
+    path: SeccionFinanzas.arranque.segmento,
+    metadata: exigeAccion(Accion.administrar),
+    redirect: (context, estado) {
+      final dispositivo = ProviderScope.containerOf(
+        context,
+        listen: false,
+      ).read(tipoDispositivoProvider);
+      return esFinanzasCompleto(dispositivo)
+          ? RutasDeHerramientas.primeraVezFinanzas
+          : Rutas.finanzas;
+    },
+  ),
   _soloLaptop(SeccionFinanzas.importar, (_) => const PantallaImportar()),
   // Estados de cuenta en PDF (Fase 8): solo laptop y quien escribe.
   rutaDeImportarEstadoCuentaPdf(),

@@ -53,6 +53,10 @@ class _RevisionSemanalState extends ConsumerState<RevisionSemanal> {
   String? _ahorro;
   bool _cerrando = false;
 
+  /// Sobres como estaban antes de aplicar los recortes (para «Deshacer»).
+  List<Sobre>? _recortesHechos;
+  bool _tocandoRecortes = false;
+
   /// Prioridad de las bolsas de ahorro que la persona arrastró (D25).
   List<String>? _orden;
   final _saldos = <String, TextEditingController>{};
@@ -64,6 +68,47 @@ class _RevisionSemanalState extends ConsumerState<RevisionSemanal> {
       c.dispose();
     }
     super.dispose();
+  }
+
+  Future<void> _aplicarRecortes(
+    RecortesAplicables aplicables,
+  ) async {
+    final ok = await confirmar(
+      context,
+      titulo: 'Aplicar recortes',
+      mensaje:
+          'Se baja el monto semanal de ${aplicables.cambios.length} '
+          '${aplicables.cambios.length == 1 ? 'sobre' : 'sobres'} '
+          '(lo protegido y los pisos mínimos no se tocan). Una semana ya '
+          'activada no cambia. Podrás deshacerlo en la misma pantalla.',
+      textoAccion: 'Aplicar recortes',
+    );
+    if (!ok || !mounted) return;
+    setState(() => _tocandoRecortes = true);
+    try {
+      final antes = await ref
+          .read(servicioFinanzasProvider)
+          .aplicarRecortes(widget.libroId, aplicables);
+      if (mounted) setState(() => _recortesHechos = antes);
+    } catch (e) {
+      if (mounted) avisarError(context, e);
+    } finally {
+      if (mounted) setState(() => _tocandoRecortes = false);
+    }
+  }
+
+  Future<void> _deshacerRecortes() async {
+    final antes = _recortesHechos;
+    if (antes == null) return;
+    setState(() => _tocandoRecortes = true);
+    try {
+      await ref.read(servicioFinanzasProvider).deshacerRecortes(antes);
+      if (mounted) setState(() => _recortesHechos = null);
+    } catch (e) {
+      if (mounted) avisarError(context, e);
+    } finally {
+      if (mounted) setState(() => _tocandoRecortes = false);
+    }
   }
 
   Future<void> _cerrar(ContextoFinanzas c, VistaSemana v) async {
@@ -350,6 +395,9 @@ class _RevisionSemanalState extends ConsumerState<RevisionSemanal> {
     final recortes = v.recortesSiguiente(siguiente);
     final orden = ordenDeAbonoExtra(p.abonos.map((r) => r.origen));
     final grupo = hayGrupoPrioritario(p.abonos.map((r) => r.origen));
+    final aplicables = recortes == null
+        ? null
+        : recortesAplicables(recortes, c.datos.sobresDe(widget.libroId));
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -422,7 +470,47 @@ class _RevisionSemanalState extends ConsumerState<RevisionSemanal> {
                 Monto(recortes.faltante),
               ],
             ),
+          if (aplicables != null && aplicables.aMano.isNotEmpty)
+            const Text(
+              'Lo que no es un sobre (gastos fijos y reservas) lo decides a '
+              'mano en Compromisos y deudas.',
+              key: ValueKey('recortes-a-mano'),
+            ),
+          if (aplicables != null &&
+              aplicables.hayQueAplicar &&
+              c.puedeAdministrar)
+            Padding(
+              padding: const EdgeInsets.only(top: 8),
+              child: FilledButton(
+                key: const ValueKey('recortes-aplicar'),
+                style: FilledButton.styleFrom(minimumSize: const Size(48, 48)),
+                onPressed: _tocandoRecortes
+                    ? null
+                    : () => _aplicarRecortes(aplicables),
+                child: const Text('Aplicar los recortes a los sobres'),
+              ),
+            ),
         ],
+        if (_recortesHechos != null && _recortesHechos!.isNotEmpty)
+          Padding(
+            padding: const EdgeInsets.only(top: 8),
+            child: Wrap(
+              crossAxisAlignment: WrapCrossAlignment.center,
+              spacing: 8,
+              children: [
+                const Text(
+                  'Recortes aplicados a los sobres.',
+                  key: ValueKey('recortes-aplicados'),
+                ),
+                TextButton(
+                  key: const ValueKey('recortes-deshacer'),
+                  style: TextButton.styleFrom(minimumSize: const Size(48, 48)),
+                  onPressed: _tocandoRecortes ? null : _deshacerRecortes,
+                  child: const Text('Deshacer'),
+                ),
+              ],
+            ),
+          ),
       ],
     );
   }

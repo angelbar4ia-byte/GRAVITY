@@ -18,6 +18,7 @@ import '../../datos/vista_papa.dart';
 import '../../estado/proveedores_vista_papa.dart';
 import '../../../../app/sesion_efectiva.dart';
 import 'vista_temporal_papa.dart';
+import '../comunes.dart' show mensajeDeError;
 
 /// Cada cuántos segundos se vuelve a preguntar al servidor (por si el dueño
 /// cancela).
@@ -75,7 +76,7 @@ class _EstadoPantalla extends ConsumerState<PantallaPedirVistaPapa> {
       await ref.read(solicitudesVistaPapaProvider.notifier).pedir(_motivo.text);
       _motivo.clear();
     } catch (e) {
-      _error = '$e';
+      _error = mensajeDeError(e);
     } finally {
       if (mounted) setState(() => _enviando = false);
     }
@@ -87,7 +88,7 @@ class _EstadoPantalla extends ConsumerState<PantallaPedirVistaPapa> {
           .read(solicitudesVistaPapaProvider.notifier)
           .responder(s.id, AccionVista.cancelar);
     } catch (e) {
-      if (mounted) setState(() => _error = '$e');
+      if (mounted) setState(() => _error = mensajeDeError(e));
     }
   }
 

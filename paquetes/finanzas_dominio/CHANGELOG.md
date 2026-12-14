@@ -1,3 +1,24 @@
+## Sin publicar (Fase 8: sección «Presupuesto», etapa 1 de dominio)
+
+- `grupos_compromiso.dart`: `GrupoCompromiso` (cinco grupos: vivienda, servicios,
+  suscripciones, seguros, otro; `Compromiso.grupo`, por omisión «otro»),
+  `totalesPorGrupo` (cada semana, al mes promedio, en el mes real).
+- `prevision.dart`: `GastoPrevisible`, `SobrePrevision`, semanas restantes,
+  saldo apartado calculado, aportación (techo; el último ciclo absorbe el
+  residuo), estado derivado y aviso «no alcanza», proyección de aportaciones,
+  pago desde el sobre sin restar dos veces, ciclo siguiente con sobrante,
+  imprevisto grande (P1 a P6 y P8).
+- `imprevistos.dart`: Imprevistos al **5 %** (`Sobre.rol`, fuera de los
+  recortes), promedio real de 8 semanas y sugerencia P7 (±20 %).
+- `presupuesto_mes.dart`: mes real por calendario, semana que cruza dos meses
+  repartida por días, ritmo del día y `planDeHoy` con `hoy` inyectado.
+- `calendario_compromisos.dart`: calendario de 13 semanas.
+- `conversion_reserva.dart`: conversión propuesta (sin ejecutar) de una reserva.
+- `avisos_prevision.dart` y `TipoAlerta.sobreNoAlcanza` / `sobreVence`: frase
+  fija sin cifras, 4 y 1 semanas antes, destinatarios = quienes escriben.
+- `PartidaPlan.esImprevistos`: `proponerRecortes` y `recortesAplicables` no
+  tocan Imprevistos.
+
 ## Sin publicar (Fase 8: lector de estados de cuenta en PDF, F0 y F1)
 
 - `lib/src/estado_cuenta_pdf/`: `DocumentoDeTexto` (páginas, líneas y fragmentos

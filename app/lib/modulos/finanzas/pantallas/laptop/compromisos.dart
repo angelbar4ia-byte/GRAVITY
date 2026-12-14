@@ -116,10 +116,24 @@ class _Compromisos extends ConsumerWidget {
               for (final x in compromisos)
                 FilaTabla(
                   etiquetaSemantica: x.nombre,
+                  alTocar: c.puedeAdministrar
+                      ? () => showDialog<void>(
+                          context: context,
+                          builder: (_) =>
+                              DialogoCompromiso(contexto: c, compromiso: x),
+                        )
+                      : null,
                   celdas: [
                     CeldaTexto(
                       x.nombre,
-                      detalle: x.protegida ? 'Protegido' : null,
+                      detalle: switch (estadoDeCompromiso(x, c.hoy)) {
+                        EstadoDeConfiguracion.pausado => 'Pausado',
+                        EstadoDeConfiguracion.deBaja => 'De baja',
+                        EstadoDeConfiguracion.terminaPronto =>
+                          'Termina el ${textoFecha(x.hasta!)}',
+                        EstadoDeConfiguracion.vigente =>
+                          x.protegida ? 'Protegido' : null,
+                      },
                     ),
                     CeldaTexto(
                       x.tipo == TipoCompromiso.fija ? 'Fijo' : 'Reserva',
@@ -131,7 +145,14 @@ class _Compromisos extends ConsumerWidget {
                           : descripcionCalendario(x.calendario!, salida: true),
                     ),
                     CeldaTexto(
-                      proxima(x.pagosEntre(c.hoy, c.hoy.sumarDias(400), cal)),
+                      estadoDeCompromiso(x, c.hoy) ==
+                                EstadoDeConfiguracion.vigente ||
+                            estadoDeCompromiso(x, c.hoy) ==
+                                EstadoDeConfiguracion.terminaPronto
+                        ? proxima(
+                            x.pagosEntre(c.hoy, c.hoy.sumarDias(400), cal),
+                          )
+                        : '—',
                     ),
                   ],
                 ),
@@ -164,7 +185,7 @@ class _Compromisos extends ConsumerWidget {
                         )
                       : null,
                   celdas: [
-                    CeldaTexto(s.nombre, detalle: s.activo ? null : 'Inactivo'),
+                    CeldaTexto(s.nombre, detalle: s.activo ? null : 'De baja'),
                     CeldaMonto(s.montoSemanal, oculto: ocultos),
                     CeldaTexto(nombrePrioridad(s.prioridad)),
                     CeldaTexto(

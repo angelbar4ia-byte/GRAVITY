@@ -10,7 +10,9 @@ import 'semana.dart';
 enum EstadoSemana { borrador, activa, pendienteIngreso, porCerrar, cerrada }
 
 /// De dónde sale una partida de la semana.
-enum OrigenPartida { compromiso, sobre }
+/// `prevision`: la aportación semanal de un sobre de pagos grandes (migración
+/// 20261182; el servidor ya la emite).
+enum OrigenPartida { compromiso, sobre, prevision }
 
 /// Una partida de la semana activada (`fin_partidas_semana`). `asignado` ya va
 /// repartido por mayor resto (R2).
@@ -239,7 +241,7 @@ class CierreGuardado {
 }
 
 /// De dónde sale una ocurrencia.
-enum OrigenOcurrencia { ingreso, compromiso, deuda }
+enum OrigenOcurrencia { ingreso, compromiso, deuda, prevision }
 
 /// Estado de una ocurrencia (`fin_ocurrencias.estado`).
 enum EstadoOcurrencia {

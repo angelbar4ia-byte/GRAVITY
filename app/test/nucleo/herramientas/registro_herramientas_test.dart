@@ -138,6 +138,8 @@ void main() {
         for (final nombre in [
           'finanzas.abrir',
           'finanzas.registrar_gasto',
+          'finanzas.abrir_presupuesto',
+          'finanzas.abrir_arranque',
           'finanzas.abrir_semana',
           'finanzas.resumen_semana',
           'finanzas.proximos_pagos',
@@ -373,6 +375,8 @@ void main() {
       expect(deFinanzas.map((h) => h.nombre), [
         'finanzas.abrir',
         'finanzas.registrar_gasto',
+        'finanzas.abrir_presupuesto',
+        'finanzas.abrir_arranque',
         'finanzas.abrir_semana',
         'finanzas.resumen_semana',
         'finanzas.proximos_pagos',
@@ -607,6 +611,8 @@ void main() {
       for (final nombre in [
         'finanzas.abrir',
         'finanzas.registrar_gasto',
+        'finanzas.abrir_presupuesto',
+        'finanzas.abrir_arranque',
         'finanzas.abrir_semana',
         'habitos.abrir',
         'alimentacion.abrir',
@@ -805,7 +811,12 @@ void main() {
           maestra
               .where((h) => h.modulo == Modulo.finanzas)
               .map((h) => h.nombre),
-          ['finanzas.abrir', 'finanzas.abrir_semana'],
+          [
+            'finanzas.abrir',
+            'finanzas.abrir_presupuesto',
+            'finanzas.abrir_arranque',
+            'finanzas.abrir_semana',
+          ],
         );
         for (final h in maestra) {
           expect(h.accion, Accion.leer, reason: h.nombre);
@@ -1067,6 +1078,8 @@ void main() {
     const finanzas = {
       'finanzas.abrir',
       'finanzas.registrar_gasto',
+      'finanzas.abrir_presupuesto',
+      'finanzas.abrir_arranque',
       'finanzas.abrir_semana',
       'finanzas.resumen_semana',
       'finanzas.proximos_pagos',
@@ -1694,7 +1707,7 @@ void main() {
         ...herramientasVozAlimentacion.map((h) => h.nombre),
       });
       expect(registroFase0().todas, hasLength(8));
-      expect(registroDeGravity().todas, hasLength(27));
+      expect(registroDeGravity().todas, hasLength(29));
     });
   });
 
@@ -1718,6 +1731,8 @@ void main() {
         Rutas.finanzas,
         // Registrar gasto sin dónde mostrar la hoja: abre Finanzas.
         Rutas.finanzas,
+        RutasDeHerramientas.presupuestoFinanzas,
+        RutasDeHerramientas.primeraVezFinanzas,
         RutasDeHerramientas.semanaFinanzas,
         // Las consultas, sin contenido local, abren su vista.
         RutasDeHerramientas.semanaFinanzas,
@@ -1791,7 +1806,10 @@ void main() {
 
     test('las demás van en todos los dispositivos', () {
       for (final h in herramientasNavegacion) {
-        if (h.nombre == 'ajustes.abrir_desarrollador') continue;
+        if (h.nombre == 'ajustes.abrir_desarrollador' ||
+            h.nombre == 'finanzas.abrir_arranque') {
+          continue;
+        }
         expect(h.dispositivos, isNull, reason: h.nombre);
         expect(h.disponibleEn(null), isTrue, reason: h.nombre);
       }

@@ -688,10 +688,19 @@ void main() {
         MontoSemanal(semana: semana2, centavos: 35000, personaId: ana),
         montoHogar,
       ];
-      expect(montoVigente(montos, DateTime(2026, 12, 9), personaId: ana), 30000);
-      expect(montoVigente(montos, DateTime(2026, 12, 15), personaId: ana), 35000);
+      expect(
+        montoVigente(montos, DateTime(2026, 12, 9), personaId: ana),
+        30000,
+      );
+      expect(
+        montoVigente(montos, DateTime(2026, 12, 15), personaId: ana),
+        35000,
+      );
       expect(montoVigente(montos, DateTime(2026, 12, 15)), 150000);
-      expect(montoVigente(montos, DateTime(2026, 12, 15), personaId: beto), isNull);
+      expect(
+        montoVigente(montos, DateTime(2026, 12, 15), personaId: beto),
+        isNull,
+      );
     });
 
     test('una persona pasada del monto: pasado, con su sobregiro', () {
@@ -708,8 +717,10 @@ void main() {
 
     test('el umbral por omisión sigue siendo 10 %', () {
       expect(umbralCercaPorOmision, 1000);
-      expect(MontoSemanal(semana: semana1, centavos: 100).umbralCercaPuntosBase,
-          1000);
+      expect(
+        MontoSemanal(semana: semana1, centavos: 100).umbralCercaPuntosBase,
+        1000,
+      );
       expect(umbralVigente(const [], semana1), 1000);
       expect(resumen1().umbralCercaPuntosBase, 1000);
     });

@@ -1,14 +1,14 @@
 // GENERADO por api/generar_dart.mjs a partir de api/openapi.yaml. No se edita a mano.
 // Permite abrir Swagger UI con doble clic (file://), donde el navegador no deja leer
 // ../openapi.yaml. Servida por http, la página lee openapi.yaml directamente.
-// huella: fnv1a32:b1bb8713
+// huella: fnv1a32:899ecdcd
 window.ESPECIFICACION_GRAVITY = {
   "openapi": "3.1.0",
   "info": {
     "title": "GRAVITY · APIs del sistema",
-    "version": "0.15.0",
+    "version": "0.21.0",
     "summary": "Herramientas de GRAVITY, base de datos, funciones del servidor y puente de casa (D16).",
-    "description": "Especificación de las APIs de GRAVITY (decisión D16). Se consulta en la laptop, en\nAjustes › Desarrollador, solo con rol Dueño. **No se publica en internet.**\n\nCada operación declara, con extensiones propias:\n\n- `x-roles`: roles que la pueden usar (D5): `dueno`, `coadministrador`, `familiar`,\n  `cuidador`, `casa`. La verdad de los permisos está en el servidor (RLS).\n- `x-escribe`: `true` si escribe datos; GRAVITY y esta consola piden confirmación antes\n  de enviarla. `segun-herramienta` en la operación genérica de herramientas.\n- `x-solo-local`: `true` si su resultado nunca pasa por la IA en la nube (D3: dinero,\n  datos clínicos y datos personales). `segun-herramienta` en la operación genérica.\n- `x-fase`: fase del roadmap en que se construye.\n\nConvenciones (especificación de la Fase 0, sección 4): dinero en centavos (`int`),\nidentificadores UUID, fechas `date` y `timestamptz`, semana en lunes, libros solo-agregar.\n\nFase 1 (Finanzas, D19): cada quien ve **su** libro y los compartidos de los que es\nmiembro (o que son públicos); la **cuenta maestra** es otra persona con su propio login\ny de solo lectura total: lee con una consulta registrada y no escribe nada. Las\nsalvaguardas y las respuestas del dueño del 23/oct viven en el servidor, no en el\ncliente (`supabase/migrations/20261023000000_finanzas_salvaguardas.sql` y\n`supabase/migrations/20261024000000_finanzas_respuestas_dueno.sql`). Los ejemplos\nson inventados (el hogar de Ana y Alex de `supabase/seed.sql`, con \"Papá (ejemplo)\").\n\nFase 8 (Finanzas, bloque 6; versión 0.7.0): fugas silenciosas y deuda buena o mala\n(`20261146`), reparto de ingresos con confirmación (`20261147`), actualización entre\ndispositivos con Realtime (`20261148`), cambiar un reparto con control de versión\n(`20261149`), «pagos al corte» sin dato (`20261150`) e ingreso anulado con reparto\n(`20261151`). El dinero nunca viaja por avisos ni por el canal de Realtime (D3, D6, D20);\nen el libro de Papá toda decisión queda en su nombre y con motivo (D19).\n\nFase 8 (Hábitos, bloque 7 · Mi gimnasio; versión 0.8.0): las seis tablas `hab_ent_*` del\nentrenamiento propio (perfil, plan semanal, inventario del equipo, bandas, sesiones y\nseries; migración `20261152`), el alcance `entrenamiento` de `habBorrarMisDatos` y la\norden `habitos.abrir_entrenamiento`, que solo navega. Todo es solo local (D3): ni las\nseries, cargas y esfuerzo, ni mucho menos las molestias (que nunca salen del dispositivo)\nllegan a la IA en la nube ni a las bocinas.\n\nFase 8 (Hábitos, Bicicleta de los sábados; versión 0.9.0): las cinco tablas `hab_bici_perfil`,\n`hab_bici_bicicletas`, `hab_bici_mantenimientos`, `hab_bici_salidas` y `hab_musica_listas`\n(migración `20261153`), el alcance `bicicleta` de `habBorrarMisDatos` (las cuatro `hab_bici_*`, **sin**\nla música, `20261155`) y la orden `habitos.abrir_bicicleta`, que solo navega. **Llaves por persona**\n(`20261154` y `20261155`): las tablas de Hábitos con ids que se pueden calcular tienen llave primaria\n`(persona_id, id)`, así que la cola sube con `on_conflict=persona_id,id` (`persona_id,semana` en\n`hab_revisiones`; el viejo `on_conflict=id` da 42P10) y subir el `id` de otra persona ya no da 42501 ni\n23505: crea la fila propia sin tocar la ajena. Todo es solo local (D3): ni las salidas, kilómetros ni\nmantenimientos llegan a la IA en la nube ni a las bocinas (D6), y las rutas, las coordenadas, los enlaces\nde ruta y el contacto de emergencia **no existen en el servidor**: viven solo en el dispositivo.\n\nFase 8 (Hábitos, modo pareja o equipo de la bicicleta y música para varias actividades; versión\n0.10.0): la **única excepción** a «lo de Hábitos es de una sola persona» (regla 109 de la Fase 3,\nmigración `20261157`) es la **salida planeada** de la bicicleta (día, hora y duración prevista),\nque dos personas del mismo hogar comparten solo si **las dos** lo aceptan y que cualquiera puede\ncerrar. Son la tabla `hab_pareja_consentimientos` (solo lectura propia), la tabla\n`hab_bici_salida_compartida` y las seis RPC `hab_pareja_candidatas`, `hab_pareja_estado`,\n`hab_pareja_conceder`, `hab_pareja_revocar`, `hab_pareja_rechazar` y `hab_pareja_actual`; nunca viaja\nruta, lugar, distancia, desnivel, bicicleta ni contacto. La migración `20261158` da a\n`hab_musica_listas` la columna `actividades` (una lista para varias de las diez actividades; la\nprimera es la principal y es igual a `actividad`) y suma el alcance `musica` (y recoge el\nalcance `bicicleta` con lo compartido) a `habBorrarMisDatos`. Sigue siendo todo solo local (D3).\n\nFase 8 (Finanzas, dar de baja una compra a meses; versión 0.11.0): la migración `20261167` agrega\nla RPC `fin_msi_dar_de_baja` (solo quien administra el libro): agrega el contraasiento de la apertura\nde la cuenta del MSI con motivo, desactiva el MSI y su deuda en una transacción, es idempotente por\n`p_anulacion_id`, rechaza con 22023 si el MSI tiene pagos o ajustes vivos y deja la entrada de bitácora\n`finanzas.msi_baja` (sin motivo ni cifras, D20). Un disparador en `fin_msi` impide desactivar un MSI\ncon la apertura viva o reactivar uno dado de baja (23514). Todo es solo local (D3).\n\nFase 8 (Alimentación, presupuesto de comida simple; versión 0.12.0): las migraciones `20261168` y\n`20261169` agregan dos tablas solo de lectura (`ali_presupuesto_semanal`, el monto semanal del hogar o de\nuna persona, y `ali_lista_simple`, la lista de compras simple con precios) y nueve RPC: `ali_fijar_monto_semanal`,\n`ali_agregar_item_simple`, `ali_editar_item_simple`, `ali_borrar_item_simple`, `ali_marcar_item_simple`,\n`ali_regresar_item_simple`, `ali_vincular_lote_simple`, `ali_resumen_presupuesto_simple` y\n`ali_estado_presupuesto_simple`. Nadie escribe directo en las tablas: todo es por RPC, que pone quién y cuándo\ncon la sesión. El monto y el resumen con cifras los ven dueño, pareja y cuenta maestra (solo lectura). El familiar,\nsolo con Papá conectado (D32), lee la lista con precios, agrega y edita lo suyo, pero **no** ve el monto ni las\ncifras: para saber si «cabe» usa `ali_estado_presupuesto_simple`, que devuelve únicamente `sin_monto`, `dentro`,\n`cerca` o `pasado`. Cuidadora y Casa no ven nada. Errores: `42501` (403), `22023` (400), `23505` (409),\n`P0002` y `54000` (500). Todo es solo local (D3, D6).\n\nFase 8 (Alimentación y Finanzas; versión 0.13.0): las migraciones `20261170` y `20261171` agregan dos RPC\nconcedidas solo a `authenticated`. `ali_quitar_monto_semanal` quita el monto semanal de comida fijado en una\nsemana de hoy o futura (dueño y pareja; el monto propio, solo esa persona): esa semana vuelve a heredar el último\nmonto anterior de su ámbito o a «sin monto»; es idempotente (`quitado: false` si no había monto) y da `42501` y\n`22023`. `fin_msi_crear` crea en **una sola transacción** la cuenta pasivo, la deuda de clase `msi`, la ficha de\n`fin_msi` y, si se manda, el movimiento de apertura de una compra a meses; es `SECURITY INVOKER` (valen los mismos\npermisos, RLS y disparadores que crear cada pieza por separado), idempotente por id (`ya_estaba: true`) y, si algo\nfalla (`42501`, `22023`, `23505`, `23514` o `FN001`, el límite de la tarjeta), deshace todo: no quedan cuenta ni deuda\nhuérfanas. Además, cuando en Finanzas se anula un movimiento al que estaban ligados productos de\n`ali_lista_simple`, un disparador (`ali8s_z_desligar`, sin operación) los deja **sin movimiento**\n(`movimiento_id` nulo) en la misma transacción: siguen comprados y pueden ligarse a otro movimiento\n(`ali_vincular_lote_simple`) o, un dueño o una pareja, regresarse a pendiente. Todo es solo local (D3, D6).\n\nFase 8 (Alimentación, cerrar la compra en una transacción; versión 0.14.0): la migración `20261172` agrega la\nundécima RPC del presupuesto simple concedida solo a `authenticated`, `ali_registrar_lote_simple` (siete\nparámetros: `p_hogar_id`, `p_movimiento_id`, `p_cuenta_origen_id`, `p_ids`, y opcionales `p_nota`, `p_fecha` y\n`p_monto_esperado`). Inserta el gasto de Alimentación en el libro compartido de la casa y lo liga a los productos del\nlote **en una sola transacción** (si algo falla no queda ni el gasto ni el vínculo), con el importe calculado por el\nservidor, e **idempotente por `p_movimiento_id`** (`ya_estaba: true`). Es `SECURITY INVOKER` (como `fin_msi_crear`):\nvalen la RLS, los privilegios y los disparadores de `fin_movimientos` de quien llama, incluido el límite de la tarjeta\n(`FN001`). Resultado `{movimiento_id, productos, monto_centavos, ya_estaba}`. Errores de código estable `AL001` a\n`AL010` (la clave va en `message`) además de `42501`, `22023`, `FN001`, `55000` y `23503`; el código HTTP de los\npropios (`AL001` a `AL010`, `FN001`) no está verificado contra un Supabase real. `ali_vincular_lote_simple` no cambia\ny queda para reparar un gasto ya existente. Todo es solo local (D3, D6): ningún importe va a la IA en la nube, a las\nbocinas ni a la voz, y la orden no está en el catálogo del asistente en la nube.\n\nFase 8 (correcciones de la revisión de calidad; versión 0.15.0): la migración `20261173` no cambia ninguna firma\nde RPC ni agrega operaciones; solo cambia lo que hacen cuatro cosas ya documentadas. **(1)** `hab_borrar_mis_datos`\ncon alcance nulo da `22023` «alcance no válido»: no borra nada y no deja constancia (antes seguía de largo y dejaba\nuna constancia de un borrado que no ocurrió). **(2)** Con **Papá desconectado** (`hogar_conexion_papa` apagada; sin\nfila es desconectado, D32) el servidor no genera ningún aviso de Papá: los de Cuidados, los de Alimentación de Papá\n(`compra_papa_albacea` y `reposicion_suplemento`) y los del libro representado; los **datos se guardan igual** y solo\nse calla el aviso. Al apagar la bandera se cancelan los avisos de Papá aún no enviados (no se borra nada) y al\nencenderla no revive lo cancelado. **(3)** Un gasto con `via = 'importacion'` solo se exime del límite de la tarjeta\nsi existe un estado de cuenta `via = 'pdf'` de **esa** tarjeta y **ese** corte (`fecha_corte` igual a la fecha del\ngasto); si no, se revisa como una compra común y puede dar `FN001`. **(4)** En `fin_msi`, `via`,\n`pagadas_al_crear` y `monto_total_centavos` son **inmutables** después de crear (`42501`), y ligar la compra a otra\ntarjeta o reactivarla se revisa como un MSI nuevo (`FN001`). Todo sigue siendo solo local (D3, D6).\n\nLas llaves (Supabase, Home Assistant) entran por `--dart-define` o archivos ignorados\npor git; nunca se escriben aquí.\n",
+    "description": "Especificación de las APIs de GRAVITY (decisión D16). Se consulta en la laptop, en\nAjustes › Desarrollador, solo con rol Dueño. **No se publica en internet.**\n\nCada operación declara, con extensiones propias:\n\n- `x-roles`: roles que la pueden usar (D5): `dueno`, `coadministrador`, `familiar`,\n  `cuidador`, `casa`. La verdad de los permisos está en el servidor (RLS).\n- `x-escribe`: `true` si escribe datos; GRAVITY y esta consola piden confirmación antes\n  de enviarla. `segun-herramienta` en la operación genérica de herramientas.\n- `x-solo-local`: `true` si su resultado nunca pasa por la IA en la nube (D3: dinero,\n  datos clínicos y datos personales). `segun-herramienta` en la operación genérica.\n- `x-fase`: fase del roadmap en que se construye.\n\nConvenciones (especificación de la Fase 0, sección 4): dinero en centavos (`int`),\nidentificadores UUID, fechas `date` y `timestamptz`, semana en lunes, libros solo-agregar.\n\nFase 1 (Finanzas, D19): cada quien ve **su** libro y los compartidos de los que es\nmiembro (o que son públicos); la **cuenta maestra** es otra persona con su propio login\ny de solo lectura total: lee con una consulta registrada y no escribe nada. Las\nsalvaguardas y las respuestas del dueño del 23/oct viven en el servidor, no en el\ncliente (`supabase/migrations/20261023000000_finanzas_salvaguardas.sql` y\n`supabase/migrations/20261024000000_finanzas_respuestas_dueno.sql`). Los ejemplos\nson inventados (el hogar de Ana y Alex de `supabase/seed.sql`, con \"Papá (ejemplo)\").\n\nFase 8 (Finanzas, bloque 6; versión 0.7.0): fugas silenciosas y deuda buena o mala\n(`20261146`), reparto de ingresos con confirmación (`20261147`), actualización entre\ndispositivos con Realtime (`20261148`), cambiar un reparto con control de versión\n(`20261149`), «pagos al corte» sin dato (`20261150`) e ingreso anulado con reparto\n(`20261151`). El dinero nunca viaja por avisos ni por el canal de Realtime (D3, D6, D20);\nen el libro de Papá toda decisión queda en su nombre y con motivo (D19).\n\nFase 8 (Hábitos, bloque 7 · Mi gimnasio; versión 0.8.0): las seis tablas `hab_ent_*` del\nentrenamiento propio (perfil, plan semanal, inventario del equipo, bandas, sesiones y\nseries; migración `20261152`), el alcance `entrenamiento` de `habBorrarMisDatos` y la\norden `habitos.abrir_entrenamiento`, que solo navega. Todo es solo local (D3): ni las\nseries, cargas y esfuerzo, ni mucho menos las molestias (que nunca salen del dispositivo)\nllegan a la IA en la nube ni a las bocinas.\n\nFase 8 (Hábitos, Bicicleta de los sábados; versión 0.9.0): las cinco tablas `hab_bici_perfil`,\n`hab_bici_bicicletas`, `hab_bici_mantenimientos`, `hab_bici_salidas` y `hab_musica_listas`\n(migración `20261153`), el alcance `bicicleta` de `habBorrarMisDatos` (las cuatro `hab_bici_*`, **sin**\nla música, `20261155`) y la orden `habitos.abrir_bicicleta`, que solo navega. **Llaves por persona**\n(`20261154` y `20261155`): las tablas de Hábitos con ids que se pueden calcular tienen llave primaria\n`(persona_id, id)`, así que la cola sube con `on_conflict=persona_id,id` (`persona_id,semana` en\n`hab_revisiones`; el viejo `on_conflict=id` da 42P10) y subir el `id` de otra persona ya no da 42501 ni\n23505: crea la fila propia sin tocar la ajena. Todo es solo local (D3): ni las salidas, kilómetros ni\nmantenimientos llegan a la IA en la nube ni a las bocinas (D6), y las rutas, las coordenadas, los enlaces\nde ruta y el contacto de emergencia **no existen en el servidor**: viven solo en el dispositivo.\n\nFase 8 (Hábitos, modo pareja o equipo de la bicicleta y música para varias actividades; versión\n0.10.0): la **única excepción** a «lo de Hábitos es de una sola persona» (regla 109 de la Fase 3,\nmigración `20261157`) es la **salida planeada** de la bicicleta (día, hora y duración prevista),\nque dos personas del mismo hogar comparten solo si **las dos** lo aceptan y que cualquiera puede\ncerrar. Son la tabla `hab_pareja_consentimientos` (solo lectura propia), la tabla\n`hab_bici_salida_compartida` y las seis RPC `hab_pareja_candidatas`, `hab_pareja_estado`,\n`hab_pareja_conceder`, `hab_pareja_revocar`, `hab_pareja_rechazar` y `hab_pareja_actual`; nunca viaja\nruta, lugar, distancia, desnivel, bicicleta ni contacto. La migración `20261158` da a\n`hab_musica_listas` la columna `actividades` (una lista para varias de las diez actividades; la\nprimera es la principal y es igual a `actividad`) y suma el alcance `musica` (y recoge el\nalcance `bicicleta` con lo compartido) a `habBorrarMisDatos`. Sigue siendo todo solo local (D3).\n\nFase 8 (Finanzas, dar de baja una compra a meses; versión 0.11.0): la migración `20261167` agrega\nla RPC `fin_msi_dar_de_baja` (solo quien administra el libro): agrega el contraasiento de la apertura\nde la cuenta del MSI con motivo, desactiva el MSI y su deuda en una transacción, es idempotente por\n`p_anulacion_id`, rechaza con 22023 si el MSI tiene pagos o ajustes vivos y deja la entrada de bitácora\n`finanzas.msi_baja` (sin motivo ni cifras, D20). Un disparador en `fin_msi` impide desactivar un MSI\ncon la apertura viva o reactivar uno dado de baja (23514). Todo es solo local (D3).\n\nFase 8 (Alimentación, presupuesto de comida simple; versión 0.12.0): las migraciones `20261168` y\n`20261169` agregan dos tablas solo de lectura (`ali_presupuesto_semanal`, el monto semanal del hogar o de\nuna persona, y `ali_lista_simple`, la lista de compras simple con precios) y nueve RPC: `ali_fijar_monto_semanal`,\n`ali_agregar_item_simple`, `ali_editar_item_simple`, `ali_borrar_item_simple`, `ali_marcar_item_simple`,\n`ali_regresar_item_simple`, `ali_vincular_lote_simple`, `ali_resumen_presupuesto_simple` y\n`ali_estado_presupuesto_simple`. Nadie escribe directo en las tablas: todo es por RPC, que pone quién y cuándo\ncon la sesión. El monto y el resumen con cifras los ven dueño, pareja y cuenta maestra (solo lectura). El familiar,\nsolo con Papá conectado (D32), lee la lista con precios, agrega y edita lo suyo, pero **no** ve el monto ni las\ncifras: para saber si «cabe» usa `ali_estado_presupuesto_simple`, que devuelve únicamente `sin_monto`, `dentro`,\n`cerca` o `pasado`. Cuidadora y Casa no ven nada. Errores: `42501` (403), `22023` (400), `23505` (409),\n`P0002` y `54000` (500). Todo es solo local (D3, D6).\n\nFase 8 (Alimentación y Finanzas; versión 0.13.0): las migraciones `20261170` y `20261171` agregan dos RPC\nconcedidas solo a `authenticated`. `ali_quitar_monto_semanal` quita el monto semanal de comida fijado en una\nsemana de hoy o futura (dueño y pareja; el monto propio, solo esa persona): esa semana vuelve a heredar el último\nmonto anterior de su ámbito o a «sin monto»; es idempotente (`quitado: false` si no había monto) y da `42501` y\n`22023`. `fin_msi_crear` crea en **una sola transacción** la cuenta pasivo, la deuda de clase `msi`, la ficha de\n`fin_msi` y, si se manda, el movimiento de apertura de una compra a meses; es `SECURITY INVOKER` (valen los mismos\npermisos, RLS y disparadores que crear cada pieza por separado), idempotente por id (`ya_estaba: true`) y, si algo\nfalla (`42501`, `22023`, `23505`, `23514` o `FN001`, el límite de la tarjeta), deshace todo: no quedan cuenta ni deuda\nhuérfanas. Además, cuando en Finanzas se anula un movimiento al que estaban ligados productos de\n`ali_lista_simple`, un disparador (`ali8s_z_desligar`, sin operación) los deja **sin movimiento**\n(`movimiento_id` nulo) en la misma transacción: siguen comprados y pueden ligarse a otro movimiento\n(`ali_vincular_lote_simple`) o, un dueño o una pareja, regresarse a pendiente. Todo es solo local (D3, D6).\n\nFase 8 (Alimentación, cerrar la compra en una transacción; versión 0.14.0): la migración `20261172` agrega la\nundécima RPC del presupuesto simple concedida solo a `authenticated`, `ali_registrar_lote_simple` (siete\nparámetros: `p_hogar_id`, `p_movimiento_id`, `p_cuenta_origen_id`, `p_ids`, y opcionales `p_nota`, `p_fecha` y\n`p_monto_esperado`). Inserta el gasto de Alimentación en el libro compartido de la casa y lo liga a los productos del\nlote **en una sola transacción** (si algo falla no queda ni el gasto ni el vínculo), con el importe calculado por el\nservidor, e **idempotente por `p_movimiento_id`** (`ya_estaba: true`). Es `SECURITY INVOKER` (como `fin_msi_crear`):\nvalen la RLS, los privilegios y los disparadores de `fin_movimientos` de quien llama, incluido el límite de la tarjeta\n(`FN001`). Resultado `{movimiento_id, productos, monto_centavos, ya_estaba}`. Errores de código estable `AL001` a\n`AL010` (la clave va en `message`) además de `42501`, `22023`, `FN001`, `55000` y `23503`; el código HTTP de los\npropios (`AL001` a `AL010`, `FN001`) no está verificado contra un Supabase real. `ali_vincular_lote_simple` no cambia\ny queda para reparar un gasto ya existente. Todo es solo local (D3, D6): ningún importe va a la IA en la nube, a las\nbocinas ni a la voz, y la orden no está en el catálogo del asistente en la nube.\n\nFase 8 (correcciones de la revisión de calidad; versión 0.15.0): la migración `20261173` no cambia ninguna firma\nde RPC ni agrega operaciones; solo cambia lo que hacen cuatro cosas ya documentadas. **(1)** `hab_borrar_mis_datos`\ncon alcance nulo da `22023` «alcance no válido»: no borra nada y no deja constancia (antes seguía de largo y dejaba\nuna constancia de un borrado que no ocurrió). **(2)** Con **Papá desconectado** (`hogar_conexion_papa` apagada; sin\nfila es desconectado, D32) el servidor no genera ningún aviso de Papá: los de Cuidados, los de Alimentación de Papá\n(`compra_papa_albacea` y `reposicion_suplemento`) y los del libro representado; los **datos se guardan igual** y solo\nse calla el aviso. Al apagar la bandera se cancelan los avisos de Papá aún no enviados (no se borra nada) y al\nencenderla no revive lo cancelado. **(3)** Un gasto con `via = 'importacion'` solo se exime del límite de la tarjeta\nsi existe un estado de cuenta `via = 'pdf'` de **esa** tarjeta y **ese** corte (`fecha_corte` igual a la fecha del\ngasto); si no, se revisa como una compra común y puede dar `FN001`. **(4)** En `fin_msi`, `via`,\n`pagadas_al_crear` y `monto_total_centavos` son **inmutables** después de crear (`42501`), y ligar la compra a otra\ntarjeta o reactivarla se revisa como un MSI nuevo (`FN001`). Todo sigue siendo solo local (D3, D6).\n\nFase 8 (Alimentación, el libro de la casa; versión 0.16.0): la migración `20261174` agrega dos RPC concedidas solo a\n`authenticated` (ni a `anon` ni a `service_role`) y cambia el comportamiento de una existente sin cambiar su firma.\n**(1)** `ali_fijar_libro_casa(p_hogar_id, p_libro_id)` guarda el libro compartido donde se registran las compras de\ncomida de la casa (`ali_ajustes.libro_casa_id`): lo pueden el **dueño y la pareja** del hogar (antes la escritura directa\nde esa tabla era solo del dueño, y sigue siéndolo: no se amplió); a cualquier otra cuenta, a la sesión sin persona y al\nhogar nulo les da `42501`. El libro debe ser **compartido, activo y del mismo hogar** (`22023` «El libro de la casa debe\nser un libro compartido activo del hogar.»; tampoco acepta nulo). Es idempotente (`ya_estaba`) y **puede cambiar un libro\nya fijado** (decisión del dueño). Resultado `{libro_casa_id, ya_estaba}`. **(2)** `ali_libro_casa_unico(p_hogar_id)` es\nun auxiliar (el cliente normalmente no la necesita): el id del único libro compartido activo del hogar, o nulo si hay\ncero o varios. **(3)** `ali_registrar_lote_simple` conserva su firma, pero si `libro_casa_id` es nulo ahora usa y\n**guarda** el único libro compartido activo del hogar; `AL007` (`lote_libro_casa_sin_elegir`) pasa a significar «no hay\nlibro guardado y no hay un único compartido activo» (cero o varios: se elige con `ali_fijar_libro_casa` y se reintenta con\nel mismo `p_movimiento_id`). El código HTTP de `AL007` no está verificado contra un Supabase real. Todo es solo local\n(D3, D6).\n\nFase 8 (límite de tarjeta en retiros y transferencias, y tienda sin invisibles; versión 0.19.0): dos migraciones sin\noperaciones ni firmas nuevas. **(1)** `20261177` (decisión del dueño, 11/dic/2026): el disparador del límite de la tarjeta\n(`FN001`, D35 y D36) revisa también los movimientos de tipo `transferencia` (el retiro de efectivo y la transferencia entre\ncuentas propias) cuyo **origen** es una tarjeta de crédito con límite, con la misma fórmula (límite − saldo − pendientes −\nsaldo restante de los MSI), el mismo candado por tarjeta, el mismo mensaje fijo `limite_tarjeta_excedido` sin cifras y la\nmisma cola con reintento de 24 horas. Solo cuenta el origen (una transferencia **hacia** una tarjeta no se revisa); las\nexcepciones del gasto (cargo del banco, vía `importacion` vinculada al PDF) **no** se heredan a la transferencia; las\nanulaciones y los contraasientos, los abonos y los demás tipos pasan como antes. Hoy `fin_a_validar` exige que una\ntransferencia vaya de un activo a un activo, así que el servidor ya rechaza con `22023` un retiro desde una tarjeta antes\nde llegar al límite: el disparador es la segunda capa para cuando el libro admita la disposición de efectivo. **(2)**\n`20261178` (hallazgo A-B1 de la revisión de calidad): `comercio` de la lista de compras simple (el `CHECK`\n`ali_lista_simple_comercio_valido` y la función interna `ali8s_normalizar_comercio`) rechaza además U+2066 a U+2069, U+00AD,\nU+3164, U+115F, U+180E y U+FE0F, y rechaza una tienda compuesta solo de espacios (incluidos U+00A0 y U+3000) con el mismo\n`22023` de una tienda vacía; lo ya guardado se limpia (se quitan esos invisibles y queda nulo lo que quede en blanco). Todo\nes solo local (D3, D6).\n\nFase 8, sección «Presupuesto» del servidor (etapa 2; versión 0.20.0): seis migraciones (`20261180` a `20261185`), seis\noperaciones nuevas y dos tablas nuevas. Decisiones del dueño del 12/dic/2026 sobre el texto de la especificación: **(a)** el\n`grupo` del compromiso (`vivienda`, `servicios`, `suscripcion`, `seguro`, `otro`; los que ya existían quedan en `otro`;\n`20261180`). **(b)** los **gastos previsibles** (`fin_gastos_previsibles`) y sus **sobres de pagos grandes**\n(`fin_sobres_prevision`; `20261181`): predial, seguro, tenencia, vacaciones. Solo se crean y se cambian con las RPC\n`finPrevisionCrear`, `finPrevisionAjustar`, `finPrevisionVincularPago`, `finPrevisionDeshacerPago` y\n`finPrevisionDarDeBaja` (la escritura directa de las dos tablas es más estrecha que en `fin_compromisos`: no hay `insert`,\nni se cambian `estado`, `pago_movimiento_id`, `pagado_el`, `ciclo`, `activo`, `ciclo_meses` ni `primer_vencimiento`); la\nlectura y los permisos son los de `fin_compromisos` (quien lee el libro, con la consulta de la maestra). **(c)** El saldo\napartado **no se guarda: se calcula** (`finPrevisionApartado`: apartado inicial + lo asignado a ese sobre en semanas\n**cerradas**); el sobre de pagos grandes tiene una sola ocurrencia, su vencimiento. `fin_partidas_semana.origen` y\n`fin_ocurrencias.origen` admiten `prevision` (`20261182`; la partida de previsión es siempre una `reserva`). **(d)** el\nsobrante de un ciclo pasa al siguiente (`apartado_inicial_centavos` del ciclo nuevo, sin pasar del monto estimado) cuando\n`sobrante_a = siguiente_ciclo`. **(e)** el sobre de **imprevistos** es un sobre variable con `rol = imprevistos`\n(`20261184`): uno activo por libro (`23505`), siempre `al_remanente` (`23514`); el 5 % del ingreso semanal por omisión lo\ncalcula la app, no el servidor. **(f)** Cambio sobre D4: el **teléfono también** crea conceptos de pago y presupuesto y edita\nmontos; ni la RLS ni los privilegios por columna ni las RPC distinguen el dispositivo, solo el rol en el libro (la tablet\npública de la casa y la cuidadora siguen sin poder). **(g)** Avisos (`20261185`): `sobre_vence` (lo genera el servidor\ncada hora, 4 semanas y 1 semana antes del vencimiento ajustado a día hábil) y `sobre_no_alcanza` (lo emite la app con\n`finEmitirAviso`), importantes, a **todos** los que escriben en el libro, sin cifras ni nombres; Papá desconectado no\nrecibe nada. La bitácora de las dos tablas nuevas no guarda montos. Las RPC son `security definer` con `search_path` vacío\ny se conceden solo a `authenticated`. Nada se verificó contra un Supabase real; los códigos HTTP de las RPC nuevas\n(`42501`, `22023`, `23505`, `55000`) tampoco. Todo es solo local (D3, D6).\n\nFase 8, pagos grandes más acotados (hallazgos H-A3/S1 y S2 de la revisión de cierre; versión 0.21.0): la migración\n`20261187` no cambia ninguna firma ni agrega operaciones; cambia lo que hace `finPrevisionVincularPago`. **(1)** El\nsobrante que pasa al ciclo siguiente cuenta también la aportación de la semana del pago, igual que el dominio: lo apartado\nes el apartado inicial más lo asignado al sobre en las semanas cerradas más lo asignado en las semanas aún abiertas que\nempiezan en la fecha del pago o antes (antes se quedaba fuera y ese dinero desaparecía). **(2)** El movimiento que paga\ndebe, además, tener fecha entre 90 días antes y 90 días después del vencimiento del ciclo (sin ir antes de 60 días antes de\ncrearse el sobre ni del pago del ciclo anterior), un monto entre la décima parte y el triple del objetivo del ciclo, y, si el\ngasto previsible no tiene categoría, ir a su cuenta de gasto. Todo `22023` con mensaje sin cifras. Es solo local (D3, D6).\n\nLas llaves (Supabase, Home Assistant) entran por `--dart-define` o archivos ignorados\npor git; nunca se escriben aquí.\n",
     "license": {
       "name": "Privado. Uso exclusivo del proyecto Segundo Cerebro; no se publica."
     }
@@ -42,7 +42,7 @@ window.ESPECIFICACION_GRAVITY = {
     },
     {
       "name": "Base de datos",
-      "description": "Supabase (PostgREST): `/rest/v1/<tabla>` con los filtros de PostgREST\n(`?id=eq.<uuid>`, `select`, `order`, `limit`). Cada consulta pasa por las reglas\npor registro (RLS) del rol: se lee solo lo que el rol puede ver. Esquema en\n`supabase/migrations/20261020000000_base.sql` (Finanzas, en su propio grupo). La\nbitácora solo se agrega, y lo de Finanzas (acciones `finanzas*` y tablas `fin_*`) lo\nescribe solo el servidor. Lo que la app escribe en ella tiene tope: 4 KB por entrada\ny 500 entradas por persona en 24 horas (54000). Nada de esta base va a la IA.\n\n**Alimentación · presupuesto de comida simple (Fase 8, `20261168` y `20261169`):** las tablas\n`ali_presupuesto_semanal` (monto semanal del hogar o de una persona) y `ali_lista_simple` (lista de\ncompras con precios) solo se leen; toda escritura es por las RPC `ali_fijar_monto_semanal`,\n`ali_quitar_monto_semanal` (`20261170`), `ali_agregar_item_simple`, `ali_editar_item_simple`,\n`ali_borrar_item_simple`, `ali_marcar_item_simple`, `ali_regresar_item_simple`,\n`ali_vincular_lote_simple` y `ali_registrar_lote_simple` (`20261172`: registra el gasto de la compra y lo liga en una\nsola transacción, `SECURITY INVOKER`), y se lee con cifras con `ali_resumen_presupuesto_simple`. Si en Finanzas se\n**anula** el movimiento al que estaban ligados productos de `ali_lista_simple`, el servidor los deja\n**desligados** (`movimiento_id` nulo) en la misma transacción de la anulación, con el producto aún comprado\n(precio, `comprado_en` y `comprado_por` no cambian): no es una operación de la API, es un disparador. El familiar (solo con Papá conectado, D32) lee la lista con precios pero\n**no** el monto ni las cifras: solo el indicador `sin_monto`, `dentro`, `cerca` o `pasado` de\n`ali_estado_presupuesto_simple`. Errores: `42501` (403), `22023` (400), `23505` (409), `P0002` y `54000` (500).\n"
+      "description": "Supabase (PostgREST): `/rest/v1/<tabla>` con los filtros de PostgREST\n(`?id=eq.<uuid>`, `select`, `order`, `limit`). Cada consulta pasa por las reglas\npor registro (RLS) del rol: se lee solo lo que el rol puede ver. Esquema en\n`supabase/migrations/20261020000000_base.sql` (Finanzas, en su propio grupo). La\nbitácora solo se agrega, y lo de Finanzas (acciones `finanzas*` y tablas `fin_*`) lo\nescribe solo el servidor. Lo que la app escribe en ella tiene tope: 4 KB por entrada\ny 500 entradas por persona en 24 horas (54000). Nada de esta base va a la IA.\n\n**Alimentación · presupuesto de comida simple (Fase 8, `20261168` y `20261169`):** las tablas\n`ali_presupuesto_semanal` (monto semanal del hogar o de una persona) y `ali_lista_simple` (lista de\ncompras con precios) solo se leen; toda escritura es por las RPC `ali_fijar_monto_semanal`,\n`ali_quitar_monto_semanal` (`20261170`), `ali_agregar_item_simple`, `ali_editar_item_simple`,\n`ali_borrar_item_simple`, `ali_marcar_item_simple`, `ali_regresar_item_simple`,\n`ali_vincular_lote_simple` y `ali_registrar_lote_simple` (`20261172`: registra el gasto de la compra y lo liga en una\nsola transacción, `SECURITY INVOKER`), y se lee con cifras con `ali_resumen_presupuesto_simple`. El libro de Finanzas donde se\nregistran las compras de la casa lo fijan el dueño y la pareja con `ali_fijar_libro_casa` (`20261174`; el auxiliar\n`ali_libro_casa_unico` dice cuál es el único libro compartido activo, si lo hay). Si en Finanzas se\n**anula** el movimiento al que estaban ligados productos de `ali_lista_simple`, el servidor los deja\n**desligados** (`movimiento_id` nulo) en la misma transacción de la anulación, con el producto aún comprado\n(precio, `comprado_en` y `comprado_por` no cambian): no es una operación de la API, es un disparador. El familiar (solo con Papá conectado, D32) lee la lista con precios pero\n**no** el monto ni las cifras: solo el indicador `sin_monto`, `dentro`, `cerca` o `pasado` de\n`ali_estado_presupuesto_simple`. Errores: `42501` (403), `22023` (400), `23505` (409), `P0002` y `54000` (500).\n"
     },
     {
       "name": "Base de datos · Finanzas",
@@ -348,6 +348,84 @@ window.ESPECIFICACION_GRAVITY = {
         "x-escribe": false,
         "x-solo-local": true,
         "x-fase": 1,
+        "requestBody": {
+          "$ref": "#/components/requestBodies/PeticionHerramienta"
+        },
+        "responses": {
+          "200": {
+            "$ref": "#/components/responses/ResultadoHerramienta"
+          },
+          "404": {
+            "$ref": "#/components/responses/HerramientaNoDisponible"
+          }
+        }
+      }
+    },
+    "/herramientas/finanzas.abrir_presupuesto": {
+      "servers": [
+        {
+          "url": "http://127.0.0.1:{puerto}",
+          "description": "Propuesta para la Fase 6: GRAVITY en la laptop atiende las herramientas para el puente de casa. En la Fase 0 se ejecutan dentro de la app, sin red.",
+          "variables": {
+            "puerto": {
+              "default": "8787"
+            }
+          }
+        }
+      ],
+      "post": {
+        "tags": [
+          "Herramientas de GRAVITY"
+        ],
+        "operationId": "herramientaFinanzasAbrirPresupuesto",
+        "summary": "finanzas.abrir_presupuesto · Abrir Presupuesto",
+        "description": "Abre Finanzas › Presupuesto (`/finanzas/presupuesto`), la sección donde se arma el presupuesto del libro. Solo navega: los montos se ven en la pantalla y nunca van a la IA ni a la voz (D3, D6). Órdenes: \"presupuesto\", \"abre presupuesto\", \"mi presupuesto\". La sección solo existe en la laptop; en el teléfono la ruta vuelve al inicio de Finanzas.",
+        "x-roles": [
+          "dueno",
+          "coadministrador"
+        ],
+        "x-escribe": false,
+        "x-solo-local": true,
+        "x-fase": 8,
+        "requestBody": {
+          "$ref": "#/components/requestBodies/PeticionHerramienta"
+        },
+        "responses": {
+          "200": {
+            "$ref": "#/components/responses/ResultadoHerramienta"
+          },
+          "404": {
+            "$ref": "#/components/responses/HerramientaNoDisponible"
+          }
+        }
+      }
+    },
+    "/herramientas/finanzas.abrir_arranque": {
+      "servers": [
+        {
+          "url": "http://127.0.0.1:{puerto}",
+          "description": "Propuesta para la Fase 6: GRAVITY en la laptop atiende las herramientas para el puente de casa. En la Fase 0 se ejecutan dentro de la app, sin red.",
+          "variables": {
+            "puerto": {
+              "default": "8787"
+            }
+          }
+        }
+      ],
+      "post": {
+        "tags": [
+          "Herramientas de GRAVITY"
+        ],
+        "operationId": "herramientaFinanzasAbrirArranque",
+        "summary": "finanzas.abrir_arranque · Abrir Presupuesto › Primera vez",
+        "description": "Abre Presupuesto › Primera vez (el antiguo asistente de arranque). Solo navega: no escribe ni dice cifras. Solo en la laptop. Órdenes: \"arranque\", \"abre arranque\", \"primera vez\", \"asistente de arranque\".",
+        "x-roles": [
+          "dueno",
+          "coadministrador"
+        ],
+        "x-escribe": false,
+        "x-solo-local": true,
+        "x-fase": 8,
         "requestBody": {
           "$ref": "#/components/requestBodies/PeticionHerramienta"
         },
@@ -10090,7 +10168,7 @@ window.ESPECIFICACION_GRAVITY = {
         ],
         "operationId": "registrarMovimiento",
         "summary": "Registrar un movimiento (solo agregar)",
-        "description": "Libro **solo agregar** (sección 4.3): no se edita ni se borra; un error se corrige con una `anulacion` (contraasiento: `anula_a`, mismo monto con origen y destino invertidos y `motivo`). Hay que poder escribir en cada libro que toca (`fin_puede`) y siempre a nombre propio. `registrado_en` es **obligatorio** (cuándo se capturó; si faltara, cada reenvío sería distinto). No mandes `recibido_en`, `libro_origen_id` ni `libro_destino_id`: los pone el servidor (sin permiso de columna, 42501). En el libro de Papá (`representado`) **todo** movimiento, también una anulación, lleva `en_nombre_de` (su titular) y `motivo`; si falta alguno, 400 (23514, I3). El `motivo` (el del libro de Papá, el de una anulación, un ajuste o un movimiento en nombre de otra persona) necesita al menos 3 caracteres visibles: los espacios, tabuladores, saltos de línea, espacios Unicode y caracteres invisibles no cuentan (400, 23514, N2). Lo registra el albacea, que es vigente solo si sigue siendo adulto con Finanzas (I4); si no, escribe el suplente. Una salida del libro de Papá hacia cualquier otro libro, personal o compartido (`transferencia` o `pago_deuda`), deja además la entrada `finanzas.salida_libro_representado` en la bitácora, visible para quienes llevan el libro (un gasto de Papá a una cuenta de gasto del hogar no es una salida de libro). Un libro archivado (`fin_libros.activo` = `false`) rechaza los movimientos nuevos, y la cuenta maestra que no es la dueña no registra nada: en ambos casos 403 (42501). La anulación acepta cuentas de gasto o ingreso archivadas (se archivan con saldo); en activos y pasivos cerrados o archivados, no (500, 55000). Solo `transferencia` y `pago_deuda` (y su anulación) cruzan de un libro a otro. Reenviar el mismo `id` con el mismo contenido no hace nada (0 filas, sin error); con otro contenido, 409 (23505). **Límite de la tarjeta (`FN001`) y `via = 'importacion'` (migración `20261173`):** un gasto con `via = 'importacion'` solo se exime de revisarse contra lo disponible de la tarjeta si existe un estado de cuenta con `via = 'pdf'` de **esa** tarjeta (la deuda de clase `tarjeta` cuya cuenta pasivo es la cuenta de origen del gasto) y de **ese** corte (`fecha_corte` igual a la `fecha` del movimiento). Sin ese vínculo el gasto se trata como una compra común: se rechaza con `FN001` (`limite_tarjeta_excedido`, sin cifras) si no cabe y pasa si cabe; los cargos del banco (destino de gasto financiero o categoría de comisión, interés o anualidad) siguen exentos como antes. No hay error nuevo y los movimientos ya guardados no se tocan. El servidor no puede saber si el estado `pdf` salió de un PDF real. GRAVITY nunca llama esta operación por su cuenta: la persona confirma en la hoja de registro (D3).",
+        "description": "Libro **solo agregar** (sección 4.3): no se edita ni se borra; un error se corrige con una `anulacion` (contraasiento: `anula_a`, mismo monto con origen y destino invertidos y `motivo`). Hay que poder escribir en cada libro que toca (`fin_puede`) y siempre a nombre propio. `registrado_en` es **obligatorio** (cuándo se capturó; si faltara, cada reenvío sería distinto). No mandes `recibido_en`, `libro_origen_id` ni `libro_destino_id`: los pone el servidor (sin permiso de columna, 42501). En el libro de Papá (`representado`) **todo** movimiento, también una anulación, lleva `en_nombre_de` (su titular) y `motivo`; si falta alguno, 400 (23514, I3). El `motivo` (el del libro de Papá, el de una anulación, un ajuste o un movimiento en nombre de otra persona) necesita al menos 3 caracteres visibles: los espacios, tabuladores, saltos de línea, espacios Unicode y caracteres invisibles no cuentan (400, 23514, N2). Lo registra el albacea, que es vigente solo si sigue siendo adulto con Finanzas (I4); si no, escribe el suplente. Una salida del libro de Papá hacia cualquier otro libro, personal o compartido (`transferencia` o `pago_deuda`), deja además la entrada `finanzas.salida_libro_representado` en la bitácora, visible para quienes llevan el libro (un gasto de Papá a una cuenta de gasto del hogar no es una salida de libro). Un libro archivado (`fin_libros.activo` = `false`) rechaza los movimientos nuevos, y la cuenta maestra que no es la dueña no registra nada: en ambos casos 403 (42501). La anulación acepta cuentas de gasto o ingreso archivadas (se archivan con saldo); en activos y pasivos cerrados o archivados, no (500, 55000). Solo `transferencia` y `pago_deuda` (y su anulación) cruzan de un libro a otro. Reenviar el mismo `id` con el mismo contenido no hace nada (0 filas, sin error); con otro contenido, 409 (23505). **Límite de la tarjeta (`FN001`) y `via = 'importacion'` (migración `20261173`):** un gasto con `via = 'importacion'` solo se exime de revisarse contra lo disponible de la tarjeta si existe un estado de cuenta con `via = 'pdf'` de **esa** tarjeta (la deuda de clase `tarjeta` cuya cuenta pasivo es la cuenta de origen del gasto) y de **ese** corte (`fecha_corte` igual a la `fecha` del movimiento). Sin ese vínculo el gasto se trata como una compra común: se rechaza con `FN001` (`limite_tarjeta_excedido`, sin cifras) si no cabe y pasa si cabe; los cargos del banco (destino de gasto financiero o categoría de comisión, interés o anualidad) siguen exentos como antes. No hay error nuevo y los movimientos ya guardados no se tocan. El servidor no puede saber si el estado `pdf` salió de un PDF real. **Retiros y transferencias desde una tarjeta (migración `20261177`, versión 0.19.0):** el límite también revisa un movimiento de tipo `transferencia` (retiro de efectivo o transferencia entre cuentas propias) cuyo **origen** es una tarjeta de crédito con límite: mismo `FN001` (`limite_tarjeta_excedido`, sin cifras), misma fórmula y mismo candado que un gasto. Solo cuenta el origen: una transferencia hacia una tarjeta no se revisa. No hereda las excepciones del gasto (una categoría de comisión o la vía `importacion` no la eximen). Las anulaciones (contraasientos), los abonos y los demás tipos siguen sin revisarse. Hoy la regla de clases de `fin_a_validar` (activo a activo) ya rechaza con `22023` una transferencia que sale de una tarjeta, antes de que corra el límite. GRAVITY nunca llama esta operación por su cuenta: la persona confirma en la hoja de registro (D3).",
         "x-roles": [
           "dueno",
           "coadministrador"
@@ -11540,6 +11618,737 @@ window.ESPECIFICACION_GRAVITY = {
           },
           "500": {
             "$ref": "#/components/responses/EstadoFinanzas"
+          }
+        }
+      }
+    },
+    "/rest/v1/fin_gastos_previsibles": {
+      "get": {
+        "tags": [
+          "Base de datos · Finanzas"
+        ],
+        "operationId": "leerGastosPrevisibles",
+        "summary": "Leer los gastos previsibles (pagos grandes)",
+        "description": "Predial, seguro, tenencia, vacaciones: pagos grandes que se juntan poco a poco. Quien lee el libro los ve (misma regla de `fin_compromisos`); la cuenta maestra ve vacío el libro de otra persona sin consulta vigente. La familiar, la cuidadora y la tablet pública de la casa no ven nada. Se crean y se cambian con las RPC `finPrevision*`; aquí solo se leen y se editan unas columnas.",
+        "x-roles": [
+          "dueno",
+          "coadministrador"
+        ],
+        "x-escribe": false,
+        "x-solo-local": true,
+        "x-fase": 8,
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/select"
+          },
+          {
+            "$ref": "#/components/parameters/filtroId"
+          },
+          {
+            "$ref": "#/components/parameters/filtroHogar"
+          },
+          {
+            "$ref": "#/components/parameters/filtroLibro"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Gastos previsibles visibles.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/FinGastoPrevisible"
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/SinSesion"
+          }
+        }
+      },
+      "patch": {
+        "tags": [
+          "Base de datos · Finanzas"
+        ],
+        "operationId": "cambiarGastoPrevisible",
+        "summary": "Cambiar un gasto previsible",
+        "description": "Solo quien administra el libro, desde cualquier dispositivo (el teléfono también, decisión del dueño del 12/dic/2026). Se pueden cambiar `nombre`, `cuenta_gasto_id`, `categoria_id`, `monto_estimado_centavos`, `regla_inhabil`, `prioridad`, `protegida`, `sobrante_a` y `bien_id`. **No** se cambian `activo` (se da de baja con `finPrevisionDarDeBaja`), `ciclo_meses`, `primer_vencimiento`, `libro_id`, `hogar_id` ni `creado_por`: `42501`. Nombre de 1 a 80 caracteres sin control ni invisibles (`23514`); monto entre 1 y 99,999,999,999 (`23514`); bien de otro libro `23503`; cuenta que no es de gasto `22023`; un gasto dado de baja no cambia (`55000`). Con el cambio de monto, el sobre abierto no se ajusta solo: eso lo hace `finPrevisionAjustar`.",
+        "x-roles": [
+          "dueno",
+          "coadministrador"
+        ],
+        "x-escribe": true,
+        "x-solo-local": true,
+        "x-fase": 8,
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/filtroIdObligatorio"
+          },
+          {
+            "$ref": "#/components/parameters/preferir"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "allOf": [
+                  {
+                    "$ref": "#/components/schemas/FinGastoPrevisible"
+                  },
+                  {
+                    "minProperties": 1
+                  }
+                ]
+              },
+              "example": {
+                "prioridad": "deseable"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "$ref": "#/components/responses/Actualizado"
+          },
+          "204": {
+            "description": "Actualizado (sin cuerpo)."
+          },
+          "400": {
+            "$ref": "#/components/responses/ReglaFinanzas"
+          },
+          "403": {
+            "$ref": "#/components/responses/Prohibido"
+          },
+          "409": {
+            "$ref": "#/components/responses/ConflictoFinanzas"
+          }
+        }
+      }
+    },
+    "/rest/v1/fin_sobres_prevision": {
+      "get": {
+        "tags": [
+          "Base de datos · Finanzas"
+        ],
+        "operationId": "leerSobresPrevision",
+        "summary": "Leer los sobres de pagos grandes (un ciclo por fila)",
+        "description": "Un sobre por ciclo de cada gasto previsible: `apartando`, `pagado` o `cancelado`. El saldo apartado **no** es una columna: se calcula con `finPrevisionApartado`. Misma visibilidad que `leerGastosPrevisibles`.",
+        "x-roles": [
+          "dueno",
+          "coadministrador"
+        ],
+        "x-escribe": false,
+        "x-solo-local": true,
+        "x-fase": 8,
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/select"
+          },
+          {
+            "$ref": "#/components/parameters/filtroId"
+          },
+          {
+            "$ref": "#/components/parameters/filtroHogar"
+          },
+          {
+            "$ref": "#/components/parameters/filtroLibro"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Sobres visibles.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/FinSobrePrevision"
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/SinSesion"
+          }
+        }
+      },
+      "patch": {
+        "tags": [
+          "Base de datos · Finanzas"
+        ],
+        "operationId": "cambiarSobrePrevision",
+        "summary": "Cambiar un sobre de pagos grandes abierto",
+        "description": "Solo quien administra el libro, y solo `objetivo_centavos`, `vencimiento`, `apartado_inicial_centavos` y `cuenta_destino_id` de un sobre **abierto** (`apartando`): uno pagado o cancelado no cambia (`55000`). Nunca `estado`, `pago_movimiento_id`, `pagado_el`, `ciclo` ni `gasto_id` (`42501`; los escriben solo las RPC). El objetivo no baja del apartado inicial (`23514`); la cuenta destino es una cuenta de dinero activa del mismo libro (`22023`). Normalmente se usa `finPrevisionAjustar`.",
+        "x-roles": [
+          "dueno",
+          "coadministrador"
+        ],
+        "x-escribe": true,
+        "x-solo-local": true,
+        "x-fase": 8,
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/filtroIdObligatorio"
+          },
+          {
+            "$ref": "#/components/parameters/preferir"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "allOf": [
+                  {
+                    "$ref": "#/components/schemas/FinSobrePrevision"
+                  },
+                  {
+                    "minProperties": 1
+                  }
+                ]
+              },
+              "example": {
+                "vencimiento": "2027-03-30"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "$ref": "#/components/responses/Actualizado"
+          },
+          "204": {
+            "description": "Actualizado (sin cuerpo)."
+          },
+          "400": {
+            "$ref": "#/components/responses/ReglaFinanzas"
+          },
+          "403": {
+            "$ref": "#/components/responses/Prohibido"
+          },
+          "409": {
+            "$ref": "#/components/responses/ConflictoFinanzas"
+          }
+        }
+      }
+    },
+    "/rest/v1/rpc/fin_prevision_crear": {
+      "post": {
+        "tags": [
+          "Base de datos · Finanzas"
+        ],
+        "operationId": "finPrevisionCrear",
+        "summary": "Crear un gasto previsible y el sobre de su primer ciclo",
+        "description": "Crea el gasto previsible y el sobre del ciclo 1 en una sola transacción (vencimiento = `p_primer_vencimiento`, objetivo = `p_monto`). Responde el id del sobre del ciclo 1 (`md5('sobre_prevision:<p_id>:1')` como uuid). **Idempotente por `p_id`** (la cola sin conexión del teléfono la puede reenviar): el mismo id con el mismo contenido y la misma persona devuelve el mismo sobre sin duplicar nada; con otro contenido, `23505`. Solo quien administra el libro (`42501` a todos los demás, también si el libro no existe, y a la maestra, la familiar, la cuidadora y la tablet pública de la casa); el dispositivo no cuenta (el teléfono puede, D4 cambió el 12/dic/2026). `22023` con mensajes fijos y sin cifras ni nombres: nombre vacío, de más de 80 caracteres, con caracteres de control o invisibles, solo de espacios; monto fuera de 1 a 99,999,999,999; ciclo distinto de 2, 3, 6 o 12 meses (nulo = pago único); fecha fuera de 2000 a 2100; regla o prioridad fuera del catálogo; apartado inicial fuera de 0 a `p_monto`; cuenta de gasto que no es de gasto; categoría, bien o cuenta destino que no son del hogar o del libro; la cuenta destino es una cuenta de dinero activa del mismo libro. `23505` si ya hay un gasto activo con ese nombre en el libro (sin importar mayúsculas).",
+        "x-roles": [
+          "dueno",
+          "coadministrador"
+        ],
+        "x-escribe": true,
+        "x-solo-local": true,
+        "x-fase": 8,
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "p_id",
+                  "p_libro",
+                  "p_nombre",
+                  "p_cuenta_gasto",
+                  "p_monto",
+                  "p_primer_vencimiento"
+                ],
+                "properties": {
+                  "p_id": {
+                    "$ref": "#/components/schemas/Uuid"
+                  },
+                  "p_libro": {
+                    "$ref": "#/components/schemas/Uuid"
+                  },
+                  "p_nombre": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 80
+                  },
+                  "p_cuenta_gasto": {
+                    "$ref": "#/components/schemas/Uuid"
+                  },
+                  "p_monto": {
+                    "$ref": "#/components/schemas/CentavosPositivos"
+                  },
+                  "p_primer_vencimiento": {
+                    "type": "string",
+                    "format": "date"
+                  },
+                  "p_categoria": {
+                    "$ref": "#/components/schemas/UuidONulo"
+                  },
+                  "p_ciclo_meses": {
+                    "type": [
+                      "integer",
+                      "null"
+                    ],
+                    "enum": [
+                      2,
+                      3,
+                      6,
+                      12,
+                      null
+                    ],
+                    "description": "Nulo = pago único."
+                  },
+                  "p_regla": {
+                    "$ref": "#/components/schemas/FinReglaInhabil",
+                    "default": "siguiente_dia_habil"
+                  },
+                  "p_bien": {
+                    "$ref": "#/components/schemas/UuidONulo"
+                  },
+                  "p_apartado_inicial": {
+                    "$ref": "#/components/schemas/CentavosNoNegativos",
+                    "default": 0
+                  },
+                  "p_cuenta_destino": {
+                    "$ref": "#/components/schemas/UuidONulo",
+                    "description": "Cuenta de dinero del libro donde se aparta."
+                  },
+                  "p_prioridad": {
+                    "$ref": "#/components/schemas/FinPrioridad",
+                    "default": "necesario"
+                  },
+                  "p_protegida": {
+                    "type": "boolean",
+                    "default": false
+                  }
+                }
+              },
+              "example": {
+                "p_id": "a1800000-0000-4000-8000-000000000001",
+                "p_libro": "f1000000-0000-4000-8000-000000000001",
+                "p_nombre": "Predial (ejemplo)",
+                "p_cuenta_gasto": "c2000000-0000-4000-8000-000000000010",
+                "p_monto": 156000,
+                "p_primer_vencimiento": "2027-03-27",
+                "p_categoria": "c1000000-0000-4000-8000-000000000019",
+                "p_ciclo_meses": 12
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Id del sobre del ciclo 1.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Uuid"
+                },
+                "example": "6f1c2a3b-4d5e-4f60-8a71-92b3c4d5e6f7"
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/ReglaFinanzas"
+          },
+          "401": {
+            "$ref": "#/components/responses/SinSesion"
+          },
+          "403": {
+            "$ref": "#/components/responses/Prohibido"
+          },
+          "409": {
+            "$ref": "#/components/responses/ConflictoFinanzas"
+          }
+        }
+      }
+    },
+    "/rest/v1/rpc/fin_prevision_ajustar": {
+      "post": {
+        "tags": [
+          "Base de datos · Finanzas"
+        ],
+        "operationId": "finPrevisionAjustar",
+        "summary": "Ajustar el objetivo o el vencimiento de un sobre abierto",
+        "description": "Cambia el objetivo y/o el vencimiento de un sobre `apartando` (nulo = no cambia). Con `p_alcance = este_y_siguientes` cambia también el `monto_estimado_centavos` del gasto (los ciclos siguientes) y entonces `p_objetivo` es obligatorio (`22023`). Idempotente. Solo quien administra el libro: `42501` a los demás y a un sobre que no existe o es de otro libro (la respuesta es la misma). `55000` si el sobre ya está pagado o cancelado; `22023` si el objetivo es menor a 1, mayor al tope o menor que el apartado inicial del sobre, si la fecha cae fuera de 2000 a 2100 o si el alcance no existe.",
+        "x-roles": [
+          "dueno",
+          "coadministrador"
+        ],
+        "x-escribe": true,
+        "x-solo-local": true,
+        "x-fase": 8,
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "p_sobre"
+                ],
+                "properties": {
+                  "p_sobre": {
+                    "$ref": "#/components/schemas/Uuid"
+                  },
+                  "p_objetivo": {
+                    "$ref": "#/components/schemas/CentavosPositivos",
+                    "description": "Nulo o ausente = no cambia."
+                  },
+                  "p_vencimiento": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "format": "date"
+                  },
+                  "p_alcance": {
+                    "type": "string",
+                    "enum": [
+                      "solo_este",
+                      "este_y_siguientes"
+                    ],
+                    "default": "solo_este"
+                  }
+                }
+              },
+              "example": {
+                "p_sobre": "6f1c2a3b-4d5e-4f60-8a71-92b3c4d5e6f7",
+                "p_objetivo": 160000,
+                "p_alcance": "este_y_siguientes"
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "Hecho (sin cuerpo)."
+          },
+          "400": {
+            "$ref": "#/components/responses/ReglaFinanzas"
+          },
+          "401": {
+            "$ref": "#/components/responses/SinSesion"
+          },
+          "403": {
+            "$ref": "#/components/responses/Prohibido"
+          },
+          "409": {
+            "$ref": "#/components/responses/ConflictoFinanzas"
+          }
+        }
+      }
+    },
+    "/rest/v1/rpc/fin_prevision_vincular_pago": {
+      "post": {
+        "tags": [
+          "Base de datos · Finanzas"
+        ],
+        "operationId": "finPrevisionVincularPago",
+        "summary": "Liquidar un sobre con el gasto que lo pagó",
+        "description": "Marca el sobre `pagado` (con el movimiento y la fecha del movimiento) y abre el del ciclo siguiente si el gasto se repite y sigue activo (vencimiento = primer vencimiento + k ciclos; objetivo = monto estimado; apartado inicial = el sobrante de este ciclo, `min(max(apartado − pagado, 0), monto estimado)`, si `sobrante_a = siguiente_ciclo`). Responde el id del ciclo siguiente o nulo (pago único, o sin ciclo siguiente). **Idempotente**: la misma pareja devuelve el mismo ciclo siguiente sin duplicar. Quien **escribe** en el libro (no solo quien administra): `42501` a los demás y a un sobre inexistente o de otro libro. El movimiento debe ser un gasto confirmado, vigente (sin anulación), del libro del sobre y de la categoría del gasto o de una hija (hasta dos niveles; si el gasto previsible no tiene categoría, a su cuenta de gasto); si no, un solo `22023` genérico, sin revelar nada de otros libros. Desde la 0.21.0 también exige fecha del movimiento entre 90 días antes y 90 días después del vencimiento del ciclo (sin ir antes de 60 días antes de crearse el sobre ni del pago del ciclo anterior) y monto entre la décima parte y el triple del objetivo (otros dos `22023`, sin cifras). El sobrante cuenta lo apartado en semanas cerradas más lo de las semanas abiertas hasta la del pago. `23505` si ese movimiento ya pagó otro sobre; `55000` si el sobre está cancelado o ya pagado con otro movimiento. Concurrencia: dos pagos simultáneos del mismo sobre se serializan (gana uno; el otro `55000`).",
+        "x-roles": [
+          "dueno",
+          "coadministrador"
+        ],
+        "x-escribe": true,
+        "x-solo-local": true,
+        "x-fase": 8,
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "p_sobre",
+                  "p_movimiento"
+                ],
+                "properties": {
+                  "p_sobre": {
+                    "$ref": "#/components/schemas/Uuid"
+                  },
+                  "p_movimiento": {
+                    "$ref": "#/components/schemas/Uuid"
+                  }
+                }
+              },
+              "example": {
+                "p_sobre": "6f1c2a3b-4d5e-4f60-8a71-92b3c4d5e6f7",
+                "p_movimiento": "d1000000-0000-4000-8000-000000000012"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Id del sobre del ciclo siguiente, o nulo.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UuidONulo"
+                },
+                "example": "7a2d3b4c-5e6f-4a71-9b82-a3c4d5e6f708"
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/ReglaFinanzas"
+          },
+          "401": {
+            "$ref": "#/components/responses/SinSesion"
+          },
+          "403": {
+            "$ref": "#/components/responses/Prohibido"
+          },
+          "409": {
+            "$ref": "#/components/responses/ConflictoFinanzas"
+          }
+        }
+      }
+    },
+    "/rest/v1/rpc/fin_prevision_deshacer_pago": {
+      "post": {
+        "tags": [
+          "Base de datos · Finanzas"
+        ],
+        "operationId": "finPrevisionDeshacerPago",
+        "summary": "Reabrir un sobre cuyo pago se anuló",
+        "description": "Reabre un sobre `pagado` cuyo movimiento ya se anuló (`55000` si el pago sigue vigente) y cancela el sobre del ciclo siguiente solo si aún no tiene historia (ni pagado ni aportaciones en semanas cerradas; si la tiene, `55000`). `55000` también si el gasto está dado de baja o el sobre está cancelado. **Idempotente**: un sobre ya abierto no cambia. Solo quien administra el libro: `42501` a los demás y a un sobre inexistente. Las partidas de semanas abiertas del sobre cancelado las rehace la app al recalcular el plan.",
+        "x-roles": [
+          "dueno",
+          "coadministrador"
+        ],
+        "x-escribe": true,
+        "x-solo-local": true,
+        "x-fase": 8,
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "p_sobre"
+                ],
+                "properties": {
+                  "p_sobre": {
+                    "$ref": "#/components/schemas/Uuid"
+                  }
+                }
+              },
+              "example": {
+                "p_sobre": "6f1c2a3b-4d5e-4f60-8a71-92b3c4d5e6f7"
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "Hecho (sin cuerpo)."
+          },
+          "400": {
+            "$ref": "#/components/responses/ReglaFinanzas"
+          },
+          "401": {
+            "$ref": "#/components/responses/SinSesion"
+          },
+          "403": {
+            "$ref": "#/components/responses/Prohibido"
+          },
+          "409": {
+            "$ref": "#/components/responses/ConflictoFinanzas"
+          }
+        }
+      }
+    },
+    "/rest/v1/rpc/fin_prevision_dar_de_baja": {
+      "post": {
+        "tags": [
+          "Base de datos · Finanzas"
+        ],
+        "operationId": "finPrevisionDarDeBaja",
+        "summary": "Dar de baja un gasto previsible",
+        "description": "Deja el gasto inactivo y cancela su sobre abierto; las semanas ya cerradas y sus aportaciones no se tocan. **Idempotente**. Solo quien administra el libro: `42501` a los demás y a un gasto inexistente. Tras la baja, su nombre queda libre para un gasto nuevo.",
+        "x-roles": [
+          "dueno",
+          "coadministrador"
+        ],
+        "x-escribe": true,
+        "x-solo-local": true,
+        "x-fase": 8,
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "p_gasto"
+                ],
+                "properties": {
+                  "p_gasto": {
+                    "$ref": "#/components/schemas/Uuid"
+                  }
+                }
+              },
+              "example": {
+                "p_gasto": "a1800000-0000-4000-8000-000000000001"
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "Hecho (sin cuerpo)."
+          },
+          "400": {
+            "$ref": "#/components/responses/ReglaFinanzas"
+          },
+          "401": {
+            "$ref": "#/components/responses/SinSesion"
+          },
+          "403": {
+            "$ref": "#/components/responses/Prohibido"
+          },
+          "409": {
+            "$ref": "#/components/responses/ConflictoFinanzas"
+          }
+        }
+      }
+    },
+    "/rest/v1/rpc/fin_prevision_texto_valido": {
+      "post": {
+        "tags": [
+          "Base de datos · Finanzas"
+        ],
+        "operationId": "finPrevisionTextoValido",
+        "summary": "¿Es válido este nombre de gasto previsible? (auxiliar)",
+        "description": "Auxiliar puro que usa la restricción del nombre de `fin_gastos_previsibles`: verdadero si el texto, ya recortado, mide de 1 a `p_maximo` (80 por omisión) caracteres, sin caracteres de control ni invisibles (ceros de ancho, marcas de dirección, guion suave, rellenos) y no es solo de espacios (también U+00A0 o U+3000). Se concede a `authenticated` porque la restricción corre con los permisos de quien escribe; el cliente normalmente no la necesita. No lee ni escribe tablas.",
+        "x-roles": [
+          "dueno",
+          "coadministrador"
+        ],
+        "x-escribe": false,
+        "x-solo-local": true,
+        "x-fase": 8,
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "p_texto"
+                ],
+                "properties": {
+                  "p_texto": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "p_maximo": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "default": 80
+                  }
+                }
+              },
+              "example": {
+                "p_texto": "Predial (ejemplo)"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Verdadero o falso.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "boolean"
+                },
+                "example": true
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/SinSesion"
+          }
+        }
+      }
+    },
+    "/rest/v1/rpc/fin_prevision_apartado": {
+      "post": {
+        "tags": [
+          "Base de datos · Finanzas"
+        ],
+        "operationId": "finPrevisionApartado",
+        "summary": "Saldo apartado de un sobre (calculado)",
+        "description": "El saldo apartado **no se guarda**: se calcula como `apartado_inicial_centavos` más la suma de lo asignado en las partidas `prevision` de ese sobre en semanas **cerradas** (la semana en curso suma al cerrarse; decisión del dueño del 12/dic/2026). Contrato con el dominio (paquete de Finanzas). De lectura (`security invoker`): respeta la RLS de quien llama, así que quien no lee el libro, un sobre inexistente o de otro hogar reciben nulo, sin error. `anon` no la ejecuta.",
+        "x-roles": [
+          "dueno",
+          "coadministrador"
+        ],
+        "x-escribe": false,
+        "x-solo-local": true,
+        "x-fase": 8,
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "p_sobre"
+                ],
+                "properties": {
+                  "p_sobre": {
+                    "$ref": "#/components/schemas/Uuid"
+                  }
+                }
+              },
+              "example": {
+                "p_sobre": "6f1c2a3b-4d5e-4f60-8a71-92b3c4d5e6f7"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Centavos apartados, o nulo si no se puede leer el sobre.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": [
+                    "integer",
+                    "null"
+                  ],
+                  "format": "int64"
+                },
+                "example": 6000
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/ReglaFinanzas"
+          },
+          "401": {
+            "$ref": "#/components/responses/SinSesion"
+          },
+          "403": {
+            "$ref": "#/components/responses/Prohibido"
           }
         }
       }
@@ -25334,7 +26143,7 @@ window.ESPECIFICACION_GRAVITY = {
         ],
         "operationId": "leerAliListaSimple",
         "summary": "Leer la lista de compras simple de comida",
-        "description": "Fase 8 (migración `20261168`, `docs/specs/fase-8-alimentacion-presupuesto-simple.md`, D3, D6, D19, D32). **Solo lectura**: no hay POST, PATCH ni DELETE; la lista se cambia con `aliAgregarItemSimple`, `aliEditarItemSimple`, `aliBorrarItemSimple`, `aliMarcarItemSimple`, `aliRegresarItemSimple` y `aliVincularLoteSimple`. Cada renglón lleva el producto, la cantidad en milésimas (2000 = 2), el precio unitario en centavos (nulo = sin precio, no suma), `total_centavos` (lo calcula el servidor: precio × cantidad / 1000 redondeado, medios lejos de cero; nulo sin precio), quién lo agregó (`agregado_por`: solo atribución, el gasto es del hogar) y su compra (`comprado`, `comprado_en`, `comprado_por`, `movimiento_id` del libro de la casa en Finanzas).\n\n**`movimiento_id` puede quedar nulo con el producto aún comprado** (`20261170`): si en Finanzas se **anula** el movimiento al que estaba ligado, el servidor lo suelta solo, en la misma transacción de la anulación (disparador `ali8s_z_desligar`, sin operación). Ese renglón sigue `comprado: true` con su precio, `comprado_en` y `comprado_por` (la compra ocurrió y lo gastado de la semana no cambia), pero ya no tiene movimiento: se puede ligar a otro con `aliVincularLoteSimple` o regresar a pendiente con `aliRegresarItemSimple`. El libro no se toca: el movimiento original y su anulación siguen ahí. Solo anular desliga.\n\n**Quién lee (RLS):** dueño, pareja, cuenta maestra (solo lectura) y **el familiar, con los precios, solo si Papá está conectado** (D32; sin la conexión, lista vacía). Cuidadora, Casa y quien ya no es del hogar: lista vacía. Quien sale del hogar conserva sus renglones con su `agregado_por`; nadie hereda el gasto. Dinero: nunca a la IA en la nube ni a las bocinas (D3, D6).",
+        "description": "Fase 8 (migración `20261168`, `docs/specs/fase-8-alimentacion-presupuesto-simple.md`, D3, D6, D19, D32). **Solo lectura**: no hay POST, PATCH ni DELETE; la lista se cambia con `aliAgregarItemSimple`, `aliEditarItemSimple`, `aliBorrarItemSimple`, `aliMarcarItemSimple`, `aliRegresarItemSimple` y `aliVincularLoteSimple`. Cada renglón lleva el producto, la cantidad en milésimas (2000 = 2), el precio unitario en centavos (nulo = sin precio, no suma), `total_centavos` (lo calcula el servidor: precio × cantidad / 1000 redondeado, medios lejos de cero; nulo sin precio), quién lo agregó (`agregado_por`: solo atribución, el gasto es del hogar) y su compra (`comprado`, `comprado_en`, `comprado_por`, `movimiento_id` del libro de la casa en Finanzas). Desde la migración `20261175` cada renglón puede llevar, sin obligación, `comercio` (la tienda, de 1 a 60 caracteres) y `unidad` (`kg`, `g`, `l`, `ml`, `pieza`, `paquete`, `caja`, `botella`, `lata`, `docena`, `manojo`, `bolsa` o `rollo`) para comparar el mismo producto entre tiendas y «por kilo»; ambos son nulos en las filas anteriores y los ve quien ya veía la lista (misma RLS, ningún rol ve más renglones que antes).\n\n**`movimiento_id` puede quedar nulo con el producto aún comprado** (`20261170`): si en Finanzas se **anula** el movimiento al que estaba ligado, el servidor lo suelta solo, en la misma transacción de la anulación (disparador `ali8s_z_desligar`, sin operación). Ese renglón sigue `comprado: true` con su precio, `comprado_en` y `comprado_por` (la compra ocurrió y lo gastado de la semana no cambia), pero ya no tiene movimiento: se puede ligar a otro con `aliVincularLoteSimple` o regresar a pendiente con `aliRegresarItemSimple`. El libro no se toca: el movimiento original y su anulación siguen ahí. Solo anular desliga.\n\n**Quién lee (RLS):** dueño, pareja, cuenta maestra (solo lectura) y **el familiar, con los precios, solo si Papá está conectado** (D32; sin la conexión, lista vacía). Cuidadora, Casa y quien ya no es del hogar: lista vacía. Quien sale del hogar conserva sus renglones con su `agregado_por`; nadie hereda el gasto. Dinero: nunca a la IA en la nube ni a las bocinas (D3, D6).",
         "x-roles": [
           "dueno",
           "coadministrador",
@@ -25614,7 +26423,7 @@ window.ESPECIFICACION_GRAVITY = {
         ],
         "operationId": "aliAgregarItemSimple",
         "summary": "Agregar un producto pendiente a la lista simple",
-        "description": "Fase 8 (migración `20261169`, presupuesto de comida simple). Agrega un producto **pendiente** a la lista del hogar. `p_id` lo genera el dispositivo y hace la llamada **idempotente** (cola sin conexión): el reintento de quien lo agregó devuelve el renglón con `ya_estaba: true` sin duplicar. Quién lo agregó (`agregado_por`) lo pone el servidor con la sesión; el cliente nunca lo elige. El nombre se recorta y se juntan sus espacios. La semana (`p_semana`, un lunes) es por omisión la de `p_agregado_en` en hora de México; `p_agregado_en` (la hora del dispositivo) va de 90 días atrás a un día adelante, y nulo es ahora.\n\n**Quién:** dueño, pareja y el **familiar solo con Papá conectado** (D32). La cuenta maestra (solo lectura), la cuidadora, Casa y el familiar sin Papá conectado: 403.\n\n**Errores** (PostgREST traduce 42501 a 403, 22023 a 400, 23505 a 409 y 54000 a 500): **42501** (403) sin sesión o cuenta que no agrega a la lista; **22023** (400) `p_id` nulo, nombre vacío, de más de 80 caracteres o con caracteres de control, cantidad fuera de 1 a 9999999 milésimas, precio fuera de 1 a 10000000 centavos (sin precio, déjalo vacío), `p_agregado_en` fuera de lo permitido, semana que no es lunes o a más de 400 días de hoy; **23505** (409) `p_id` ya es de otra persona u otro hogar; **54000** (500) tope de 20 000 renglones por hogar. Dinero: nunca a la IA ni a las bocinas (D3, D6).",
+        "description": "Fase 8 (migración `20261169`, presupuesto de comida simple). Agrega un producto **pendiente** a la lista del hogar. `p_id` lo genera el dispositivo y hace la llamada **idempotente** (cola sin conexión): el reintento de quien lo agregó devuelve el renglón con `ya_estaba: true` sin duplicar. Quién lo agregó (`agregado_por`) lo pone el servidor con la sesión; el cliente nunca lo elige. El nombre se recorta y se juntan sus espacios. La semana (`p_semana`, un lunes) es por omisión la de `p_agregado_en` en hora de México; `p_agregado_en` (la hora del dispositivo) va de 90 días atrás a un día adelante, y nulo es ahora.\n\n**Quién:** dueño, pareja y el **familiar solo con Papá conectado** (D32). La cuenta maestra (solo lectura), la cuidadora, Casa y el familiar sin Papá conectado: 403.\n\n**Errores** (PostgREST traduce 42501 a 403, 22023 a 400, 23505 a 409 y 54000 a 500): **42501** (403) sin sesión o cuenta que no agrega a la lista; **22023** (400) `p_id` nulo, nombre vacío, de más de 80 caracteres o con caracteres de control, cantidad fuera de 1 a 9999999 milésimas, precio fuera de 1 a 10000000 centavos (sin precio, déjalo vacío), `p_agregado_en` fuera de lo permitido, semana que no es lunes o a más de 400 días de hoy; **23505** (409) `p_id` ya es de otra persona u otro hogar; **54000** (500) tope de 20 000 renglones por hogar. Dinero: nunca a la IA ni a las bocinas (D3, D6).\n\n**Tienda y unidad (migración `20261175`, versión 0.17.0):** `p_comercio` y `p_unidad` son opcionales y van al final; una llamada sin ellos (la de la cola vieja) sigue valiendo y deja ambos nulos. La tienda se recorta y se juntan sus espacios. **Un texto vacío o solo espacios no es nulo: 22023** (manda nulo u omite el campo). También 22023: tienda de más de 60 caracteres, con caracteres de control (como la campana o ESC) o invisibles (ceros de ancho, marcas de dirección y de aislamiento U+2066 a U+2069, guion suave U+00AD, rellenos hangul U+3164 y U+115F, U+180E y U+FE0F; migración `20261178`, versión 0.19.0), una tienda compuesta solo de espacios (también U+00A0 o U+3000), o una unidad fuera de `kg`, `g`, `l`, `ml`, `pieza`, `paquete`, `caja`, `botella`, `lata`, `docena`, `manojo`, `bolsa` y `rollo` (se acepta en mayúsculas o con espacios alrededor y se guarda en minúsculas). El reintento con el mismo `p_id` devuelve el renglón tal como estaba: no lo pisa con otra tienda o unidad.",
         "x-roles": [
           "dueno",
           "coadministrador",
@@ -25680,6 +26489,38 @@ window.ESPECIFICACION_GRAVITY = {
                     ],
                     "format": "date-time",
                     "description": "Hora del dispositivo, de 90 días atrás a un día adelante. Nulo u omitido = ahora."
+                  },
+                  "p_comercio": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "minLength": 1,
+                    "maxLength": 60,
+                    "description": "Tienda o comercio (opcional, de 1 a 60 caracteres sin control ni invisibles, incluidos U+2066 a U+2069, U+00AD, U+3164, U+115F, U+180E y U+FE0F). Nulo u omitido = sin tienda. Vacío o solo espacios (también U+00A0 o U+3000), 22023."
+                  },
+                  "p_unidad": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "enum": [
+                      "kg",
+                      "g",
+                      "l",
+                      "ml",
+                      "pieza",
+                      "paquete",
+                      "caja",
+                      "botella",
+                      "lata",
+                      "docena",
+                      "manojo",
+                      "bolsa",
+                      "rollo",
+                      null
+                    ],
+                    "description": "Unidad del precio y la cantidad (opcional). Nulo u omitido = sin unidad. Fuera del conjunto, 22023."
                   }
                 }
               },
@@ -25688,7 +26529,9 @@ window.ESPECIFICACION_GRAVITY = {
                 "p_id": "a7600000-0000-4000-8000-0000000009e1",
                 "p_nombre": "Leche",
                 "p_cantidad_milesimas": 2000,
-                "p_precio_unitario_centavos": 2800
+                "p_precio_unitario_centavos": 2800,
+                "p_comercio": "Súper de la esquina",
+                "p_unidad": "l"
               }
             }
           }
@@ -25747,7 +26590,7 @@ window.ESPECIFICACION_GRAVITY = {
         ],
         "operationId": "aliEditarItemSimple",
         "summary": "Editar un producto pendiente de la lista simple",
-        "description": "Fase 8 (migración `20261169`, presupuesto de comida simple). Edita un producto **pendiente**: nombre, cantidad o precio. Lo que se omite (o va nulo) se queda igual; `p_quitar_precio: true` lo deja sin precio. Devuelve el renglón (la misma forma que `leerAliListaSimple`, sin `ya_estaba`: editar dos veces lo mismo deja lo mismo).\n\n**Quién:** dueño y pareja, cualquier pendiente; el **familiar con Papá conectado, solo los productos que él agregó**. La cuenta maestra, la cuidadora y Casa: 403.\n\n**Errores** (PostgREST traduce 42501 a 403, 22023 a 400 y P0002 a 500): **P0002** (500, sin traducción propia en PostgREST) el producto no existe **o tu cuenta no lo lee** (el mismo mensaje en los dos casos: no revela qué productos hay); **42501** (403) sin sesión o el familiar quiere editar un producto que no agregó; **22023** (400) el producto ya está comprado (regrésalo a pendiente primero), `p_quitar_precio` junto con `p_precio_unitario_centavos`, o nombre, cantidad o precio que no valen (mismos límites que al agregar). Dinero: nunca a la IA ni a las bocinas (D3, D6).",
+        "description": "Fase 8 (migración `20261169`, presupuesto de comida simple). Edita un producto **pendiente**: nombre, cantidad o precio. Lo que se omite (o va nulo) se queda igual; `p_quitar_precio: true` lo deja sin precio. Devuelve el renglón (la misma forma que `leerAliListaSimple`, sin `ya_estaba`: editar dos veces lo mismo deja lo mismo).\n\n**Quién:** dueño y pareja, cualquier pendiente; el **familiar con Papá conectado, solo los productos que él agregó**. La cuenta maestra, la cuidadora y Casa: 403.\n\n**Errores** (PostgREST traduce 42501 a 403, 22023 a 400 y P0002 a 500): **P0002** (500, sin traducción propia en PostgREST) el producto no existe **o tu cuenta no lo lee** (el mismo mensaje en los dos casos: no revela qué productos hay); **42501** (403) sin sesión o el familiar quiere editar un producto que no agregó; **22023** (400) el producto ya está comprado (regrésalo a pendiente primero), `p_quitar_precio` junto con `p_precio_unitario_centavos`, o nombre, cantidad o precio que no valen (mismos límites que al agregar). Dinero: nunca a la IA ni a las bocinas (D3, D6).\n\n**Tienda y unidad (migración `20261175`, versión 0.17.0):** `p_comercio` y `p_unidad` cambian la tienda y la unidad del pendiente; **nulo u omitido las conserva**, y para vaciarlas se usa `p_quitar_comercio` o `p_quitar_unidad` en verdadero (un texto vacío no las vacía: 22023). Poner y quitar el mismo campo a la vez es 22023. Mismas reglas de valor que al agregar. Un producto comprado no cambia de tienda ni de unidad: se regresa a pendiente primero.",
         "x-roles": [
           "dueno",
           "coadministrador",
@@ -25801,6 +26644,48 @@ window.ESPECIFICACION_GRAVITY = {
                     "type": "boolean",
                     "default": false,
                     "description": "Verdadero deja el producto sin precio. No va junto con `p_precio_unitario_centavos` (22023)."
+                  },
+                  "p_comercio": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "minLength": 1,
+                    "maxLength": 60,
+                    "description": "Tienda nueva (1 a 60 caracteres, sin control ni invisibles, incluidos U+2066 a U+2069, U+00AD, U+3164, U+115F, U+180E y U+FE0F). Nulo u omitido = la misma. Vacío o solo espacios (también U+00A0 o U+3000), 22023."
+                  },
+                  "p_unidad": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "enum": [
+                      "kg",
+                      "g",
+                      "l",
+                      "ml",
+                      "pieza",
+                      "paquete",
+                      "caja",
+                      "botella",
+                      "lata",
+                      "docena",
+                      "manojo",
+                      "bolsa",
+                      "rollo",
+                      null
+                    ],
+                    "description": "Unidad nueva. Nulo u omitido = la misma. Fuera del conjunto, 22023."
+                  },
+                  "p_quitar_comercio": {
+                    "type": "boolean",
+                    "default": false,
+                    "description": "Verdadero deja el producto sin tienda. No va junto con `p_comercio` (22023)."
+                  },
+                  "p_quitar_unidad": {
+                    "type": "boolean",
+                    "default": false,
+                    "description": "Verdadero deja el producto sin unidad. No va junto con `p_unidad` (22023)."
                   }
                 }
               },
@@ -25922,7 +26807,7 @@ window.ESPECIFICACION_GRAVITY = {
         ],
         "operationId": "aliMarcarItemSimple",
         "summary": "Marcar un producto de la lista simple como comprado",
-        "description": "Fase 8 (migración `20261169`, presupuesto de comida simple). Marca un producto como comprado; con `p_precio_unitario_centavos` o `p_cantidad_milesimas` corrige lo que dice el ticket. `p_comprado_en` (la hora del dispositivo, de 90 días atrás a un día adelante y no antes de que se agregara) decide **la semana en que cuenta** el gasto; nulo es ahora. Sin precio queda comprado sin precio (no suma). **No registra nada en Finanzas**: eso lo hace la app con el movimiento que la persona confirma y luego `aliVincularLoteSimple`.\n\n**Idempotente:** el mismo comprador con los mismos datos devuelve el renglón con `ya_estaba: true`; cualquier otro dato sobre un producto ya comprado es un conflicto (22023).\n\n**Quién:** solo dueño y pareja. La cuenta maestra (solo lectura), el familiar, la cuidadora y Casa: 403.\n\n**Errores** (PostgREST traduce 42501 a 403, 22023 a 400 y P0002 a 500): **P0002** (500, sin traducción propia en PostgREST) el producto no existe o tu cuenta no lo lee; **42501** (403) sin sesión o cuenta que no marca; **22023** (400) precio o cantidad que no valen, `p_comprado_en` fuera de lo permitido o anterior a cuando se agregó, o el producto ya está comprado con otros datos. Dinero: solo a la pantalla; nunca a la IA ni a las bocinas (D3, D6).",
+        "description": "Fase 8 (migración `20261169`, presupuesto de comida simple). Marca un producto como comprado; con `p_precio_unitario_centavos` o `p_cantidad_milesimas` corrige lo que dice el ticket. `p_comprado_en` (la hora del dispositivo, de 90 días atrás a un día adelante y no antes de que se agregara) decide **la semana en que cuenta** el gasto; nulo es ahora. Sin precio queda comprado sin precio (no suma). **No registra nada en Finanzas**: eso lo hace la app con el movimiento que la persona confirma y luego `aliVincularLoteSimple`.\n\n**Idempotente:** el mismo comprador con los mismos datos devuelve el renglón con `ya_estaba: true`; cualquier otro dato sobre un producto ya comprado es un conflicto (22023).\n\n**Quién:** solo dueño y pareja. La cuenta maestra (solo lectura), el familiar, la cuidadora y Casa: 403.\n\n**Errores** (PostgREST traduce 42501 a 403, 22023 a 400 y P0002 a 500): **P0002** (500, sin traducción propia en PostgREST) el producto no existe o tu cuenta no lo lee; **42501** (403) sin sesión o cuenta que no marca; **22023** (400) precio o cantidad que no valen, `p_comprado_en` fuera de lo permitido o anterior a cuando se agregó, o el producto ya está comprado con otros datos. Dinero: solo a la pantalla; nunca a la IA ni a las bocinas (D3, D6).\n\n**Tienda y unidad (migración `20261175`, versión 0.17.0):** la tienda se conoce al comprar, así que `p_comercio` y `p_unidad` se mandan aquí junto con el precio y la cantidad reales del ticket. Nulo u omitido conserva lo que traía el renglón; `p_quitar_comercio` y `p_quitar_unidad` en verdadero lo vacían (un texto vacío da 22023, y poner y quitar el mismo campo también). Mismas reglas de valor que al agregar. **Idempotencia:** el reintento del mismo comprador con los mismos datos, tienda y unidad devuelve `ya_estaba: true`; con otra tienda u otra unidad es 22023 «El producto ya está comprado.» (el servidor no compara mayúsculas: «Bodega» y «bodega» son tiendas distintas). Regresar a pendiente conserva la tienda y la unidad. Ni la tienda ni la unidad viajan al movimiento de Finanzas que registra la compra.",
         "x-roles": [
           "dueno",
           "coadministrador"
@@ -25969,13 +26854,57 @@ window.ESPECIFICACION_GRAVITY = {
                     ],
                     "format": "date-time",
                     "description": "Hora de la compra en el dispositivo (de 90 días atrás a un día adelante). Nulo u omitido = ahora."
+                  },
+                  "p_comercio": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "minLength": 1,
+                    "maxLength": 60,
+                    "description": "Tienda donde se compró (1 a 60 caracteres, sin control ni invisibles, incluidos U+2066 a U+2069, U+00AD, U+3164, U+115F, U+180E y U+FE0F). Nulo u omitido = la que ya tenía el renglón. Vacío o solo espacios (también U+00A0 o U+3000), 22023."
+                  },
+                  "p_unidad": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "enum": [
+                      "kg",
+                      "g",
+                      "l",
+                      "ml",
+                      "pieza",
+                      "paquete",
+                      "caja",
+                      "botella",
+                      "lata",
+                      "docena",
+                      "manojo",
+                      "bolsa",
+                      "rollo",
+                      null
+                    ],
+                    "description": "Unidad del precio y la cantidad. Nulo u omitido = la que ya tenía. Fuera del conjunto, 22023."
+                  },
+                  "p_quitar_comercio": {
+                    "type": "boolean",
+                    "default": false,
+                    "description": "Verdadero deja el producto sin tienda. No va junto con `p_comercio` (22023)."
+                  },
+                  "p_quitar_unidad": {
+                    "type": "boolean",
+                    "default": false,
+                    "description": "Verdadero deja el producto sin unidad. No va junto con `p_unidad` (22023)."
                   }
                 }
               },
               "example": {
                 "p_id": "a7600000-0000-4000-8000-0000000009e1",
                 "p_precio_unitario_centavos": 2900,
-                "p_comprado_en": "2026-11-10T18:30:00Z"
+                "p_comprado_en": "2026-11-10T18:30:00Z",
+                "p_comercio": "Súper de la esquina",
+                "p_unidad": "l"
               }
             }
           }
@@ -26111,7 +27040,7 @@ window.ESPECIFICACION_GRAVITY = {
         ],
         "operationId": "aliVincularLoteSimple",
         "summary": "Ligar productos comprados al movimiento de Finanzas",
-        "description": "Fase 8 (migración `20261169`, presupuesto de comida simple; opción B de la especificación). Liga productos **comprados y con precio** al **un** movimiento (gasto) que la app registró en el libro compartido de la casa (`ali_ajustes.libro_casa_id`), con la confirmación de la persona. **No crea movimientos:** solo valida y liga. Exige que sea un gasto vigente (no anulado) de ese libro, que quien llama escriba en él, que ningún producto esté ya en otro movimiento ni el movimiento respalde otras compras, y que la **suma de los totales sea exactamente el monto** del movimiento (una sola compra, un solo movimiento). Desde entonces el producto ya no se regresa ni se edita (libro solo-agregar), **salvo que ese movimiento se anule en Finanzas**: entonces el servidor desliga solo los productos (`movimiento_id` nulo, siguen comprados; `20261170`) y se pueden volver a ligar **a otro movimiento vigente** con esta misma RPC (al anulado da 22023) para cerrar la compra otra vez. Idempotente: repetir lo mismo responde `ya_estaba: true`. Responde solo ids y conteos. Desde `20261172` el cierre normal de la compra es `aliRegistrarLoteSimple` (el gasto y el vínculo en una sola transacción); esta RPC queda para reparar un gasto que ya exista.\n\n**Quién:** solo dueño y pareja (y que además escriban en el libro de la casa). La cuenta maestra, el familiar, la cuidadora y Casa: 403.\n\n**Errores** (PostgREST traduce 42501 a 403, 22023 a 400 y P0002 a 500): **42501** (403) sin sesión, cuenta que no liga o que no escribe en el libro de la casa; **22023** (400) `p_ids` que no son de 1 a 200 productos distintos y no nulos, el dueño aún no elige el libro compartido de la casa, el movimiento no es un gasto de ese libro o está anulado, algún producto no está comprado o no tiene precio, ya está en otro movimiento, el movimiento ya respalda otras compras o la suma de los productos no es el monto del movimiento; **P0002** (500, sin traducción propia en PostgREST) el movimiento o algún producto no existe. Dinero: solo a la pantalla; nunca a la IA ni a las bocinas (D3, D6).",
+        "description": "Fase 8 (migración `20261169`, presupuesto de comida simple; opción B de la especificación). Liga productos **comprados y con precio** al **un** movimiento (gasto) que la app registró en el libro compartido de la casa (`ali_ajustes.libro_casa_id`), con la confirmación de la persona. **No crea movimientos:** solo valida y liga. Exige que sea un gasto vigente (no anulado) de ese libro, que quien llama escriba en él, que ningún producto esté ya en otro movimiento ni el movimiento respalde otras compras, y que la **suma de los totales sea exactamente el monto** del movimiento (una sola compra, un solo movimiento). Desde entonces el producto ya no se regresa ni se edita (libro solo-agregar), **salvo que ese movimiento se anule en Finanzas**: entonces el servidor desliga solo los productos (`movimiento_id` nulo, siguen comprados; `20261170`) y se pueden volver a ligar **a otro movimiento vigente** con esta misma RPC (al anulado da 22023) para cerrar la compra otra vez. Idempotente: repetir lo mismo responde `ya_estaba: true`. Responde solo ids y conteos. Desde `20261172` el cierre normal de la compra es `aliRegistrarLoteSimple` (el gasto y el vínculo en una sola transacción); esta RPC queda para reparar un gasto que ya exista.\n\n**Quién:** solo dueño y pareja (y que además escriban en el libro de la casa). La cuenta maestra, el familiar, la cuidadora y Casa: 403.\n\n**Errores** (PostgREST traduce 42501 a 403, 22023 a 400 y P0002 a 500): **42501** (403) sin sesión, cuenta que no liga o que no escribe en el libro de la casa; **22023** (400) `p_ids` que no son de 1 a 200 productos distintos y no nulos, aún no hay libro de la casa guardado (el dueño o la pareja lo eligen con `aliFijarLibroCasa`, `20261174`), el movimiento no es un gasto de ese libro o está anulado, algún producto no está comprado o no tiene precio, ya está en otro movimiento, el movimiento ya respalda otras compras o la suma de los productos no es el monto del movimiento; **P0002** (500, sin traducción propia en PostgREST) el movimiento o algún producto no existe. Dinero: solo a la pantalla; nunca a la IA ni a las bocinas (D3, D6).",
         "x-roles": [
           "dueno",
           "coadministrador"
@@ -26198,7 +27127,7 @@ window.ESPECIFICACION_GRAVITY = {
         ],
         "operationId": "aliRegistrarLoteSimple",
         "summary": "Cerrar la compra de la lista simple (gasto y vínculo en una transacción)",
-        "description": "Fase 8 (migración `20261172`, presupuesto de comida simple; D3, D5, D6, D19, D28, D35, D36). Cierra la compra de la lista simple en **una sola llamada y una sola transacción**: inserta el **gasto de Alimentación** en el libro compartido de la casa (`ali_ajustes.libro_casa_id`) y liga a él los productos del lote con `ali_vincular_lote_simple` (que sigue existiendo, sin cambios, para reparar un gasto que ya exista). Antes eran dos pasos separados (el gasto por la cola de Finanzas y después el vínculo): si otro equipo cambiaba un precio entre los dos, la suma ya no coincidía y quedaba un **gasto sin ligar**. Ahora o quedan el gasto y el vínculo, o **no queda nada** (cualquier error deshace también el gasto ya insertado).\n\n**Es `SECURITY INVOKER`** (como `finMsiCrear`, a diferencia de las demás funciones de Alimentación, que son `SECURITY DEFINER`): el gasto lo inserta quien llama, así que valen **exactamente** la RLS, los privilegios por columna y los disparadores de siempre sobre `fin_movimientos` (escribir en el libro, cuentas activas, combinación de cuentas del gasto y el **límite de la tarjeta** `FN001` si la cuenta de pago es una tarjeta). No hay privilegios nuevos ni se salta nada. Es la **undécima** función del presupuesto simple concedida solo a `authenticated` (no a `anon` ni a `service_role`).\n\n**Qué registra:** un gasto de la categoría del sistema «Alimentación» (nivel 1, a su cuenta de gasto), `via` manual, `registrado_en` ahora, quién registró lo pone la sesión (el cliente no lo manda), `fecha` = `p_fecha` o hoy en México (de 90 días atrás a un día adelante) y nota = `p_nota` (recortada, hasta 200 caracteres, sin caracteres de control) o «Compra de la lista (N productos)». **El importe lo calcula el servidor:** la suma de `total_centavos` de los productos del lote (comprados, con precio y libres), de 1 a 200 productos distintos, y debe ser mayor que cero. `p_monto_esperado` (opcional, en centavos) es el total que la persona vio y **confirmó** en pantalla: si ya no coincide con la suma actual, `AL001` y no se escribe nada.\n\n**Idempotente por `p_movimiento_id`** (cola sin conexión): repetir la llamada con el mismo id no duplica gasto ni vínculo y devuelve el mismo resultado con `ya_estaba: true` (la nota y la fecha del reintento se ignoran: manda lo registrado la primera vez). Dos llamadas simultáneas con el mismo id se serializan (candado consultivo por id): la segunda espera, ve lo de la primera y recibe `ya_estaba: true`. Si el id ya es el gasto vigente de esta compra (mismo libro, cuenta y importe) pero los productos no están ligados (el flujo viejo: gasto registrado y vínculo pendiente), **no se inserta otro gasto: solo se liga** (`ya_estaba: false`). Un id que ya existe con otro contenido, otro tipo, otro libro u otra cuenta, o que fue anulado, da `AL006`.\n\n**Quién:** dueño y pareja (`ali_puede_simple`, acción `marcar`) **que además escriben en el libro de la casa**. La cuenta maestra, Casa, la cuidadora, el familiar (con Papá conectado o no), la maestra, otro hogar, quien ya no es del hogar, la sesión anónima y `service_role`: 403 (42501), sin dejar gasto ni vínculo. Una sesión sin persona también da 42501.\n\n**Errores.** El `message` de los códigos propios es una **clave estable** (sin cifras, nombres ni ids) que la app traduce a español; el `hint` es una frase en español sin datos.\n| Código | Clave (`message`) | Significa |\n|---|---|---|\n| `AL001` | `lote_monto_cambio` | La suma de los precios ya no es la confirmada (alguien cambió un precio, también si cambió justo entre el gasto y el vínculo). Revisar el total y reintentar con el **mismo id**. |\n| `AL002` | `lote_sin_precio` | Algún producto comprado no tiene precio. |\n| `AL003` | `lote_no_comprado` | Algún producto ya no está comprado (se regresó a pendiente). |\n| `AL004` | `lote_ya_ligado` | Algún producto ya está en otro movimiento de Finanzas (otro cierre ganó). |\n| `AL005` | `lote_renglon_inexistente` | Algún producto no existe en este hogar. |\n| `AL006` | `lote_movimiento_otro` | Ese id de movimiento ya existe con otro contenido o fue anulado: cerrar la compra con un id nuevo. |\n| `AL007` | `lote_libro_casa_sin_elegir` | El dueño no ha elegido el libro compartido de las compras de la casa. |\n| `AL008` | `lote_cuenta_invalida` | La cuenta de pago no es una cuenta del libro de la casa. |\n| `AL009` | `lote_categoria_faltante` | No está la categoría «Alimentación» del sistema (o su cuenta de gasto). |\n| `AL010` | `lote_cambio_en_curso` | El lote cambió mientras se cerraba la compra y no se pudo precisar la causa: reintentar. |\nAdemás pasan tal cual: **42501** (sin sesión o sin permiso; PostgREST responde 403), **22023** (forma de los datos: lote vacío, repetido, con nulos o de más de 200 productos; nota, fecha o importe esperado inválidos; importe cero; faltan el movimiento o la cuenta de pago; PostgREST responde 400), **`FN001`** (límite de la tarjeta excedido, mensaje `limite_tarjeta_excedido`), **55000** (cuenta de pago congelada, cerrada o archivada, que rechaza el validador del libro; PostgREST responde 500 para la clase 55) y **23503** (el validador del libro rechaza una cuenta ajena; PostgREST responde 409). **Código HTTP de `AL001` a `AL010` y de `FN001`:** son códigos propios de la base de datos sin traducción específica en PostgREST, que los devuelve como un error 4xx (se documentan como 400); **no verificado contra un Supabase real**. En todos los casos se deshace todo.\n\n**Carreras:** las validaciones leen con la RLS de quien llama y no pueden tomar candados de fila; los candados los toma `ali_vincular_lote_simple` al ligar, **después** del gasto. Si otro equipo cambia el lote en medio, el vínculo se rechaza, se deshace el gasto y se devuelve el motivo exacto (`AL001` a `AL005`; `AL010` si no se puede precisar): un rechazo limpio y reintentable (el id del movimiento no se «gasta»), no un gasto huérfano.\n\n**Resultado:** `{movimiento_id, productos, monto_centavos, ya_estaba}`. **Sin bitácora nueva** (D20: nada de dinero en avisos ni en la bitácora de Alimentación; `fin_movimientos` registra lo suyo con su disparador). **Solo local / sin IA:** es dinero de Finanzas y Alimentación, así que ningún importe va a la IA en la nube, a las bocinas ni a la voz (D3, D6); la orden **no** se agrega al catálogo del asistente en la nube.",
+        "description": "Fase 8 (migración `20261172`; desde `20261174` también usa y guarda el único libro compartido, sin cambiar la firma; presupuesto de comida simple; D3, D5, D6, D19, D28, D35, D36). Cierra la compra de la lista simple en **una sola llamada y una sola transacción**: inserta el **gasto de Alimentación** en el libro compartido de la casa (`ali_ajustes.libro_casa_id`) y liga a él los productos del lote con `ali_vincular_lote_simple` (que sigue existiendo, sin cambios, para reparar un gasto que ya exista). Antes eran dos pasos separados (el gasto por la cola de Finanzas y después el vínculo): si otro equipo cambiaba un precio entre los dos, la suma ya no coincidía y quedaba un **gasto sin ligar**. Ahora o quedan el gasto y el vínculo, o **no queda nada** (cualquier error deshace también el gasto ya insertado).\n\n**Es `SECURITY INVOKER`** (como `finMsiCrear`, a diferencia de las demás funciones de Alimentación, que son `SECURITY DEFINER`): el gasto lo inserta quien llama, así que valen **exactamente** la RLS, los privilegios por columna y los disparadores de siempre sobre `fin_movimientos` (escribir en el libro, cuentas activas, combinación de cuentas del gasto y el **límite de la tarjeta** `FN001` si la cuenta de pago es una tarjeta). No hay privilegios nuevos ni se salta nada. Es la **undécima** función del presupuesto simple concedida solo a `authenticated` (no a `anon` ni a `service_role`).\n\n**Qué registra:** un gasto de la categoría del sistema «Alimentación» (nivel 1, a su cuenta de gasto), `via` manual, `registrado_en` ahora, quién registró lo pone la sesión (el cliente no lo manda), `fecha` = `p_fecha` o hoy en México (de 90 días atrás a un día adelante) y nota = `p_nota` (recortada, hasta 200 caracteres, sin caracteres de control) o «Compra de la lista (N productos)». **El importe lo calcula el servidor:** la suma de `total_centavos` de los productos del lote (comprados, con precio y libres), de 1 a 200 productos distintos, y debe ser mayor que cero. `p_monto_esperado` (opcional, en centavos) es el total que la persona vio y **confirmó** en pantalla: si ya no coincide con la suma actual, `AL001` y no se escribe nada.\n\n**Idempotente por `p_movimiento_id`** (cola sin conexión): repetir la llamada con el mismo id no duplica gasto ni vínculo y devuelve el mismo resultado con `ya_estaba: true` (la nota y la fecha del reintento se ignoran: manda lo registrado la primera vez). Dos llamadas simultáneas con el mismo id se serializan (candado consultivo por id): la segunda espera, ve lo de la primera y recibe `ya_estaba: true`. Si el id ya es el gasto vigente de esta compra (mismo libro, cuenta y importe) pero los productos no están ligados (el flujo viejo: gasto registrado y vínculo pendiente), **no se inserta otro gasto: solo se liga** (`ya_estaba: false`). Un id que ya existe con otro contenido, otro tipo, otro libro u otra cuenta, o que fue anulado, da `AL006`.\n\n**Quién:** dueño y pareja (`ali_puede_simple`, acción `marcar`) **que además escriben en el libro de la casa**. La cuenta maestra, Casa, la cuidadora, el familiar (con Papá conectado o no), la maestra, otro hogar, quien ya no es del hogar, la sesión anónima y `service_role`: 403 (42501), sin dejar gasto ni vínculo. Una sesión sin persona también da 42501.\n\n**El libro de la casa (cambio de comportamiento de `20261174`, misma firma):** si `ali_ajustes.libro_casa_id` ya está guardado, ese libro manda. Si es nulo, la función usa el **único libro compartido activo del hogar** y lo **guarda** llamando a `aliFijarLibroCasa` dentro de la misma transacción (así `ali_vincular_lote_simple` y las demás funciones de Alimentación que leen `libro_casa_id` ven el mismo libro, y agregar después un segundo libro compartido no rompe el cierre); si el cierre falla, también se deshace el guardado. Con **cero o varios** libros compartidos activos y ninguno guardado da `AL007`: el dueño o la pareja eligen uno con `aliFijarLibroCasa` y se reintenta con el **mismo** `p_movimiento_id`. Después se sigue comprobando que quien llama **escriba** en ese libro: una pareja que no es miembro de él recibe 42501, no `AL007`, y no se guarda nada.\n\n**Errores.** El `message` de los códigos propios es una **clave estable** (sin cifras, nombres ni ids) que la app traduce a español; el `hint` es una frase en español sin datos.\n| Código | Clave (`message`) | Significa |\n|---|---|---|\n| `AL001` | `lote_monto_cambio` | La suma de los precios ya no es la confirmada (alguien cambió un precio, también si cambió justo entre el gasto y el vínculo). Revisar el total y reintentar con el **mismo id**. |\n| `AL002` | `lote_sin_precio` | Algún producto comprado no tiene precio. |\n| `AL003` | `lote_no_comprado` | Algún producto ya no está comprado (se regresó a pendiente). |\n| `AL004` | `lote_ya_ligado` | Algún producto ya está en otro movimiento de Finanzas (otro cierre ganó). |\n| `AL005` | `lote_renglon_inexistente` | Algún producto no existe en este hogar. |\n| `AL006` | `lote_movimiento_otro` | Ese id de movimiento ya existe con otro contenido o fue anulado: cerrar la compra con un id nuevo. |\n| `AL007` | `lote_libro_casa_sin_elegir` | No hay libro de la casa guardado y no hay un único libro compartido activo en el hogar (cero o varios). El dueño o la pareja eligen con `aliFijarLibroCasa` (desde `20261174`) y se reintenta con el mismo id. |\n| `AL008` | `lote_cuenta_invalida` | La cuenta de pago no es una cuenta del libro de la casa. |\n| `AL009` | `lote_categoria_faltante` | No está la categoría «Alimentación» del sistema (o su cuenta de gasto). |\n| `AL010` | `lote_cambio_en_curso` | El lote cambió mientras se cerraba la compra y no se pudo precisar la causa: reintentar. |\nAdemás pasan tal cual: **42501** (sin sesión o sin permiso; PostgREST responde 403), **22023** (forma de los datos: lote vacío, repetido, con nulos o de más de 200 productos; nota, fecha o importe esperado inválidos; importe cero; faltan el movimiento o la cuenta de pago; PostgREST responde 400), **`FN001`** (límite de la tarjeta excedido, mensaje `limite_tarjeta_excedido`), **55000** (cuenta de pago congelada, cerrada o archivada, que rechaza el validador del libro; PostgREST responde 500 para la clase 55) y **23503** (el validador del libro rechaza una cuenta ajena; PostgREST responde 409). **Código HTTP de `AL001` a `AL010` y de `FN001`:** son códigos propios de la base de datos sin traducción específica en PostgREST, que los devuelve como un error 4xx (se documentan como 400); **no verificado contra un Supabase real**. En todos los casos se deshace todo.\n\n**Carreras:** las validaciones leen con la RLS de quien llama y no pueden tomar candados de fila; los candados los toma `ali_vincular_lote_simple` al ligar, **después** del gasto. Si otro equipo cambia el lote en medio, el vínculo se rechaza, se deshace el gasto y se devuelve el motivo exacto (`AL001` a `AL005`; `AL010` si no se puede precisar): un rechazo limpio y reintentable (el id del movimiento no se «gasta»), no un gasto huérfano.\n\n**Resultado:** `{movimiento_id, productos, monto_centavos, ya_estaba}`. **Sin bitácora nueva** (D20: nada de dinero en avisos ni en la bitácora de Alimentación; `fin_movimientos` registra lo suyo con su disparador). **Solo local / sin IA:** es dinero de Finanzas y Alimentación, así que ningún importe va a la IA en la nube, a las bocinas ni a la voz (D3, D6); la orden **no** se agrega al catálogo del asistente en la nube.",
         "x-roles": [
           "dueno",
           "coadministrador"
@@ -26312,6 +27241,150 @@ window.ESPECIFICACION_GRAVITY = {
           },
           "500": {
             "$ref": "#/components/responses/EstadoRegistrarLoteSimple"
+          }
+        }
+      }
+    },
+    "/rest/v1/rpc/ali_fijar_libro_casa": {
+      "post": {
+        "tags": [
+          "Base de datos"
+        ],
+        "operationId": "aliFijarLibroCasa",
+        "summary": "Fijar el libro de Finanzas de las compras de comida de la casa",
+        "description": "Fase 8 (migración `20261174`, presupuesto de comida simple; D5, D28, D35, D36; decisión del dueño del 10/dic/2026). Guarda el **libro compartido de Finanzas** donde se registran las compras de comida de la casa (`ali_ajustes.libro_casa_id`). Antes solo el dueño podía guardarlo (la escritura directa de `ali_ajustes` es de Fase 7 y **sigue siendo solo del dueño**: esta función no la amplía), así que la pareja no podía elegirlo y, si el dueño no lo había hecho, no podía cerrar compras (`AL007` de `aliRegistrarLoteSimple`). Es `SECURITY DEFINER` con `search_path` vacío, concedida **solo a `authenticated`** (ni a `anon` ni a `service_role` ni a `PUBLIC`).\n\n**Quién:** el **dueño y la pareja** del hogar (la pareja también cuando no es miembro de ese libro). Nadie más: el familiar (con Papá conectado o no), Casa (la tablet), la cuidadora, la cuenta maestra, otro hogar, quien ya no es del hogar, quien no tiene hogar, `anon`, `service_role`, una sesión sin persona y un hogar nulo: 403 (`42501`) uniforme, que no revela si el hogar o el libro existen.\n\n**Qué libro:** `p_libro_id` debe ser un libro **compartido, activo y del mismo hogar**: no uno personal, no uno representado (el de Papá), no uno de otro hogar, no uno inventado y **no nulo** (por aquí no se «quita» el libro): si no, 22023 con una frase fija sin ids ni nombres. Por eso la pareja puede elegir un libro del que no es miembro; escribir en él se sigue comprobando al cerrar la compra.\n\n**Idempotente y puede cambiar el libro:** si `p_libro_id` ya es el guardado no escribe nada y responde `ya_estaba: true` (no se mueve `actualizado_en`). Si había **otro** libro guardado lo reemplaza (decisión del dueño: la pareja puede cambiar el que eligió el dueño, y al revés, igual que el dueño con su escritura directa). Dos llamadas simultáneas del hogar se serializan con un candado consultivo. Quien lo fijó queda en `actualizado_por` de `ali_ajustes` (lo pone el servidor). Resultado `{libro_casa_id, ya_estaba}`.\n\n**Errores** (PostgREST traduce 42501 a 403 y 22023 a 400): **42501** (403) sin sesión, hogar nulo o cuenta que no es dueño ni pareja del hogar («Tu cuenta no elige el libro de las compras de la casa.»); **22023** (400) `p_libro_id` nulo («Indica el libro compartido de la casa.») o que no es un libro compartido activo del hogar («El libro de la casa debe ser un libro compartido activo del hogar.»). No lleva cifras ni deja bitácora nueva (D20). Dinero: no maneja importes; es configuración de Alimentación y Finanzas, solo local (D3, D6), y la orden no está en el catálogo del asistente en la nube.",
+        "x-roles": [
+          "dueno",
+          "coadministrador"
+        ],
+        "x-escribe": true,
+        "x-solo-local": true,
+        "x-fase": 8,
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "p_hogar_id",
+                  "p_libro_id"
+                ],
+                "properties": {
+                  "p_hogar_id": {
+                    "$ref": "#/components/schemas/Uuid"
+                  },
+                  "p_libro_id": {
+                    "$ref": "#/components/schemas/Uuid",
+                    "description": "Libro compartido, activo y del mismo hogar (22023 si es nulo, personal, representado, de otro hogar, inactivo o inexistente)."
+                  }
+                }
+              },
+              "example": {
+                "p_hogar_id": "b0000000-0000-4000-8000-000000000001",
+                "p_libro_id": "f1000000-0000-4000-8000-000000000001"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "El libro que quedó guardado. `ya_estaba` es `true` si ya era el guardado (no se escribió nada).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AliFijarLibroCasaResultado"
+                },
+                "examples": {
+                  "fijado": {
+                    "summary": "Se guardó el libro",
+                    "value": {
+                      "libro_casa_id": "f1000000-0000-4000-8000-000000000001",
+                      "ya_estaba": false
+                    }
+                  },
+                  "ya_estaba": {
+                    "summary": "Reintento: ya era el libro guardado",
+                    "value": {
+                      "libro_casa_id": "f1000000-0000-4000-8000-000000000001",
+                      "ya_estaba": true
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/ReglaFijarLibroCasa"
+          },
+          "401": {
+            "$ref": "#/components/responses/SinSesion"
+          },
+          "403": {
+            "$ref": "#/components/responses/Prohibido"
+          }
+        }
+      }
+    },
+    "/rest/v1/rpc/ali_libro_casa_unico": {
+      "post": {
+        "tags": [
+          "Base de datos"
+        ],
+        "operationId": "aliLibroCasaUnico",
+        "summary": "¿Cuál es el único libro compartido activo del hogar? (auxiliar)",
+        "description": "Fase 8 (migración `20261174`, presupuesto de comida simple). **Auxiliar:** el cliente normalmente no la necesita (`aliRegistrarLoteSimple` la llama por dentro, porque esa función es `SECURITY INVOKER`). Devuelve el id del **único libro compartido activo** del hogar, o **nulo** si hay cero o varios. Cuenta **todos** los del hogar, no solo los que ve quien llama (si no, una pareja que no es miembro de uno de ellos creería que hay uno solo y elegiría mal). Solo lectura. Es `SECURITY DEFINER`, concedida solo a `authenticated` (ni a `anon` ni a `service_role`).\n\n**Quién:** el dueño y la pareja del hogar. A cualquier otra persona, a otro hogar y a una sesión sin persona **no les da error: devuelve nulo** (no revela cuántos libros hay). Devuelve un id de libro que la pareja puede no ver, nunca nombres ni importes. Para guardar el libro, `aliFijarLibroCasa`. No deja bitácora. Solo local (D3, D6).",
+        "x-roles": [
+          "dueno",
+          "coadministrador"
+        ],
+        "x-escribe": false,
+        "x-solo-local": true,
+        "x-fase": 8,
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "p_hogar_id"
+                ],
+                "properties": {
+                  "p_hogar_id": {
+                    "$ref": "#/components/schemas/Uuid"
+                  }
+                }
+              },
+              "example": {
+                "p_hogar_id": "b0000000-0000-4000-8000-000000000001"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "El id del único libro compartido activo del hogar, o `null` si hay cero o varios (o si quien llama no es dueño ni pareja).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UuidONulo"
+                },
+                "examples": {
+                  "unico": {
+                    "summary": "Hay un solo libro compartido activo",
+                    "value": "f1000000-0000-4000-8000-000000000001"
+                  },
+                  "ninguno_o_varios": {
+                    "summary": "Cero o varios (o no eres dueño ni pareja)",
+                    "value": null
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/SinSesion"
           }
         }
       }
@@ -27264,7 +28337,7 @@ window.ESPECIFICACION_GRAVITY = {
         }
       },
       "ReglaPresupuestoSimple": {
-        "description": "**22023** (400): no cumple una regla del presupuesto de comida simple (semana que no es lunes o fuera de lo permitido, monto, umbral, nombre, cantidad, precio o fecha fuera de límites, producto ya comprado, el dueño aún no elige el libro de la casa, el movimiento no cuadra con los productos…). El mensaje está en español y se puede mostrar tal cual.",
+        "description": "**22023** (400): no cumple una regla del presupuesto de comida simple (semana que no es lunes o fuera de lo permitido, monto, umbral, nombre, cantidad, precio o fecha fuera de límites, producto ya comprado, aún no hay libro de la casa guardado (se elige con `aliFijarLibroCasa`), el movimiento no cuadra con los productos…). El mensaje está en español y se puede mostrar tal cual.",
         "content": {
           "application/json": {
             "schema": {
@@ -27305,6 +28378,22 @@ window.ESPECIFICACION_GRAVITY = {
             "example": {
               "code": "P0002",
               "message": "El producto no existe.",
+              "details": null,
+              "hint": null
+            }
+          }
+        }
+      },
+      "ReglaFijarLibroCasa": {
+        "description": "**22023** (400): `p_libro_id` nulo («Indica el libro compartido de la casa.») o que no es un libro **compartido, activo y del mismo hogar** («El libro de la casa debe ser un libro compartido activo del hogar.»): personal, representado (de Papá), de otro hogar, inactivo o inexistente. La frase es fija, sin ids ni nombres, y no se guardó nada.",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/ErrorPostgrest"
+            },
+            "example": {
+              "code": "22023",
+              "message": "El libro de la casa debe ser un libro compartido activo del hogar.",
               "details": null,
               "hint": null
             }
@@ -28707,6 +29796,164 @@ window.ESPECIFICACION_GRAVITY = {
           }
         }
       },
+      "FinGrupoCompromiso": {
+        "type": "string",
+        "enum": [
+          "vivienda",
+          "servicios",
+          "suscripcion",
+          "seguro",
+          "otro"
+        ],
+        "default": "otro",
+        "description": "Grupo del compromiso para la sección Presupuesto (decisión del dueño, 12/dic/2026). Los compromisos anteriores quedan en `otro`."
+      },
+      "FinGastoPrevisible": {
+        "type": "object",
+        "description": "Pago grande que se junta poco a poco (predial, seguro, tenencia, vacaciones). Se crea con `finPrevisionCrear`.",
+        "properties": {
+          "id": {
+            "$ref": "#/components/schemas/Uuid"
+          },
+          "hogar_id": {
+            "$ref": "#/components/schemas/Uuid"
+          },
+          "libro_id": {
+            "$ref": "#/components/schemas/Uuid"
+          },
+          "nombre": {
+            "$ref": "#/components/schemas/FinNombre"
+          },
+          "cuenta_gasto_id": {
+            "$ref": "#/components/schemas/Uuid"
+          },
+          "categoria_id": {
+            "$ref": "#/components/schemas/UuidONulo"
+          },
+          "monto_estimado_centavos": {
+            "$ref": "#/components/schemas/CentavosPositivos",
+            "maximum": 99999999999
+          },
+          "ciclo_meses": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "enum": [
+              2,
+              3,
+              6,
+              12,
+              null
+            ],
+            "readOnly": true,
+            "description": "Nulo = pago único."
+          },
+          "primer_vencimiento": {
+            "type": "string",
+            "format": "date",
+            "readOnly": true
+          },
+          "regla_inhabil": {
+            "$ref": "#/components/schemas/FinReglaInhabil",
+            "default": "siguiente_dia_habil"
+          },
+          "prioridad": {
+            "$ref": "#/components/schemas/FinPrioridad"
+          },
+          "protegida": {
+            "type": "boolean"
+          },
+          "sobrante_a": {
+            "type": "string",
+            "enum": [
+              "siguiente_ciclo",
+              "remanente"
+            ],
+            "default": "siguiente_ciclo"
+          },
+          "bien_id": {
+            "$ref": "#/components/schemas/UuidONulo"
+          },
+          "activo": {
+            "type": "boolean",
+            "readOnly": true,
+            "description": "Solo cambia con `finPrevisionDarDeBaja`."
+          },
+          "creado_por": {
+            "$ref": "#/components/schemas/Uuid",
+            "readOnly": true
+          },
+          "creado_en": {
+            "type": "string",
+            "format": "date-time",
+            "readOnly": true
+          }
+        }
+      },
+      "FinSobrePrevision": {
+        "type": "object",
+        "description": "El sobre de un ciclo de un gasto previsible. Sin saldo guardado (se calcula con `finPrevisionApartado`).",
+        "properties": {
+          "id": {
+            "$ref": "#/components/schemas/Uuid"
+          },
+          "hogar_id": {
+            "$ref": "#/components/schemas/Uuid"
+          },
+          "libro_id": {
+            "$ref": "#/components/schemas/Uuid"
+          },
+          "gasto_id": {
+            "$ref": "#/components/schemas/Uuid"
+          },
+          "ciclo": {
+            "type": "integer",
+            "minimum": 1,
+            "readOnly": true
+          },
+          "vencimiento": {
+            "type": "string",
+            "format": "date"
+          },
+          "objetivo_centavos": {
+            "$ref": "#/components/schemas/CentavosPositivos"
+          },
+          "apartado_inicial_centavos": {
+            "$ref": "#/components/schemas/CentavosNoNegativos",
+            "description": "Lo ya apartado al crear el gasto, o el sobrante del ciclo anterior. No pasa del objetivo."
+          },
+          "cuenta_destino_id": {
+            "$ref": "#/components/schemas/UuidONulo"
+          },
+          "estado": {
+            "type": "string",
+            "enum": [
+              "apartando",
+              "pagado",
+              "cancelado"
+            ],
+            "readOnly": true
+          },
+          "pago_movimiento_id": {
+            "$ref": "#/components/schemas/UuidONulo",
+            "readOnly": true
+          },
+          "pagado_el": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date",
+            "readOnly": true
+          },
+          "creado_en": {
+            "type": "string",
+            "format": "date-time",
+            "readOnly": true
+          }
+        }
+      },
       "FinCompromiso": {
         "type": "object",
         "description": "Gasto fijo o reserva de un libro (renta, servicios, placas, predial).",
@@ -28794,6 +30041,9 @@ window.ESPECIFICACION_GRAVITY = {
             ],
             "format": "date"
           },
+          "grupo": {
+            "$ref": "#/components/schemas/FinGrupoCompromiso"
+          },
           "activo": {
             "type": "boolean",
             "default": true
@@ -28834,6 +30084,15 @@ window.ESPECIFICACION_GRAVITY = {
           },
           "modo_arrastre": {
             "$ref": "#/components/schemas/FinModoArrastre"
+          },
+          "rol": {
+            "type": "string",
+            "enum": [
+              "normal",
+              "imprevistos"
+            ],
+            "default": "normal",
+            "description": "`imprevistos` es el colchón del libro: uno activo por libro (`23505`) y siempre `al_remanente` (`23514`). El 5 % del ingreso semanal por omisión lo calcula la app."
           },
           "activo": {
             "type": "boolean",
@@ -29141,8 +30400,10 @@ window.ESPECIFICACION_GRAVITY = {
             "type": "string",
             "enum": [
               "compromiso",
-              "sobre"
-            ]
+              "sobre",
+              "prevision"
+            ],
+            "description": "`prevision` es la aportación semanal de un sobre de pagos grandes; siempre `tipo = reserva` y el sobre es del mismo libro (`23503`)."
           },
           "origen_id": {
             "$ref": "#/components/schemas/Uuid"
@@ -29371,8 +30632,10 @@ window.ESPECIFICACION_GRAVITY = {
             "enum": [
               "ingreso",
               "compromiso",
-              "deuda"
-            ]
+              "deuda",
+              "prevision"
+            ],
+            "description": "`prevision`: una sola ocurrencia por sobre de pagos grandes, en su vencimiento."
           },
           "origen_id": {
             "$ref": "#/components/schemas/Uuid"
@@ -29614,7 +30877,7 @@ window.ESPECIFICACION_GRAVITY = {
       },
       "TipoAviso": {
         "type": "string",
-        "description": "Catálogo cerrado (los 19 originales y los de la Fase 8 que se listan al final); la severidad es fija por tipo. Críticas: `pago_proximo`, `limite_tarjeta`, `pago_vencido`, `protegido_riesgo`, `flujo_negativo`, `abono_bajo_minimo`, `base_90`. Importantes: `partida_100`, `ingreso_retrasado`, `fondo_bajo`, `salida_libro_representado`, `base_80`. Informativas: `partida_80`, `uso_limite`, `aportacion_pendiente`, `conciliacion_pendiente`, `retiro_bolsa_compartida`, `resumen_lunes`, `recordatorio_cierre`. Fase 8, fugas y reparto de ingresos (migraciones `20261146`, `20261147` y `20261151`): críticas, `deuda_se_volvio_mala`; importantes, `fuga_por_reconocer` y `deuda_en_vigilancia`; informativas, `fuga_revision_mensual`, `ingreso_por_repartir` e `ingreso_anulado_con_reparto`. Ninguno lleva cifras, nombres ni texto libre (D3, D20): el título genérico vive en el catálogo de la app. (Otros tipos del catálogo cerrado, como `transferencia_pendiente`, no están en esta lista.)",
+        "description": "Catálogo cerrado (los 19 originales y los de la Fase 8 que se listan al final); la severidad es fija por tipo. Críticas: `pago_proximo`, `limite_tarjeta`, `pago_vencido`, `protegido_riesgo`, `flujo_negativo`, `abono_bajo_minimo`, `base_90`. Importantes: `partida_100`, `ingreso_retrasado`, `fondo_bajo`, `salida_libro_representado`, `base_80`. Informativas: `partida_80`, `uso_limite`, `aportacion_pendiente`, `conciliacion_pendiente`, `retiro_bolsa_compartida`, `resumen_lunes`, `recordatorio_cierre`. Fase 8, fugas y reparto de ingresos (migraciones `20261146`, `20261147` y `20261151`): críticas, `deuda_se_volvio_mala`; importantes, `fuga_por_reconocer` y `deuda_en_vigilancia`; informativas, `fuga_revision_mensual`, `ingreso_por_repartir` e `ingreso_anulado_con_reparto`. Pagos grandes (migración `20261185`, versión 0.20.0): importantes, `sobre_vence` (lo genera el servidor 4 y 1 semanas antes del vencimiento) y `sobre_no_alcanza` (lo emite la app). Ninguno lleva cifras, nombres ni texto libre (D3, D20): el título genérico vive en el catálogo de la app. (Otros tipos del catálogo cerrado, como `transferencia_pendiente`, no están en esta lista.)",
         "enum": [
           "pago_proximo",
           "limite_tarjeta",
@@ -29640,7 +30903,9 @@ window.ESPECIFICACION_GRAVITY = {
           "deuda_en_vigilancia",
           "deuda_se_volvio_mala",
           "ingreso_por_repartir",
-          "ingreso_anulado_con_reparto"
+          "ingreso_anulado_con_reparto",
+          "sobre_no_alcanza",
+          "sobre_vence"
         ]
       },
       "TipoAvisoEmitible": {
@@ -29661,7 +30926,8 @@ window.ESPECIFICACION_GRAVITY = {
           "deuda_en_vigilancia",
           "deuda_se_volvio_mala",
           "ingreso_por_repartir",
-          "ingreso_anulado_con_reparto"
+          "ingreso_anulado_con_reparto",
+          "sobre_no_alcanza"
         ]
       },
       "AvisoPersona": {
@@ -35578,6 +36844,25 @@ window.ESPECIFICACION_GRAVITY = {
           }
         }
       },
+      "AliFijarLibroCasaResultado": {
+        "type": "object",
+        "description": "Resultado de `aliFijarLibroCasa`: el libro de la casa que quedó guardado en `ali_ajustes` y si ya lo estaba. Sin cifras.",
+        "required": [
+          "libro_casa_id",
+          "ya_estaba"
+        ],
+        "properties": {
+          "libro_casa_id": {
+            "type": "string",
+            "format": "uuid",
+            "description": "El libro compartido activo del hogar que quedó guardado (el pedido)."
+          },
+          "ya_estaba": {
+            "type": "boolean",
+            "description": "Verdadero si ya era el libro guardado y no se escribió nada (reintento idempotente); falso si se guardó o se cambió."
+          }
+        }
+      },
       "AliListaSimple": {
         "type": "object",
         "description": "Una fila de `ali_lista_simple`: un producto de la lista de compras simple del hogar. Solo cambia por las RPC `ali_*_item_simple` y `ali_vincular_lote_simple` (y el servidor suelta su `movimiento_id` si ese movimiento se anula en Finanzas). El familiar con Papá conectado la lee con precios. Dinero: nunca a la IA ni a las bocinas (D3, D6).",
@@ -35660,6 +36945,38 @@ window.ESPECIFICACION_GRAVITY = {
               "null"
             ],
             "format": "uuid"
+          },
+          "comercio": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "minLength": 1,
+            "maxLength": 60,
+            "description": "Tienda o comercio donde se compró o se piensa comprar (migración `20261175`). Opcional; nulo en las filas anteriores. Sin caracteres de control ni invisibles (desde la migración `20261178`, también U+2066 a U+2069, U+00AD, U+3164, U+115F, U+180E y U+FE0F) y no compuesta solo de espacios. Solo sirve para comparar precios del mismo producto: nunca va a Finanzas, a avisos, a la IA ni a las bocinas (D3, D6)."
+          },
+          "unidad": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "enum": [
+              "kg",
+              "g",
+              "l",
+              "ml",
+              "pieza",
+              "paquete",
+              "caja",
+              "botella",
+              "lata",
+              "docena",
+              "manojo",
+              "bolsa",
+              "rollo",
+              null
+            ],
+            "description": "Unidad del precio y de la cantidad del renglón (migración `20261175`; `manojo`, `bolsa` y `rollo` desde la `20261176`), para comparar por kilo, litro o pieza. Opcional; nulo en las filas anteriores. Conjunto cerrado, en minúsculas."
           },
           "movimiento_id": {
             "type": [
@@ -35864,4 +37181,4 @@ window.ESPECIFICACION_GRAVITY = {
     }
   }
 };
-window.HUELLA_ESPECIFICACION_GRAVITY = 'fnv1a32:b1bb8713';
+window.HUELLA_ESPECIFICACION_GRAVITY = 'fnv1a32:899ecdcd';

@@ -1,6 +1,7 @@
 /// Asistente de arranque (5 pasos, unos 5 minutos; 5.6 bis punto 9): libro y
 /// cuentas → ingresos → compromisos y deudas → meta → sobres hasta el techo,
 /// con el resumen de la cascada y *Activar semana*. Lo omitido no bloquea.
+/// Desde la Fase 8 se muestra dentro de Presupuesto › Primera vez.
 library;
 
 import 'package:finanzas_dominio/finanzas_dominio.dart'
@@ -18,31 +19,19 @@ import 'cuentas.dart';
 import 'dialogos_config.dart';
 import 'marco_laptop.dart';
 
-class PantallaArranque extends StatelessWidget {
-  const PantallaArranque({super.key});
-
-  @override
-  Widget build(BuildContext context) => MarcoFinanzasLaptop(
-    seccion: SeccionFinanzas.arranque,
-    builder: (context, c) => c.puedeAdministrar
-        ? _Asistente(contexto: c)
-        : const EstadoVacio(
-            icono: Icons.lock_outline,
-            mensaje: 'Solo quien lleva este libro lo configura.',
-          ),
-  );
-}
-
-class _Asistente extends ConsumerStatefulWidget {
-  const _Asistente({required this.contexto});
+/// El asistente de arranque. Vive dentro de la sección Presupuesto, en la
+/// pestaña «Primera vez» (Fase 8); el contenido es el mismo de la Fase 1.
+class AsistenteDeArranque extends ConsumerStatefulWidget {
+  const AsistenteDeArranque({super.key, required this.contexto});
 
   final ContextoFinanzas contexto;
 
   @override
-  ConsumerState<_Asistente> createState() => _AsistenteState();
+  ConsumerState<AsistenteDeArranque> createState() =>
+      _AsistenteDeArranqueState();
 }
 
-class _AsistenteState extends ConsumerState<_Asistente> {
+class _AsistenteDeArranqueState extends ConsumerState<AsistenteDeArranque> {
   int _paso = 0;
   final _meta = TextEditingController();
   final _ahorro = TextEditingController();

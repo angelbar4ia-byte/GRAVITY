@@ -12,6 +12,8 @@ import 'package:go_router/go_router.dart';
 import '../../nucleo/base_local/base_local.dart';
 import '../../nucleo/cola/contrato_alimentacion.dart'
     show descripcionPresupuesto;
+import '../../nucleo/cola/contrato_transferencias.dart'
+    show TipoColaTransferencias, motivoTransferenciaExpirada;
 import '../../nucleo/cola/proveedores_cola.dart';
 import '../../nucleo/contratos/dispositivo.dart';
 import '../dispositivo.dart';
@@ -194,13 +196,19 @@ class PantallaRegistrosAtencion extends ConsumerWidget {
                                 onPressed: () => cola.descartar(registro.id),
                                 child: const Text('Descartar'),
                               ),
-                              FilledButton.tonal(
-                                onPressed: () async {
-                                  await cola.reintentar(registro.id);
-                                  await cola.procesar();
-                                },
-                                child: const Text('Reintentar'),
-                              ),
+                              // Una propuesta vencida nunca se enviaría:
+                              // solo se descarta y se vuelve a proponer.
+                              if (!(registro.tipo ==
+                                      TipoColaTransferencias.proponer &&
+                                  registro.ultimoError ==
+                                      motivoTransferenciaExpirada))
+                                FilledButton.tonal(
+                                  onPressed: () async {
+                                    await cola.reintentar(registro.id);
+                                    await cola.procesar();
+                                  },
+                                  child: const Text('Reintentar'),
+                                ),
                             ],
                           ),
                         ],
@@ -217,6 +225,9 @@ class PantallaRegistrosAtencion extends ConsumerWidget {
 String descripcionRegistro(RegistroPendiente registro) {
   // El presupuesto de comida se nombra con palabras: el tipo y el producto,
   // nunca precios ni montos.
+  if (registro.tipo == TipoColaTransferencias.proponer) {
+    return 'Propuesta de transferencia';
+  }
   final delPresupuesto = descripcionPresupuesto(registro.tipo, registro.carga);
   if (delPresupuesto != null) return delPresupuesto;
   String? descripcion;

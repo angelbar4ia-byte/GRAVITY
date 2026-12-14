@@ -145,7 +145,7 @@ class _HojaRepartirState extends ConsumerState<HojaRepartirIngreso> {
                 ),
               );
             } catch (e) {
-              mensajero.showSnackBar(SnackBar(content: Text('$e')));
+              mensajero.showSnackBar(SnackBar(content: Text(mensajeDeError(e))));
             }
           },
         );

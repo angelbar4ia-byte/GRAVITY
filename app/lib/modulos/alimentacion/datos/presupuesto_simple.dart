@@ -23,7 +23,7 @@ import 'package:alimentacion_dominio/alimentacion_dominio.dart' as dom;
 import 'libro_casa.dart';
 import 'modelos.dart' show CuentaPago;
 
-export 'libro_casa.dart' show LibroCasaAlimentacion;
+export 'libro_casa.dart' show ErrorLibroCasaPorElegir, LibroCasaAlimentacion;
 
 /// Lo que aporta el menú por ingrediente a una semana. En el monto del hogar
 /// restan el menú de la casa, el del dueño y el de la pareja; **el de Papá
@@ -198,6 +198,10 @@ abstract interface class RepositorioPresupuestoSimple {
 
   /// `ali_agregar_item_simple`: idempotente por [id] (lo genera el
   /// dispositivo). Quién lo agregó lo pone el servidor.
+  ///
+  /// [comercio] (tienda) y [unidad] son opcionales (`ali_agregar_item_simple`,
+  /// migración `20261175`): `null` si la persona no escribió nada; nunca texto
+  /// vacío.
   Future<dom.ItemLista> agregar({
     required String id,
     required String nombre,
@@ -205,26 +209,42 @@ abstract interface class RepositorioPresupuestoSimple {
     int? precioUnitarioCentavos,
     required DateTime semana,
     required DateTime agregadoEn,
+    String? comercio,
+    dom.UnidadCompra? unidad,
   });
 
-  /// `ali_editar_item_simple`: edita un pendiente.
+  /// `ali_editar_item_simple`: edita un pendiente. `null` conserva; para vaciar
+  /// la tienda o la unidad ya guardadas, [quitarComercio] / [quitarUnidad]
+  /// (`p_quitar_comercio` / `p_quitar_unidad`); poner y quitar lo mismo a la
+  /// vez se rechaza.
   Future<dom.ItemLista> editar(
     String id, {
     String? nombre,
     int? cantidadMilesimas,
     int? precioUnitarioCentavos,
     bool quitarPrecio = false,
+    String? comercio,
+    dom.UnidadCompra? unidad,
+    bool quitarComercio = false,
+    bool quitarUnidad = false,
   });
 
   /// `ali_borrar_item_simple`: quita un pendiente. `false` si ya no existía.
   Future<bool> borrar(String id);
 
-  /// `ali_marcar_item_simple`: marca comprado con lo que dice el ticket.
+  /// `ali_marcar_item_simple`: marca comprado con lo que dice el ticket, también
+  /// la tienda y la unidad reales (`null` conserva lo que había; `quitar*` lo
+  /// vacía). Un comprado no cambia de tienda ni de unidad: se regresa a
+  /// pendiente primero.
   Future<dom.ItemLista> marcar(
     String id, {
     int? precioUnitarioCentavos,
     int? cantidadMilesimas,
     required DateTime compradoEn,
+    String? comercio,
+    dom.UnidadCompra? unidad,
+    bool quitarComercio = false,
+    bool quitarUnidad = false,
   });
 
   /// `ali_regresar_item_simple`: regresa un comprado a pendiente.
@@ -255,6 +275,11 @@ abstract interface class RepositorioPresupuestoSimple {
   /// para subir cuando haya señal. Un rechazo permanente (un precio cambió, un
   /// producto ya no está comprado…) se lanza como [dom.ErrorPresupuestoSimple]
   /// con el motivo en español, sin cifras.
+  ///
+  /// Con `AL007` (no hay libro guardado ni un único compartido) lanza
+  /// [ErrorLibroCasaPorElegir]: la persona elige el libro, se guarda con
+  /// `ali_fijar_libro_casa` y el cierre se **reintenta con el mismo**
+  /// [movimientoId] (el registro rechazado se reactiva, no se duplica).
   Future<bool> registrarLote({
     required String movimientoId,
     required String cuentaPagoId,
@@ -263,6 +288,11 @@ abstract interface class RepositorioPresupuestoSimple {
     required String nota,
     required DateTime fecha,
   });
+
+  /// Deja de intentar un cierre que el servidor rechazó con `AL007` cuando la
+  /// persona, al elegir el libro, cambió también la cuenta de pago (el cierre
+  /// nuevo lleva otro movimiento). No toca lo que ya subió.
+  Future<void> descartarCierre(String movimientoId);
 
   /// `ali_vincular_lote_simple`: **solo reparación** de un gasto que ya existe
   /// en el libro de la casa (hecho por el flujo anterior o a mano). El cierre
@@ -330,6 +360,8 @@ class RepositorioPresupuestoSimpleSinServidor
     int? precioUnitarioCentavos,
     required DateTime semana,
     required DateTime agregadoEn,
+    String? comercio,
+    dom.UnidadCompra? unidad,
   }) => throw const dom.ErrorPresupuestoSimple(_mensaje);
   @override
   Future<dom.ItemLista> editar(
@@ -338,6 +370,10 @@ class RepositorioPresupuestoSimpleSinServidor
     int? cantidadMilesimas,
     int? precioUnitarioCentavos,
     bool quitarPrecio = false,
+    String? comercio,
+    dom.UnidadCompra? unidad,
+    bool quitarComercio = false,
+    bool quitarUnidad = false,
   }) => throw const dom.ErrorPresupuestoSimple(_mensaje);
   @override
   Future<bool> borrar(String id) =>
@@ -348,6 +384,10 @@ class RepositorioPresupuestoSimpleSinServidor
     int? precioUnitarioCentavos,
     int? cantidadMilesimas,
     required DateTime compradoEn,
+    String? comercio,
+    dom.UnidadCompra? unidad,
+    bool quitarComercio = false,
+    bool quitarUnidad = false,
   }) => throw const dom.ErrorPresupuestoSimple(_mensaje);
   @override
   Future<dom.ItemLista> regresar(String id) =>
@@ -368,6 +408,8 @@ class RepositorioPresupuestoSimpleSinServidor
     required String nota,
     required DateTime fecha,
   }) => throw const dom.ErrorPresupuestoSimple(_mensaje);
+  @override
+  Future<void> descartarCierre(String movimientoId) async {}
   @override
   Future<void> vincularLote(String movimientoId, List<String> ids) =>
       throw const dom.ErrorPresupuestoSimple(_mensaje);
@@ -432,6 +474,17 @@ class RepositorioPresupuestoSimpleEnMemoria
   /// Si no es `null`, el próximo cierre de la compra se rechaza con este motivo
   /// (sin escribir nada), como un rechazo permanente del servidor.
   String? rechazarProximoCierre;
+
+  /// Pruebas: el próximo cierre responde `AL007` (el servidor no tiene libro
+  /// guardado ni un único compartido) y lanza [ErrorLibroCasaPorElegir].
+  bool pedirLibroEnElProximoCierre = false;
+
+  /// Los movimientos que el servidor rechazó con `AL007` (pruebas): un
+  /// reintento con el mismo id lo repite aquí.
+  final List<String> cierresPedidos = [];
+
+  /// Los cierres que se dejaron de intentar (pruebas).
+  final List<String> cierresDescartados = [];
 
   @override
   bool get disponible => true;
@@ -556,6 +609,8 @@ class RepositorioPresupuestoSimpleEnMemoria
     int? precioUnitarioCentavos,
     required DateTime semana,
     required DateTime agregadoEn,
+    String? comercio,
+    dom.UnidadCompra? unidad,
   }) async {
     final previo = _donde(id);
     if (previo >= 0) {
@@ -573,6 +628,8 @@ class RepositorioPresupuestoSimpleEnMemoria
       semana: semana,
       agregadoPorId: _persona(),
       agregadoEn: agregadoEn,
+      comercio: comercio,
+      unidad: unidad,
     );
     _items.add(item);
     return item;
@@ -585,12 +642,20 @@ class RepositorioPresupuestoSimpleEnMemoria
     int? cantidadMilesimas,
     int? precioUnitarioCentavos,
     bool quitarPrecio = false,
+    String? comercio,
+    dom.UnidadCompra? unidad,
+    bool quitarComercio = false,
+    bool quitarUnidad = false,
   }) async {
     final nuevo = _existente(id).editar(
       nombre: nombre,
       cantidadMilesimas: cantidadMilesimas,
       precioUnitarioCentavos: precioUnitarioCentavos,
       quitarPrecio: quitarPrecio,
+      comercio: comercio,
+      unidad: unidad,
+      quitarComercio: quitarComercio,
+      quitarUnidad: quitarUnidad,
     );
     _items[_donde(id)] = nuevo;
     return nuevo;
@@ -615,6 +680,10 @@ class RepositorioPresupuestoSimpleEnMemoria
     int? precioUnitarioCentavos,
     int? cantidadMilesimas,
     required DateTime compradoEn,
+    String? comercio,
+    dom.UnidadCompra? unidad,
+    bool quitarComercio = false,
+    bool quitarUnidad = false,
   }) async {
     final actual = _existente(id);
     final nuevo = actual.marcarComprado(
@@ -622,6 +691,10 @@ class RepositorioPresupuestoSimpleEnMemoria
       en: compradoEn,
       precioUnitarioCentavos: precioUnitarioCentavos,
       cantidadMilesimas: cantidadMilesimas,
+      comercio: comercio,
+      unidad: unidad,
+      quitarComercio: quitarComercio,
+      quitarUnidad: quitarUnidad,
     );
     _items[_donde(id)] = nuevo;
     return nuevo;
@@ -654,6 +727,15 @@ class RepositorioPresupuestoSimpleEnMemoria
       final motivo = rechazarProximoCierre!;
       rechazarProximoCierre = null;
       throw dom.ErrorPresupuestoSimple(motivo);
+    }
+    if (pedirLibroEnElProximoCierre) {
+      // `AL007`: el servidor no tiene libro guardado ni un único compartido.
+      pedirLibroEnElProximoCierre = false;
+      cierresPedidos.add(movimientoId);
+      throw ErrorLibroCasaPorElegir(
+        movimientoId: movimientoId,
+        cuentaPagoId: cuentaPagoId,
+      );
     }
     if (libroCasa == null) {
       throw const dom.ErrorPresupuestoSimple(
@@ -712,6 +794,11 @@ class RepositorioPresupuestoSimpleEnMemoria
       _items[_donde(id)] = _items[_donde(id)].conMovimiento(movimientoId);
     }
     return true;
+  }
+
+  @override
+  Future<void> descartarCierre(String movimientoId) async {
+    cierresDescartados.add(movimientoId);
   }
 
   @override

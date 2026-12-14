@@ -14,6 +14,7 @@ library;
 
 import 'dinero.dart';
 import 'semana.dart';
+import 'unidad_tienda.dart';
 
 /// Umbral por omisión de «ya casi»: 10 % del monto, en puntos base
 /// (10,000 puntos base = 100 %). Editable (decisión del dueño, 11/dic/2026):
@@ -42,7 +43,7 @@ class ErrorPresupuestoSimple implements Exception {
 
 /// Nombre sin espacios de sobra: recorta y junta los espacios repetidos.
 String limpiarNombre(String nombre) =>
-    nombre.trim().replaceAll(RegExp(r'\s+'), ' ');
+    recortarEspacios(nombre.replaceAll(RegExp(r'[ \t\n\r\f\v]+'), ' '));
 
 /// Monto semanal de comida: desde la semana [semana] (lunes) vale [centavos],
 /// hasta que se fije otro.
@@ -140,8 +141,11 @@ int umbralVigente(
   DateTime semana, {
   String? personaId,
 }) =>
-    montoSemanalVigente(montos, semana, personaId: personaId)
-        ?.umbralCercaPuntosBase ??
+    montoSemanalVigente(
+      montos,
+      semana,
+      personaId: personaId,
+    )?.umbralCercaPuntosBase ??
     umbralCercaPorOmision;
 
 /// Un producto de la lista de compras del hogar.
@@ -164,6 +168,8 @@ class ItemLista {
     DateTime? compradoEn,
     String? compradoPorId,
     String? movimientoId,
+    String? comercio,
+    UnidadCompra? unidad,
   }) {
     if (id.trim().isEmpty) {
       throw const ErrorPresupuestoSimple('El producto necesita un id.');
@@ -171,8 +177,13 @@ class ItemLista {
     if (agregadoPorId.trim().isEmpty) {
       throw const ErrorPresupuestoSimple('Falta quién agregó el producto.');
     }
+    if (tieneControl(nombre)) {
+      throw const ErrorPresupuestoSimple(
+        'El nombre del producto no lleva caracteres de control.',
+      );
+    }
     final limpio = limpiarNombre(nombre);
-    if (limpio.isEmpty) {
+    if (limpio.isEmpty || !tieneCaracterVisible(limpio)) {
       throw const ErrorPresupuestoSimple('Escribe el nombre del producto.');
     }
     if (limpio.length > maxNombreProducto) {
@@ -221,6 +232,8 @@ class ItemLista {
       compradoEn: compradoEn,
       compradoPorId: compradoPorId,
       movimientoId: movimientoId,
+      comercio: validarComercio(comercio),
+      unidad: unidad,
     );
   }
 
@@ -236,6 +249,8 @@ class ItemLista {
     required this.compradoEn,
     required this.compradoPorId,
     required this.movimientoId,
+    this.comercio,
+    this.unidad,
   });
 
   final String id;
@@ -259,6 +274,15 @@ class ItemLista {
   /// con Finanzas es una decisión pendiente del dueño (especificación, sección 4).
   final String? movimientoId;
 
+  /// Tienda donde se compró o se piensa comprar (opcional; 1 a 60 caracteres,
+  /// ya limpia). Solo sirve para comparar precios: nunca va a Finanzas, a la
+  /// voz ni a la IA.
+  final String? comercio;
+
+  /// Unidad del precio y de la cantidad (opcional): para comparar «por kilo» o
+  /// «por litro».
+  final UnidadCompra? unidad;
+
   /// `true` si ya tiene precio.
   bool get tienePrecio => precioUnitarioCentavos != null;
 
@@ -274,35 +298,65 @@ class ItemLista {
     int? cantidadMilesimas,
     int? precioUnitarioCentavos,
     bool quitarPrecio = false,
+    String? comercio,
+    UnidadCompra? unidad,
+    bool quitarComercio = false,
+    bool quitarUnidad = false,
   }) {
     if (comprado) {
       throw const ErrorPresupuestoSimple(
         'Un producto comprado no se edita: regrésalo a pendiente primero.',
       );
     }
+    _exigirUnaCosa(comercio, unidad, quitarComercio, quitarUnidad);
     return _copiar(
       nombre: nombre,
       cantidadMilesimas: cantidadMilesimas,
       precio: quitarPrecio
           ? null
           : (precioUnitarioCentavos ?? this.precioUnitarioCentavos),
+      comercio: quitarComercio ? null : (comercio ?? this.comercio),
+      unidad: quitarUnidad ? null : (unidad ?? this.unidad),
     );
   }
 
+  static void _exigirUnaCosa(
+    String? comercio,
+    UnidadCompra? unidad,
+    bool quitarComercio,
+    bool quitarUnidad,
+  ) {
+    if ((quitarComercio && comercio != null) ||
+        (quitarUnidad && unidad != null)) {
+      throw const ErrorPresupuestoSimple(
+        'Indica la tienda o la unidad, o quítalas; no las dos cosas.',
+      );
+    }
+  }
+
   /// Marca el producto como comprado por [porId] en [en]. Con [precioUnitarioCentavos]
-  /// o [cantidadMilesimas] se corrigen a lo que dice el ticket.
+  /// o [cantidadMilesimas] se corrigen a lo que dice el ticket; con [comercio]
+  /// y [unidad] se anotan la tienda y la unidad reales (`null` conserva lo que
+  /// había; [quitarComercio] y [quitarUnidad] lo vacían).
   ItemLista marcarComprado({
     required String porId,
     required DateTime en,
     int? precioUnitarioCentavos,
     int? cantidadMilesimas,
+    String? comercio,
+    UnidadCompra? unidad,
+    bool quitarComercio = false,
+    bool quitarUnidad = false,
   }) {
     if (comprado) {
       throw const ErrorPresupuestoSimple('El producto ya está comprado.');
     }
+    _exigirUnaCosa(comercio, unidad, quitarComercio, quitarUnidad);
     return _copiar(
       cantidadMilesimas: cantidadMilesimas,
       precio: precioUnitarioCentavos ?? this.precioUnitarioCentavos,
+      comercio: quitarComercio ? null : (comercio ?? this.comercio),
+      unidad: quitarUnidad ? null : (unidad ?? this.unidad),
       comprado: true,
       compradoEn: en,
       compradoPorId: porId,
@@ -338,6 +392,8 @@ class ItemLista {
     String? nombre,
     int? cantidadMilesimas,
     Object? precio = _igual,
+    Object? comercio = _igual,
+    Object? unidad = _igual,
     bool? comprado,
     DateTime? compradoEn,
     String? compradoPorId,
@@ -350,6 +406,8 @@ class ItemLista {
     precioUnitarioCentavos: identical(precio, _igual)
         ? precioUnitarioCentavos
         : precio as int?,
+    comercio: identical(comercio, _igual) ? this.comercio : comercio as String?,
+    unidad: identical(unidad, _igual) ? this.unidad : unidad as UnidadCompra?,
     semana: semana,
     agregadoPorId: agregadoPorId,
     agregadoEn: agregadoEn,
@@ -682,13 +740,76 @@ SimulacionAgregado simularAgregar(
   );
 }
 
+/// Rangos de invisibles sin glifo (misma lista que la migración
+/// 20261186 del servidor), sin los controles.
+const String _rangosInvisibles =
+    '\\u00AD\\u034F\\u061C\\u115F\\u1160\\u17B4\\u17B5\\u180B-\\u180F\\u200B-\\u200F'
+    '\\u2028-\\u202E\\u2060-\\u206F\\u2800\\u3164\\uFE00-\\uFE0F\\uFEFF\\uFFA0'
+    '\\uFFF9-\\uFFFB\\u{1BCA0}-\\u{1BCA3}\\u{1D173}-\\u{1D17A}\\u{E0001}'
+    '\\u{E0020}-\\u{E007F}\\u{E0100}-\\u{E01EF}';
+
+/// Espacios que se recortan y no cuentan como visibles.
+const String _rangosEspacios =
+    '\\u0020\\u00A0\\u1680\\u2000-\\u200A\\u202F\\u205F\\u3000';
+
+/// Marcas combinantes: solas no cuentan como visibles.
+const String _rangosMarcas =
+    '\\u0300-\\u036F\\u1AB0-\\u1AFF\\u1DC0-\\u1DFF\\u20D0-\\u20FF\\uFE20-\\uFE2F';
+
+const String _controles = '\\u0000-\\u0008\\u000E-\\u001F\\u007F-\\u009F';
+
+/// Control o invisible (la lista del servidor).
+final RegExp _invisibles = RegExp(
+  '[$_controles$_rangosInvisibles]',
+  unicode: true,
+);
+
+/// Control (el nombre del producto solo rechaza estos).
+final RegExp _control = RegExp('[$_controles]', unicode: true);
+
+/// Carácter visible: ni espacio, ni marca, ni invisible, ni control.
+final RegExp _visible = RegExp(
+  '[^$_rangosEspacios$_rangosMarcas$_rangosInvisibles$_controles]',
+  unicode: true,
+);
+
+/// Espacios de los extremos que se recortan en la tienda.
+final RegExp _espaciosExtremos = RegExp(
+  '^[$_rangosEspacios]+|[$_rangosEspacios]+\$',
+  unicode: true,
+);
+
+/// `true` si [texto] trae control o invisibles (se revisa antes de juntar
+/// espacios, como el servidor).
+bool tieneInvisibles(String texto) => _invisibles.hasMatch(texto);
+
+/// `true` si [texto] trae caracteres de control.
+bool tieneControl(String texto) => _control.hasMatch(texto);
+
+/// `true` si [texto] trae al menos un carácter visible (fuera de espacios,
+/// marcas combinantes, invisibles y controles).
+bool tieneCaracterVisible(String texto) => _visible.hasMatch(texto);
+
+/// Recorta los espacios (también los no ASCII) de los extremos.
+String recortarEspacios(String texto) =>
+    texto.replaceAll(_espaciosExtremos, '');
+
+/// Clave de tienda: sin invisibles ni marcas combinantes, para comparar.
+String quitarMarcasEInvisibles(String texto) => texto.replaceAll(
+  RegExp('[$_rangosMarcas$_rangosInvisibles]', unicode: true),
+  '',
+);
+
 /// Nombre sin mayúsculas, acentos ni espacios de sobra, para detectar un
-/// producto repetido («Leche», «leche » y «LÉCHE» son el mismo).
+/// producto repetido («Leche», «leche » y «LÉCHE» son el mismo). Acentos
+/// precompuestos (NFC) y descompuestos (NFD: letra + marca combinante
+/// U+0300–U+036F) dan la misma clave.
 String claveDeNombre(String nombre) {
   const de = 'áàäâéèëêíìïîóòöôúùüûñÁÀÄÂÉÈËÊÍÌÏÎÓÒÖÔÚÙÜÛÑ';
   const a = 'aaaaeeeeiiiioooouuuunAAAAEEEEIIIIOOOOUUUUN';
   final sb = StringBuffer();
   for (final r in limpiarNombre(nombre).runes) {
+    if (r >= 0x0300 && r <= 0x036F) continue; // marca combinante (NFD)
     final c = String.fromCharCode(r);
     final k = de.indexOf(c);
     sb.write(k >= 0 ? a[k] : c);
@@ -738,4 +859,25 @@ LotePorRegistrar lotePorRegistrar(Iterable<ItemLista> items) {
     }
   }
   return LotePorRegistrar(ids: ids, totalCentavos: total, sinPrecio: sinPrecio);
+}
+
+/// Las tiendas ya usadas en [items] (pendientes y comprados), la de uso más
+/// reciente primero, sin repetir («Bodega» y «bodega » son una sola; queda la
+/// escritura más reciente). Para ofrecerlas al capturar. Solo nombres de
+/// tienda: nada de precios.
+List<String> tiendasUsadas(Iterable<ItemLista> items) {
+  final conTienda = [
+    for (final i in items)
+      if (i.comercio != null) i,
+  ];
+  DateTime cuando(ItemLista i) => i.compradoEn ?? i.agregadoEn;
+  conTienda.sort((a, b) {
+    final c = cuando(b).compareTo(cuando(a));
+    return c != 0 ? c : b.id.compareTo(a.id);
+  });
+  final vistas = <String>{};
+  return [
+    for (final i in conTienda)
+      if (vistas.add(claveDeTienda(i.comercio!))) i.comercio!,
+  ];
 }

@@ -16,7 +16,10 @@
 ///   que los abonos lo levanten.
 /// - Sin límite definido no se bloquea nada.
 /// - Quedan fuera de la regla: apertura, anulaciones y contraasientos,
-///   reembolsos, pagos, transferencias, cargos del banco e importaciones.
+///   reembolsos, pagos de deuda, transferencias que **no** salen de una tarjeta
+///   (las que sí salen de una tarjeta de crédito, es decir retiros o
+///   disposiciones de efectivo, se revisan igual que una compra: 11/dic/2026),
+///   cargos del banco e importaciones.
 library;
 
 import 'categorias.dart';
@@ -179,14 +182,30 @@ bool esCategoriaDeCargoDelBanco(DatosFinanzas d, String? categoriaId) =>
     categoriaId != null &&
     _cargoDelBanco.hasMatch(normalizarNombre(d.arbol.ruta(categoriaId)));
 
+/// `true` si [m] es un **retiro o una transferencia que sale de una tarjeta de
+/// crédito** (una disposición de efectivo): decisión del dueño, 11/dic/2026
+/// (D35, pregunta 15 de `fase-8-voz-total.md`). Pesa contra lo disponible igual
+/// que una compra y **no hereda ninguna excepción** de la compra: no existe el
+/// «cargo del banco» ni la importación para una transferencia, así que una con
+/// categoría «Comisión» o vía `importacion` tampoco se salta el límite (igual
+/// que el servidor, migración 20261177). Solo cuenta el ORIGEN: una
+/// transferencia cuyo destino es una tarjeta no gasta límite. Las anulaciones
+/// (`anulaA`) no se revisan.
+bool esDisposicionConTarjeta(DatosFinanzas d, Movimiento m) =>
+    m.tipo == TipoMovimiento.transferencia &&
+    m.anulaA == null &&
+    d.cuenta(m.cuentaOrigenId)?.tipo == TipoCuenta.tarjeta;
+
 /// `true` si [m] es una **compra con tarjeta** y por eso se revisa contra lo
 /// disponible: un `gasto` que sale de una tarjeta de crédito, que no es un
-/// cargo del banco y que no viene de una importación.
+/// cargo del banco y que no viene de una importación; o, desde el 11/dic/2026,
+/// un retiro o transferencia que sale de una tarjeta ([esDisposicionConTarjeta]).
 bool esCompraConTarjeta(DatosFinanzas d, Movimiento m) =>
-    m.tipo == TipoMovimiento.gasto &&
-    m.via != ViaCaptura.importacion &&
-    d.cuenta(m.cuentaOrigenId)?.tipo == TipoCuenta.tarjeta &&
-    !esCargoDelBanco(d, m);
+    esDisposicionConTarjeta(d, m) ||
+    (m.tipo == TipoMovimiento.gasto &&
+        m.via != ViaCaptura.importacion &&
+        d.cuenta(m.cuentaOrigenId)?.tipo == TipoCuenta.tarjeta &&
+        !esCargoDelBanco(d, m));
 
 /// Una compra que no cabe en lo disponible.
 class ExcesoDeLimite {
@@ -215,7 +234,10 @@ class ExcesoDeLimite {
   final int solicitado;
 
   /// El mensaje de la decisión del dueño: claro, sin culpa y **sin cifras**
-  /// (por eso es seguro para el error, los registros y la voz).
+  /// (por eso es seguro para el error, los registros y la voz). Es el mismo
+  /// texto que el `hint` de `FN001` en el servidor (migraciones 20261159 y
+  /// 20261177) para gastos, retiros y transferencias: una prueba de la app lo
+  /// compara con la migración.
   static const String texto =
       'Esta compra supera lo disponible de la tarjeta. '
       'Registra un abono primero.';

@@ -11,7 +11,11 @@ import 'package:gravity/app/app_gravity.dart';
 import 'package:gravity/app/router.dart';
 import 'package:gravity/diseno/diseno.dart' show montosVisiblesProvider;
 import 'package:gravity/modulos/alimentacion/alimentacion.dart'
-    show LibroCasaAlimentacion, ServicioLibroCasa, servicioLibroCasaProvider;
+    show
+        LibroCasaAlimentacion,
+        ServicioLibroCasa,
+        libroCasaProvider,
+        servicioLibroCasaProvider;
 import 'package:gravity/modulos/alimentacion/datos/libro_casa.dart'
     show RepositorioLibroCasaEnMemoria;
 import 'package:gravity/modulos/finanzas/datos/demostracion.dart';
@@ -168,26 +172,62 @@ void main() {
     expect(libro.guardados, 0);
   });
 
-  testWidgets('la pareja lo ve pero no lo cambia', (tester) async {
+  testWidgets('la pareja también lo cambia en cualquier momento, sin aviso de '
+      'que no puede', (tester) async {
+    final libro = await _montar(tester, pareja, elegido: _casa);
+    expect(_clave('ajustes-libro-casa-alimentacion'), findsOneWidget);
+    expect(find.textContaining('Solo lectura'), findsNothing);
+    await tester.ensureVisible(_clave('libro-casa-${_otro.id}'));
+    await tester.tap(_clave('libro-casa-${_otro.id}'));
+    await tester.pumpAndSettle();
+    expect(libro.libroElegido?.id, _otro.id);
+    expect(libro.guardados, 1);
+    expect(find.text('Libro elegido: Viajes.'), findsOneWidget);
+    // Y otra vez al anterior: sin tope de cambios.
+    await tester.ensureVisible(_clave('libro-casa-${_casa.id}'));
+    await tester.tap(_clave('libro-casa-${_casa.id}'));
+    await tester.pumpAndSettle();
+    expect(libro.libroElegido?.id, _casa.id);
+    expect(libro.guardados, 2);
+  });
+
+  testWidgets('quien no puede guardar (servicio sin permiso) lo ve en solo '
+      'lectura y no se toca nada', (tester) async {
     final libro = await _montar(
       tester,
       pareja,
       elegido: _casa,
       puedeElegir: false,
     );
-    expect(_clave('ajustes-libro-casa-alimentacion'), findsOneWidget);
-    expect(find.text('Solo lectura: lo cambia el dueño.'), findsOneWidget);
     await tester.ensureVisible(_clave('libro-casa-${_otro.id}'));
     await tester.tap(_clave('libro-casa-${_otro.id}'));
     await tester.pumpAndSettle();
     expect(libro.libroElegido?.id, _casa.id);
+    expect(libro.guardados, 0);
+  });
+
+  testWidgets('cambiar el libro invalida libroCasaProvider (el lector de '
+      'Alimentación) y el cierre de la compra lo ve', (tester) async {
+    await _montar(tester, dueno, elegido: _casa);
+    final c = _contenedor(tester);
+    final escucha = c.listen(libroCasaProvider, (_, _) {});
+    addTearDown(escucha.close);
+    expect((await c.read(libroCasaProvider.future)).libro?.id, _casa.id);
+    await tester.ensureVisible(_clave('libro-casa-${_otro.id}'));
+    await tester.tap(_clave('libro-casa-${_otro.id}'));
+    await tester.pumpAndSettle();
+    expect((await c.read(libroCasaProvider.future)).libro?.id, _otro.id);
+    expect(
+      (await c.read(servicioLibroCasaProvider).situacion()).libro?.nombre,
+      'Viajes',
+    );
   });
 
   testWidgets('la cuenta maestra tampoco lo cambia, aunque el servicio dijera '
       'que sí', (tester) async {
     final libro = await _montar(tester, maestra, elegido: _casa);
     if (_clave('ajustes-libro-casa-alimentacion').evaluate().isEmpty) return;
-    expect(find.text('Solo lectura: lo cambia el dueño.'), findsOneWidget);
+    expect(find.text('Solo lectura: lo cambian el dueño y la pareja.'), findsOneWidget);
     await tester.ensureVisible(_clave('libro-casa-${_otro.id}'));
     await tester.tap(_clave('libro-casa-${_otro.id}'));
     await tester.pumpAndSettle();

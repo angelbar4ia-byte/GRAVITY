@@ -94,7 +94,10 @@ void main() {
         sesion: sesionCon(Rol.dueno),
         extras: extras(),
       );
-      for (final opcion in opcionesDeRegistro) {
+      // «Registrar por voz» es pantalla completa: tiene su propia prueba.
+      for (final opcion in opcionesDeRegistro.where(
+        (o) => !registroEnPantallaCompleta(o.tipo),
+      )) {
         await abrirOpcion(tester, opcion.etiqueta);
         expect(
           find.byKey(llaveRegistro(opcion.tipo)),

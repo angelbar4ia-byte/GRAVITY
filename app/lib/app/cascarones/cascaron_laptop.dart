@@ -52,6 +52,15 @@ class CascaronLaptop extends ConsumerWidget {
             puedeRegistrarEn(rol, Modulo.finanzas, esMaestra: esMaestra))
           const SingleActivator(LogicalKeyboardKey.keyN, control: true): () =>
               abrirRegistroEnDialogo(context),
+        // «Escribir una frase» (registro por voz sin micrófono en Windows).
+        if (rol != null &&
+            puedeRegistrarEn(rol, Modulo.finanzas, esMaestra: esMaestra))
+          const SingleActivator(
+            LogicalKeyboardKey.keyN,
+            control: true,
+            shift: true,
+          ): () =>
+              abrirRegistroPorVozEnDialogo(context),
       },
       child: Focus(autofocus: true, child: ConAvisoAtencion(child: child)),
     );
