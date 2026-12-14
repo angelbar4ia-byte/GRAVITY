@@ -394,6 +394,50 @@ GastoSemana gastoDeLaSemana(
     );
     destinoDeSobrante[r.origen.id] = gasto.sobranteA;
   }
+  // Pagos vinculados a un sobre que **no** tiene partida `prevision` en esta
+  // semana (el pago cae en otra semana que la de su aportación, o el sobre ya
+  // está pagado y salió del plan vivo): el pago nunca cuenta suelto. Se aplica
+  // `efectoDelPagoDeSobre` con asignado 0: lo apartado en semanas cerradas lo
+  // cubre y solo la diferencia contra lo apartado entra a la semana del pago.
+  final yaReconocidos = {
+    for (final r in plan.plan.partidas)
+      if (plan.info(r.origen.id).origen == OrigenPartida.prevision)
+        plan.info(r.origen.id).origenId,
+  };
+  var efectoDePagosSinPartida = 0;
+  for (final sobre in d.sobresPrevision) {
+    final movId = sobre.pagoMovimientoId;
+    final gasto = d.gastoPrevisible(sobre.gastoId);
+    if (movId == null ||
+        gasto == null ||
+        gasto.libroId != libroId ||
+        sobre.estado != EstadoDelSobre.pagado ||
+        yaReconocidos.contains(sobre.id)) {
+      continue;
+    }
+    final m = vista.movimientos.where((x) => x.id == movId).firstOrNull;
+    if (m == null ||
+        !semana.contiene(m.fecha) ||
+        vista.estadoDe(m.id) != EstadoMovimiento.confirmado) {
+      continue;
+    }
+    final destino = vista.cuenta(m.cuentaDestinoId);
+    if (destino.clase == ClaseCuenta.gasto) {
+      final k = (destino.id, m.categoriaId);
+      deltas[k] = (deltas[k] ?? 0) - m.monto;
+    }
+    efectoDePagosSinPartida += efectoDelPagoDeSobre(
+      asignadoSemanal: 0,
+      saldoAlInicioDeSemana: saldoApartadoAlInicioDe(
+        d,
+        sobre,
+        libroId,
+        semana,
+      ),
+      montoPagado: m.monto,
+      sobranteA: gasto.sobranteA,
+    ).gastoParaElCierre;
+  }
   int tomar(bool Function((String, String?) k) coincide) {
     var total = 0;
     for (final k in deltas.keys.where(coincide).toList()) {
@@ -457,7 +501,8 @@ GastoSemana gastoDeLaSemana(
   }
   return GastoSemana(
     porPartida: porPartida,
-    sinPartida: deltas.values.fold(0, (t, v) => t + v),
+    sinPartida:
+        deltas.values.fold(0, (t, v) => t + v) + efectoDePagosSinPartida,
     pagadoPorPartida: pagado,
   );
 }

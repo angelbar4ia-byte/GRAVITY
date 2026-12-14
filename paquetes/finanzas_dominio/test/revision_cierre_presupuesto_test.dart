@@ -31,11 +31,13 @@ void main() {
   SobrePrevision sobre({
     EstadoDelSobre estado = EstadoDelSobre.apartando,
     String? mov,
+    int apartadoInicial = 0,
   }) => SobrePrevision(
     id: 's-predial',
     gastoId: 'predial',
     vencimiento: Fecha(2027, 1, 11),
     objetivo: 156000,
+    apartadoInicial: apartadoInicial,
     estado: estado,
     pagoMovimientoId: mov,
     pagadoEl: mov == null ? null : Fecha(2026, 11, 3),
@@ -102,27 +104,54 @@ void main() {
   group('Hallazgos de cierre', () {
     // H-A1 (alto). Pago del sobre en OTRA semana que la de su partida: el pago cae
     // suelto («sinPartida») aunque el sobre ya está pagado y apartado.
-    test('hallazgo H-A1: un pago vinculado fuera de la semana de la partida no cuenta doble',
-        () {
-      // Semana de la partida: 26/oct (activada con el sobre abierto).
-      final d0 = conSobre(sobre());
-      final foto = activar(d0, semana, 'sem-1').conEstado(EstadoSemana.cerrada);
-      // El pago se registra y se vincula una semana después (2/nov), sin
-      // semana guardada: el plan vivo ya no trae el sobre (está pagado).
-      final pago = gasto('pago-predial', Fecha(2026, 11, 3), 156000, 'g-tramites');
-      final d = d0.copiar(
-        movimientos: [...d0.movimientos, pago],
-        semanas: [foto],
-        sobresPrevision: [sobre(estado: EstadoDelSobre.pagado, mov: pago.id)],
+    // El sobre tiene apartado inicial 130000 y la semana 26/oct (cerrada) aporta
+    // lo suyo; `apartado` es el total al llegar el pago. Devuelve el libro y ese
+    // apartado; el pago es `apartado + extra` (3/nov, otra semana).
+    ({DatosFinanzas d, int apartado}) pagoEnOtraSemana({int extra = 0}) {
+      final d1 = conSobre(sobre(apartadoInicial: 130000));
+      final foto = activar(d1, semana, 'sem-1').conEstado(EstadoSemana.cerrada);
+      final aporte = foto.partidas
+          .firstWhere((p) => p.origen == OrigenPartida.prevision)
+          .asignado;
+      final apartado = 130000 + aporte;
+      final pago = gasto('pago-predial', Fecha(2026, 11, 3), apartado + extra, 'g-tramites');
+      return (
+        d: d1.copiar(
+          movimientos: [...d1.movimientos, pago],
+          semanas: [foto],
+          sobresPrevision: [
+            sobre(estado: EstadoDelSobre.pagado, mov: pago.id, apartadoInicial: 130000),
+          ],
+        ),
+        apartado: apartado,
       );
-      final v = vistaSemana(d, casa, semana.siguiente, hoy: Fecha(2026, 11, 4));
+    }
+
+    test('H-A1: un pago vinculado fuera de la semana de la partida no cuenta doble', () {
+      // El pago se registra y se vincula una semana después (3/nov), sin
+      // semana guardada: el plan vivo ya no trae el sobre (está pagado).
+      final v = vistaSemana(
+        pagoEnOtraSemana().d,
+        casa,
+        semana.siguiente,
+        hoy: Fecha(2026, 11, 4),
+      );
       expect(
         v.gasto.sinPartida,
         0,
-        reason: 'el pago de un sobre pagado se cuenta contra el sobre, no suelto '
-            '(hoy cae completo como gasto sin partida y cuenta doble)',
+        reason: 'el pago de un sobre pagado se cuenta contra lo apartado, no suelto',
       );
-    }, tags: 'hallazgo');
+    });
+
+    test('H-A1: solo lo pagado de más sobre lo apartado entra a la semana del pago', () {
+      final v = vistaSemana(
+        pagoEnOtraSemana(extra: 4000).d,
+        casa,
+        semana.siguiente,
+        hoy: Fecha(2026, 11, 4),
+      );
+      expect(v.gasto.sinPartida, 4000);
+    });
 
     // H-A2 (medio). Semana activada ANTES de crear el sobre: la vista Mes suma la
     // proyección aunque la foto de esa semana no tiene la partida.
