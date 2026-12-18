@@ -5,10 +5,10 @@ import '../../../nucleo/contratos/roles.dart';
 import 'operacion_api.dart';
 
 /// Huella de api/openapi.yaml con la que se generó este archivo.
-const huellaEspecificacion = 'fnv1a32:899ecdcd';
+const huellaEspecificacion = 'fnv1a32:35b679c5';
 
 /// Versión de la especificación (info.version).
-const versionEspecificacion = '0.21.0';
+const versionEspecificacion = '0.22.0';
 
 /// Operaciones de la especificación, por grupo.
 const gruposOperaciones = <GrupoOperaciones>[
@@ -1574,6 +1574,17 @@ const gruposOperaciones = <GrupoOperaciones>[
         ruta: '/rest/v1/rpc/fin_prevision_apartado',
         resumen: 'Saldo apartado de un sobre (calculado)',
         descripcion: 'El saldo apartado **no se guarda**: se calcula como `apartado_inicial_centavos` más la suma de lo asignado en las partidas `prevision` de ese sobre en semanas **cerradas** (la semana en curso suma al cerrarse; decisión del dueño del 12/dic/2026). Contrato con el dominio (paquete de Finanzas). De lectura (`security invoker`): respeta la RLS de quien llama, así que quien no lee el libro, un sobre inexistente o de otro hogar reciben nulo, sin error. `anon` no la ejecuta.',
+        roles: {Rol.dueno, Rol.coadministrador},
+        escribe: false,
+        soloLocal: true,
+        fase: 8,
+      ),
+      OperacionApi(
+        id: 'finPrevisionApartados',
+        metodo: MetodoHttp.post,
+        ruta: '/rest/v1/rpc/fin_prevision_apartados',
+        resumen: 'Saldo apartado de todos los sobres abiertos de un libro (calculado)',
+        descripcion: 'Igual que `fin_prevision_apartado`, pero para **todos** los sobres abiertos (`apartando`) del libro en una sola llamada (corrige H-R1: una llamada por sobre en cada recarga). Cada valor es el que daría `fin_prevision_apartado` para ese sobre (la función la llama por dentro). Los sobres pagados o cancelados no aparecen; un libro sin sobres abiertos devuelve una lista vacía. De lectura (`security invoker`) y exige poder leer el libro: quien no lo lee, un libro ajeno o inexistente reciben `42501` (mismo mensaje, sin cifras); un libro nulo, `22023`. `anon` no la ejecuta. Es solo local (D3, D6).',
         roles: {Rol.dueno, Rol.coadministrador},
         escribe: false,
         soloLocal: true,

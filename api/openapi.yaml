@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: GRAVITY · APIs del sistema
-  version: 0.21.0
+  version: 0.22.0
   summary: Herramientas de GRAVITY, base de datos, funciones del servidor y puente de casa (D16).
   description: |
     Especificación de las APIs de GRAVITY (decisión D16). Se consulta en la laptop, en
@@ -186,6 +186,11 @@ info:
     debe, además, tener fecha entre 90 días antes y 90 días después del vencimiento del ciclo (sin ir antes de 60 días antes de
     crearse el sobre ni del pago del ciclo anterior), un monto entre la décima parte y el triple del objetivo del ciclo, y, si el
     gasto previsible no tiene categoría, ir a su cuenta de gasto. Todo `22023` con mensaje sin cifras. Es solo local (D3, D6).
+
+    Fase 8, saldo de todos los sobres en una llamada (hallazgo H-R1 de la revisión de cierre; versión 0.22.0): la migración
+    `20261188` agrega `finPrevisionApartados` (`fin_prevision_apartados(p_libro)`), que devuelve el apartado calculado de todos los
+    sobres abiertos del libro con la misma cuenta de `finPrevisionApartado`, para no llamar una vez por sobre en cada recarga. Solo
+    lectura, `security invoker`; quien no lee el libro o un libro ajeno recibe `42501` sin cifras. Es solo local (D3, D6).
 
     Las llaves (Supabase, Home Assistant) entran por `--dart-define` o archivos ignorados
     por git; nunca se escriben aquí.
@@ -8013,6 +8018,54 @@ paths:
                 type: [integer, 'null']
                 format: int64
               example: 6000
+        '400':
+          $ref: '#/components/responses/ReglaFinanzas'
+        '401':
+          $ref: '#/components/responses/SinSesion'
+        '403':
+          $ref: '#/components/responses/Prohibido'
+  /rest/v1/rpc/fin_prevision_apartados:
+    post:
+      tags: [Base de datos · Finanzas]
+      operationId: finPrevisionApartados
+      summary: Saldo apartado de todos los sobres abiertos de un libro (calculado)
+      description: >-
+        Igual que `fin_prevision_apartado`, pero para **todos** los sobres abiertos (`apartando`) del libro en una sola llamada (corrige H-R1: una
+        llamada por sobre en cada recarga). Cada valor es el que daría `fin_prevision_apartado` para ese sobre (la función la llama por dentro).
+        Los sobres pagados o cancelados no aparecen; un libro sin sobres abiertos devuelve una lista vacía. De lectura (`security invoker`) y exige
+        poder leer el libro: quien no lo lee, un libro ajeno o inexistente reciben `42501` (mismo mensaje, sin cifras); un libro nulo, `22023`.
+        `anon` no la ejecuta. Es solo local (D3, D6).
+      x-roles: [dueno, coadministrador]
+      x-escribe: false
+      x-solo-local: true
+      x-fase: 8
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [p_libro]
+              properties:
+                p_libro: {$ref: '#/components/schemas/Uuid'}
+            example:
+              p_libro: 6f1c2a3b-4d5e-4f60-8a71-92b3c4d5e6f7
+      responses:
+        '200':
+          description: Un renglón por sobre abierto, ordenado por vencimiento.
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  type: object
+                  required: [sobre_id, apartado_centavos]
+                  properties:
+                    sobre_id: {$ref: '#/components/schemas/Uuid'}
+                    apartado_centavos: {type: integer, format: int64}
+              example:
+                - sobre_id: 9a8b7c6d-5e4f-4a3b-8c2d-1e0f9a8b7c6d
+                  apartado_centavos: 6000
         '400':
           $ref: '#/components/responses/ReglaFinanzas'
         '401':

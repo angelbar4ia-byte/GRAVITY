@@ -427,6 +427,23 @@ String textoRevisaEnOtro(int n) =>
 
 // ------------------------------------------------------------- mes y hoy
 
+/// Aportación de previsión por semana para la vista Mes (H-A2): la semana que
+/// ya tiene foto aporta lo que su foto apartó (suma de sus partidas
+/// `prevision`, 0 si no tiene ninguna); las semanas sin foto conservan la
+/// [proyeccion]. Centavos; las claves son lunes.
+Map<Fecha, int> previsionDelMesConFotos(
+  Map<Fecha, int> proyeccion,
+  Iterable<SemanaGuardada> fotosDelLibro,
+) {
+  final previsto = {...proyeccion};
+  for (final s in fotosDelLibro) {
+    previsto[s.semana.inicio] = s.partidas
+        .where((p) => p.origen == OrigenPartida.prevision)
+        .fold(0, (t, p) => t + p.asignado);
+  }
+  return previsto;
+}
+
 /// El presupuesto del mes calendario [anio]/[mes] de un libro: ingresos y
 /// pagos con su fecha real, y las semanas repartidas por días. Las semanas ya
 /// activadas aportan su foto; las demás, el plan que se armaría hoy. Los
@@ -445,17 +462,13 @@ PresupuestoDelMes presupuestoDelMesDeLibro(
       if (s.libroId == libroId)
         s.semana.inicio: {for (final p in s.partidas) p.origenId: p.asignado},
   };
-  // Una semana activada ya trae lo que apartó (partidas `prevision` de su
-  // foto): esa es la que cuenta, no la proyección.
-  final previsto = {...previsionPorSemana(prevision, d, libroId, hoy)};
-  for (final s in d.semanas) {
-    if (s.libroId != libroId) continue;
-    final deSobres = s.partidas.where(
-      (p) => p.origen == OrigenPartida.prevision,
-    );
-    if (deSobres.isEmpty) continue;
-    previsto[s.semana.inicio] = deSobres.fold(0, (t, p) => t + p.asignado);
-  }
+  final previsto = previsionDelMesConFotos(
+    previsionPorSemana(prevision, d, libroId, hoy),
+    [
+      for (final s in d.semanas)
+        if (s.libroId == libroId) s,
+    ],
+  );
   return presupuestoDelMes(
     anio: anio,
     mes: mes,

@@ -2,8 +2,8 @@
 /// `20261181` a `20261185`).
 ///
 /// - **Leer:** `fin_gastos_previsibles` y `fin_sobres_prevision` (la RLS deja
-///   leer a quien lee el libro). El **saldo apartado** se pide por sobre abierto
-///   a `fin_prevision_apartado` y **no se guarda**: vive en memoria.
+///   leer a quien lee el libro). El **saldo apartado** se pide por libro
+///   a `fin_prevision_apartados` y **no se guarda**: vive en memoria.
 /// - **Escribir:** solo por las RPC `fin_prevision_crear`,
 ///   `fin_prevision_ajustar`, `fin_prevision_vincular_pago`,
 ///   `fin_prevision_deshacer_pago` y `fin_prevision_dar_de_baja`, todas
@@ -29,7 +29,7 @@ abstract final class TablasPrevision {
   static const vincularPago = 'fin_prevision_vincular_pago';
   static const deshacerPago = 'fin_prevision_deshacer_pago';
   static const darDeBaja = 'fin_prevision_dar_de_baja';
-  static const apartado = 'fin_prevision_apartado';
+  static const apartados = 'fin_prevision_apartados';
 }
 
 GastoPrevisible gastoPrevisibleDeFila(Map<String, dynamic> f) =>
@@ -96,23 +96,42 @@ class RepositorioPrevisionSupabase implements RepositorioPrevision {
       DatosPrevision(
         gastos: [for (final f in gastos) gastoPrevisibleDeFila(f)],
         sobres: lista,
-        apartados: await _pedirApartados(lista),
+        apartados: await _pedirApartados(lista, [
+          for (final f in gastos) gastoPrevisibleDeFila(f),
+        ]),
       ),
     );
   }
 
-  /// El saldo apartado de cada sobre abierto, calculado por el servidor. Un
-  /// fallo (sin señal, sobre que ya no se ve) deja ese sobre sin dato y la
-  /// pantalla lo calcula con el dominio: nunca se inventa.
-  Future<Map<String, int>> _pedirApartados(List<SobrePrevision> sobres) async {
+  /// El saldo apartado de cada sobre abierto, calculado por el servidor: una
+  /// sola llamada por libro (`fin_prevision_apartados`), no una por sobre
+  /// (H-R1). Un fallo (sin señal, libro que ya no se ve) deja esos sobres sin
+  /// dato y la pantalla los calcula con el dominio: nunca se inventa.
+  Future<Map<String, int>> _pedirApartados(
+    List<SobrePrevision> sobres,
+    List<GastoPrevisible> gastos,
+  ) async {
+    final abiertos = {
+      for (final s in sobres)
+        if (s.abierto) s.gastoId,
+    };
+    final libros = {
+      for (final g in gastos)
+        if (abiertos.contains(g.id)) g.libroId,
+    };
     final r = <String, int>{};
-    for (final s in sobres) {
-      if (!s.abierto) continue;
+    for (final libro in libros) {
       try {
-        final v = await fuente.rpc(TablasPrevision.apartado, {
-          'p_sobre': s.id,
+        final v = await fuente.rpc(TablasPrevision.apartados, {
+          'p_libro': libro,
         });
-        if (v != null) r[s.id] = entero(v);
+        if (v is List) {
+          for (final fila in v) {
+            if (fila is! Map) continue;
+            final id = fila['sobre_id'];
+            if (id is String) r[id] = entero(fila['apartado_centavos']);
+          }
+        }
       } on ErrorFinanzas catch (e) {
         if (e.sinConexion) rethrow;
       }

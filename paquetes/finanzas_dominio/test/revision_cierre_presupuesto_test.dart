@@ -153,33 +153,10 @@ void main() {
       expect(v.gasto.sinPartida, 4000);
     });
 
-    // H-A2 (medio). Semana activada ANTES de crear el sobre: la vista Mes suma la
-    // proyección aunque la foto de esa semana no tiene la partida.
-    test('hallazgo H-A2: la semana activada sin el sobre no suma su aportación al mes', () {
-      final d0 = hogarEjemplo();
-      final foto = activar(d0, semana, 'sem-1'); // sin sobre
-      final d = d0.copiar(
-        gastosPrevisibles: [predial()],
-        sobresPrevision: [sobre()],
-        semanas: [foto],
-      );
-      // Lo que hace presupuestoDelMesDeLibro: previsto = proyección, y solo se
-      // sustituye si la foto trae partidas `prevision`.
-      final proyeccion = proyectarAportaciones(
-        desde: semana,
-        semanas: 2,
-        gastos: d.gastosPrevisibles,
-        sobresAbiertos: d.sobresPrevision,
-      );
-      final fotoTrae = foto.partidas.any((p) => p.origen == OrigenPartida.prevision);
-      expect(fotoTrae, isFalse);
-      // La semana activada debe aportar 0 al mes: su foto es la verdad.
-      expect(
-        proyeccion.first.total,
-        0,
-        reason: 'la semana ya activada no apartó nada; la proyección inventa ${proyeccion.first.total}',
-      );
-    }, tags: 'hallazgo');
+    // H-A2 (corregido): la vista Mes usa la foto de la semana activada (0 si no trae
+    // partida prevision) y la proyección solo en semanas sin foto. La lógica vive en
+    // la app (previsionDelMesConFotos); su prueba: app/test/modulos/finanzas/
+    // prevision_mes_fotos_test.dart.
 
     // H-A3 (corregido en la migración 20261187). El servidor ya cuenta la aportación
     // de la semana del pago (apartado de semanas cerradas + asignado en semanas

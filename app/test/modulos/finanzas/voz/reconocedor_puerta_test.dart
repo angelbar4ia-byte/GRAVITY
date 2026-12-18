@@ -16,6 +16,7 @@ class PuenteFalso implements PuenteDictado {
   bool localesCuelga = false;
   int escuchas = 0;
   final List<bool> soloLocalEnCadaEscucha = [];
+  final List<String> localesEnCadaEscucha = [];
   void Function(String)? alError;
   void Function(String, bool)? alResultado;
   bool lanzaAlEscuchar = false;
@@ -44,6 +45,7 @@ class PuenteFalso implements PuenteDictado {
   }) async {
     escuchas++;
     soloLocalEnCadaEscucha.add(soloLocal);
+    localesEnCadaEscucha.add(localeId);
     this.alResultado = alResultado;
     if (lanzaAlEscuchar) throw StateError(centinela);
   }
@@ -112,6 +114,39 @@ void main() {
 
     test('sin español de México sin conexión: sin modelo', () async {
       final r = await armar(PuenteFalso()..idiomas = ['en_US', 'es_ES'])
+          .prepararParaEscuchar();
+      expect(r.puerta, PuertaVoz.sinModeloLocal);
+      expect(r.motivo, MotivoSinModelo.sinEspanolMexico);
+    });
+
+    test('solo español de EE. UU. sin conexión: se acepta y se escucha con ese idioma',
+        () async {
+      final p = PuenteFalso()..idiomas = ['en_US', 'es_US'];
+      final r = armar(p);
+      final puerta = await r.prepararParaEscuchar();
+      expect(puerta.puerta, PuertaVoz.listo);
+      final sub = r.escuchar().listen((_) {});
+      await Future<void>.delayed(const Duration(milliseconds: 20));
+      expect(p.localesEnCadaEscucha, ['es_US']);
+      expect(p.soloLocalEnCadaEscucha, [true]);
+      await sub.cancel();
+    });
+
+    test('español latino (es-419) se acepta; es_MX tiene prioridad', () async {
+      final latino = PuenteFalso()..idiomas = ['es-419', 'es_ES'];
+      final r1 = armar(latino);
+      expect((await r1.prepararParaEscuchar()).puerta, PuertaVoz.listo);
+      final varios = PuenteFalso()..idiomas = ['es_US', 'es_MX', 'es_419'];
+      final r2 = armar(varios);
+      expect((await r2.prepararParaEscuchar()).puerta, PuertaVoz.listo);
+      final sub = r2.escuchar().listen((_) {});
+      await Future<void>.delayed(const Duration(milliseconds: 20));
+      expect(varios.localesEnCadaEscucha, ['es_MX']);
+      await sub.cancel();
+    });
+
+    test('solo español de España: no se acepta', () async {
+      final r = await armar(PuenteFalso()..idiomas = ['es_ES', 'es-ES'])
           .prepararParaEscuchar();
       expect(r.puerta, PuertaVoz.sinModeloLocal);
       expect(r.motivo, MotivoSinModelo.sinEspanolMexico);

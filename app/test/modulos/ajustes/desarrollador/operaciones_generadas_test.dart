@@ -47,6 +47,7 @@ const _rpcDeLectura = {
   // Fase 8, sección Presupuesto (migraciones 20261181 y 20261183): el saldo apartado
   // se calcula y el validador de nombres es una función pura; no escriben.
   'finPrevisionApartado',
+  'finPrevisionApartados',
   'finPrevisionTextoValido',
   // Fase 8 (migración 20261132): rango del periodo y aportación calculada; no
   // escriben (la aportación solo lee y suma).
@@ -2217,16 +2218,16 @@ void main() {
       );
     });
 
-    test('la versión de la especificación es la 0.21.0 y lo dice', () {
+    test('la versión de la especificación es la 0.22.0 y lo dice', () {
       expect(
         yaml,
         startsWith(
-          'openapi: 3.1.0\ninfo:\n  title: GRAVITY · APIs del sistema\n  version: 0.21.0\n',
+          'openapi: 3.1.0\ninfo:\n  title: GRAVITY · APIs del sistema\n  version: 0.22.0\n',
         ),
       );
-      expect(versionEspecificacion, '0.21.0');
+      expect(versionEspecificacion, '0.22.0');
       final texto = _plano(yaml);
-      // La historia de la 0.12.0 a la 0.20.0 se conserva y la 0.21.0 la sigue.
+      // La historia de la 0.12.0 a la 0.21.0 se conserva y la 0.22.0 la sigue.
       expect(
         texto,
         contains(
@@ -2302,6 +2303,15 @@ void main() {
         ),
       );
       expect(texto, contains('entre 90 días antes y 90 días después'));
+      // La 0.22.0 (migración 20261188): saldo de todos los sobres en una llamada.
+      expect(
+        texto,
+        contains(
+          'Fase 8, saldo de todos los sobres en una llamada (hallazgo H-R1 de '
+          'la revisión de cierre; versión 0.22.0)',
+        ),
+      );
+      expect(texto, contains('`finPrevisionApartados`'));
       expect(texto, contains('`finPrevisionCrear`'));
       expect(texto, contains('`finPrevisionApartado`'));
       expect(texto, contains('**no se guarda: se calcula**'));

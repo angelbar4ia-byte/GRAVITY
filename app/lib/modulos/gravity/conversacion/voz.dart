@@ -64,11 +64,12 @@ class VozEntradaTelefono implements VozEntrada {
     if (!ok) return null; // Sin permiso o sin servicio de voz.
     _espera = Completer<String?>();
     String? ultimo;
+    final idioma = await _idiomaDeDictado();
     await _motor.listen(
       listenOptions: SpeechListenOptions(
         partialResults: false,
         listenMode: ListenMode.dictation,
-        localeId: 'es_MX',
+        localeId: idioma,
         listenFor: const Duration(seconds: 30),
         pauseFor: const Duration(seconds: 4),
       ),
@@ -79,6 +80,22 @@ class VozEntradaTelefono implements VozEntrada {
     );
     final texto = await _espera!.future;
     return (texto ?? ultimo)?.trim().isEmpty ?? true ? null : (texto ?? ultimo);
+  }
+
+  /// El primer español que el teléfono diga tener, en este orden: México,
+  /// EE. UU., latino. Si no lista ninguno (o falla), `es_MX` y que el sistema
+  /// decida (14/dic/2026: el teléfono del dueño solo trae «Español (EE. UU.)»).
+  Future<String> _idiomaDeDictado() async {
+    try {
+      final ids = (await _motor.locales()).map((l) => l.localeId).toList();
+      String normal(String id) => id.replaceAll('-', '_').toLowerCase();
+      for (final aceptado in const ['es_MX', 'es_US', 'es_419']) {
+        for (final id in ids) {
+          if (normal(id) == normal(aceptado)) return id;
+        }
+      }
+    } catch (_) {}
+    return 'es_MX';
   }
 
   void _terminar(String? texto) {
